@@ -67,7 +67,7 @@ The same can be written down once and tried again after every change: [A test, s
 | **Reset** | Everything in its default state again, at time 0 |
 | **Stop** | End the trial. The lines of the graph stay to be read |
 | **All on**, **All off** | Every breaker and disconnect of the project, on from the incoming one down, or off |
-| **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. The line over the page says it when it is not ×1 |
+| **Speed** | How fast the circuit goes: ×0.1 to see a contactor pull in, ×10 to get past a long timer. The line over the page says it when it is not ×1, and how fast it really goes when [the computer can't keep up](#when-the-computer-cant-keep-up) |
 | **Cut wire** | While it is lit a click cuts a wire, or mends one that is cut. Esc ends it |
 | **Supply lost** | Tick a supply to take it away, and take the tick off to give it back |
 | **Mend all** | Wires, devices and supplies are whole again, and what tripped is on |
@@ -80,6 +80,12 @@ The same can be written down once and tried again after every change: [A test, s
 | **Match PLC speed** | While live: the circuit goes as fast as the PLC really does, and **Speed** shows how fast that is. Press it again for the speed you set |
 
 While a circuit is tried the drawing can't be changed, by you or by an agent. Only [the PLC variables](#names-and-switches) of its channels can, while **PLC live** is off. Leaving the workspace ends the trial.
+
+### When the computer can't keep up
+
+In a very large project, or at a high speed, more can move at once than your computer works out in time. The time of the circuit goes slower then, and the
+line over the page says how fast it really goes: **×0.4 of ×1: this computer can't keep up**. It goes away by itself a second or two after the circuit
+is back at its speed. What the circuit does stays right, by its own time. Pick a lower **Speed** to watch it evenly.
 
 ## What the page shows
 
@@ -614,6 +620,9 @@ meanwhile.
 done. A window that closes waits for it, a few seconds at most. A normally closed contact reads 0 too then, as if its wire was broken.
 
 **When the PLC runs far too slowly** a line says at how many percent of real time. Keep the runtime's window in sight, or press **Match PLC speed**.
+
+**When the circuit lags** the line over the page says **The program runs ahead of the circuit** beside **LIVE**: a timer in the program is over before the
+drawing had that much time, so a time-out can come that a real plant would not have.
 
 ### What the link can't do
 

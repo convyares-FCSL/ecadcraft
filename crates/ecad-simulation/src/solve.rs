@@ -17,6 +17,8 @@
 //! - A drive gives its motor three phases of its own, a third of a turn apart in the order it is to turn, and draws at its input the power
 //!   these have, shared evenly over its phases. They have the full voltage whatever the speed: how the voltage goes down with it is left out.
 //! - What a solve needs of the circuit's shape is kept apart ([`shape`]), so that a trial works it out once.
+//! - **Of a circuit that was solved before only the parts in which something changed are worked out again** ([`network`]). What it is worked out
+//!   from is looked at in full each time, so there is nothing that could be forgotten: it comes to the same as a solve of the whole.
 //! - The current of a single wire, join or closed way is what leaves the node beyond it. **Ways side by side** share it ([`shares`]): each closed
 //!   way counts as one like the others, so two in parallel have half each. In a ring of wires alone the current is shown going round one side
 //!   only, and one link of the ring shows none.
@@ -36,7 +38,7 @@ use super::model::{
 };
 use super::signals::{Carries, carries};
 use ecad_model::objects::plc::AnalogSignal;
-use network::{Branch, Joined, Parts, dot, node_volts, plus, size};
+use network::{Branch, Joined, Kept, Parts, dot, node_volts, plus, size};
 use shape::Shape;
 use signals::Loop;
 
@@ -198,9 +200,16 @@ pub struct Solution {
     /// The amps of each mains and of each device that is a shorted source.
     shorted_mains: Vec<Option<f64>>,
     shorted_supplies: Vec<Option<f64>>,
+    /// What the next solve can take over.
+    kept: Kept,
 }
 
 impl Solution {
+    /// How many nodes had to be worked out for it, in all its turns.
+    pub(super) fn worked_out(&self) -> usize {
+        self.kept.worked_out
+    }
+
     /// The volts at a point, against the return of what feeds it. A dead point has none.
     pub fn volts(&self, point: Point) -> Volts {
         self.nodes.get(point).and_then(|n| self.volts.get(*n)).copied().unwrap_or_default()
@@ -327,7 +336,14 @@ pub(super) fn solve_on(shape: &Shape, circuit: &Circuit, setting: &Setting, befo
     for ((ends, _), _) in shape.links.iter().zip(&closed).filter(|(_, closed)| **closed) {
         joined.join(ends[0], ends[1]);
     }
-    let nodes: Vec<usize> = (0..circuit.points).map(|p| joined.root(p)).collect();
+    // A rail is called by its own lowest point, whatever is switched onto it, so that all else that lies at it stays as it was.
+    let mut called: Vec<usize> = (0..circuit.points).collect();
+    for point in shape.rails.iter().rev() {
+        called[joined.root(*point)] = *point;
+    }
+    let nodes: Vec<usize> = (0..circuit.points).map(|p| called[joined.root(p)]).collect();
+    let rails: Vec<usize> = shape.rails.iter().map(|p| nodes[*p]).collect();
+    let mut kept = before.map(|b| b.kept.again()).unwrap_or_default();
 
     let mut feeding = before.map(|b| b.feeding.clone()).unwrap_or_default();
     feeding.resize(circuit.devices.len(), Feeding::default());
@@ -338,9 +354,12 @@ pub(super) fn solve_on(shape: &Shape, circuit: &Circuit, setting: &Setting, befo
     let mut loops: Vec<Loop> = before.map(|b| b.loops.iter().map(|l| l.again()).collect()).unwrap_or_default();
     loops.resize(sources.len(), Loop::default());
     loop {
+        if shape.is_whole {
+            kept.forget();
+        }
         let placed = branches(shape, circuit, setting, &nodes, &feeding, &loops);
         let branches: Vec<Branch> = placed.iter().map(|p| p.branch).collect();
-        let (volts, islands) = node_volts(circuit.points + inside, &branches, &returns(&placed));
+        let (volts, islands) = node_volts(circuit.points + inside, &branches, &returns(&placed), &rails, &mut kept);
         let currents: Vec<Parts> = placed.iter().map(|p| p.branch.current(&volts)).collect();
         let now = feeding_now(shape, circuit, &nodes, &volts, &placed, &currents, &feeding);
         let mut through: Vec<Option<Parts>> = vec![None; sources.len()];
@@ -352,7 +371,7 @@ pub(super) fn solve_on(shape: &Shape, circuit: &Circuit, setting: &Setting, befo
         let held: Vec<Loop> = sources.iter().zip(&loops).zip(through).map(|((s, l), c)| signals::next(s, setting, l, c)).collect();
         turns -= 1;
         if turns == 0 || (settled(&now, &feeding) && signals::settled(&held, &loops)) {
-            return read(shape, circuit, &closed, nodes, &volts, islands, &placed, &currents, now, held);
+            return read(shape, circuit, &closed, nodes, &volts, islands, &placed, &currents, now, held, kept);
         }
         feeding = now;
         loops = held;
@@ -555,7 +574,7 @@ fn settled(now: &[Feeding], before: &[Feeding]) -> bool {
 /// What a person reads off a solved circuit.
 fn read(
     shape: &Shape, circuit: &Circuit, closed: &[bool], nodes: Vec<usize>, volts: &[Parts], islands: Vec<Option<usize>>, placed: &[Placed],
-    currents: &[Parts], feeding: Vec<Feeding>, loops: Vec<Loop>,
+    currents: &[Parts], feeding: Vec<Feeding>, loops: Vec<Loop>, kept: Kept,
 ) -> Solution {
     let partial = partial(circuit, &nodes, placed, currents);
     let mut out = Solution {
@@ -571,6 +590,7 @@ fn read(
         shorted_mains: vec![None; circuit.mains.len()],
         shorted_supplies: vec![None; circuit.devices.len()],
         nodes,
+        kept,
     };
 
     // What leaves the wires at each point, and whether all of it is known.

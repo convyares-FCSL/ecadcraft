@@ -1,4 +1,4 @@
-//! The line over the page of a trial: that it runs and since when, what went wrong and why, what nothing feeds with a field for the
+//! The line over the page of a trial: that it runs and since when, how fast it really goes where the computer can't keep up, what went wrong and why, what nothing feeds with a field for the
 //! supply, what is dead because nothing says what a device does, that every breaker is off, how a test goes, and what a click does. The supply that
 //! the window gave is said there too, and how the link to a PLC stands ([`crate::plc_link`]).
 
@@ -302,7 +302,10 @@ impl App {
             words(ui, &format!("{:.1} s", self.simulation.now.ms as f64 / 1000.0), ui_type::BODY, s.text_2);
         });
         let speed = self.plc_link.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
-        if speed != 1.0 {
+        if let Some(goes) = self.simulation.now.lags {
+            let says = tr!("simulation.line.lags", goes = words::speed(rough(goes)), speed = words::speed(speed));
+            words(ui, &says, ui_type::BODY_EMPHASIS, s.text).on_hover_text(tr!("simulation.line.lags_how"));
+        } else if speed != 1.0 {
             words(ui, &words::speed(speed), ui_type::BODY_EMPHASIS, s.text);
         }
         ui.separator();
@@ -458,6 +461,13 @@ impl App {
 /// How strongly the line is tinted while what went wrong is strong and faint, in percent.
 const STRONG: u8 = 42;
 const FAINT: u8 = 16;
+
+/// A speed as it is said while it goes up and down: `3.7`, `0.4`, `0.03`.
+fn rough(speed: f64) -> f64 {
+    let digits = if speed >= 0.1 { 1 } else { 2 };
+    let by = 10.0_f64.powi(digits);
+    (speed * by).round() / by
+}
 
 /// `L1, L2, L3`, and how many more.
 pub(super) fn named(potentials: &[String]) -> String {
