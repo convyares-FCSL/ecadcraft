@@ -13,7 +13,7 @@ use crate::styles::wire::{CATALOGUE, LineShown, size_line};
 use ecad_model::objects::styles::wire::{LineColour, LineLook};
 use ecad_model::objects::styles::wire_sizes::SizeLine;
 use ecad_model::objects::wire::{Colours, WireSize};
-use ecad_model::{Document, NetKey, PotentialId, StyleRef, WireId};
+use ecad_model::{Document, NetKey, PageId, PotentialId, StyleRef, WireId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
@@ -216,4 +216,20 @@ impl WireDraws {
 /// asks it.
 pub fn wire_draw(doc: &Document, c: WireId) -> WireDraw {
     WireDraws::new(doc).draw(doc, c)
+}
+
+/// The wires whose wire type is `id`, their own or their potential's.
+fn of_type<'a>(doc: &'a Document, id: &'a StyleRef) -> impl Iterator<Item = WireId> + 'a {
+    let draws = WireDraws::new(doc);
+    doc.wires().keys().copied().filter(move |w| draws.wire_type(doc, *w).0.as_ref() == Some(id))
+}
+
+/// How many wires are of wire type `id` and have none of their own.
+pub(crate) fn given_type(doc: &Document, id: &StyleRef) -> usize {
+    of_type(doc, id).filter(|w| doc.wires().get(w).is_some_and(|x| x.wire_type.is_none())).count()
+}
+
+/// The pages the wires of wire type `id` are on, their own type or their potential's: all that a change of the type reaches.
+pub(crate) fn pages_of_type(doc: &Document, id: &StyleRef) -> BTreeSet<PageId> {
+    of_type(doc, id).flat_map(|w| crate::wires::routes::wire_pages(doc, w)).collect()
 }

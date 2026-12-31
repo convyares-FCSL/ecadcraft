@@ -37,6 +37,10 @@ pub fn users(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Count {
     if cat.catalogue == StyleCatalogue::PlcPart {
         c.explicit = plcpart::slots_of(doc, id).count();
     }
+    // A wire takes its potential's type where it has none of its own.
+    if cat.catalogue == StyleCatalogue::Wire {
+        c.implicit = crate::wires::draws::given_type(doc, id);
+    }
     for entry in (cat.choices)() {
         c.explicit += doc.style_users(entry.key, &value).count();
         c.implicit += (cat.implicit)(doc, entry, id);
@@ -96,6 +100,9 @@ pub fn pages_touched(doc: &Document, registry: &Registry, op: &Op) -> Option<BTr
         Op::SetStandard { .. } => Some(BTreeSet::new()),
         Op::SetStyle { catalogue, id, .. } => {
             let cat = registry.catalogue(*catalogue)?;
+            if *catalogue == StyleCatalogue::Wire {
+                return Some(crate::wires::draws::pages_of_type(doc, id));
+            }
             let mut out = match (cat.reach)(doc, op, id) {
                 Reach::Only(pages) => return Some(pages),
                 Reach::Every => return None,

@@ -24,7 +24,7 @@ use ecad_model::objects::styles::wire::{AmpsAre, ConductorRating, Insulation, Li
 use ecad_model::objects::styles::wire::{LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::styles::wire_sizes::{SizeLine, WireSizes};
 use ecad_model::objects::wire::WireSize;
-use ecad_model::{Document, StyleRef, WireId, Word};
+use ecad_model::{Document, StyleRef, Word};
 use serde::Deserialize;
 
 use crate::CmdError;
@@ -165,8 +165,9 @@ pub static CATALOGUE: Catalogue = Catalogue {
     typed: Some(ecad_model::registry::styles::Typed { field: typed_field, values: typed_values }),
     adjust: None,
     set: set_body,
-    implicit,
-    reach,
+    // Who takes a wire type from a potential is the circuits' to say: `styles::users` asks the wires (`wires::draws`).
+    implicit: ecad_model::registry::styles::no_implicit,
+    reach: ecad_model::registry::styles::no_reach,
 };
 
 /// The value field `key` of a wire type record holds.
@@ -207,22 +208,6 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
         ecad_model::objects::styles::StyleBody::Wire(x) => set(x, key, value).map_err(|e| ecad_model::registry::styles::Refused(e.to_string())),
         other => Err(crate::styles::wrong_body(other, CATALOGUE.one)),
     }
-}
-
-/// Wires whose resolved wire type is `id` and that have none of their own.
-fn implicit(doc: &Document, _: &ecad_model::registry::Entry, id: &StyleRef) -> usize {
-    of_type(doc, id).filter(|w| doc.wires().get(w).is_some_and(|x| x.wire_type.is_none())).count()
-}
-
-/// The wires whose wire type is `id`, their own or their potential's.
-fn of_type<'a>(doc: &'a Document, id: &'a StyleRef) -> impl Iterator<Item = WireId> + 'a {
-    let draws = WireDraws::new(doc);
-    doc.wires().keys().copied().filter(move |w| draws.wire_type(doc, *w).0.as_ref() == Some(id))
-}
-
-/// A wire type reaches the wires that are of it, their own type or their potential's: the pages they are on.
-fn reach(doc: &Document, _: &ecad_model::Op, id: &StyleRef) -> ecad_model::registry::styles::Reach {
-    ecad_model::registry::styles::Reach::Only(of_type(doc, id).flat_map(|w| crate::wires::routes::wire_pages(doc, w)).collect())
 }
 
 #[cfg(test)]
