@@ -15,15 +15,145 @@ use ecad_app::settings::{Section, user_field_kinds, user_fields};
 use ecad_app::shell::{ListsView, Tab, Workspace};
 use ecad_app::workspace::detail::DETAIL_FIELD;
 use ecad_model::objects::fields::{FieldId, Object};
-use ecad_model::{UserFieldKind, UserFieldNo as No};
+use ecad_model::{UserFieldKind, UserFieldNo as No, Word as _};
 
-/// Name `field` in Settings.
+/// Name `field` in Settings, in a row of its own that **+ Field** opens where it has none.
 fn name(h: &mut H, field: &str, words: &str) {
     h.state_mut().open_settings(Section::Fields);
     h.run_steps(4);
+    if !has_key(h, &format!("{}.{field}", user_fields::NAME)) {
+        add(h, field.split('.').next().unwrap());
+    }
     type_into(h, &format!("{}.{field}", user_fields::NAME), words);
     h.state_mut().close_settings();
     h.run_steps(4);
+}
+
+/// Press **+ Field** and choose what the field is on.
+fn add(h: &mut H, object: &str) {
+    get_by_key(h, user_fields::ADD).click();
+    h.run_steps(4);
+    get_by_key(h, &format!("{}.{object}", user_fields::ADD)).click();
+    h.run_steps(4);
+}
+
+/// How many wires have a value in field `n`.
+fn wires_with(h: &mut H, n: No) -> usize {
+    doc(h).wires().values().filter(|w| w.user.contains_key(&n)).count()
+}
+
+/// The page has a row for each field with a name and no other: one line and the button while there is none, a row with the
+/// cursor in its name from the button, and a type whose fields all have a name can't be chosen.
+#[test]
+fn the_page_is_one_table_of_the_fields_that_have_a_name() {
+    use crate::common::keys;
+    use eframe::egui::{Key, Modifiers};
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::terminal_strips::strip_tags_on_the_demo::demo_page_with(Some(deltas.clone()));
+    let id = |what: &str, field: &str| format!("{what}.{field}");
+    // Draw's ribbon has a tab called Number, as a kind is.
+    h.state_mut().set_workspace(Workspace::Devices);
+    h.run_steps(4);
+    h.state_mut().open_settings(Section::Fields);
+    h.run_steps(6);
+    assert!(!has_key(&h, &id(user_fields::NAME, "device.user_1")), "no box for a field with no name");
+    assert!(reads(&h, "A field of your own holds"));
+    save_both(&mut h, &deltas, "empty");
+
+    // The row opens with the cursor in its name; Enter writes it as one step.
+    let before = head(&mut h);
+    add(&mut h, "wire");
+    assert_eq!(head(&mut h), before, "a row alone writes nothing");
+    let entry = id(user_fields::NAME, "wire.user_1");
+    assert!(get_by_key(&h, &entry).is_focused());
+    get_by_key(&h, &entry).type_text("Fitted");
+    h.run_steps(2);
+    keys(&mut h, Modifiers::NONE, Key::Enter);
+    h.run_steps(4);
+    assert_eq!(head(&mut h), before + 1);
+    // Esc puts a row away that has no name yet.
+    add(&mut h, "wire");
+    keys(&mut h, Modifiers::NONE, Key::Escape);
+    h.run_steps(4);
+    assert!(!has_key(&h, &id(user_fields::NAME, "wire.user_2")));
+    assert_eq!(head(&mut h), before + 1);
+
+    choose(&mut h, &id(user_field_kinds::KIND, "wire.user_1"), "One of a list");
+    type_into(&mut h, &id(user_field_kinds::CHOICES, "wire.user_1"), "Shop; Site");
+    get_by_key(&h, &id(user_field_kinds::PRINTS, "wire.user_1")).click();
+    h.run_steps(4);
+    for (field, words) in [("device.user_1", "Asset number"), ("terminal_block.user_1", "Torque"), ("page.user_1", "Reviewed by")] {
+        name(&mut h, field, words);
+    }
+    h.state_mut().open_settings(Section::Fields);
+    h.run_steps(6);
+    choose(&mut h, &id(user_field_kinds::KIND, "terminal_block.user_1"), "Number");
+    assert_eq!(doc(&mut h).settings().fields[&FieldId::User(Object::TerminalBlock, No::One)].kind, Some(UserFieldKind::Number));
+    save_both(&mut h, &deltas, "four-fields");
+    get_by_key(&h, user_fields::ADD).click();
+    h.run_steps(6);
+    save_both(&mut h, &deltas, "add");
+    keys(&mut h, Modifiers::NONE, Key::Escape);
+    h.run_steps(4);
+    assert!(h.state().shell.settings_open, "Esc puts the menu away, not Settings");
+
+    // All of a type's in use: it stands in the choice, greyed.
+    for n in No::ALL {
+        run(&mut h, "fieldrule", json!({"field": format!("cable.user_{}", n.word()), "name": format!("Cable {}", n.index())}));
+    }
+    h.run_steps(4);
+    let was = head(&mut h);
+    get_by_key(&h, user_fields::ADD).click();
+    h.run_steps(6);
+    assert!(reads(&h, "Cables: all 5 are in use"));
+    save_both(&mut h, &deltas, "full");
+    get_by_key(&h, &format!("{}.cable", user_fields::ADD)).click();
+    h.run_steps(4);
+    assert_eq!(head(&mut h), was);
+    let rows = No::ALL.iter().filter(|n| has_key(&h, &format!("{}.cable.user_{}", user_fields::NAME, n.word()))).count();
+    assert_eq!(rows, No::ALL.len());
+}
+
+/// Taking a name off asks where values are typed, says how many, and keeps them. The next field of that type is another one, so
+/// they don't turn up under its name; **Name it again** brings them back.
+#[test]
+fn a_name_is_taken_off_and_its_values_stay() {
+    use ecad_app::shell::sure;
+    let deltas = Deltas::default();
+    let (_tmp, mut h, _) = crate::terminal_strips::strip_tags_on_the_demo::demo_page_with(Some(deltas.clone()));
+    run(&mut h, "fieldrule", json!({"field": "wire.user_1", "name": "Fitted"}));
+    run(&mut h, "fieldrule", json!({"field": "wire.user_2", "name": "Checked by"}));
+    let wire = doc(&mut h).wires().keys().next().unwrap().hex();
+    run(&mut h, "setprop", json!({"wire": wire, "key": "user.1", "value": "Shop"}));
+    assert_eq!(wires_with(&mut h, No::One), 1);
+    h.state_mut().open_settings(Section::Fields);
+    h.run_steps(6);
+    let remove = |h: &mut H, field: &str| {
+        get_by_key(h, &format!("{}.{field}", user_fields::REMOVE)).click();
+        h.run_steps(4);
+    };
+    let named = |h: &mut H, n: No| doc(h).settings().fields.get(&FieldId::User(Object::Wire, n)).is_some_and(|r| r.name.is_some());
+    // One nobody filled in goes at once.
+    remove(&mut h, "wire.user_2");
+    assert!(!named(&mut h, No::Two));
+    remove(&mut h, "wire.user_1");
+    assert!(named(&mut h, No::One), "asked first");
+    assert!(reads(&h, "Wires: Fitted has 1 value."));
+    save_both(&mut h, &deltas, "asks");
+    get_by_key(&h, sure::YES).click();
+    h.run_steps(5);
+    assert!(!named(&mut h, No::One));
+    assert_eq!(wires_with(&mut h, No::One), 1, "the value stays");
+    save_both(&mut h, &deltas, "no-name");
+
+    add(&mut h, "wire");
+    assert!(has_key(&h, &format!("{}.wire.user_2", user_fields::NAME)), "the one with no values");
+    type_into(&mut h, &format!("{}.wire.user_2", user_fields::NAME), "Colour");
+    h.get_by_label("Name it again").click();
+    h.run_steps(4);
+    type_into(&mut h, &format!("{}.wire.user_1", user_fields::NAME), "Fitted");
+    assert!(named(&mut h, No::One) && named(&mut h, No::Two));
+    assert!(!reads(&h, "in a field with no name"));
 }
 
 #[test]
@@ -95,9 +225,6 @@ fn a_cable_s_and_an_enclosure_s_panel_have_their_own_fields() {
 
 /// Pick `option` in the choice `id`.
 fn choose(h: &mut H, id: &str, option: &str) {
-    // The ten types are longer than the window.
-    get_by_key(h, id).scroll_to_me();
-    h.run_steps(20);
     get_by_key(h, id).click();
     h.run_steps(4);
     let found = h.query_all_by_label(option).last();
@@ -121,10 +248,7 @@ fn a_kind_and_the_printing_are_set_and_wires_terminals_and_locations_are_filled_
     choose(&mut h, &format!("{}.wire.user_1", user_field_kinds::KIND), "One of a list");
     type_into(&mut h, &format!("{}.wire.user_1", user_field_kinds::CHOICES), "Shop; Site");
     choose(&mut h, &format!("{}.terminal_block.user_1", user_field_kinds::KIND), "Number");
-    let prints = "Wires: User field 1: Prints";
-    h.get_by_label(prints).scroll_to_me();
-    h.run_steps(20);
-    h.get_by_label(prints).click();
+    get_by_key(&h, &format!("{}.wire.user_1", user_field_kinds::PRINTS)).click();
     h.run_steps(4);
     let doc_now = doc(&mut h);
     let rule = |f: FieldId| doc_now.settings().fields[&f].clone();

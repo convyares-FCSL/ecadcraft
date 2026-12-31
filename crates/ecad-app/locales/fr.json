@@ -5398,7 +5398,6 @@
     "other": "{n} valeurs, non affichées"
   },
   "settings.user_fields.loose_items": "Articles libres",
-  "settings.user_fields.note": "Un champ s'affiche dès qu'il a un nom. Un nouveau nom garde ses valeurs ; un champ sans nom les garde hors de vue. Vide dans ce projet : le nom de l'entreprise s'applique.",
   "settings.user_fields.user_field_1": "Champ utilisateur 1",
   "settings.user_fields.user_field_2": "Champ utilisateur 2",
   "settings.user_fields.user_field_3": "Champ utilisateur 3",

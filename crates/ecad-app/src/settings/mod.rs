@@ -409,8 +409,9 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     }
     let ctx = ui.ctx().clone();
     // Esc in a text box is the box's (it leaves it, putting back what was typed where the page does so); the next
-    // Esc closes Settings.
-    if !later::capturing(&ctx) && !std::mem::take(&mut t.settings.typing) && crate::shell::keys::take_escape(&ctx) {
+    // Esc closes Settings. An open menu takes Esc too.
+    let in_menu = egui::Popup::is_any_open(&ctx);
+    if !later::capturing(&ctx) && !std::mem::take(&mut t.settings.typing) && !in_menu && crate::shell::keys::take_escape(&ctx) {
         t.close_settings();
         return;
     }
@@ -501,7 +502,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             let pad = space::XL + space::S;
             Rect::from_min_max(pos2(head.left() + pad, head.bottom() + space::XL), pos2(rect.right() - pad, rect.bottom() - space::L))
         };
-        // Standard, Project, Checks, Keys and the pages of lines lay out to the body's height and scroll or page their own parts;
+        // Standard, Project, Checks, Your own fields, Keys and the pages of lines lay out to the body's height and scroll or page their own parts;
         // every other section scrolls as a whole, so its foot is reachable in a short window.
         let section = |t: &mut App, ui: &mut egui::Ui| match sec {
             Section::Project => project::show(t, ui),
@@ -518,7 +519,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Keys => later::shortcuts(ui, &mut t.settings.key_row),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
-            if matches!(sec, Section::Standard | Section::Project | Section::Checks | Section::Keys) || page::is_page(sec) {
+            if matches!(sec, Section::Standard | Section::Project | Section::Checks | Section::Fields | Section::Keys) || page::is_page(sec) {
                 section(t, ui);
             } else {
                 egui::ScrollArea::vertical().id_salt(("ecad.settings.scroll", sec.name())).auto_shrink([false, false]).show(ui, |ui| section(t, ui));

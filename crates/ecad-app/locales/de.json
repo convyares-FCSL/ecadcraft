@@ -5398,7 +5398,6 @@
     "other": "{n} Werte, nicht angezeigt"
   },
   "settings.user_fields.loose_items": "Lose Artikel",
-  "settings.user_fields.note": "Ein Feld wird angezeigt, sobald es einen Namen hat. Beim Umbenennen bleiben die Werte; ohne Namen bleiben sie verborgen erhalten. Leer in diesem Projekt: Es gilt der Name der Firma.",
   "settings.user_fields.user_field_1": "Benutzerfeld 1",
   "settings.user_fields.user_field_2": "Benutzerfeld 2",
   "settings.user_fields.user_field_3": "Benutzerfeld 3",
