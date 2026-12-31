@@ -123,9 +123,14 @@ projectprops {"sheet": "Letter"}
 
 The frame and title block are derived: a click on a frame line selects nothing and says how to change it.
 
+### Settings of the sheets
+
+**File ▸ Settings ▸ Sheets** has a tab for each subject: **Frames**, **Page types**, **References**, **Contact tables** and **Cover**. It opens at the
+tab you left it at, and what the search in Settings finds opens on its own tab. **Restore this page's defaults** is for all the tabs.
+
 ### Frames
 
-**File ▸ Settings ▸ Sheets** starts with a small picture of each frame, drawn as a page has it, with its size and its columns × rows;
+**Frames** starts with a small picture of each frame, drawn as a page has it, with its size and its columns × rows;
 **This project** is on the one your pages have. Click one to see its settings, beside a larger picture that follows what you type.
 A click changes nothing in the project.
 

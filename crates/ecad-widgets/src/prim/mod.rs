@@ -12,6 +12,8 @@
 //!
 //! [`choice_cards`]: a radio group drawn as [`ChoiceCard`]s, a title and one line each ([`choice_cards_stacked`]: always one above the other).
 //!
+//! [`fn@tabs`]: the named tabs of a page or a panel with several subjects.
+//!
 //! The [`mod@mark`] module: the status [`Mark`], a shape that carries a state beside its colour.
 //!
 //! A primitive's [`Look`] can be forced (hover, pressed, focus) so the showcase and screenshots
@@ -25,6 +27,7 @@ pub(crate) mod label;
 pub mod mark;
 pub(crate) mod row;
 pub(crate) mod segmented;
+pub(crate) mod tabs;
 
 pub use button::{Button, IconButton, Kind, button, icon_button};
 pub use choice_card::{CARD_MIN, ChoiceCard, choice_cards, choice_cards_stacked};
@@ -36,6 +39,7 @@ pub use label::{Chip, ChipResponse, KeycapSize, badge, chip, keycap, keycap_widt
 pub use mark::{Mark, mark};
 pub use row::{RowKind, RowSpec, picked, picked_bar, provisional, read_value, row};
 pub use segmented::{Segmented, SegmentedResponse, segmented};
+pub use tabs::{Tab, tabs};
 
 use crate::tokens::ui_type::TypeStyle;
 use ecad_model::palette::Color;

@@ -50,12 +50,15 @@ impl Own {
 
     /// Whether it takes the width of the page, under its words.
     pub(crate) fn wide(self) -> bool {
-        matches!(self, Own::Frames | Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::PowerGroups | Own::RevScheme)
+        matches!(
+            self,
+            Own::Frames | Own::PageTypes | Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::PowerGroups | Own::RevScheme
+        )
     }
 
     /// Whether it opens from its line, which is folded at first.
     pub(crate) fn opens(self) -> bool {
-        matches!(self, Own::PageTypes | Own::Catalogue(_))
+        matches!(self, Own::Catalogue(_))
     }
 }
 
@@ -89,11 +92,13 @@ pub struct Line {
     pub keys: &'static [&'static str],
     pub own: Option<Own>,
     pub fold: Option<Fold>,
+    /// The tab it stands on, by the message id of the tab's name, on a page with several subjects ([`tabs`]).
+    pub tab: Option<&'static str>,
 }
 
 impl Line {
     const fn new(section: Section, name: &'static str, what: &'static str) -> Line {
-        Line { section, name, what, keys: &[], own: None, fold: None }
+        Line { section, name, what, keys: &[], own: None, fold: None, tab: None }
     }
 
     const fn own(self, own: Own) -> Line {
@@ -106,6 +111,10 @@ impl Line {
 
     const fn under(self, fold: Fold) -> Line {
         Line { fold: Some(fold), ..self }
+    }
+
+    const fn tab(self, tab: &'static str) -> Line {
+        Line { tab: Some(tab), ..self }
     }
 
     /// Its name, in the language shown.
@@ -134,6 +143,18 @@ pub fn of(section: Section) -> impl Iterator<Item = &'static Line> {
     LINES.iter().filter(move |l| l.section == section)
 }
 
+/// The tabs of the page of `section`, by the message ids of their names, in the order their first lines stand; none on a page
+/// that is one list. Every line of a page with tabs names its own.
+pub fn tabs(section: Section) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for tab in of(section).filter_map(|l| l.tab) {
+        if !out.contains(&tab) {
+            out.push(tab);
+        }
+    }
+    out
+}
+
 /// The line that sets the default `key`; none for one that is set where the thing itself is edited.
 pub fn place(key: &str) -> Option<&'static Line> {
     LINES.iter().find(|l| l.holds(key))
@@ -151,27 +172,34 @@ pub fn catalogue(word: StyleCatalogue) -> Option<&'static Line> {
     LINES.iter().find(|l| l.own == Some(own))
 }
 
+/// The tabs of Sheets.
+const FRAMES: &str = "frames.frames";
+const PAGE_TYPES: &str = "settings.pages.page_types";
+const REFERENCES: &str = "commands.ribbon.references";
+const CONTACT_TABLES: &str = "settings.sheets.contact_tables";
+const COVER: &str = "generated.cover";
+
 /// Every line, page by page.
 #[rustfmt::skip]
 pub const LINES: &[Line] = &[
     // Standard.
     Line::new(Section::Standard, "printed.language", "settings.line.drawing_language.what").keys(&["print.language"]),
     // Sheets.
-    Line::new(Section::Sheets, "settings.frames.frame_and_sheet", "settings.frames.what").own(Own::Frames).keys(&["print.frame.style"]),
-    Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]),
-    Line::new(Section::Sheets, "settings.line.arrow_symbol", "settings.line.arrow_symbol.what").keys(&["continuation.symbol"]),
-    Line::new(Section::Sheets, "settings.line.other_ends", "settings.line.other_ends.what").keys(&["continuation.places.max"]),
-    Line::new(Section::Sheets, "inspector.layout_tab.contact_table", "settings.line.contact_table.what").own(Own::ContactTable),
-    Line::new(Section::Sheets, "settings.line.contacts_listed", "settings.line.contacts_listed.what").keys(&["print.contact_table_rows"]),
-    Line::new(Section::Sheets, "settings.line.contact_descriptions", "settings.line.contact_descriptions.what").keys(&["print.contact_table_descriptions"]),
-    Line::new(Section::Sheets, "settings.pages.page_types", "settings.line.page_types.what").own(Own::PageTypes),
-    Line::new(Section::Sheets, "settings.line.cover_heading", "settings.line.cover_heading.what").keys(&["front.cover.heading"]),
-    Line::new(Section::Sheets, "settings.line.cover_shows", "settings.line.cover_shows.what").keys(&["front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags", "front.cover.customer_site"]),
-    Line::new(Section::Sheets, "settings.line.reference_spacing", "settings.line.reference_spacing.what").keys(&["continuation.reference.gap", "continuation.caption.run_gap", "continuation.caption.gap", "continuation.caption.tick"]).under(Fold::More),
-    Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).under(Fold::More),
-    Line::new(Section::Sheets, "settings.defaults.contact_table_gap", "settings.line.contact_table_gap.what").keys(&["print.contact_table_gap"]).under(Fold::More),
-    Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes),
-    Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes),
+    Line::new(Section::Sheets, "settings.frames.frame_and_sheet", "settings.frames.what").own(Own::Frames).keys(&["print.frame.style"]).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.pages.page_types", "settings.line.page_types.what").own(Own::PageTypes).tab(PAGE_TYPES),
+    Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]).tab(REFERENCES),
+    Line::new(Section::Sheets, "settings.line.arrow_symbol", "settings.line.arrow_symbol.what").keys(&["continuation.symbol"]).tab(REFERENCES),
+    Line::new(Section::Sheets, "settings.line.other_ends", "settings.line.other_ends.what").keys(&["continuation.places.max"]).tab(REFERENCES),
+    Line::new(Section::Sheets, "settings.line.reference_spacing", "settings.line.reference_spacing.what").keys(&["continuation.reference.gap", "continuation.caption.run_gap", "continuation.caption.gap", "continuation.caption.tick"]).tab(REFERENCES),
+    Line::new(Section::Sheets, "inspector.layout_tab.contact_table", "settings.line.contact_table.what").own(Own::ContactTable).tab(CONTACT_TABLES),
+    Line::new(Section::Sheets, "settings.line.contacts_listed", "settings.line.contacts_listed.what").keys(&["print.contact_table_rows"]).tab(CONTACT_TABLES),
+    Line::new(Section::Sheets, "settings.line.contact_descriptions", "settings.line.contact_descriptions.what").keys(&["print.contact_table_descriptions"]).tab(CONTACT_TABLES),
+    Line::new(Section::Sheets, "settings.defaults.contact_table_gap", "settings.line.contact_table_gap.what").keys(&["print.contact_table_gap"]).tab(CONTACT_TABLES),
+    Line::new(Section::Sheets, "settings.line.cover_heading", "settings.line.cover_heading.what").keys(&["front.cover.heading"]).tab(COVER),
+    Line::new(Section::Sheets, "settings.line.cover_shows", "settings.line.cover_shows.what").keys(&["front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags", "front.cover.customer_site"]).tab(COVER),
+    Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes).tab(COVER),
     // Text and tags.
     Line::new(Section::Text, "settings.line.at_symbol", "settings.line.at_symbol.what").keys(&["text.tag.show", "text.point_label.show", "text.description.show", "text.manufacturer_part_no.show", "text.manufacturer.show", "text.device_location.show", "text.function.show", "text.user_1.show", "text.user_2.show", "text.user_3.show", "text.user_4.show", "text.user_5.show"]),
     Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(&["text.font", "text.continuation_name.show", "text.reference.show", "text.continuation_caption.show", "text.location.show", "text.wire_label.show", "text.table_header.show", "text.channel_number.show", "text.cable_length.show"]),

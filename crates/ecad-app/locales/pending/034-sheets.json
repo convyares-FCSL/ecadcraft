@@ -25,7 +25,10 @@
       "other": "Used for the project, {n} pages change to this frame, and new pages get it. One undo takes it back."
     },
     "settings.frames.what": "The frame round each page: its paper, columns and rows, margins, border, line weights and title block. Click one to see it and change it.",
+    "settings.restore.all_tabs": "{page}, on all of its tabs",
+    "settings.restore.hover_tabs": "Takes off what this project sets on all the tabs of this page, so that the standard's values show. It says first what changes.",
     "settings.sheets.as_the_title_block": "As the title block's",
+    "settings.sheets.contact_tables": "Contact tables",
     "settings.sheets.revisions_page_columns_hint": "The revisions page's own columns, written as the title block's. Left empty, the page has the title block's columns.",
     "title_blocks.uses.project": "The project gives it to its pages.",
     "title_blocks.uses.standard": "The standard gives it to its pages."
@@ -56,7 +59,10 @@
       "other": "Pris pour le projet, {n} pages passent à ce cadre, et les nouvelles pages l'ont. Une annulation le reprend."
     },
     "settings.frames.what": "Le cadre autour de chaque page : son papier, ses colonnes et lignes, ses marges, sa bordure, ses traits et son cartouche. Cliquez sur un cadre pour le voir et le modifier.",
+    "settings.restore.all_tabs": "{page}, dans tous ses onglets",
+    "settings.restore.hover_tabs": "Retire ce que ce projet règle dans tous les onglets de cette page ; les valeurs du standard s'affichent alors. Les changements sont annoncés d'abord.",
     "settings.sheets.as_the_title_block": "Comme dans le cartouche",
+    "settings.sheets.contact_tables": "Tableaux des contacts",
     "settings.sheets.revisions_page_columns_hint": "Les colonnes propres à la page des révisions, écrites comme celles du cartouche. Vide, la page a les colonnes du cartouche.",
     "title_blocks.uses.project": "Le projet le donne à ses pages.",
     "title_blocks.uses.standard": "Le standard le donne à ses pages."
@@ -87,7 +93,10 @@
       "other": "Für das Projekt genommen, wechseln {n} Seiten zu diesem Rahmen, und neue Seiten bekommen ihn. Einmal Rückgängig nimmt es zurück."
     },
     "settings.frames.what": "Der Rahmen um jede Seite: Papier, Spalten und Zeilen, Ränder, Randlinie, Linienstärken und Schriftfeld. Ein Klick auf einen Rahmen zeigt ihn und was sich ändern lässt.",
+    "settings.restore.all_tabs": "{page}, in allen Registern",
+    "settings.restore.hover_tabs": "Entfernt, was dieses Projekt in allen Registern dieser Seite einstellt; dann gelten die Werte des Standards. Vorher wird gesagt, was sich ändert.",
     "settings.sheets.as_the_title_block": "Wie im Schriftfeld",
+    "settings.sheets.contact_tables": "Kontakttabellen",
     "settings.sheets.revisions_page_columns_hint": "Die eigenen Spalten der Revisionsseite, geschrieben wie die des Schriftfelds. Leer hat die Seite die Spalten des Schriftfelds.",
     "title_blocks.uses.project": "Das Projekt gibt es seinen Seiten.",
     "title_blocks.uses.standard": "Der Standard gibt es seinen Seiten."

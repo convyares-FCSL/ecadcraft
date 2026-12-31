@@ -68,7 +68,14 @@ impl App {
             Err(why) => self.dialogs.notice = Some(why),
             Ok(r) if !r.changed => self.dialogs.notice = Some(tr!("settings.restore.nothing").to_string()),
             Ok(r) => {
-                let mut lines = vec![tr!("settings.restore.what", page = section.label().to_string())];
+                let mut lines = vec![tr!(
+                    "settings.restore.what",
+                    page = if lines::tabs(section).is_empty() {
+                        section.label().to_string()
+                    } else {
+                        tr!("settings.restore.all_tabs", page = section.label().to_string())
+                    }
+                )];
                 lines.extend(r.restored.iter().map(|r| self.restored_words(r)));
                 lines.push(tr!("panels.delete.undo").to_string());
                 self.ask_with(lines, Act::Restore(Box::new(params)));

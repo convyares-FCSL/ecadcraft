@@ -560,7 +560,8 @@ fn restore_button(t: &mut App, ui: &mut egui::Ui, head: Rect) -> f32 {
         if on && r.clicked() {
             later::restore_all(ui.ctx());
         }
-    } else if r.on_hover_text(tr!("settings.restore.hover")).clicked() {
+    } else if r.on_hover_text(if lines::tabs(sec).is_empty() { tr!("settings.restore.hover") } else { tr!("settings.restore.hover_tabs") }).clicked()
+    {
         t.ask_restore(sec);
     }
     left

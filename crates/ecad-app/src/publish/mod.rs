@@ -912,24 +912,15 @@ impl App {
         ui.painter().hline(head.x_range(), head.bottom() - 0.5, line);
         let mut dxf = self.publish.dxf;
         // PDF and DXF as tabs: the one shown is underlined in the accent.
-        let mut x = head.left() + space::L;
-        for (i, words) in ["PDF", "DXF"].into_iter().enumerate() {
-            let w = bar::text_width(ui, words, ui_type::BODY_EMPHASIS) + 2.0 * space::M;
-            let r = Rect::from_min_max(pos2(x, head.top()), pos2(x + w, head.bottom()));
-            x = r.right() + space::XS;
-            let on = (i == 1) == dxf;
-            let resp = ui.interact(r, egui::Id::unique(("publish.format", i)), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, words));
-            ecad_widgets::prim::author_id(&resp, &format!("{FORMAT}.{}", words.to_lowercase()));
-            let ink = if on { s.text } else { s.text_2 };
-            bar::text_at(ui, r.left() + space::M, r.center().y, words, if on { ui_type::BODY_EMPHASIS } else { ui_type::BODY }, c32(ink));
-            if on {
-                ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, c32(s.accent)));
-            }
-            if resp.clicked() {
+        let words = ["PDF", "DXF"];
+        let ids = words.map(|w| format!("{FORMAT}.{}", w.to_lowercase()));
+        let tabs: Vec<ecad_widgets::prim::Tab<'_>> = ids.iter().map(String::as_str).zip(words).collect();
+        let at = Rect::from_min_max(pos2(head.left() + space::L, head.top()), head.max);
+        ui.scope_builder(egui::UiBuilder::new().id_salt("publish.format").max_rect(at), |ui| {
+            if let Some(i) = ecad_widgets::prim::tabs(ui, HEAD_H, &tabs, usize::from(dxf)) {
                 dxf = i == 1;
             }
-        }
+        });
         let pending = self
             .project
             .clone()
