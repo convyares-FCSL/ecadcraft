@@ -315,7 +315,7 @@ fn the_fixed_row_of_a_panel_layout() {
     let (row, panel) = of("Modify");
     assert_eq!(row, "Move, Copy, Array on panel, Rotate");
     assert!(panel.starts_with("Mirror X, Mirror Y, Edit, Close up") && !panel.contains("Tidy wires"), "{panel}");
-    assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "In Panels, Delete enclosure"));
+    assert_eq!(of("This panel"), ("Drawing from 3D, Other views", "New page, In Panels, Delete enclosure"));
 }
 
 /// No tab offers Split: nothing in the half it opened could close it.

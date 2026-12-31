@@ -132,7 +132,8 @@ fn the_screens_shown_in_french_and_german_leave_no_english_message_untranslated(
         h.get_by_label(&shown(ecad_app::shell::title_bar::FILE_MENU)).click();
         h.run_steps(3);
         seen.push(("project menu", english_left(&mut h, language)));
-        h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None));
+        // Opened in the language of the frame, as the app opens it.
+        text::scope(language, || h.state_mut().open_new_page(ecad_app::pages::new_page::At::Folder(None)));
         h.run_steps(3);
         seen.push(("New page", english_left(&mut h, language)));
         h.state_mut().dialogs.new_page = None;
