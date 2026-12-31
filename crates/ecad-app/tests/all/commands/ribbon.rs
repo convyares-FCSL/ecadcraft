@@ -226,8 +226,9 @@ fn what_stands_on_each_list() {
             Tab::Cards,
             &[
                 ("Node", "Add node, Duplicate, Delete, Add to project, Go to, Import, Export", "Addresses"),
-                ("Slot", "Add slot, Duplicate, Delete, Add to project, Go to, Import, Export", "On panel"),
-                ("Channels", "Not used, Make PLC variables", ""),
+                ("Slot", "Add slot, Duplicate, Delete, Add to project, Import, Export", "Go to, On panel"),
+                ("Channels", "Make PLC variables", "Not used"),
+                ("simulation.plc.link", "simulation.plc.setup, commands.actions.connect", ""),
                 COLUMNS,
                 ("Report", "Labels", ""),
             ],

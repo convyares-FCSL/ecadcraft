@@ -101,7 +101,7 @@ impl App {
                 }
                 format!("{ID}.{}.network", count(self))
             }
-            (PlcRun::Connect, Some(i)) => {
+            (PlcRun::NetworkCable, Some(i)) => {
                 // The first port with no cable, else the first; with no port named, where they are typed.
                 let port = self.read_doc(|doc| {
                     let ports = &network::connections(doc, device).get(i)?.ports;

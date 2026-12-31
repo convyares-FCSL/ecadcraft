@@ -623,7 +623,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The rows picked and shown, as cells for the clipboard; `None` with none picked.
     fn cells<S: TableSource<Key = K>>(&self, ctx: &egui::Context, src: &S) -> Option<export::Export> {
         let keys = self.selection.in_order(&self.view.visible_keys());
-        let columns: Vec<Column> = self.exported(src).into_iter().filter(|c| !c.title.is_empty()).collect();
+        let columns: Vec<Column> = self.exported(src);
         let headings: Vec<&str> = columns.iter().map(|c| crate::i18n::t(ctx, if c.long.is_empty() { &c.title } else { c.long })).collect();
         (!keys.is_empty()).then(|| export::Export::Cells(export::cells(src, &columns, &headings, &keys, self.view.words()), keys.len()))
     }

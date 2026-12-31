@@ -310,7 +310,7 @@ pub(super) fn set(thing: Thing, to: f64) -> Act {
 }
 
 /// A number as a person types it, with a comma or a point. `None`: it is none.
-pub(super) fn read_number(text: &str) -> Option<f64> {
+pub(crate) fn read_number(text: &str) -> Option<f64> {
     text.trim().replace(',', ".").parse().ok().filter(|x: &f64| x.is_finite())
 }
 

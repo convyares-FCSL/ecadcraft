@@ -63,7 +63,7 @@ impl App {
             SimulationRun::Pause => s.is_on && !s.now.is_running,
             SimulationRun::Cut => s.is_cutting,
             SimulationRun::SupplyLost => s.sources || s.bar.said.sources.iter().any(|(_, _, there)| !there),
-            SimulationRun::Speed => s.speeds || s.speed != 1.0 || s.plc.matched_speed().is_some(),
+            SimulationRun::Speed => s.speeds || s.speed != 1.0 || self.plc_link.matched_speed().is_some(),
             SimulationRun::Flow => s.shows.flow,
             SimulationRun::Potentials => s.shows.potentials,
             SimulationRun::Figures => s.shows.figures,
@@ -171,7 +171,7 @@ impl App {
 
     /// What stands on the button that does `run` in place of its name: on **Speed** how fast the circuit goes with the PLC.
     pub(crate) fn simulation_label(&self, run: Run) -> Option<String> {
-        let speed = self.simulation.plc.matched_speed().filter(|_| run == SPEED)?;
+        let speed = self.plc_link.matched_speed().filter(|_| run == SPEED)?;
         Some(words::speed((speed * 100.0).round() / 100.0))
     }
 
@@ -187,7 +187,7 @@ impl App {
             .show(|ui| {
                 ecad_widgets::prim::caption(ui, tr!("simulation.speed_how"));
                 for speed in SPEEDS {
-                    let is_set = self.simulation.speed == speed && self.simulation.plc.matched_speed().is_none();
+                    let is_set = self.simulation.speed == speed && self.plc_link.matched_speed().is_none();
                     if ecad_widgets::prim::Radio::new(is_set, &words::speed(speed)).show(ui).clicked() {
                         set = Some(speed);
                     }

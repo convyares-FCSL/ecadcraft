@@ -35,7 +35,7 @@ pub use draw::ReportPageRun;
 pub use library::{ImagesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
 pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
 pub use panels::{DetailPart, LabelRun, ManageRun, PanelsRun};
-pub use plc::{IO_LIST_ON_PAGE, PlcRun};
+pub use plc::{IO_LIST_ON_PAGE, PLC_JOINED, PlcRun};
 pub use release::{PublishRun, RevisionRun};
 pub use simulation::{LIVE_JOINED, MANAGE_PLC, MANAGE_PLC_JOINED, MANAGE_RESULTS, MANAGE_SETTINGS, PlcLinkRun, SimulationRun};
 pub use terminals::{TerminalsPart, TerminalsRun};

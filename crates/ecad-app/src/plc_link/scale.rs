@@ -49,7 +49,7 @@ impl Scaling {
 
 impl App {
     pub(super) fn scale_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut scaling) = self.simulation.plc.scaling.take() else { return };
+        let Some(mut scaling) = self.plc_link.scaling.take() else { return };
         let read = scaling.read();
         let title = tr!("simulation.plc.scale.title", name = scaling.name.clone());
         let shown = Dialog::new(egui::Id::unique(DIALOG), &title, DIALOG).small().show(
@@ -85,7 +85,7 @@ impl App {
             ((true, _), Some(scale)) => self.keep_plc(|kept| kept.set_scale(&scaling.id, Some(scale))),
             ((_, true), _) => self.keep_plc(|kept| kept.set_scale(&scaling.id, None)),
             ((_, false), _) if shown.closed => {}
-            ((_, false), _) => self.simulation.plc.scaling = Some(scaling),
+            ((_, false), _) => self.plc_link.scaling = Some(scaling),
         }
     }
 }

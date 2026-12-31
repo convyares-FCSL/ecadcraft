@@ -229,16 +229,18 @@ fn every_list_s_ribbon_keeps_its_own_buttons_in_view() {
         };
         for g in groups {
             for b in g.buttons {
-                let mut found = on_screen(&h, b.label);
+                // A label can be the id of a message.
+                let label = ecad_app::text::label(b.label);
+                let mut found = on_screen(&h, label);
                 if !found && b.stand != ecad_app::commands::ribbon::Stand::Row {
                     h.state_mut().ribbon.open = Some(g.caption);
                     h.run_steps(3);
-                    found = on_screen(&h, b.label);
+                    found = on_screen(&h, label);
                     h.state_mut().ribbon.open = None;
                     h.run_steps(3);
                 }
                 if !found {
-                    missing.push((list, b.label));
+                    missing.push((list, label));
                 }
             }
         }

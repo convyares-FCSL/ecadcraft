@@ -1,6 +1,6 @@
 //! The line over the page of a trial: that it runs and since when, how fast it really goes where the computer can't keep up, what went wrong and why, what nothing feeds with a field for the
 //! supply, what is dead because nothing says what a device does, that every breaker is off, how a test goes, and what a click does. The supply that
-//! the window gave is said there too, and how the link to a PLC stands ([`super::plc_link`]).
+//! the window gave is said there too, and how the link to a PLC stands ([`crate::plc_link`]).
 
 use ecad_electrical::checks::Severity;
 use ecad_engine::Project;
@@ -18,10 +18,10 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, RichText, pos2, vec2};
 
 use super::paint::is_strong;
-use super::plc_link::LEAVES;
 use super::stands::Stands;
 use super::{check, words};
 use crate::commands::ribbon::SimulationRun;
+use crate::plc_link::LEAVES;
 use crate::shell::app::App;
 use crate::shell::cards::Card;
 
@@ -301,7 +301,7 @@ impl App {
             ui.set_min_width(TIME_W);
             words(ui, &format!("{:.1} s", self.simulation.now.ms as f64 / 1000.0), ui_type::BODY, s.text_2);
         });
-        let speed = self.simulation.plc.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
+        let speed = self.plc_link.matched_speed().map_or(self.simulation.speed, |speed| (speed * 100.0).round() / 100.0);
         if let Some(goes) = self.simulation.now.lags {
             let says = tr!("simulation.line.lags", goes = words::speed(rough(goes)), speed = words::speed(speed));
             words(ui, &says, ui_type::BODY_EMPHASIS, s.text).on_hover_text(tr!("simulation.line.lags_how"));

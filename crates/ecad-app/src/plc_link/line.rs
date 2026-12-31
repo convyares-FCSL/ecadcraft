@@ -15,6 +15,7 @@ use eframe::egui::{self, Rect, RichText, vec2};
 
 use super::{PlcLink, Tally, words};
 use crate::commands::ribbon::PlcLinkRun;
+use crate::shell::Tab;
 use crate::shell::app::App;
 
 /// The stable ids of what is said, and of the strips under the line.
@@ -174,50 +175,68 @@ pub(super) fn head(ui: &mut egui::Ui, stand: &Stand) -> egui::Response {
     frame.show(ui, |ui| ui.add(egui::Label::new(RichText::new(&stand.head).font(font).color(ground)).truncate())).inner
 }
 
-/// A strip in `tone` at `place`, with `says` and after it `how`. Which of `buttons` was pressed, and the cross after them.
-fn strip(ctx: &egui::Context, id: &'static str, place: Rect, tone: Tone, [says, how]: [&str; 2], buttons: &[&str]) -> Option<usize> {
-    let s = ecad_widgets::SHELL;
-    let c32 = ecad_widgets::color;
-    let mut pressed = None;
-    egui::Area::new(egui::Id::unique(id)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false).show(ctx, |ui| {
+/// What a strip says: its words in `tone`, and after them how. Its buttons, and whether a cross puts it away.
+struct Strip<'a> {
+    tone: Tone,
+    says: &'a str,
+    how: &'a str,
+    /// All that `how` stands for, under the pointer.
+    whole: &'a str,
+    buttons: &'a [&'a str],
+    has_cross: bool,
+}
+
+impl Strip<'_> {
+    /// Drawn at `place`. Which of its buttons was pressed, and the cross after them.
+    fn show(&self, ui: &mut egui::Ui, place: Rect) -> Option<usize> {
+        let s = ecad_widgets::SHELL;
+        let c32 = ecad_widgets::color;
+        let mut pressed = None;
         let corner = ecad_widgets::style::corner(radius::TILE);
-        ui.painter().add(ecad_widgets::style::shadow().as_shape(place, corner));
-        let edge = egui::Stroke::new(line::HAIRLINE_PX, c32(tone.text()));
-        ui.painter().rect(place, corner, c32(tone.ground().over(s.panel)), edge, egui::StrokeKind::Inside);
-        ui.allocate_rect(place, egui::Sense::hover());
+        let edge = egui::Stroke::new(line::HAIRLINE_PX, c32(self.tone.text()));
+        ui.painter().rect(place, corner, c32(self.tone.ground().over(s.panel)), edge, egui::StrokeKind::Inside);
         let row = place.shrink2(vec2(space::L, space::XXS));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
         ui.set_clip_rect(place);
         ui.spacing_mut().item_spacing.x = space::M;
-        if ui.add(IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
-            pressed = Some(buttons.len());
+        if self.has_cross && ui.add(IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
+            pressed = Some(self.buttons.len());
         }
-        for (at, words) in buttons.iter().enumerate().rev() {
+        for (at, words) in self.buttons.iter().enumerate().rev() {
             if ui.add(Button::new(words).small()).clicked() {
                 pressed = Some(at);
             }
         }
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             let font = |ui: &egui::Ui, style| ecad_widgets::fonts::font(ui.ctx(), style);
-            let says = RichText::new(says).font(font(ui, ui_type::BODY_EMPHASIS)).color(c32(tone.text()));
-            ui.add(egui::Label::new(says));
-            let how = RichText::new(how).font(font(ui, ui_type::BODY)).color(c32(s.text));
-            ui.add(egui::Label::new(how).truncate());
+            let says = RichText::new(self.says).font(font(ui, ui_type::BODY_EMPHASIS)).color(c32(self.tone.text()));
+            ui.add(egui::Label::new(says).truncate());
+            let how = RichText::new(self.how).font(font(ui, ui_type::BODY)).color(c32(s.text));
+            let how = ui.add(egui::Label::new(how).truncate());
+            if !self.whole.is_empty() {
+                how.on_hover_text(self.whole);
+            }
         });
-    });
-    pressed
+        pressed
+    }
+
+    /// The same over the page, with a shadow.
+    fn float(&self, ctx: &egui::Context, id: &'static str, place: Rect) -> Option<usize> {
+        let area = egui::Area::new(egui::Id::unique(id)).order(egui::Order::Middle).fixed_pos(place.min).constrain(false);
+        let shown = area.show(ctx, |ui| {
+            ui.painter().add(ecad_widgets::style::shadow().as_shape(place, ecad_widgets::style::corner(radius::TILE)));
+            ui.allocate_rect(place, egui::Sense::hover());
+            self.show(ui, place)
+        });
+        shown.inner
+    }
 }
 
 impl App {
-    /// Whether what goes on in the trial goes over a link.
-    pub(super) fn is_trial_going(&self) -> bool {
-        self.simulation.now.is_running && !self.simulation.now.is_testing
-    }
-
     /// Says in the line over the page how the PLC stands. `most`: the width it may take. Whether it said something.
-    pub(in crate::simulation) fn plc_words(&mut self, ui: &mut egui::Ui, most: f32) -> bool {
-        let plc = &self.simulation.plc;
-        let Some(stand) = plc.stand(self.is_trial_going(), self.simulation.now.lags) else { return false };
+    pub(crate) fn plc_words(&mut self, ui: &mut egui::Ui, most: f32) -> bool {
+        let plc = &self.plc_link;
+        let Some(stand) = plc.stand(self.is_trial_going(), self.trial_lags()) else { return false };
         let has_failed = !plc.is_held && matches!(plc.ending.as_ref().and_then(Ending::how), Some(End::NotPutBack(_)));
         let whole = stand.whole();
         let most = if stand.can_match { (most - BUTTON_W).max(0.0) } else { most };
@@ -243,13 +262,13 @@ impl App {
             self.match_names_by_hand(None);
         }
         if has_failed && ui.add(IconButton::new(Icon::Close, tr!("simulation.line.dead_read"))).clicked() {
-            self.simulation.plc.ending = None;
+            self.plc_link.ending = None;
         }
         true
     }
 
     /// Under the line over the page at `line`: what **Connect** matched, and that the PLC runs far too slowly, each until the person has read it.
-    pub(in crate::simulation) fn plc_strips(&mut self, ctx: &egui::Context, line: Rect) {
+    pub(crate) fn plc_strips(&mut self, ctx: &egui::Context, line: Rect) {
         let mut place = line.translate(vec2(0.0, line.height() + space::XS));
         // What was refused stands there first.
         let refused = ctx.memory(|m| m.area_rect(egui::Id::unique("ecad.shell.intent")));
@@ -257,37 +276,155 @@ impl App {
         {
             place = place.translate(vec2(0.0, refused.bottom() + space::S - place.top()));
         }
-        if let Some(count) = self.simulation.plc.notice.as_ref().map(|notice| notice.count) {
+        if let Some(count) = self.plc_link.notice.as_ref().map(|notice| notice.given.len()) {
             let says = tr!("simulation.plc.matched_now", n = count);
             // While it is live the names stay as they are.
-            let undo = (!self.simulation.plc.is_joined()).then(|| tr!("simulation.plc.undo"));
+            let undo = (!self.plc_link.is_joined()).then(|| tr!("simulation.plc.undo"));
             let buttons: Vec<&str> = undo.into_iter().chain([tr!("simulation.plc.show")]).collect();
             let show = buttons.len() - 1;
-            match strip(ctx, MATCHED, place, Tone::Neutral, [&says, ""], &buttons) {
+            match (Strip { tone: Tone::Neutral, says: &says, how: "", whole: "", buttons: &buttons, has_cross: true }).float(ctx, MATCHED, place) {
                 Some(at) if at < show => self.undo_matching(),
                 Some(at) if at == show => {
-                    self.simulation.plc.notice = None;
+                    self.plc_link.notice = None;
                     self.show_plc_names();
                 }
-                Some(_) => self.simulation.plc.notice = None,
+                Some(_) => self.plc_link.notice = None,
                 None => {}
             }
             ecad_widgets::live::announce_new(ctx, MATCHED, &says);
             place = place.translate(vec2(0.0, place.height() + space::XS));
         }
-        let plc = &self.simulation.plc;
+        let plc = &self.plc_link;
         let slow = plc.status.as_ref().filter(|status| !status.is_matching_speed && !plc.read_slow).and_then(|status| status.pace);
         let Some(pace) = slow.filter(|pace| pace.is_slow) else { return };
         let percent = (pace.speed * 100.0).round();
         let says = tr!("simulation.plc.slow", percent = percent.to_string());
-        match strip(ctx, SLOW, place, Tone::Warning, [&says, tr!("simulation.plc.slow_how")], &[tr!("simulation.plc.match_speed")]) {
+        let (how, buttons) = (tr!("simulation.plc.slow_how"), [tr!("simulation.plc.match_speed")]);
+        let strip = Strip { tone: Tone::Warning, says: &says, how, whole: "", buttons: &buttons, has_cross: true };
+        match strip.float(ctx, SLOW, place) {
             Some(0) => self.run_of_plc(PlcLinkRun::MatchSpeed),
-            Some(_) => self.simulation.plc.read_slow = true,
+            Some(_) => self.plc_link.read_slow = true,
             None => {}
         }
         ecad_widgets::live::announce_new(ctx, SLOW, tr!("simulation.plc.slow_how"));
     }
 }
 
+/// What a line over the lists of the PLC workspace says.
+struct Said {
+    says: String,
+    how: String,
+    tone: Tone,
+}
+
+impl PlcLink {
+    /// How the PLC stands for the lists of the PLC workspace. `None`: none is connected, and none was let go just now.
+    fn stand_of_lists(&self) -> Option<Said> {
+        if !self.is_there() {
+            let stand = self.stand(false, None).filter(|_| self.connection.is_some() || self.ending.is_some())?;
+            return Some(Said { says: stand.head, how: stand.more, tone: stand.tone });
+        }
+        let names = self.seen.as_ref().and_then(|seen| seen.names.as_ref()).map_or(0, |names| names.len());
+        let says = tr!("simulation.plc.lists.connected", n = names);
+        // The names are made ready to look up in a moment.
+        let Some(listed) = &self.listed else { return Some(Said { says, how: String::new(), tone: Tone::Neutral }) };
+        let super::listed::Tally { named, missing, unfit } = listed.tally;
+        let mut how = Vec::new();
+        if missing > 0 {
+            how.push(tr!("simulation.plc.lists.missing", n = missing, of = named.to_string()));
+        }
+        if unfit > 0 {
+            how.push(tr!("simulation.plc.lists.unfit", n = unfit));
+        }
+        if named == 0 {
+            how.push(tr!("simulation.plc.lists.none_named").to_owned());
+        } else if how.is_empty() {
+            how.push(tr!("simulation.plc.lists.all_there", n = named));
+        }
+        if self.is_held {
+            how.push(tr!("simulation.plc.line.values_stay").to_owned());
+        }
+        let tone = if missing + unfit > 0 { Tone::Warning } else { Tone::Neutral };
+        Some(Said { says, how: how.join("  "), tone })
+    }
+}
+
+impl App {
+    /// Over the lists of the PLC workspace, at the top of `room`: how the PLC stands and how many names it does not have, and what **Connect** matched.
+    /// The room left under it, which is all of it while no PLC is connected.
+    pub(crate) fn plc_lines_over_lists(&mut self, ui: &mut egui::Ui, room: Rect) -> Rect {
+        let said = self.plc_link.stand_of_lists();
+        if said.is_none() && self.plc_link.notice.is_none() {
+            return room;
+        }
+        let line = room.with_max_y(room.top() + size::CONTROL + 2.0 * space::XS);
+        // Side by side: the lists under them stay where they are when what was matched is read.
+        let half = (line.width() - space::M) / 2.0;
+        let place = if self.plc_link.notice.is_some() { line.with_max_x(line.left() + half) } else { line };
+        if let Some(said) = said {
+            let is_wrong = self.plc_link.listed.as_ref().is_some_and(|listed| listed.next_wrong(None).is_some()) && self.plc_link.is_there();
+            let match_names = [tr!("simulation.plc.match_names")];
+            let buttons = if is_wrong { &match_names[..] } else { &[] };
+            let has_failed = !self.plc_link.is_held && matches!(self.plc_link.ending.as_ref().and_then(Ending::how), Some(End::NotPutBack(_)));
+            let whole = format!("{} {}", said.says, said.how);
+            let strip = Strip { tone: said.tone, says: &said.says, how: &said.how, whole: &whole, buttons, has_cross: has_failed };
+            match strip.show(ui, place) {
+                Some(at) if at < buttons.len() => self.edit_next_wrong(),
+                Some(_) => self.plc_link.ending = None,
+                None => {}
+            }
+        }
+        if let Some(notice) = &self.plc_link.notice {
+            let says = tr!("simulation.plc.matched_now", n = notice.given.len());
+            let one = |given: &super::matching::Given| format!("{} {}", given.called, given.variable);
+            let some = notice.given.iter().take(NAMED).map(one).collect::<Vec<_>>().join(", ");
+            let more = notice.given.len().saturating_sub(NAMED);
+            let some = if more > 0 { tr!("simulation.plc.lists.and_more", names = some, n = more) } else { some };
+            let how = tr!("simulation.plc.lists.filled_in", names = some);
+            let whole = notice.given.iter().map(one).collect::<Vec<_>>().join("\n");
+            let buttons = [tr!("simulation.plc.undo"), tr!("simulation.plc.show")];
+            let strip = Strip { tone: Tone::Neutral, says: &says, how: &how, whole: &whole, buttons: &buttons, has_cross: true };
+            match strip.show(ui, line.with_min_x(line.right() - half)) {
+                Some(0) => self.undo_matching(),
+                Some(1) => self.show_next_given(),
+                Some(_) => self.plc_link.notice = None,
+                None => {}
+            }
+            ecad_widgets::live::announce_new(ui.ctx(), MATCHED, &format!("{says}. {how}"));
+        }
+        room.with_min_y(line.bottom() + space::M)
+    }
+
+    /// Stores the variable that was picked or typed in the I/O list.
+    pub(crate) fn name_in_list(&mut self, list: crate::shell::ListsView, named: crate::reports::plain_list::Named) {
+        let done = self.name_channel_at(named.channel, &named.variable);
+        if let (Err(why), Some(list)) = (done, self.dialogs.reports.as_mut().and_then(|r| r.plain_mut(list))) {
+            list.refuse_named(named.row, why.to_string());
+        }
+    }
+
+    /// Opens the list of the next channel whose variable is not right, after the one picked.
+    fn edit_next_wrong(&mut self) {
+        let picked = self.dialogs.reports.as_ref().and_then(|r| r.io.picked_channel()).map(|row| (row.slot, row.index));
+        let Some((slot, index)) = self.plc_link.listed.as_ref().and_then(|listed| listed.next_wrong(picked)) else { return };
+        self.shell.state.set_tab(Tab::Cards);
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.io.edit_variable(slot, index);
+        }
+    }
+
+    /// Goes to the next channel that **Connect** gave a variable to.
+    fn show_next_given(&mut self) {
+        let Some(notice) = &mut self.plc_link.notice else { return };
+        let given = notice.given.get(notice.next).and_then(|given| super::listed::key_of(&given.id));
+        notice.next = (notice.next + 1).checked_rem(notice.given.len()).unwrap_or(0);
+        let Some((slot, index)) = given else { return };
+        self.shell.state.set_tab(Tab::Cards);
+        if let Some(r) = self.dialogs.reports.as_mut() {
+            r.io.show_channel(slot, index);
+        }
+    }
+}
+
 /// The least room that the words of the link leave to what else the line says.
-pub(in crate::simulation) const LEAVES: f32 = 12.0 * size::CONTROL;
+pub(crate) const LEAVES: f32 = 12.0 * size::CONTROL;
