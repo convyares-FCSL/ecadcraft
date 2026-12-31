@@ -75,6 +75,8 @@ pub enum PositionEdit {
     /// The plan no longer starts a sheet at it.
     #[serde(rename = "same_sheet")]
     SameSheet,
+    /// It takes the values `user` in its user fields.
+    Fields,
 }
 
 /// A strip's positions: each label with its type, and whether it is drawn.
@@ -458,6 +460,26 @@ fn plan_sheet(device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, 
     Ok(Plan { ops, label, message: format!("{tag}:{a} {words}."), position: Some(a), lines: Vec::new() })
 }
 
+/// Set the user fields `given` of the positions `at` of strip `c`.
+fn plan_fields(
+    doc: &Document, device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, at: &[String], given: &crate::user_fields::Given,
+) -> Result<Plan, CmdError> {
+    let tag = &held.tag;
+    if at.is_empty() || given.is_empty() {
+        return Err(CmdError::input("Name the positions with `at` and their values with `user`."));
+    }
+    let mut strip = typed.clone();
+    for a in at {
+        let block = strip.block_mut(a).ok_or_else(|| CmdError::refused(format!("{tag} has no position {a}.")))?;
+        crate::user_fields::set_all(doc, ecad_model::objects::fields::Object::TerminalBlock, &mut block.user, given)?;
+    }
+    let after = Device { device_type: ecad_model::DeviceType::TerminalStrip(strip), ..device.clone() };
+    let ops = if after == *device { Vec::new() } else { vec![Op::ModifyDevice { id: c, before: device.clone(), after }] };
+    let what = format!("{tag}:{}", at.join(", "));
+    let message = if ops.is_empty() { format!("{what} has those values already.") } else { format!("Set the user fields of {what}.") };
+    Ok(Plan { ops, label: format!("User fields of {what}"), message, position: at.first().cloned(), lines: Vec::new() })
+}
+
 /// Plan `stripposition`.
 ///
 /// # Errors
@@ -465,7 +487,7 @@ fn plan_sheet(device: &Device, c: DeviceId, typed: &TerminalStrip, held: &Held, 
 #[allow(clippy::too_many_arguments)]
 fn plan_position(
     doc: &Document, ids: &mut IdAllocator, c: DeviceId, edit: PositionEdit, at: &[String], to: Option<&str>, level: Option<u32>,
-    ty: Option<&'static BlockType>,
+    ty: Option<&'static BlockType>, user: Option<&crate::user_fields::Given>,
 ) -> Result<Plan, CmdError> {
     let device = doc.devices().get(&c).ok_or(CmdError::NotFound(Noun::Strip))?;
     let held = Held::of(doc, c);
@@ -488,6 +510,12 @@ fn plan_position(
     }
     if level.is_some() && edit != PositionEdit::Promote {
         return Err(CmdError::input("`level` goes with \"promote\" only."));
+    }
+    if user.is_some() && edit != PositionEdit::Fields {
+        return Err(CmdError::input("`user` goes with \"fields\" only."));
+    }
+    if edit == PositionEdit::Fields {
+        return plan_fields(doc, device, c, typed, &held, &at, user.unwrap_or(&crate::user_fields::Given::new()));
     }
     let here = |what: &str| match at.as_slice() {
         [a] => Ok(a.clone()),
@@ -697,7 +725,7 @@ fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Resu
 /// Inserts, deletes or moves positions of a terminal strip, drawn or spare, swaps which clamp their wires land on, gives them
 /// another type, or makes them levels of the terminal before them and back. The labels after them count on, and what each
 /// position holds (rating, accessories, jumper bars) goes with its terminal. Or starts a new sheet of the strip's terminal
-/// plan at one. One transaction.
+/// plan at one, or sets the user fields of some. One transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StrippositionParams {
@@ -719,6 +747,10 @@ pub struct StrippositionParams {
     /// it goes beside).
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
     pub ty: Option<Said<&'static BlockType>>,
+    /// With "fields": the values of the positions' user fields, each by its number (`"1"`) or the name shown; "" or null
+    /// clears one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<crate::user_fields::Given>,
 }
 
 /// `stripposition`'s answer.
@@ -753,7 +785,7 @@ impl Generic for Stripposition {
             Some(WordsParam::List(several)) => several,
             None => Vec::new(),
         };
-        let plan = plan_position(cx.doc, cx.ids, p.strip, p.edit, &at, p.to.as_deref(), p.level, p.ty.map(|t| t.0))?;
+        let plan = plan_position(cx.doc, cx.ids, p.strip, p.edit, &at, p.to.as_deref(), p.level, p.ty.map(|t| t.0), p.user.as_ref())?;
         let answer = StrippositionReply { strip: p.strip, position: plan.position, message: plan.message.clone(), lines: plan.lines };
         Ok(Outcome::edit_if_any(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }

@@ -11,7 +11,7 @@ ECAD. Opens <project.ecadproj> if given, otherwise starts a new\n\
 project. Save and Save As write .ecadproj project files; keep them in a local folder such as ",
     crate::default_folder!(),
     ".\n--snapshots <dir>  allow exporting inspector snapshots (diagnostic files, not saved projects)\n\
---control <port>   agent access on for this run (Read and change, 127.0.0.1:<port>; not remembered)\n\
+--control <port>   agent access on for this run (Change the drawing, 127.0.0.1:<port>; not remembered)\n\
 See docs/user/quick-start.md."
 );
 

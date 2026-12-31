@@ -18,7 +18,7 @@ pub(super) fn view(h: &H) -> &TerminalStripPlanView {
 }
 
 /// Terminals ▸ Strips on a strip of five feed-through terminals drawn on wires, and one spare after them.
-pub(super) fn five(deltas: &Deltas) -> (tempfile::TempDir, H, DeviceId) {
+pub(crate) fn five(deltas: &Deltas) -> (tempfile::TempDir, H, DeviceId) {
     let (tmp, mut h, _) = demo_page_with(Some(deltas.clone()));
     wires(&mut h, &[100, 120, 140, 160, 180].map(|x| [x, 110, x, 210]));
     let strip = terminals(&mut h, [90, 160], [190, 160], json!({}));
@@ -39,7 +39,7 @@ fn pick(h: &mut H, is: impl Fn(&PlanRow) -> bool) {
     h.run_steps(3);
 }
 
-pub(super) fn pick_terminals(h: &mut H, labels: &[&str]) {
+pub(crate) fn pick_terminals(h: &mut H, labels: &[&str]) {
     pick(h, |r| matches!(r, PlanRow::Block { row, .. } if labels.contains(&row.label.as_str())));
 }
 

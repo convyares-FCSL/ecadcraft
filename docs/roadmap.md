@@ -403,9 +403,9 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | SET-14 W | **Project**: the project's details first, the title block's picture below them, opened by a click on **Project** itself. **Standards** is a page of its own at the top level | Built: **Standard** is a page at the top level, with the full list of defaults at its foot. **Project** has the details first and the title block's picture below them | Owner |
 | SET-15 | **Sheets**: pick a frame from pictures, see it change, and set its columns, rows, border, references and contact tables in one place, with title blocks and page types beside it. Design first | Sheet, page types, references and frames on four pages, mostly as text; frames under Standards | Owner |
 | SET-16 | **Text styles** and **Tags and numbering** as one table each, with a sample drawn as you change it; the settings under a table look like the table. Design first | A table above and a list of other defaults below it, in two styles | Owner |
-| SET-17 | User fields for wires, terminals, connectors, PLC and locations too, each with a kind (text, number, list) and whether it prints. Stores | Five for a device, a cable, an enclosure, a loose item and a page; a name only | Owner |
-| AGT-8 | **Agent** as a page of its own at the top level: on or off, what it may do as three plain choices, which folders, and what each agent did lately. Design first | Under Project, though it belongs to the program; two choices, no history | Owner |
-| SET-18 | Your own settings (**This computer**) saved to a file, and taken in on another computer | Not built; each computer is set by hand | From other programs |
+| SET-17 W | User fields for wires, terminals, connectors, PLC and locations too, each with a kind (text, number, list) and whether it prints. Stores | Built ([how](user/properties.md#user-fields)): ten kinds of thing have five each, with a kind and whether it prints | Owner |
+| AGT-8 W | **Agent** as a page of its own at the top level: on or off, what it may do, which folders, and what each agent did lately | Built ([how](user/agent-access.md)): **Read only** or **Change the drawing**, the folders it may use, held where files are opened, and the last 20 visits. Asking first is AGT-10 | Owner |
+| SET-18 W | Your own settings (**This computer**) saved to a file, and taken in on another computer | Built ([how](user/projects.md#your-settings-in-a-file)): at the foot of **Folders and copies**, a tick for each page; Folders and Agent only when ticked | From other programs |
 | UI-68 W | Your own keys: any command given another key in **Settings ▸ Keys**, with a warning when the key is taken, and **Restore this page's defaults** | Built ([how](user/projects.md)): **Change**, **Add** and **Reset** for each key, a taken key is refused and says by what, also on **Reset**, and the whole page is restored in one click that **Undo** takes back | From other programs |
 | UI-77 W | **Settings ▸ Look** shows every theme as a picture in its own colours: a click tries it, and two buttons under it make it your light or your dark theme, any theme either. **Use now** is Light, Dark or As the computer | Built ([how](user/drawing.md#themes)): the strip goes along when it is full, and a theme added to the list has its picture with no other change | Owner |
 | UI-78 W | The box for a longer text has the edge of a one-line field in every theme, at rest too, as in **Report a problem** | Built: both boxes are drawn by one function, and a test compares their edges in each theme | Building UI-48 |
@@ -440,7 +440,7 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-34 W | Release opens on **Publish** each time. Its folders fold, and the pages can be grouped by nothing, by folder or by type | Built | Owner |
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
-| REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | Not built. The choice has to be kept with each report, which has no field for it yet | Design |
+| REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
 **The project**
@@ -751,6 +751,7 @@ Made in the same way as the first six, by the same tool (SYM-42).
 | TER-43 | A terminal list brought in from CSV or Excel, as device, cable, wire and I/O lists are | Not built | Owner |
 | REP-17 | An issued folder with the PDF, the DXF files and a zip of them | Not built | Design |
 | REP-39 | A transmittal: a page that says what was sent, to whom, when and at which revision | Not built | Design |
+| AGT-10 | **Ask first** as a third choice of what an agent may do: each change waits for your yes | Read only, or Change the drawing with every change undone in one click | Owner |
 | SIM-29 | **The PLC link tried on real PLCs:** a lost link, a program that stops or is changed online, and a PLC on another computer | Built, and tested with a PLC in memory; tried by hand with a TwinCAT program on the same computer | Owner |
 
 **Drawing and issue**

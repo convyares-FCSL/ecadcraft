@@ -178,8 +178,11 @@ serves headless and live, so the same project state gives the same reply text in
   `questions` with the `drawing` they are of; the person decides, and the second call gives that `drawing` and an answer to each.
   `addimage` and `replaceimage` take a picture as base64 `data` (PNG or JPEG) in place of `path`; a request line's cap
   holds for it.
+- **The person's folders:** the person can list the folders an agent may use (Settings ▸ Agent, [how](../user/agent-access.md#folders-it-may-use)).
+  They count beside the two roots, headless and live: the project and every file have to lie in both. What lies outside is refused with
+  the kind `not_allowed` and words that name the setting; no command changes it, so ask the person.
 - **The PDF in a file:** `printbook {"path": "<file>.pdf"}` writes the PDF under the write root and answers its path and size.
-  It takes `--write` (live, the window's Read and change too); the project may be read-only. A relative name starts at the folder the
+  It takes `--write` (live, the window's Change the drawing too); the project may be read-only. A relative name starts at the folder the
   server was started in; missing folders are made. A file that is there is refused with the kind `in_use`, unless the command says
   `"replace": true`. A PDF split over several files is `book.pdf`, `book-2.pdf` and so on, all checked before the first is
   written. Without `path` the PDF comes back as base64 data, with writes off too.

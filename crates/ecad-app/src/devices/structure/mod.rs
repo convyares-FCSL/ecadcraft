@@ -242,7 +242,7 @@ impl StructureView {
 }
 
 fn edit(a: Aspect, key: &str) -> EditParams {
-    EditParams { aspect: a, key: Some(key.to_string()), tag: None, to: None, new_tag: None, description: None, language: None }
+    EditParams { aspect: a, key: Some(key.to_string()), tag: None, to: None, new_tag: None, description: None, language: None, user: None }
 }
 
 impl App {
@@ -637,6 +637,9 @@ fn rows(ui: &mut egui::Ui, v: &mut StructureView, a: Aspect, todo: &mut Vec<Todo
                 } else if col == DESCRIPTION && typed != r.description.clone().unwrap_or_default() {
                     let description = Some(Some(typed).filter(|d| !d.is_empty()));
                     todo.push(Todo::Change(a, Change::Edit(EditParams { description, ..edit })));
+                } else if let Some(n) = crate::reports::report::user_field(col).filter(|n| typed != list::user_text(r, *n)) {
+                    let user = Some([(n.word().to_string(), Some(typed).filter(|v| !v.is_empty()))].into());
+                    todo.push(Todo::Change(a, Change::Edit(EditParams { user, ..edit })));
                 }
             }
             TableEvent::GoTo { key, .. } | TableEvent::Open(key) => {

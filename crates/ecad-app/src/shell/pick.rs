@@ -152,7 +152,7 @@ pub(crate) fn typed(ctx: &egui::Context) -> bool {
 /// paths are typed, an entry (and **Choose…** greyed). `id` names the field (its accessible name, and the pick's
 /// answer). A path chosen in an earlier frame is put in `path` here. The entry's response.
 pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec, width: Option<f32>) -> egui::Response {
-    if let Some(chosen) = ui.data_mut(|d| d.remove_temp::<String>(answer_id(id))) {
+    if let Some(chosen) = take_answer(ui.ctx(), id) {
         *path = chosen;
     }
     let typed = typed(ui.ctx());
@@ -174,6 +174,11 @@ pub fn path_field(ui: &mut egui::Ui, path: &mut String, id: &str, spec: PathSpec
         r
     })
     .inner
+}
+
+/// The path chosen for `id` in an earlier frame ([`ask_path`]), once.
+pub(crate) fn take_answer(ctx: &egui::Context, id: &str) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp::<String>(answer_id(id)))
 }
 
 /// Ask for the system's picker for the [`path_field`] `id`, starting from its path `current` (what **Choose…**

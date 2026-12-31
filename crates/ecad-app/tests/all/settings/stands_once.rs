@@ -1,4 +1,4 @@
-//! A setting stands once on its page of Settings (docs/user/projects.md, "Project info and project settings"): what the project's own rows
+//! A setting stands once on its page of Settings (docs/user/projects.md, "The pages of Settings"): what the project's own rows
 //! set is not among the page's defaults below them. On the demo project.
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, head};

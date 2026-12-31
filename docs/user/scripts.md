@@ -136,7 +136,7 @@ networkcable {"cable": "-W12", "to": null}
 
 - `potential {"wire":"<id>","value":"24V"}` sets the whole net, `"wires"` several nets, `"line"` a line with a free end. `follow` in the answer has
   the wires you did not name.
-- `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length` in metres), and
+- `setprop {"wires": ["<id>", "<id>"], "key": "colours", "value": "BU"}` (`size`, `length` in metres, `user.1`), and
   `wiretype {"wires": ["<id>"], "value": "Panel wire"}`. A null gives the value back to the potential.
 - A command that gives a potential another wire answers with the wires that follow, as `rewired`.
 - `wiresize {"wire_type": "Panel A", "size": "1.5", "amps": 15, "colours": [{"colour": "BK"}]}`.
@@ -219,6 +219,7 @@ stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
 stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "type", "at": ["4", "5"], "type": "fuse"}
+stripposition {"strip": "<id>", "edit": "fields", "at": ["4", "5"], "user": {"1": "Shop"}}
 placebyrule {"strips": ["<id>"]}
 stripends {"strips": ["<id>"], "end_stop_start": true, "end_stop_end": true, "end_plate": true}
 accessory {"strip": "<id>", "at": "start", "items": ["end_stop"]}
@@ -321,6 +322,7 @@ designations {"aspect": "location", "under": "+SITE", "search": "CP"}
 designationadd {"aspect": "location", "tag": "+CP2", "parent": "+SITE+ROOM"}
 designationedit {"aspect": "location", "tag": "+CP1", "to": "+CP10"}
 designationedit {"aspect": "location", "tag": "+CP1", "description": "Pumpenrahmen", "language": "german"}
+designationedit {"aspect": "location", "tag": "+CP1", "user": {"1": "Room 3"}}
 designationmove {"aspect": "location", "from": "+SITE+ROOM+CP2", "parent": "+HALL"}
 designationmerge {"aspect": "location", "from": "+R1", "into": "+R2"}
 designationremove {"aspect": "location", "tag": "+R1", "children": true}

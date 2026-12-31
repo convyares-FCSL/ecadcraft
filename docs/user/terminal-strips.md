@@ -78,6 +78,7 @@ Set these on the row, or in **Properties**. With several picked, the first three
 - **Level**: makes it a level of the one before, or a terminal of its own, as **Demote** and **Promote** do.
 - **Terminal type**: from a list. The terminal keeps its number and wires, and its symbol changes on the page. Its own part and a fuse's rating go.
 - **Label** renames one level; blank goes back. **Rating** is a fuse's.
+- Your own **[user fields](properties.md#user-fields)** for a terminal, once they have a name. Each has a column to tick.
 
 **Swap top and bottom** changes the side the wires land on; no wire moves on the page. **Demote** makes levels out of terminals: two feed-through make a two-level one, a third a three-level one, and a PE on a
 two-level one an L/N/PE. **Promote** takes a level off again, or takes a fuse terminal off the strip as a device of its own (`-F5`).

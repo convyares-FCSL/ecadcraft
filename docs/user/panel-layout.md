@@ -348,7 +348,7 @@ The ribbon has a group for each, and a button acts on what is picked in its own 
 - **Del** and **Ctrl+D** are for the list you clicked last. An enclosure is not duplicated.
 - **Right-click** a row for the same. A greyed item says why when the pointer rests on it.
 
-A long list has a page bar, or scrolls ([Long lists](projects.md#project-info-and-project-settings)).
+A long list has a page bar, or scrolls ([Long lists](projects.md#the-pages-of-settings)).
 
 ## The right panel
 

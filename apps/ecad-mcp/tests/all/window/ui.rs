@@ -61,7 +61,7 @@ fn card(title: &str, line: &str) -> String {
 }
 
 const READ: (&str, &str) = ("Read only", "An agent may read this project and its pages. It cannot change anything.");
-const WRITE: (&str, &str) = ("Read and change", "An agent may also change the project. Every change is yours to undo.");
+const WRITE: (&str, &str) = ("Change the drawing", "An agent may also change the project. Every change is yours to undo.");
 
 fn checked(h: &H, label: &str) -> bool {
     format!("{:?}", h.get_by_label(label).accesskit_node().toggled()) == "Some(True)"
@@ -106,19 +106,21 @@ fn the_settings_page_shows_off_listening_and_saves_the_choice() {
     let d = dir("page");
     let mut h = app_with(&d);
     assert!(h.query_by_role_and_label(Role::RadioGroup, ac::AGENT_MODE).is_some(), "the radio group");
+    assert!(h.query_by_role_and_label(Role::TextInput, ac::AGENT_PORT).is_none(), "the port is under More");
+    click(&mut h, sa::MORE);
     assert!(h.query_by_role_and_label(Role::TextInput, ac::AGENT_PORT).is_some());
     assert!(h.query_by_role_and_label(Role::CheckBox, sa::AGENT_REMEMBER).is_some());
     assert!(h.query_by_role_and_label(Role::CheckBox, ac::AGENT_SWITCH).is_some(), "the switch");
     assert!(!h.state().agent.remember, "Remember this choice is off on a fresh profile");
     assert_eq!(h.state().agent.status_text(), "Off: nothing listens");
     assert!(checked(&h, &card(READ.0, READ.1)), "Read only is what the switch turns on at first");
-    // Read and change while off: chosen for the switch, nothing turns on.
+    // Change the drawing while off: chosen for the switch, nothing turns on.
     let port = crate::common::free_port();
     type_port(&mut h, port);
     click(&mut h, &card(WRITE.0, WRITE.1));
     assert_eq!(h.state().agent.pref.mode, Mode::Off, "a card does not turn access on");
     assert_eq!(h.state().agent.last_on, Mode::Write);
-    // The switch turns it on with Read and change: saved, and the listener starts.
+    // The switch turns it on with Change the drawing: saved, and the listener starts.
     click_switch(&mut h);
     assert_eq!(h.state().agent.pref.mode, Mode::Write);
     assert_eq!(h.state().agent.status_text(), format!("Listening on port {port}"), "the port only, no address");
@@ -173,6 +175,7 @@ fn control_flag_holds_changes_for_this_run() {
     type_port(&mut h, next);
     assert!(h.state().agent.restart_note, "used at the next start");
     assert_eq!(access::load(&Settings::at(&d)).preference, Preference { mode: Mode::Off, port: next }, "only the port is written");
+    click(&mut h, sa::MORE);
     assert!(h.get_by_role_and_label(Role::CheckBox, sa::AGENT_REMEMBER).accesskit_node().is_disabled(), "Remember stays with the file");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -335,7 +338,7 @@ fn the_cards_arrow_keys_choose() {
     h.run_steps(2);
     h.key_press(Key::ArrowDown);
     h.run_steps(3);
-    assert_eq!(h.state().agent.pref.mode, Mode::Write, "Down chose Read and change");
+    assert_eq!(h.state().agent.pref.mode, Mode::Write, "Down chose Change the drawing");
     assert_eq!(format!("{:?}", h.get_by_label(&card(WRITE.0, WRITE.1)).accesskit_node().toggled()), "Some(True)");
     h.key_press(Key::ArrowLeft);
     h.run_steps(3);
@@ -365,7 +368,9 @@ fn remember_this_choice_is_off_unless_the_file_holds_a_mode() {
 #[test]
 fn the_switches_words_are_never_cut() {
     let d = dir("words");
-    let h = app_with(&d);
+    let mut h = app_with(&d);
+    click(&mut h, sa::MORE);
+    let h = h;
     let width = |text: &str| {
         let font = ecad_widgets::fonts::font(&h.ctx, ecad_widgets::tokens::ui_type::BODY);
         h.ctx.fonts_mut(|f| f.layout_no_wrap(text.to_string(), font, eframe::egui::Color32::WHITE).size().x)

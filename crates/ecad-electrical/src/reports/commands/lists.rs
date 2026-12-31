@@ -12,7 +12,7 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
 use crate::language::{Language, Prints};
-use crate::reports::kept::{BomColumn, BomField, ReportModels, RowsOf, WireColumn};
+use crate::reports::kept::{BomColumn, BomField, ReportModels, RowsOf};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::objects::report::WireTypeColumn;
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
@@ -192,11 +192,21 @@ pub(crate) fn bom_ids(o: &ReportModels, group: Group, nested: bool) -> Vec<BomRo
 pub struct WireRowIds {
     /// The wire.
     pub wire: WireId,
+    /// Its user fields that have a name or a value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub user_fields: Vec<crate::user_fields::UserField>,
+}
+
+/// The ids of the row of wire `wire`.
+fn wire_id(doc: &ecad_model::Document, wire: WireId) -> WireRowIds {
+    let values = doc.wires().get(&wire).map(|w| &w.user);
+    let user_fields = values.map(|v| crate::user_fields::rows(doc, ecad_model::objects::fields::Object::Wire, v)).unwrap_or_default();
+    WireRowIds { wire, user_fields }
 }
 
 /// The ids of each `wirelist` row.
-pub(crate) fn wire_ids(o: &ReportModels) -> Vec<WireRowIds> {
-    o.wires().iter().map(|r| WireRowIds { wire: r.conductor }).collect()
+pub(crate) fn wire_ids(doc: &ecad_model::Document, o: &ReportModels) -> Vec<WireRowIds> {
+    o.wires().iter().map(|r| wire_id(doc, r.conductor)).collect()
 }
 
 /// The ids of a `cablelist` row, beside its cells (`used_text`, `spare_text`).
@@ -442,11 +452,11 @@ impl Generic for Wirelist {
             let RowsOf::Wires(columns, wires) = &l.of else {
                 return Err(CmdError::input(format!("Report {} is no wire list.", r.name)));
             };
-            let ids = wires.iter().map(|w| WireRowIds { wire: *w }).collect();
+            let ids = wires.iter().map(|w| wire_id(cx.doc, *w)).collect();
             return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire", r.name.as_str());
         }
         let t = o.wire_table();
-        report_result(cx.doc, t, WireColumn::ALL, wire_ids(o), pg, "wire", "Wires")
+        report_result(cx.doc, t, &o.wire_columns(), wire_ids(cx.doc, o), pg, "wire", "Wires")
     }
 }
 

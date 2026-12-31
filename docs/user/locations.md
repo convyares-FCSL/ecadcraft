@@ -82,7 +82,8 @@ many pages are in it, and what uses it. The ribbon acts on the list you last cli
 - **Merge into** moves every user to the entry you pick, then removes this one.
 - **Remove** takes out the picked entry, only when nothing uses it. With others under it, it asks once and says how many go. **Remove unused** removes
   every entry of that list nothing uses. A location with an [enclosure](panel-layout.md) is in use.
-- **Find a location** and **Find a function** narrow each list by tag or description.
+- **Find a location** and **Find a function** narrow each list by tag, description or a named [user field](properties.md#user-fields). **Properties**
+  has the picked entry's own.
 - **Right-click** an entry for all of this, **Make default** (the project's default, marked `Default`) and **Show devices** (those that have it or one
   under it). What cannot be done now is greyed, with why.
 

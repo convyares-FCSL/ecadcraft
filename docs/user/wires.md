@@ -370,6 +370,7 @@ a run shares with a wire is drawn so along its whole length; its colour and numb
 
 - **Find:** type in **Search**. It looks in every column, shown or not. **Grouping** beside it: **Potential**, **Page**, **Cable** or **None**.
 - **Choose what it shows:** press **Columns** ([Columns](workspace.md#columns)).
+- **Your own [user fields](properties.md#user-fields)** for a wire, once they have a name, are typed in the wire's Properties, and each has a column to tick.
 - **Go to a wire on its page:** press **Its page**.
 - **Number them:** press **Number wires** for those with none, or **Renumber**, which opens the dialog on the rows picked, or on all.
 - **Take one out:** press **Delete**. It takes the picked wire, when that is one line between its two points. A line joined to it is left with a free end.
