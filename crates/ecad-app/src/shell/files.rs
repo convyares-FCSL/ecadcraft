@@ -84,7 +84,7 @@ impl App {
 
     /// Whether New project's dialog was answered as it stood: nobody gave or chose anything.
     fn as_offered(&self, asked: &NewProject) -> bool {
-        let own = asked.standard.is_none() && asked.sample.is_none() && asked.facts.is_blank() && asked.language.is_none();
+        let own = asked.standard.is_none() && asked.template.is_none() && asked.facts.is_blank() && asked.language.is_none();
         own && asked.name == crate::text::label(PROJECT_NAME) && asked.folder == self.in_default_folder("").trim()
     }
 
@@ -100,11 +100,14 @@ impl App {
         }
         let asked = self.files.pending_new.take();
         let name = asked.as_ref().map(|a| a.name.trim()).filter(|n| !n.is_empty()).unwrap_or(crate::text::label(PROJECT_NAME)).to_string();
-        let p = match asked.as_ref().and_then(|a| a.sample.as_deref()) {
-            Some(sample) => ecad_engine::samples::start_from(&mut self.cad.session, &sample.to_string_lossy(), &name, session_seed())?,
+        let settings = crate::shell::host::host().settings.clone();
+        let p = match asked.as_ref().and_then(|a| a.template.as_deref()) {
+            Some(from) => {
+                let from = self.resolve_ecad(from)?;
+                ecad_engine::template::start_from(&mut self.cad.session, &from, &name, session_seed(), &settings)?
+            }
             None => Project::create_with(&mut self.cad.session, &name, session_seed(), Persistence::File)?,
         };
-        let settings = crate::shell::host::host().settings.clone();
         p.configure(&mut self.cad.session, |p| p.display.view_settings = settings)?;
         self.attach(p.clone());
         for line in INTRO {

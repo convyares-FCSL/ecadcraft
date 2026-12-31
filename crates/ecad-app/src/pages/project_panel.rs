@@ -117,6 +117,8 @@ pub enum Action {
     NewProject,
     OpenProject,
     SaveAs,
+    /// Ask for a new project that starts from the open one.
+    UseAsTemplate,
     /// Make a project of one's own from the sample open to look at.
     UseSample,
     CloseProject,
