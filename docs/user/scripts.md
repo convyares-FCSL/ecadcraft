@@ -249,6 +249,68 @@ renumber {"kind": "terminal_blocks", "preview": true}
 - `newpage` with `"style": "table"` makes the terminal plan; without `strip` it has every strip.
 - `stripplan` only reads. Each of its rows has a `kind`, `terminal_block` or `accessory`.
 
+## Panel layout
+
+Positions are millimetres from the bottom-left corner of the side, `[x, y]`. `face` names the side, `plate` when it is left out: `plate`,
+`door-outside`, `door-inside`, `left-outside`, `left-inside`, `right-outside`, `right-inside`, `top-outside`, `top-inside`, `bottom-outside`,
+`bottom-inside` or `back-outside`; a page's views also have `depth-left` and `depth-right`. The door's are refused while the enclosure has none. A new item names its enclosure
+by `location`; a change names the `item` and sets only the fields it gives. A name alone (`rail`, `cutout`, `panelmove`…) starts drawing by
+clicks.
+
+**The enclosure and what is drawn on it**
+
+- `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes one. It takes `plate`, `door` (`none` takes it away), `room` (plate to
+  door), `ip_rating` and the fields of its part (`manufacturer_part_no`, `manufacturer`, `supplier`, `supplier_part_no`, `description`,
+  `pack_size`). Its heat is in [Power](power.md). `deleteenclosure {"location":"+CP1"}` deletes it with its pages.
+- `rail {"location":"+CP1","from":[20,600],"length":500}`, with `axis` (`horizontal`, `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`).
+  `rail {"item":"<id>","from":[20,560]}` moves it with everything mounted on it.
+- `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}`, with `type` (`slotted`, `closed`, `tray`, or
+  `custom:Halogen-free`). A rail and a run take the fields of a part. With no `size` a run has the first of the standard's.
+- `cutout {"location":"+CP1","face":"door-outside","at":[100,700],"size":"22.5","note":"Lamp"}`, by its centre: a diameter, or width x height.
+- `fittedplate {"location":"+CP1","face":"bottom-outside","at":[150,100],"size":"200x100","use":"gland"}` (`connector`, `mounting`). A new `at`
+  with `item` carries what is on it.
+- `"plate":"<id>"` on `rail`, `trunking`, `cutout` and `placefootprint` puts the thing on that fitted plate; null on the first three takes it
+  off. `panelmove {"item":"<id>","by":[0,0],"plate":"<id>"}` does it for what is there already.
+- `modifyshapes {"panel_items":["<id>"],"fill":"lines","colour":"grey","spacing":2.5}` (`usual`, `none`, `solid`, `lines`, `dots`), with `order`
+  (`front`, `back`) and `page`.
+- `dimension {"location":"+CP1","a":…,"b":…,"offset":15}` measures between two points of one side: `{"face":{"face":"plate","point":"bottom-left"}}`,
+  `{"item":{"item":"<id>","point":"end"}}` or `{"footprint":{"rep":"<id>","point":"centre"}}`. Points are `start`, `end`, `centre`, `left`,
+  `right`, `bottom`, `top` and the corners. With `item` it changes one: `a`, `b`, `axis`, `offset` or `text`.
+- `panelbusbar {"device":"-WB1","rail":"<id>"}` lays a comb busbar with Auto ends, `{"device":"-WB1","from":"-Q1","to":"-Q3"}` between two devices.
+  Without `device` it makes a new one, tagged `tag` or the next free. `edge` is `top` or `bottom` (right or left on an upright rail).
+  `{"item":"<id>","from":null,"to":null}` is Auto again.
+- `panelnote {"item":"<id>","note":"Motor starters"}`, empty to clear. `not_shown` in the answer has the notes a page has no room for.
+- `deletepanelitem {"item":"<id>"}`.
+
+**Devices**
+
+- `placefootprint {"device":"-K01","at":[100,610]}` by its centre, with `face`, `turn` (`0`, `90`, `180`, `270`), `rail` and `page`. A device on
+  the panel already, or mounted `elsewhere`, is refused. `removefootprint {"device":"-K01"}` takes it off; its location stays.
+- `panelmove {"device":"-K01","by":[10,0]}` or `{"item":"<id>","by":[0,-100]}`; `face` moves it to that side, which only this command does.
+  `devices` and `items` beside either move those as far.
+- `panelrotate {"device":"-K01"}` or `{"item":"<id>"}`; `closeup {"item":"<rail id>"}`.
+- `panelcopy {"item":"<id>","by":[0,-150]}`, or `{"device":"-K04","by":[45,0]}` for a new device like it.
+- `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}`.
+- `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `cut_out`, `behind` or `pitch`.
+- `setprop {"device":"<id>","key":"shape","value":"stepped"}` (`box`, `round`, `custom`), then `nose` (the height of the raised middle) and
+  `shoulder` (the depth at the terminals), or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`).
+- `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}`, and `terminals_bottom`, `terminals_left` and
+  `terminals_right`; empty is Auto.
+
+**Pages and labels**
+
+- `newpage {"location":"+CP1"}` makes or opens the enclosure's page. `"rail":"<id>"` makes a page of one rail, `"rails":["<id>","<id>"]` of
+  several, `"area":{"lo":{"x":0,"y":100},"hi":{"x":530,"y":400}}` of a rectangle of the plate, `"views":["left-outside","right-outside"]` of
+  those sides, and `"plate":"<id>"` a fitted plate's drilling drawing.
+- `pageprops {"page":"<id>","show":["right-outside"]}` adds views, `hide` takes them off, `views` gives the whole set; `scale` is `"1:5"`.
+- `pageprops {"page":"<id>","views":["door-outside"],"holes_from":"bottom-left","scale":"1:2"}` makes a drilling drawing; `"holes_from":null`
+  ends it.
+- `pageprops {"page":"<id>","cable_entry":"shown"}` (`hidden`) lists the cable entries or not.
+- `panellabel {"page":"<id>","shows":"bom-ref","look":"balloon"}`: `shows` is `tag` or `bom-ref`, `look` `inline`, `leader`, `balloon` or
+  `none`. `devices`, `items` or `"enclosure":true` make it theirs alone; then `"place":{"by_hand":{"x":12,"y":20}}` puts the label that far, on
+  paper, from the middle of its thing, and `"place":"auto"` lets it go.
+- `panelautoplace {"page":"<id>","labels":"both"}` (`tags`, `bom-refs`).
+
 ## Lists
 
 `importlist {"path": "C:/lists/motors.csv", "dry_run": true}` shows what a list would change; without `dry_run` it goes in. `kind` is

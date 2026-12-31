@@ -144,7 +144,6 @@ mod tests {
         "library",
         "connectors",
         "plc",
-        "panel-layout",
         "panel-3d",
         "checks",
         "circuits",
