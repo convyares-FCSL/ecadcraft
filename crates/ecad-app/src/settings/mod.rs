@@ -34,7 +34,7 @@ pub mod search;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
-pub(crate) mod standards_list;
+pub mod standards_list;
 pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
