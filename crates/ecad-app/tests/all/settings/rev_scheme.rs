@@ -1,5 +1,5 @@
-//! The revision scheme card in Settings ▸ Project and the Release dialog's stage switch and re-issue, on the
-//! demo project: the card shows how revisions run, + Stage adds a stage and Save writes the scheme; once a revision
+//! The revision scheme card in Settings ▸ Lists and release and the Release dialog's stage switch and re-issue, on the
+//! demo project: the card shows how revisions run, + Stage adds a stage to the scheme; once a revision
 //! is issued the scheme is shown fixed; the dialog offers to start the next stage, and after a change to re-issue.
 
 use crate::canvas::mouse::{doc, harness_with};
@@ -30,12 +30,10 @@ fn the_scheme_card_builds_stages_and_the_release_dialog_starts_the_next_or_reiss
     h.run_steps(4);
     let run = |h: &egui_kittest::Harness<'static, ecad_app::shell::app::App>| h.get_by_id(RUN).accesskit_node().label().unwrap_or_default();
     assert!(run(&h).starts_with("1, 2, 3"), "the default: {}", run(&h));
-    // + Stage: letters after the numbers; Save writes the scheme.
+    // + Stage: letters after the numbers, written at once.
     h.get_by_id(ADD).click();
     h.run_steps(3);
     assert!(run(&h).contains("A, B, C"), "two stages: {}", run(&h));
-    h.get_by_id("ecad.projectprops.ok").click();
-    h.run_steps(4);
     assert_eq!(doc(&mut h).project().rev_scheme.stages.len(), 2, "saved");
 
     // The Release dialog: the switch starts the next stage at this issue.

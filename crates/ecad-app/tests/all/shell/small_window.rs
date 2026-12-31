@@ -101,8 +101,8 @@ fn the_ribbon_folds_its_groups_in_a_narrow_window() {
     assert!(on(&h, "Rotate (R)"), "the panel holds it");
 }
 
-/// Settings in a short window: a section taller than the window (Text styles) keeps its foot, where its OK
-/// button is, inside Settings' panel; its fields scroll above it.
+/// Settings in a short window: a page taller than the window (Text and tags) scrolls to its last line, inside Settings'
+/// panel.
 #[test]
 fn settings_scrolls_to_its_foot_in_a_short_window() {
     let mut h = window(1280.0, 420.0);
@@ -110,12 +110,10 @@ fn settings_scrolls_to_its_foot_in_a_short_window() {
     h.state_mut().settings.section = ecad_app::settings::Section::Text;
     h.run_steps(5);
     let panel = rect(&h, ecad_app::settings::TITLE);
-    let ok = rect(&h, "ecad.projectprops.ok");
-    assert!(panel.contains_rect(ok), "its foot is in the panel: {ok:?} in {panel:?}");
     let body = Pos2::new(panel.center().x, panel.center().y);
-    wheel(&mut h, body, -40);
-    let ok = rect(&h, "ecad.projectprops.ok");
-    assert!(panel.contains_rect(ok), "and stays there while the fields scroll: {ok:?}");
+    wheel(&mut h, body, -400);
+    let last = rect(&h, "settings.fold.more");
+    assert!(panel.contains_rect(last), "its last line is in the panel: {last:?} in {panel:?}");
 }
 
 /// Every tab, its side panels open and closed and the bottom bar at either end: no part of the frame lies on another, and

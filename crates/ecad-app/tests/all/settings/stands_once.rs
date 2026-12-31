@@ -72,7 +72,7 @@ fn a_setting_with_a_row_of_its_own_is_found() {
 }
 
 /// Settings ▸ Text and tags (docs/user/styles.md, "Text styles"): **Shown** of the wire labels takes them off the pages, in the
-/// one step OK writes.
+/// one step.
 #[test]
 fn wire_labels_are_hidden_in_the_table_of_texts() {
     let (_tmp, mut h, _) = demo();
@@ -84,12 +84,11 @@ fn wire_labels_are_hidden_in_the_table_of_texts() {
     open(&mut h, Section::Text);
     let show = "ecad.projectsettings.text.wire_label.show";
     assert!(!h.get_by_id(show).accesskit_node().is_disabled(), "it can be picked");
+    let before = head(&mut h);
     let props = h.state_mut().dialogs.project_props.as_mut().unwrap();
     let row = props.text.as_mut().unwrap().rows.iter_mut().find(|r| r.kind == TextKind::WireLabel).unwrap();
     row.show = Some(ecad_model::Word::word(Shown::Off).into());
     h.run_steps(2);
-    let before = head(&mut h);
-    crate::common::click_key(&mut h, "ecad.projectprops.ok");
     assert_eq!(head(&mut h), before + 1, "one step");
     assert_eq!(labels(&mut h), 0);
 }

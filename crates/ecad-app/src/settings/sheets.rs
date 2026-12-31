@@ -96,9 +96,97 @@ pub enum Popout {
     Settings,
 }
 
-/// The project's info or settings as Settings shows them: a copy of the project's properties and
-/// settings taken when it opens; Save writes the changed fields as one `projectprops` (one
-/// transaction), Cancel writes nothing.
+/// A part of [`ProjectProps`] that is written by itself, as one step to undo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    /// A field of the project, by its key (`title`, `function`).
+    Field(String),
+    /// The properties a person added.
+    Others,
+    Sheet,
+    PageStep,
+    ReferenceStyle,
+    ContactTable,
+    Digits,
+    Dash,
+    Case,
+    Provisional,
+    /// The tag letter of a symbol, by the symbol's key.
+    Prefix(String),
+    /// What a letter stands for.
+    Letter(String),
+    Colours,
+    Pending,
+    RevisionColumns,
+    PageColumns,
+    Scheme,
+    Text,
+    NumberBy,
+    LabelRule,
+    LabelMin,
+}
+
+impl Part {
+    /// Whether it is set on the line `own`.
+    fn is_on(&self, own: Own) -> bool {
+        match own {
+            Own::Paper => *self == Part::Sheet,
+            Own::ReferenceStyle => *self == Part::ReferenceStyle,
+            Own::ContactTable => *self == Part::ContactTable,
+            Own::TextTable => *self == Part::Text,
+            Own::Digits => *self == Part::Digits,
+            Own::Dash => *self == Part::Dash,
+            Own::Case => *self == Part::Case,
+            Own::TagLetters => matches!(self, Part::Prefix(_)),
+            Own::LetterWords => matches!(self, Part::Letter(_)),
+            Own::Provisional => *self == Part::Provisional,
+            Own::PageStep => *self == Part::PageStep,
+            Own::NumberBy => *self == Part::NumberBy,
+            Own::LabelRule => *self == Part::LabelRule,
+            Own::LabelMin => *self == Part::LabelMin,
+            Own::Colours => *self == Part::Colours,
+            Own::RevScheme => *self == Part::Scheme,
+            Own::Pending => *self == Part::Pending,
+            Own::RevisionColumns => matches!(self, Part::RevisionColumns | Part::PageColumns),
+            _ => false,
+        }
+    }
+
+    /// Whether what cannot be read is said while it is typed, beside its field.
+    fn says_itself(&self) -> bool {
+        matches!(self, Part::Sheet | Part::RevisionColumns | Part::PageColumns | Part::Scheme | Part::Text)
+    }
+}
+
+/// What a part holds that the project does not: the command line that writes it, or why there is none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub part: Part,
+    pub line: Result<String, AppError>,
+}
+
+/// A part that was left and not written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refused {
+    pub part: Part,
+    /// The line the project refused; none where what is typed does not read.
+    line: Option<String>,
+    pub why: String,
+}
+
+impl Refused {
+    pub(crate) fn new(part: Part, line: Option<String>, why: String) -> Refused {
+        Refused { part, line, why }
+    }
+
+    /// Whether it is `line` of `part`, as it was sent.
+    pub(crate) fn is(&self, part: &Part, line: &str) -> bool {
+        self.part == *part && self.line.as_deref() == Some(line)
+    }
+}
+
+/// The project's info or settings as Settings shows them: a copy of the project's properties and settings, taken again
+/// after each change of the project. Each part ([`Part`]) is written when it is left (`App::settle_project_props`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectProps {
     pub popout: Popout,
@@ -162,8 +250,10 @@ pub struct ProjectProps {
     /// The wire label rows (Project settings only), filled from `wiresettings {}`.
     pub labels: Option<WireLabels>,
     pub read_only: bool,
-    /// The command's refusal of the last OK.
-    pub error: Option<String>,
+    /// What was left and not written, with why.
+    pub refused: Vec<Refused>,
+    /// The project and its change count when the copy was taken.
+    pub(crate) seen: (u64, u64),
 }
 
 /// What a dialog asked for this frame.
@@ -172,7 +262,6 @@ pub enum Out {
     /// Run this command line (JSON form).
     Run(String),
     Close,
-    OpenRevisions,
     /// Open this issued revision read-only.
     Open(String),
     /// Show main (Save and switch rules apply), from Revisions on another branch.
@@ -266,7 +355,8 @@ impl ProjectProps {
             text: None,
             labels: None,
             read_only,
-            error: None,
+            refused: Vec::new(),
+            seen: (0, 0),
         }
     }
 
@@ -292,131 +382,171 @@ impl ProjectProps {
         })
     }
 
-    /// The command lines writing what changed in this popout, one per line (`projectprops`, `tagsettings` for what the type
-    /// letters stand for, then `textstyle` for the Text section); `None` when nothing did.
-    pub fn line(&self) -> Result<Option<String>, AppError> {
-        // Both halves: a field unchanged since the copy was taken writes nothing, so a page writes only what
-        // it shows (the revision scheme is on Revisions, with the Settings copy's rows).
-        let mut p = ProjectpropsParams::default();
-        self.info_fields(&mut p)?;
-        self.settings_fields(&mut p)?;
-        let mut lines: Vec<String> = Vec::new();
-        if !p.is_empty() {
-            lines.push(ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from)?);
+    /// Each part that differs from the project, with the command line that writes it.
+    pub fn changes(&self) -> Vec<Change> {
+        let mut out = Vec::new();
+        let mut props = |part: Part, set: Result<ProjectpropsParams, AppError>| {
+            let line = set.and_then(|p| ecad_engine::commands::line::<Projectprops>(&p).map_err(AppError::from));
+            out.push(Change { part, line });
+        };
+        for (k, v) in self.fields.iter().filter(|(k, v)| self.orig.get(*k) != Some(v)) {
+            let mut p = ProjectpropsParams::default();
+            p.set_field(k, (!v.trim().is_empty()).then(|| v.clone()));
+            props(Part::Field(k.clone()), Ok(p));
         }
-        let words: BTreeMap<String, Option<String>> = self
-            .letters
-            .iter()
-            .filter(|(l, w)| self.letters_orig.get(*l).map_or("", String::as_str) != w.trim())
-            .map(|(l, w)| (l.clone(), Some(w.trim().to_string())))
-            .collect();
-        if !words.is_empty() {
-            let p = TagsettingsParams { letter_words: Some(words), ..Default::default() };
-            lines.push(ecad_engine::commands::line::<Tagsettings>(&p).map_err(AppError::from)?);
+        let others = self.others_changed();
+        if !others.is_empty() {
+            props(Part::Others, Ok(ProjectpropsParams { props: Some(others), ..Default::default() }));
         }
-        if self.popout == Popout::Settings
-            && let Some(t) = &self.text
-            && let Some(l) = t.line()?
-        {
-            lines.push(l);
+        let scheme = self.scheme.scheme();
+        if self.scheme_fixed.is_none() && scheme.as_ref().ok() != Some(&self.scheme_orig) {
+            props(Part::Scheme, scheme.map(|s| ProjectpropsParams { rev_scheme: Some(s), ..Default::default() }));
         }
-        if self.popout == Popout::Settings
-            && let Some(w) = &self.labels
-            && let Some(l) = w.line()?
-        {
-            lines.push(l);
+        let sheet = self.sheet();
+        if sheet.as_ref().ok() != Some(&self.sheet_orig) {
+            props(Part::Sheet, sheet.map(|s| ProjectpropsParams { sheet: Some(Some(s.text())), ..Default::default() }));
         }
-        Ok((!lines.is_empty()).then(|| lines.join("\n")))
-    }
-
-    fn settings_fields(&self, p: &mut ProjectpropsParams) -> Result<(), AppError> {
         if self.style != self.style_orig {
-            p.reference_style = Some(Some(self.style));
+            props(Part::ReferenceStyle, Ok(ProjectpropsParams { reference_style: Some(Some(self.style)), ..Default::default() }));
         }
         if self.mirror != self.mirror_orig {
-            p.contact_mirror = Some(Some(self.mirror));
+            props(Part::ContactTable, Ok(ProjectpropsParams { contact_mirror: Some(Some(self.mirror)), ..Default::default() }));
         }
         if self.padding.trim() != self.padding_orig {
-            p.tag_padding = Some(Some(ecad_electrical::fields::tag_digits(&self.padding).map_err(AppError::from)?));
+            let digits = ecad_electrical::fields::tag_digits(&self.padding).map_err(AppError::from);
+            props(Part::Digits, digits.map(|n| ProjectpropsParams { tag_padding: Some(Some(n)), ..Default::default() }));
         }
-        let px: BTreeMap<String, Option<String>> = self
-            .prefixes
-            .iter()
-            .filter(|(k, v)| !self.prefixes_orig.contains(&(k.clone(), v.clone())))
-            .map(|(k, v)| (k.clone(), Some(ecad_electrical::fields::tag_prefix(v))))
-            .collect();
-        if !px.is_empty() {
-            p.tag_prefixes = Some(Some(px));
+        for (k, v) in self.prefixes.iter().filter(|x| !self.prefixes_orig.contains(x)) {
+            let one = BTreeMap::from([(k.clone(), Some(ecad_electrical::fields::tag_prefix(v)))]);
+            props(Part::Prefix(k.clone()), Ok(ProjectpropsParams { tag_prefixes: Some(Some(one)), ..Default::default() }));
         }
         if self.colour_style != self.colour_style_orig {
-            p.colour_style = Some(Some(self.colour_style));
+            props(Part::Colours, Ok(ProjectpropsParams { colour_style: Some(Some(self.colour_style)), ..Default::default() }));
         }
         if self.provisional != self.provisional_orig {
-            p.provisional = Some(Some(self.provisional));
+            props(Part::Provisional, Ok(ProjectpropsParams { provisional: Some(Some(self.provisional)), ..Default::default() }));
         }
-        // The tag style (the command rewrites the tags in the same transaction), the
-        // pending marker and the revision columns.
+        // The command writes the tags again in the same step.
         if self.tag_dash != self.tag_dash_orig {
-            p.tag_dash = Some(Some(self.tag_dash));
+            props(Part::Dash, Ok(ProjectpropsParams { tag_dash: Some(Some(self.tag_dash)), ..Default::default() }));
         }
         if self.tag_case != self.tag_case_orig {
-            p.tag_case = Some(Some(self.tag_case));
+            props(Part::Case, Ok(ProjectpropsParams { tag_case: Some(Some(self.tag_case)), ..Default::default() }));
         }
         if self.pending != self.pending_orig {
-            p.revision_pending = Some(Some(self.pending));
+            props(Part::Pending, Ok(ProjectpropsParams { revision_pending: Some(Some(self.pending)), ..Default::default() }));
         }
         if self.rev_columns.trim() != self.rev_columns_orig.trim() {
-            let t = self.rev_columns.trim();
-            if !t.is_empty() {
-                ecad_electrical::releases::revisions::parse_columns(t)?;
-            }
-            p.revision_columns = Some((!t.is_empty()).then(|| t.to_string()));
+            let columns = revision_columns_typed(&self.rev_columns);
+            props(Part::RevisionColumns, columns.map(|t| ProjectpropsParams { revision_columns: Some(t), ..Default::default() }));
         }
         if self.page_columns.trim() != self.page_columns_orig.trim() {
-            let t = self.page_columns.trim();
-            if !t.is_empty() && t != ecad_electrical::releases::revisions::SAME {
-                ecad_electrical::releases::revisions::parse_columns(t)?;
-            }
-            p.revision_page_columns = Some(Some(t.to_string()));
+            let columns = revision_columns_typed(&self.page_columns);
+            props(Part::PageColumns, columns.map(|t| ProjectpropsParams { revision_page_columns: Some(t), ..Default::default() }));
         }
-        let sheet = self.sheet()?;
-        if sheet != self.sheet_orig {
-            p.sheet = Some(Some(sheet.text()));
+        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from);
+        if step.as_ref().ok() != Some(&self.step_orig) {
+            props(Part::PageStep, step.map(|n| ProjectpropsParams { page_number_step: Some(Some(u64::from(n))), ..Default::default() }));
         }
-        let step = ecad_electrical::fields::page_number_step(&self.step).map_err(AppError::from)?;
-        if step != self.step_orig {
-            p.page_number_step = Some(Some(u64::from(step)));
+        for (l, w) in self.letters.iter().filter(|(l, w)| self.letters_orig.get(*l).map_or("", String::as_str) != w.trim()) {
+            let p = TagsettingsParams { letter_words: Some(BTreeMap::from([(l.clone(), Some(w.trim().to_string()))])), ..Default::default() };
+            out.push(Change { part: Part::Letter(l.clone()), line: ecad_engine::commands::line::<Tagsettings>(&p).map_err(AppError::from) });
         }
-        Ok(())
+        if let Some(t) = &self.text {
+            out.extend(t.line().transpose().map(|line| Change { part: Part::Text, line }));
+            // A row that cannot be written stays as typed; the others are written without it.
+            out.extend(t.error().map(|why| Change { part: Part::Text, line: Err(AppError::refused(crate::text::label(why))) }));
+        }
+        if let Some(w) = &self.labels {
+            out.extend(w.changes());
+        }
+        out
     }
 
-    fn info_fields(&self, p: &mut ProjectpropsParams) -> Result<(), AppError> {
-        if self.scheme_fixed.is_none() {
-            let scheme = self.scheme.scheme()?;
-            if scheme != self.scheme_orig {
-                p.rev_scheme = Some(scheme);
-            }
-        }
-        for (k, v) in &self.fields {
-            if self.orig.get(k) != Some(v) {
-                p.set_field(k, (!v.trim().is_empty()).then(|| v.clone()));
-            }
-        }
+    /// The person's own properties that differ from the project's: the value of each, none for one taken out. One without a
+    /// name, or a new one without a value, is not finished and is left out.
+    fn others_changed(&self) -> BTreeMap<String, Option<String>> {
         let mut props = BTreeMap::new();
-        for (k, v) in &self.others {
-            if !self.others_orig.contains(&(k.clone(), v.clone())) && !k.trim().is_empty() {
+        for (k, v) in self.others.iter().filter(|x| !self.others_orig.contains(x)) {
+            let known = self.others_orig.iter().any(|(x, _)| x == k);
+            if !k.trim().is_empty() && (known || !v.trim().is_empty()) {
                 props.insert(k.trim().to_string(), Some(v.clone()));
             }
         }
-        for (k, _) in &self.others_orig {
-            if !self.others.iter().any(|(x, _)| x == k) {
-                props.insert(k.clone(), None);
+        for (k, _) in self.others_orig.iter().filter(|(k, _)| !self.others.iter().any(|(x, _)| x.trim() == k)) {
+            props.insert(k.clone(), None);
+        }
+        props
+    }
+
+    /// Take from `old`, the copy before this one, what the project does not hold yet: what is typed in the parts that are not
+    /// among `written`, the text rows that cannot be written, and the order of the person's own properties.
+    pub(crate) fn keep(&mut self, old: Self, written: &[Part]) {
+        let kept: Vec<Part> = old.changes().into_iter().map(|c| c.part).filter(|p| !written.contains(p)).collect();
+        let others = kept.contains(&Part::Others);
+        let mut rows = Vec::new();
+        for (k, v) in old.others {
+            let stored = self.others.iter().position(|(x, _)| *x == k.trim());
+            match stored.map(|i| self.others.remove(i)) {
+                Some(now) => rows.push(if others { (k, v) } else { now }),
+                None if others || k.trim().is_empty() || v.trim().is_empty() => rows.push((k, v)),
+                None => {}
             }
         }
-        if !props.is_empty() {
-            p.props = Some(props);
+        rows.append(&mut self.others);
+        self.others = rows;
+        for part in kept {
+            match part {
+                Part::Field(k) => {
+                    let v = old.fields.get(&k).cloned().unwrap_or_default();
+                    self.fields.insert(k, v);
+                }
+                Part::Sheet => {
+                    self.size = old.size;
+                    (self.width, self.height) = (old.width.clone(), old.height.clone());
+                    (self.columns, self.rows) = (old.columns.clone(), old.rows.clone());
+                    (self.column_letters, self.row_letters) = (old.column_letters, old.row_letters);
+                }
+                Part::PageStep => self.step.clone_from(&old.step),
+                Part::ReferenceStyle => self.style = old.style,
+                Part::ContactTable => self.mirror = old.mirror,
+                Part::Digits => self.padding.clone_from(&old.padding),
+                Part::Dash => self.tag_dash = old.tag_dash,
+                Part::Case => self.tag_case = old.tag_case,
+                Part::Provisional => self.provisional = old.provisional,
+                Part::Prefix(k) => {
+                    let typed = old.prefixes.iter().find(|(x, _)| *x == k);
+                    if let (Some((_, typed)), Some((_, now))) = (typed, self.prefixes.iter_mut().find(|(x, _)| *x == k)) {
+                        now.clone_from(typed);
+                    }
+                }
+                Part::Letter(l) => {
+                    let v = old.letters.get(&l).cloned().unwrap_or_default();
+                    self.letters.insert(l, v);
+                }
+                Part::Colours => self.colour_style = old.colour_style,
+                Part::Pending => self.pending = old.pending,
+                Part::RevisionColumns => self.rev_columns.clone_from(&old.rev_columns),
+                Part::PageColumns => self.page_columns.clone_from(&old.page_columns),
+                Part::Scheme => self.scheme = old.scheme.clone(),
+                Part::NumberBy | Part::LabelRule | Part::LabelMin => {
+                    if let (Some(now), Some(was)) = (&mut self.labels, &old.labels) {
+                        now.keep(was, &part);
+                    }
+                }
+                // Row by row, below.
+                Part::Others | Part::Text => {}
+            }
         }
-        Ok(())
+        if let (Some(now), Some(was)) = (&mut self.text, old.text) {
+            now.keep(was, written.contains(&Part::Text));
+        }
+        self.refused = old.refused;
+    }
+
+    /// Why `part` was not written when it was left.
+    pub(crate) fn why(&self, part: &Part) -> Option<&str> {
+        self.refused.iter().find(|r| r.part == *part).map(|r| r.why.as_str())
     }
 
     /// What sets the line `own`, called `name`.
@@ -438,16 +568,27 @@ impl ProjectProps {
                 ui.add_enabled_ui(!ro, |ui| self.field(ui, own, name));
             }
         }
+        for r in self.refused.iter().filter(|r| r.part.is_on(own) && (r.line.is_some() || !r.part.says_itself())) {
+            prim::note(ui, &r.why, Tone::Error);
+        }
     }
 
     fn field(&mut self, ui: &mut egui::Ui, own: Own, name: &str) {
         match own {
             Own::Paper => {
                 ui.horizontal(|ui| self.size_row(ui));
-                self.sheet_note(ui);
+                let (width, height) = (self.width.trim(), self.height.trim());
+                let same = width == self.sheet_orig.width.to_string() && height == self.sheet_orig.height.to_string();
+                self.sheet_note(ui, !same);
             }
-            Own::Columns => grid_labels(ui, &mut self.columns, &mut self.column_letters, name, "ecad.projectprops.columns"),
-            Own::Rows => grid_labels(ui, &mut self.rows, &mut self.row_letters, name, "ecad.projectprops.rows"),
+            Own::Columns => {
+                grid_labels(ui, &mut self.columns, &mut self.column_letters, name, "ecad.projectprops.columns");
+                self.sheet_note(ui, self.columns.trim() != self.sheet_orig.columns.to_string());
+            }
+            Own::Rows => {
+                grid_labels(ui, &mut self.rows, &mut self.row_letters, name, "ecad.projectprops.rows");
+                self.sheet_note(ui, self.rows.trim() != self.sheet_orig.rows.to_string());
+            }
             Own::ReferenceStyle => {
                 const STYLES: [ReferenceStyleWord; 3] = [ReferenceStyleWord::Zone, ReferenceStyleWord::ColumnRow, ReferenceStyleWord::Column];
                 segments(ui, &mut self.style, &STYLES, &["105/B3", "105-B-3", "/105.3"], "ecad.projectprops.style");
@@ -455,9 +596,9 @@ impl ProjectProps {
             // Where a coil's contact table goes unless the device says.
             Own::ContactTable => {
                 use ecad_model::ContactMirror;
-                use ecad_model::naming::words::Word;
+                use ecad_model::naming::words::Word as _;
                 let mut k = ContactMirror::ALL.iter().position(|w| *w == self.mirror).unwrap_or(usize::MAX);
-                let words: Vec<&str> = ContactMirror::WORDS.iter().map(|w| crate::text::label(w)).collect();
+                let words: Vec<&str> = ContactMirror::ALL.iter().map(|m| contact_table_place(*m)).collect();
                 let r = Select::new(&mut k, &words, name).author_id("ecad.projectprops.contact_mirror").width(size::LABEL_COLUMN).show(ui);
                 if r.changed()
                     && let Some(w) = ContactMirror::ALL.get(k)
@@ -520,33 +661,6 @@ impl ProjectProps {
         }
     }
 
-    /// The foot, `width` wide: the last refusal, then OK (writes what changed) and Cancel. Returns what was asked.
-    pub fn foot(&mut self, ui: &mut egui::Ui, width: f32) -> Option<Out> {
-        let mut out = None;
-        let ro = self.read_only;
-        if let Some(e) = &self.error {
-            prim::note(ui, e, Tone::Error);
-        }
-        ui.add_space(space::S);
-        ui.allocate_ui_with_layout(egui::vec2(width, size::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let line = self.line();
-            if !ro {
-                let why = line.as_ref().err().map(ToString::to_string);
-                let why = why.as_deref();
-                if action(ui, "OK", Kind::Primary, "ecad.projectprops.ok", why).clicked() {
-                    out = Some(match line {
-                        Ok(Some(l)) => Out::Run(l),
-                        _ => Out::Close,
-                    });
-                }
-            }
-            if action(ui, tr!("agent.undo_session.cancel"), Kind::Secondary, "ecad.projectprops.cancel", None).clicked() {
-                out = Some(Out::Close);
-            }
-        });
-        out
-    }
-
     /// The paper size: a preset, or a width and height.
     pub(crate) fn size_row(&mut self, ui: &mut egui::Ui) {
         let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
@@ -584,8 +698,11 @@ impl ProjectProps {
         }
     }
 
-    /// What is wrong with the sheet, or what changing it does.
-    pub(crate) fn sheet_note(&self, ui: &mut egui::Ui) {
+    /// Where a measure of the sheet is `typed` and not written yet: what is wrong with it, or what changing it does.
+    fn sheet_note(&self, ui: &mut egui::Ui, typed: bool) {
+        if !typed {
+            return;
+        }
         let sheet = self.sheet();
         if let Err(e) = &sheet {
             prim::note(ui, &e.to_string(), Tone::Error);
@@ -599,7 +716,9 @@ impl ProjectProps {
         let ro = self.read_only;
         let v = self.fields.entry(key.to_string()).or_default();
         let label = crate::settings::project::detail_label(key);
-        ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&format!("ecad.projectprops.{key}")).show(ui)).inner
+        let name = format!("ecad.projectprops.{key}");
+        // An id of its own: a refusal said over the box must not take the keyboard from it.
+        ui.add_enabled_ui(!ro, |ui| TextEntry::new(v, label).author_id(&name).id(egui::Id::unique(&name)).show(ui)).inner
     }
 
     /// A tag written as the project writes it now.
@@ -614,16 +733,10 @@ impl ProjectProps {
 
     /// The letter of each symbol.
     fn prefix_rows(&mut self, ui: &mut egui::Ui) {
-        egui::Grid::new("ecad.projectsettings.prefixes").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+        egui::Grid::new("ecad.projectsettings.prefixes").num_columns(5).spacing([space::S, 0.0]).show(ui, |ui| {
             for (i, (k, v)) in self.prefixes.iter_mut().enumerate() {
-                // The symbol by its name, in the language shown, as the library shows it; its key is only the box's stable id, for tests.
-                let name: std::borrow::Cow<'_, str> = match ecad_electrical::symbols::catalogue::by_key(k) {
-                    Some(s) => crate::text::label(s.name).into(),
-                    // A busbar has no symbol.
-                    None if k == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").into(),
-                    None => k.as_str().into(),
-                };
-                let name = name.as_ref();
+                let name = prefix_name(k);
+                let name = name.as_str();
                 // A column of its own width, so a name wraps at words and not a letter a line.
                 ui.allocate_ui(egui::vec2(PREFIX_NAME_W, size::CONTROL), |ui| {
                     ui.set_min_width(PREFIX_NAME_W);
@@ -632,6 +745,9 @@ impl ProjectProps {
                 TextEntry::new(v, name).author_id(&format!("ecad.projectsettings.prefix.{k}")).width(SHORT_W).show(ui);
                 if i % 2 == 1 {
                     ui.end_row();
+                } else {
+                    // Room between the two halves of the table.
+                    ui.allocate_space(egui::Vec2::ZERO);
                 }
             }
         });
@@ -641,7 +757,7 @@ impl ProjectProps {
     fn letter_rows(&mut self, ui: &mut egui::Ui) {
         let typed = self.prefixes.iter().filter_map(|(_, p)| ecad_model::naming::prefix::TagPrefix::typed(p)).map(|p| p.to_string());
         let shown: std::collections::BTreeSet<String> = typed.chain(self.letters_orig.keys().cloned()).collect();
-        egui::Grid::new("ecad.projectsettings.letters").num_columns(4).spacing([space::S, 0.0]).show(ui, |ui| {
+        egui::Grid::new("ecad.projectsettings.letters").num_columns(5).spacing([space::S, 0.0]).show(ui, |ui| {
             for (i, letter) in shown.into_iter().enumerate() {
                 let name = tr!("settings.sheets.letter_stands_for", letter = letter.clone());
                 ui.allocate_ui(egui::vec2(SHORT_W, size::CONTROL), |ui| prim::body(ui, &letter, true));
@@ -649,6 +765,9 @@ impl ProjectProps {
                 TextEntry::new(self.letters.entry(letter).or_default(), &name).author_id(&id).width(LETTER_WORDS_W).show(ui);
                 if i % 2 == 1 {
                     ui.end_row();
+                } else {
+                    // Room between the two halves of the table.
+                    ui.allocate_space(egui::Vec2::ZERO);
                 }
             }
         });
@@ -682,6 +801,35 @@ impl ProjectProps {
             }
         }
     }
+}
+
+/// Where a coil's contact table goes, as a person reads it.
+pub(crate) fn contact_table_place(at: ecad_model::ContactMirror) -> &'static str {
+    match at {
+        ecad_model::ContactMirror::Below => tr!("inspector.layout_tab.below"),
+        ecad_model::ContactMirror::Right => tr!("inspector.layout_tab.right"),
+        ecad_model::ContactMirror::Off => tr!("settings.checks.off"),
+    }
+}
+
+/// What has the tag letter `key`, in the language shown: a symbol by its name, as the library shows it.
+pub(crate) fn prefix_name(key: &str) -> String {
+    match ecad_electrical::symbols::catalogue::by_key(key) {
+        Some(s) => crate::text::label(s.name).to_string(),
+        // A busbar and a cable have no symbol.
+        None if key == ecad_electrical::devices::commands::devices::BUSBAR_KEY => tr!("cmd.busbar").to_string(),
+        None if key == ecad_electrical::devices::commands::devices::CABLE_KEY => tr!("cables.list.cable").to_string(),
+        None => key.to_string(),
+    }
+}
+
+/// The columns of a revision table as typed; none where the box is blank.
+fn revision_columns_typed(text: &str) -> Result<Option<String>, AppError> {
+    let t = text.trim();
+    if !t.is_empty() && t != ecad_electrical::releases::revisions::SAME {
+        ecad_electrical::releases::revisions::parse_columns(t)?;
+    }
+    Ok((!t.is_empty()).then(|| t.to_string()))
 }
 
 /// How many columns or rows a sheet has, and whether they are letters.
@@ -1080,7 +1228,7 @@ use ecad_model::connectivity::wiring::NumberBy;
 
 /// The Project Settings rows of the wire label rule: one label per net per page or every wire, and
 /// the shortest labelled wire (only with every wire); and what one wire number counts
-/// (one per net or one per wire). Committed as one `wiresettings` line.
+/// (one per net or one per wire). Each is written by a `wiresettings` line of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WireLabels {
     rule_orig: ecad_model::connectivity::wiring::LabelRule,
@@ -1108,25 +1256,32 @@ impl WireLabels {
         }
     }
 
-    /// The `wiresettings` line of what changed, `None` when nothing did.
-    ///
-    /// # Errors
-    /// `Shortest labelled wire is 0 to 100 mm.`
-    pub fn line(&self) -> Result<Option<String>, AppError> {
-        let mut p = WiresettingsParams::default();
+    /// Each row that differs from the project, with the `wiresettings` line that writes it.
+    fn changes(&self) -> Vec<Change> {
+        let mut out = Vec::new();
+        let mut push = |part: Part, set: Result<WiresettingsParams, AppError>| {
+            out.push(Change { part, line: set.and_then(|p| ecad_engine::commands::line::<Wiresettings>(&p).map_err(AppError::from)) });
+        };
+        if self.number_by != self.number_by_orig {
+            push(Part::NumberBy, Ok(WiresettingsParams { number_by: Some(self.number_by), ..Default::default() }));
+        }
         if self.rule != self.rule_orig {
-            p.label_rule = Some(self.rule);
+            push(Part::LabelRule, Ok(WiresettingsParams { label_rule: Some(self.rule), ..Default::default() }));
         }
         if self.min_length.trim() != self.min_orig {
-            p.label_min_length = Some(ecad_electrical::fields::label_min_length(&self.min_length).map_err(AppError::from)?);
+            let min = ecad_electrical::fields::label_min_length(&self.min_length).map_err(AppError::from);
+            push(Part::LabelMin, min.map(|x| WiresettingsParams { label_min_length: Some(x), ..Default::default() }));
         }
-        if self.number_by != self.number_by_orig {
-            p.number_by = Some(self.number_by);
+        out
+    }
+
+    /// Take `part` as `old` has it.
+    fn keep(&mut self, old: &Self, part: &Part) {
+        match part {
+            Part::NumberBy => self.number_by = old.number_by,
+            Part::LabelRule => self.rule = old.rule,
+            _ => self.min_length.clone_from(&old.min_length),
         }
-        if p.label_rule.is_none() && p.label_min_length.is_none() && p.number_by.is_none() {
-            return Ok(None);
-        }
-        ecad_engine::commands::line::<Wiresettings>(&p).map(Some).map_err(AppError::from)
     }
 
     /// What sets the line `own`, called `name`.

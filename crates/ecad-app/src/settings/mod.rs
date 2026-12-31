@@ -22,6 +22,7 @@ pub mod designations;
 pub(crate) mod display;
 pub mod drawing;
 pub(crate) mod later;
+mod leave;
 pub mod lines;
 pub mod page;
 pub mod pages;
@@ -30,12 +31,13 @@ pub mod potentials;
 pub mod power_groups;
 pub(crate) mod project;
 pub mod projects;
+pub mod restore;
 pub mod rev_scheme;
 pub mod search;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
-pub(crate) mod standards_list;
+pub mod standards_list;
 pub mod strip_defaults;
 pub mod style_catalogues;
 pub(crate) mod text_styles;
@@ -299,6 +301,8 @@ pub struct Settings {
     /// A text box had the keyboard when the last frame ended: this frame's Esc is the box's (egui has already taken
     /// its focus when Settings reads the key).
     pub(crate) typing: bool,
+    /// The text box that had the keyboard at the end of the last frame, on a page with the project's own fields.
+    pub(crate) typed_in: Option<egui::Id>,
     /// Wiring ▸ Potentials' table.
     pub potentials: potentials::Potentials,
     /// Wiring ▸ Wire types.
@@ -311,6 +315,8 @@ pub struct Settings {
     pub agent: agent::AgentPage,
     /// Your own settings in a file.
     pub own: carry::OwnFile,
+    /// The key whose row Keys turns to: what the search found.
+    pub(crate) key_row: Option<&'static str>,
     /// User fields' names being typed.
     pub user_fields: user_fields::UserFieldsView,
 }
@@ -362,14 +368,12 @@ impl App {
         (self.settings.potentials.pending, self.settings.potentials.to_fed_by) = (Some(name), true);
     }
 
-    /// Close Settings: back to where you were. An unsent Project or Text styles copy is dropped,
-    /// as the popout's Cancel did.
+    /// Close Settings: back to where you were. What is typed is written first.
     pub fn close_settings(&mut self) {
         page::leave(self);
         self.shell.settings_open = false;
         self.settings.over = None;
         self.settings.search.clear();
-        self.dialogs.project_props = None;
     }
 
     /// Back's words: `Back to Draw, page 2`, or the workspace Settings was opened over.
@@ -446,7 +450,6 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         close |= back_clicked;
         if let Some(sec) = chosen.filter(|s| *s != t.settings.section) {
             page::leave(t);
-            t.dialogs.project_props = None;
             t.settings.section = sec;
         }
         let last = t.settings.section.name();
@@ -468,7 +471,8 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
         ui.painter().galley(pos2(x, y - h / 2.0), g, ecad_widgets::color(s.text));
         ui.interact(Rect::from_min_size(pos2(x, y - h / 2.0), vec2(w, h)), egui::Id::unique("ecad.settings.title"), egui::Sense::hover())
             .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, sec.label()));
-        let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(head.right() - space::XL, head.bottom()));
+        let right = restore_button(t, ui, head);
+        let about = Rect::from_min_max(pos2(x + w + space::L, head.top()), pos2(right, head.bottom()));
         // On two lines at most where a longer language does not fit one, the second ending in an ellipsis.
         let ink = ecad_widgets::color(s.text_2);
         let mut job = egui::text::LayoutJob::single_section(
@@ -504,7 +508,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
             Section::Drawing => drawing::show(t, ui),
             Section::Folders => projects::show(t, ui),
             Section::Agent => agent::show(t, ui),
-            Section::Keys => later::shortcuts(ui),
+            Section::Keys => later::shortcuts(ui, &mut t.settings.key_row),
         };
         in_rect(ui, body, "ecad.settings.body", |ui| {
             if matches!(sec, Section::Standard | Section::Project | Section::Checks) || page::is_page(sec) {
@@ -525,6 +529,29 @@ pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if close {
         t.close_settings();
     }
+}
+
+/// **Restore this page's defaults** at the right of the title row, on a page that has any; where the room left of it ends.
+fn restore_button(t: &mut App, ui: &mut egui::Ui, head: Rect) -> f32 {
+    let right = head.right() - space::XL;
+    let sec = t.settings.section;
+    if !t.project_open() || restore::of(sec).is_none() {
+        return right;
+    }
+    let on = t.writable();
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    let at = Rect::from_min_max(pos2(head.center().x, head.top()), pos2(right, head.bottom()));
+    let r = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(at).layout(layout), |ui| {
+            ui.add_enabled(on, ecad_widgets::prim::Button::new(tr!("settings.keys.restore_page")).small())
+        })
+        .inner;
+    ecad_widgets::prim::author_id(&r, restore::RESTORE);
+    let left = r.rect.left() - space::L;
+    if r.on_hover_text(tr!("settings.restore.hover")).clicked() {
+        t.ask_restore(sec);
+    }
+    left
 }
 
 /// The list: Back to Draw, the search, and the pages under the heading of their half. Up and Down move the keyboard between

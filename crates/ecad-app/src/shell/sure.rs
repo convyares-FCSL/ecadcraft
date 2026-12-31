@@ -7,6 +7,7 @@
 use ecad_electrical::commands::input::Bounded;
 use ecad_electrical::commands::request::Request as _;
 use ecad_electrical::pages::commands::page_types::{Renumberpages, RenumberpagesParams};
+use ecad_electrical::styles::commands::restore::{Restoredefaults, RestoredefaultsParams};
 use ecad_electrical::wires::commands::nets::{NetFollowed, Potential, PotentialReply};
 use ecad_electrical::wires::followed::{self, PartChange, PotentialRewired, WirePart};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
@@ -26,6 +27,9 @@ pub const NO: &str = "ecad.sure.no";
 
 /// How many pages the question names before it counts the rest.
 const NAMED: usize = 5;
+
+/// The room of the lines between the first and the last.
+const LINES_H: f32 = 280.0;
 
 /// What Yes does.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +51,8 @@ pub(crate) enum Act {
         journal: PathBuf,
         name: String,
     },
+    /// Take the project's own values of a page of Settings off.
+    Restore(Box<RestoredefaultsParams>),
     /// Take the projects in these files off Home's list: their files are not there.
     TidyList(Vec<String>),
 }
@@ -62,11 +68,16 @@ pub(crate) struct Question {
 }
 
 impl App {
+    /// Ask before `act` is done, in the words `lines`.
+    pub(crate) fn ask_with(&mut self, lines: Vec<String>, act: Act) {
+        self.dialogs.sure = Some(Question { lines, act, shown: false });
+    }
+
     /// Ask before `act` is done.
     pub(crate) fn ask_sure(&mut self, act: Act) {
         let what = match &act {
-            // Asked with its own words ([`App::asks_rewiring`]).
-            Act::Rewire { .. } => return,
+            // Asked with words of their own ([`App::asks_rewiring`], [`App::ask_with`]).
+            Act::Rewire { .. } | Act::Restore(_) => return,
             Act::DeleteTitleBlock(id) => {
                 let words = StyleRef::parse(id).and_then(|id| self.read_doc(|doc| crate::title_blocks::delete_words(doc, &id)));
                 let Some(mut lines) = words else { return };
@@ -134,9 +145,15 @@ impl App {
         let shown = Dialog::new(egui::Id::unique(DIALOG), tr!("sure.title"), DIALOG).small().show(
             ctx,
             |ui| {
-                for l in &q.lines {
+                // More lines than the window has room for scroll, between the first and the last.
+                let (first, rest) = q.lines.split_at(1.min(q.lines.len()));
+                let (changes, last) = rest.split_at(rest.len().saturating_sub(1));
+                let line = |ui: &mut egui::Ui, l: &String| {
                     prim::body(ui, l, false);
-                }
+                };
+                first.iter().for_each(|l| line(ui, l));
+                egui::ScrollArea::vertical().id_salt(DIALOG).max_height(LINES_H).show(ui, |ui| changes.iter().for_each(|l| line(ui, l)));
+                last.iter().for_each(|l| line(ui, l));
             },
             |ui| {
                 // Laid right to left: the answer first.
@@ -163,6 +180,10 @@ impl App {
         let refused = match act {
             Act::RenumberPages(folder) => self.run_typed::<Renumberpages>(&RenumberpagesParams { folder }),
             Act::PageType(page, to) => return self.set_page_type(page, &to),
+            Act::Restore(params) => {
+                self.dialogs.notice = self.run_typed::<Restoredefaults>(&params);
+                return;
+            }
             Act::DeleteTitleBlock(id) => return self.tb_run(crate::title_blocks::TbWrite::Delete(id)),
             Act::Rewire { line, at } => {
                 // The line holds the whole table as it was: run later, it would take back what an agent changed meanwhile.

@@ -44,7 +44,6 @@ const CORES_WIDTH: f32 = 172.0;
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub(crate) const DETAIL: &str = "ecad.standards.style";
 pub const CONSEQUENCE: &str = "ecad.standards.style.consequence";
-pub const APPLY: &str = "ecad.standards.style.apply";
 pub const NEW: &str = "ecad.standards.style.new";
 pub const RENAME: &str = "ecad.standards.style.rename";
 pub const DELETE: &str = "ecad.standards.style.delete";
@@ -208,9 +207,17 @@ impl TableSource for CatalogueSource {
             };
         }
         let i = usize::from(col.0.saturating_sub(FIRST_FIELD));
+        // A switch and an empty value are read in words, never as they are stored.
+        let flag = self.catalogue.fields.get(i).is_some_and(|f| matches!(f.kind, ecad_model::registry::Kind::Flag));
+        let words = |v: &str| match ecad_model::naming::words::flag(v).filter(|_| flag) {
+            Some(true) => tr!("sure.yes").to_string(),
+            Some(false) => tr!("sure.no").to_string(),
+            None if v == "none" => tr!("cables.editor.none").to_string(),
+            None => v.to_string(),
+        };
         match r.values.get(i) {
-            Some((v, Source::Builtin)) => Cell::read(v.clone()),
-            Some((v, _)) => Cell::Text(v.clone()),
+            Some((v, Source::Builtin)) => Cell::read(words(v)),
+            Some((v, _)) => Cell::Text(words(v)),
             None => Cell::Empty,
         }
     }
@@ -321,6 +328,8 @@ pub struct DetailState {
     /// The field being edited and its text.
     pub field: Option<&'static str>,
     pub edit: String,
+    /// The text was sent to be written: it is dropped once it was not refused.
+    sent: bool,
     /// Edit at the standard level (when there is a standard), else the project.
     pub at_standard: bool,
     /// New style / Rename name, Delete's replacement.
@@ -346,6 +355,9 @@ pub(crate) fn show_detail(
     ui: &mut egui::Ui, cat: &Catalogue, d: &Detail, st: &mut DetailState, writable: bool, others: &[(String, String)],
 ) -> Vec<DetailAction> {
     let mut out = Vec::new();
+    if std::mem::take(&mut st.sent) && st.error.is_none() {
+        st.field = None;
+    }
     let level = if st.at_standard && d.has_standard { StyleLayer::Standard } else { StyleLayer::Project };
     // The consequence line comes first.
     if let Some(field) = st.field
@@ -397,6 +409,8 @@ pub(crate) fn show_detail(
                 }
             });
             let name = format!("{DETAIL}.field.{}", f.key);
+            // An id of its own: the line that comes over the fields while one is typed must not take the keyboard from it.
+            let own = egui::Id::unique((&name, cat.catalogue));
             let editing = st.field == Some(f.key);
             let mut text = if editing { st.edit.clone() } else { f.current.clone() };
             let mut picked = None;
@@ -419,7 +433,7 @@ pub(crate) fn show_detail(
                 let offers = colour::single(first.to_vec(), text.clone());
                 let now = text.clone();
                 let mut shown = if words.contains(&text.as_str()) { said(f.key, &text) } else { text.clone() };
-                let entry = TextEntry::new(&mut shown, crate::text::label(f.label)).width(FIELD_WIDTH);
+                let entry = TextEntry::new(&mut shown, crate::text::label(f.label)).id(own).width(FIELD_WIDTH);
                 let (r, code) = ui.horizontal(|ui| colour::entry(ui, entry, &offers, &now, &name)).inner;
                 text = words.iter().find(|w| said(f.key, w) == shown).map_or(shown, |w| (*w).to_string());
                 picked = code;
@@ -428,7 +442,7 @@ pub(crate) fn show_detail(
                 let now = text.clone();
                 ui.vertical(|ui| {
                     ui.set_max_width(CORES_WIDTH);
-                    let r = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(CORES_WIDTH).show(ui);
+                    let r = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).id(own).width(CORES_WIDTH).show(ui);
                     picked = colour::cores(ui, &name, &now);
                     r
                 })
@@ -436,27 +450,28 @@ pub(crate) fn show_detail(
             } else {
                 ui.horizontal(|ui| {
                     crate::shell::web::beside(ui, &name, f.key, &f.current, |ui, _| {
-                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).width(FIELD_WIDTH);
+                        let entry = TextEntry::new(&mut text, crate::text::label(f.label)).author_id(&name).id(own).width(FIELD_WIDTH);
                         ui.add_enabled_ui(writable, |ui| entry.show(ui)).inner
                     })
                 })
                 .inner
             };
-            // A colour picked is put in the box, as a typed one is: Apply makes it.
-            let picked = picked.map(|to| text = to).is_some();
+            // What is picked or switched is written at once, what is typed when its box is left; Esc puts it back.
+            let picked = picked.map(|to| text = to).is_some() || (flag && r.changed());
             if r.changed() || picked {
                 st.field = Some(f.key);
                 st.edit = text;
             }
+            let typed = st.field == Some(f.key) && r.lost_focus();
+            if typed && ecad_widgets::keys::take_escape(ui.ctx()) {
+                st.field = None;
+            } else if writable && (picked || typed) && st.edit.trim() != f.current {
+                let fields = BTreeMap::from([(f.key.to_string(), Some(FieldParam::of_text(st.edit.trim())))]);
+                out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
+                st.sent = true;
+            }
             let at_level = if level == StyleLayer::Standard { &f.standard } else { &f.project };
             ui.horizontal(|ui| {
-                let apply = editing && st.edit.trim() != f.current;
-                if ui.add_enabled(writable && apply, egui::Button::new(tr!("settings.standards.apply")).small()).with_author_id(APPLY).clicked() {
-                    let value = FieldParam::of_text(st.edit.trim());
-                    let fields = BTreeMap::from([(f.key.to_string(), Some(value))]);
-                    out.push(run::<Setstyle>(&SetstyleParams { layer: Some(Said(level)), fields: Some(fields), ..setstyle(cat, d) }));
-                    st.field = None;
-                }
                 if at_level.is_some() {
                     let reset = format!("{DETAIL}.reset.{}.{}", level.word(), f.key);
                     let r = ui.add_enabled(writable, egui::Button::new(tr!("inspector.reset")).small());

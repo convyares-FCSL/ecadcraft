@@ -1,6 +1,6 @@
 //! Settings ▸ Lists and release ▸ Revisions: the project's revision scheme, built from one to four stages (numbers or
 //! letters, each with a prefix), with a line that shows how the revisions will run. Edited before the first issue;
-//! once a revision is issued it is shown, not edited. Save writes it with the other Project info fields, as one
+//! once a revision is issued it is shown, not edited. It is written with the other Project info fields, as one
 //! `projectprops {"rev_scheme": …}`.
 //!
 //! This module excludes what a scheme means (`ecad_model::RevScheme`) and the rest of the card.

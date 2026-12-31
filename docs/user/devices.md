@@ -501,8 +501,8 @@ Typed: `numbering {"provisional":true}` (answers `provisional`, `padding` and `c
 **Settings ▸ Text and tags**: **Digits in a tag**, **Capitals in tags** (Upper case or As typed), **Leading -
 on tags**, and each symbol's **Tag letters**, with an example of how `k5` is written. Typed:
 `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}` (`null` for a symbol goes back to its
-built-in prefix; `tagsettings {}` lists them). A busbar has no symbol: its prefix (built-in `WB`) is the key
-`busbar` (`tagsettings {"prefixes":{"busbar":"WS"}}`).
+built-in prefix; `tagsettings {}` lists them). A busbar and a cable have no symbol: their prefixes (built-in
+`WB` and `W`) are the keys `busbar` and `cable` (`tagsettings {"prefixes":{"busbar":"WS","cable":"WC"}}`).
 
 **What a type letter stands for**, under the prefixes, lists every letter of the project's symbols and tags, each with a box for
 your own words: `K`, Contactors and relays. The Device browser heads its groups by type with them; blank, it says the types of the

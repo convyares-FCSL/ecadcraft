@@ -154,6 +154,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripnew",
     "stripposition",
     "setdefault",
+    "restoredefaults",
     // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",

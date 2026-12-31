@@ -47,7 +47,7 @@ fn the_list_has_two_halves_and_walks_by_keyboard() {
 /// Every default stands in one line, or is set where the thing itself is edited.
 #[test]
 fn every_default_has_one_place() {
-    // Publish, Wiring ▸ Potentials, a wire, a page and the symbol builder.
+    // Publish, Wiring ▸ Potentials, a wire and a page.
     const ELSEWHERE: &[&str] = &[
         "print.date",
         "print.draft",
@@ -57,7 +57,6 @@ fn every_default_has_one_place() {
         "wiring.incoming_protected_at",
         "wire.type",
         "page.type",
-        "symbol.point_grid",
     ];
     for e in ecad_drawing_style::REGISTRY.entries() {
         let places = lines::LINES.iter().filter(|l| l.holds(e.key)).count();
@@ -357,6 +356,27 @@ fn pictures_of_the_pages() {
         h.state_mut().open_catalogue(ecad_model::StyleCatalogue::Frame);
         h.run_steps(5);
         crate::common::save_shot(&h, &deltas, &format!("{theme}-frame-styles.png"));
+        // The foot of Project, a check found by the search, and what Restore asks.
+        h.state_mut().open_settings(Section::Project);
+        h.run_steps(3);
+        h.get_by_id("ecad.project.logo").scroll_to_me();
+        h.run_steps(4);
+        crate::common::save_shot(&h, &deltas, &format!("{theme}-project-foot.png"));
+        h.state_mut().settings.search = "supplier".into();
+        let found = ecad_app::settings::search::find("supplier").into_iter().find(|f| f.row.is_some()).unwrap();
+        h.state_mut().open_found(found);
+        h.run_steps(5);
+        crate::common::save_shot(&h, &deltas, &format!("{theme}-search.png"));
+        h.state_mut().settings.search.clear();
+        for (key, value) in [("tags.padding", "3"), ("print.reference_style", "page-column"), ("symbol.coil.prefix", "Q")] {
+            crate::common::run(&mut h, "setdefault", serde_json::json!({"key": key, "value": value}));
+        }
+        h.state_mut().open_settings(Section::Text);
+        h.run_steps(4);
+        crate::common::click_key(&mut h, ecad_app::settings::restore::RESTORE);
+        h.run_steps(4);
+        crate::common::save_shot(&h, &deltas, &format!("{theme}-restore.png"));
+        crate::common::click_key(&mut h, ecad_app::shell::sure::NO);
     }
     h.state_mut().theme_command("ui.theme dark");
 }

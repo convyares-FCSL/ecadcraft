@@ -1,0 +1,20 @@
+{
+  "en": {
+    "shell.making.making_name": "Making {name}",
+    "shell.making.reading": "1 of 3: reading {name}",
+    "shell.making.taking": "2 of 3: taking over what is drawn and set",
+    "shell.making.listing": "3 of 3: making the lists"
+  },
+  "fr": {
+    "shell.making.making_name": "Création de {name}",
+    "shell.making.reading": "1 sur 3 : lecture de {name}",
+    "shell.making.taking": "2 sur 3 : reprise de ce qui est dessiné et réglé",
+    "shell.making.listing": "3 sur 3 : préparation des listes"
+  },
+  "de": {
+    "shell.making.making_name": "{name} wird angelegt",
+    "shell.making.reading": "1 von 3: {name} wird gelesen",
+    "shell.making.taking": "2 von 3: Zeichnungen und Einstellungen werden übernommen",
+    "shell.making.listing": "3 von 3: Listen werden erstellt"
+  }
+}

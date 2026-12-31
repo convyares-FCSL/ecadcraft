@@ -216,7 +216,7 @@ enum Do {
     Size(Size, String),
 }
 
-/// One entry: the text typed over `current`, its write when it is left changed, its revert on Escape.
+/// One entry: the text typed over `current` (blank, it shows `hint`), its write when it is left changed, its revert on Escape.
 fn entry(view: &mut StripDefaultsView, ui: &mut egui::Ui, id: &str, current: &str, name: &str, hint: &str, width: f32, on: bool) -> Option<String> {
     let slot = view.edits.entry(id.to_string()).or_insert_with(|| (current.to_string(), current.to_string()));
     if slot.0 != current {
@@ -282,7 +282,7 @@ pub(crate) fn parts(t: &mut App, ui: &mut egui::Ui) {
                     let (f, w) = (*f, *w);
                     let id = format!("{PART}.{item}.{}", f.word());
                     let label = format!("{name}: {field}");
-                    if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, field, w, on) {
+                    if let Some(v) = entry(view, ui, &id, &field_of(line, f), &label, "", w, on) {
                         todo = Some((id, Do::Part(slot.clone(), f, v)));
                     }
                 }
@@ -338,7 +338,7 @@ fn addresses(view: &mut StripDefaultsView, ui: &mut egui::Ui, snap: &Snapshot, o
                 let (label, current) = (format!("{name}: {field}"), field_of(line, f));
                 let typed = ui.horizontal(|ui| {
                     ui.set_width(w);
-                    crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, field, w, on))
+                    crate::shell::web::beside(ui, &id, f.word(), &current, |ui, w| entry(view, ui, &id, &current, &label, "", w, on))
                 });
                 if let Some(v) = typed.inner {
                     *todo = Some((id, Do::Part(slot.clone(), f, v)));

@@ -127,6 +127,8 @@ drawn and set comes along, and what was true of that job only starts empty.
 
 - **The other project is only read.** It stays as it is, also when it is open, here or in another window. Work of its that is not in
   its file yet comes along. When some of that work cannot be read, ECAD says so and makes no project: open the other one first.
+- **A large project takes a while.** A window says what is being done meanwhile, and **Cancel** ends it: no project is made. Then,
+  or when the project cannot be made, **New project** is open again with everything you typed.
 - **The next number** of a tag follows the highest that is drawn, not the highest that was ever used.
 - **A text you drew on a page or in a title block's own layout** is part of the drawing, so it is kept. Look there for the old
   customer's name.
@@ -269,8 +271,8 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties, the logo, a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the list of functions and locations ([Locations](locations.md)) |
-| **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults ([Styles](styles.md)) |
+| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | Frame, paper, columns and rows, references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
 | **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
@@ -296,11 +298,16 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   typed value when you leave its box or press Enter (Esc puts it back). Each is one step to undo. **Put back** takes the project's
   own value away; a click on where it comes from opens Standard at that default.
 - **The project's own values** (the paper, columns and rows, the look of references, tags and texts, wire colours, the revision scheme and the details on
-  **Project**) wait for **OK** or **Save** at the foot, which writes what changed; **Cancel** writes nothing.
+  **Project**) are saved in the same way: there is no Save or Cancel. A value that cannot be written stays as you typed it, with the reason
+  under its line, and the others are written.
+- **Restore this page's defaults**, at the top right of a page, takes off what the project sets on that page, so that the standard's values show. It
+  asks first, with each value that changes as it is and as it will be, and is one step to undo. What you typed yourself stays: the project's details,
+  what a letter stands for, parts, load groups, and the page types, styles and types you made. A revision scheme that is fixed stays too.
 - **Fine measures** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
   ([Styles](styles.md#style-catalogues)).
-- **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key. A click, or Enter for the first, opens its page
-  at that line; a default is ready to type in.
+- **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key; also each check, each field that can be
+  required, and each key by what it does or what you press. A click, or Enter for the first, opens its page at that line, ready to type in
+  or to switch.
 - What is set where it is used is not in the list: the watermark, the print date and which clouds print are in **Publish**, and the potentials and
   wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
 - On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
@@ -315,7 +322,7 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
   that lands on another page turns to it, as does a row you go to from elsewhere. **Scroll** shows one scrolling column. It applies to every list; printed pages
   are not affected.
-- **Settings ▸ Standard**: pick a default and the right side shows it as Properties does: its name, what it
+- **Settings ▸ Standard**: pick a default in the list and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
 - **Settings ▸ Drawing** has **Join in line** and **Up to**: how far a symbol you place looks
   for free connection points to be wired to ([Wires](wires.md)). **Ask after a cable is drawn** there turns the questions of

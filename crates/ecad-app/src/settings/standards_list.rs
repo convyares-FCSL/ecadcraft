@@ -112,7 +112,7 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit
 }
 
 /// The word of a choice or a switch as a person reads it, in the language shown: `Shown` for a text's `yes`.
-pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
+pub fn choice_shown(e: &Entry, word: &str) -> &'static str {
     use ecad_model::Word as _;
     use ecad_model::look::{PlaceSide, ShowAs};
     use ecad_model::objects::aid::BoxShows;
@@ -122,6 +122,14 @@ pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
         ecad_electrical::defaults::print::TagForm::parse(word).map(|f| match f {
             ecad_electrical::defaults::print::TagForm::Tag => tr!("cables.editor.tag"),
             ecad_electrical::defaults::print::TagForm::Full => tr!("inspector.texts.full_tag"),
+        })
+    } else if e.key == ecad_electrical::language::LANGUAGE.key {
+        // A language is said in its own words, as in the choice of the interface's.
+        use ecad_electrical::language::Language;
+        Language::parse(word).map(|l| match l {
+            Language::English => tr!("languages.english"),
+            Language::German => tr!("languages.deutsch"),
+            Language::French => tr!("languages.fran_ais"),
         })
     } else if e.key == ecad_drawing_style::defaults::text::PLACE_SIDE.key {
         PlaceSide::parse(word).map(|p| match p {
@@ -141,7 +149,19 @@ pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
         ecad_model::registry::Kind::Choice(words) => words.iter().copied().find(|w| *w == word),
         _ => ecad_model::naming::words::flag(word).map(ecad_model::naming::words::flag_word),
     };
-    known.or_else(|| word().map(crate::text::label)).unwrap_or_default()
+    // A word has a message where its default gives it a meaning of its own, else one for every default that has it, else the
+    // catalog has it as a sentence starts.
+    let message = |w: &'static str| {
+        let own = crate::text::known(&format!("settings.choice.{}.{w}", e.key));
+        let shared = || crate::text::known(&format!("settings.choice.word.{w}"));
+        let starts = || {
+            let mut letters = w.chars();
+            let first = letters.next()?.to_uppercase();
+            crate::text::id_of(&first.chain(letters).collect::<String>()).map(crate::text::by_id)
+        };
+        own.or_else(shared).or_else(starts).unwrap_or_else(|| crate::text::label(w))
+    };
+    known.or_else(|| word().map(message)).unwrap_or_default()
 }
 
 /// A value as the person reads it: [`value_text`], with a choice's or a switch's word (stored as
@@ -151,7 +171,7 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => choice_shown(e, value).to_string(),
         _ if is_connector_type(e) => crate::text::label(value).to_string(),
         // An empty list's word.
-        ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
+        ecad_model::registry::Kind::Parsed { .. } if value == "none" => tr!("cables.editor.none").to_string(),
         _ => value.to_string(),
     }
 }
@@ -218,12 +238,6 @@ pub struct DefaultsSource {
     pub(crate) narrow: usize,
     keys: Vec<u16>,
     rows: Vec<Row>,
-    /// The project's length unit, which the values are in.
-    pub(crate) unit: LengthUnit,
-    /// The project's saved connector types.
-    pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
-    /// The names the project gave a device's user fields.
-    pub(crate) user_fields: Vec<(ecad_model::UserFieldNo, String)>,
 }
 
 impl Default for DefaultsSource {
@@ -249,9 +263,6 @@ impl Default for DefaultsSource {
             narrow: 0,
             keys: Vec::new(),
             rows: Vec::new(),
-            unit: LengthUnit::default(),
-            connector_types: Vec::new(),
-            user_fields: Vec::new(),
         }
     }
 }
@@ -259,18 +270,12 @@ impl Default for DefaultsSource {
 impl DefaultsSource {
     /// Every row from `doc` (first show, new project).
     pub fn build(&mut self, doc: &Document) {
-        self.unit = doc.settings().length_unit;
-        self.connector_types = crate::settings::connector_types::read(doc);
-        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
 
     /// Resolve every entry again and return the rows whose value or source changed.
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
-        self.unit = doc.settings().length_unit;
-        self.connector_types = crate::settings::connector_types::read(doc);
-        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);

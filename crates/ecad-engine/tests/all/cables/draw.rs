@@ -2174,3 +2174,23 @@ fn hover_shows_blank_cores_as_unset() {
     let lines = f.h.p(|p| hover_lines(p, uid, route)).unwrap();
     assert!(lines.iter().any(|l| l == "In cable -C01"), "{lines:?}");
 }
+
+/// The tag letter of a cable is set with the other tag letters (docs/user/devices.md, "Tag settings"), and only the cables
+/// made after it have it.
+#[test]
+fn a_new_cable_takes_the_projects_tag_letter() {
+    let mut h = H::new(8611);
+    let cable = |h: &mut H, x: f64| {
+        h.run("wire", json!({"points": [[x, 0.0], [x + 40.0, 0.0]]})).unwrap();
+        let v = h.run("cableslash", json!({"from": [x + 20.0, -3.0], "to": [x + 24.0, 3.0]})).unwrap();
+        let cable: ecad_model::CableId = id(&v, "cable");
+        h.doc().cables()[&cable].tag().unwrap_or_default().to_string()
+    };
+    let first = cable(&mut h, 20.0);
+    assert!(first.starts_with("-W0") || first.starts_with("-W1"), "{first}");
+    h.run("tagsettings", json!({"prefixes": {"cable": "WC"}})).unwrap();
+    assert!(cable(&mut h, 100.0).starts_with("-WC"));
+    // The built-in letter is stored as none of the project's own.
+    h.run("tagsettings", json!({"prefixes": {"cable": "W"}})).unwrap();
+    assert!(h.doc().settings().cable_prefix.is_none());
+}
