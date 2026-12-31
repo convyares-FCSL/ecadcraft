@@ -616,6 +616,10 @@ const PAGES_AND_STYLES: &[(&str, Params)] = &[
         c.exec("pageprops", json!({"page": f.page, "number": "100"}));
         json!({})
     }),
+    ("restoredefaults", |c, _| {
+        c.exec("checkrule", json!({"check": "open-end", "on": "no"}));
+        json!({"settings": ["checks"]})
+    }),
     ("revision", |_, _| json!({"description": "Second issue", "drawn": "CVA"})),
     ("setdefault", |_, _| json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"})),
     ("setstyle", |_, _| json!({"catalogue": "text", "id": "tag", "fields": {"height": 3}})),
