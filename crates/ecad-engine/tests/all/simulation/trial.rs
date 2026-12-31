@@ -7,7 +7,7 @@ use std::time::Duration;
 use ecad_electrical::{CmdError, ErrorKind};
 use ecad_engine::Persistence;
 use ecad_engine::commands::take_refusal;
-use ecad_engine::simulation::{MOST_MS, Picture, REFUSAL, Shows};
+use ecad_engine::simulation::{MOST_MS, Picture, REFUSAL, Shows, Trial};
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::connectivity::wiring::default_potential_id;
 use ecad_model::geometry::geom::nearest_on_segment;
@@ -468,6 +468,32 @@ fn a_relay_that_chatters_holds_no_frame_up() {
         trial.step_ms = MOST_MS;
         trial.step();
         assert_eq!(trial.run().now_ms(), 120 + u64::from(MOST_MS));
+    });
+}
+
+#[test]
+fn a_trial_that_can_not_keep_up_says_how_fast_it_goes() {
+    let (mut h, _) = chattering(0x61);
+    h.cfg(|p| {
+        let trial = p.trial_mut().unwrap();
+        let frames = |trial: &mut Trial, slice| (0..15).for_each(|_| _ = trial.advance_within(100.0, slice));
+        frames(trial, WHOLE);
+        assert_eq!(trial.lags(), None);
+        // Of each 100 ms there is time for the first 5.
+        frames(trial, Duration::ZERO);
+        assert!((trial.lags().unwrap() - 0.05).abs() < 1e-9);
+        frames(trial, WHOLE);
+        assert_eq!(trial.lags(), None, "it is back");
+
+        frames(trial, Duration::ZERO);
+        trial.set_speed(0.05);
+        assert_eq!(trial.lags(), None, "another speed is another matter");
+        frames(trial, Duration::ZERO);
+        assert_eq!(trial.lags(), None, "so much there is time for");
+        trial.set_speed(1.0);
+        frames(trial, Duration::ZERO);
+        trial.is_running = false;
+        assert!(!trial.advance(100.0) && trial.lags().is_none(), "a paused one does not lag");
     });
 }
 

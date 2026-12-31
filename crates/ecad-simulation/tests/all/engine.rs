@@ -7,6 +7,7 @@ mod electronics;
 mod figures;
 mod kept;
 mod order;
+mod parts;
 mod power;
 pub(super) mod pump;
 mod random;

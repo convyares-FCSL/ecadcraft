@@ -339,6 +339,7 @@ pub struct Run {
     cut: Vec<bool>,
     solution: Solution,
     solved: u64,
+    worked_out: u64,
     notices: Vec<Notice>,
 }
 
@@ -365,6 +366,7 @@ impl Run {
             cut: Vec::new(),
             solution: Solution::default(),
             solved: 0,
+            worked_out: 0,
             notices: Vec::new(),
         };
         run.reset();
@@ -421,6 +423,19 @@ impl Run {
     /// and the time of a timer may still move.
     pub fn solved(&self) -> u64 {
         self.solved
+    }
+
+    /// Counts the nodes of the circuit that were worked out for its volts and amps, over all solutions: what a move costs.
+    pub fn worked_out(&self) -> u64 {
+        self.worked_out
+    }
+
+    /// It from the beginning, with the whole circuit worked out at every move and not only the parts that something changed in. It comes to the
+    /// same: this is what that is held against.
+    pub fn whole(mut self) -> Run {
+        self.shape = self.shape.whole();
+        self.reset();
+        self
     }
 
     /// The volts and amps as they are now.
@@ -754,6 +769,7 @@ impl Run {
         let mut stopped = BTreeSet::new();
         loop {
             self.solution = self.solve_from(Some(&self.solution));
+            self.worked_out += self.solution.worked_out() as u64;
             let mut changed = false;
             for (device, part) in self.parts.iter_mut().enumerate() {
                 if let Standing::Supply(supply) = part {

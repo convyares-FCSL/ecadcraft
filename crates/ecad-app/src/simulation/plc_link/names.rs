@@ -567,7 +567,7 @@ impl App {
     fn plc_head(&mut self, ui: &mut egui::Ui) {
         let mut take = false;
         let plc = &self.simulation.plc;
-        let stand = plc.stand(self.is_trial_going());
+        let stand = plc.stand(self.is_trial_going(), self.simulation.now.lags);
         let Tally { matched, of } = plc.tally;
         let (suggested, is_live) = (plc.names.suggested(), plc.is_joined());
         ui.horizontal(|ui| {

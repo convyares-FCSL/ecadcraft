@@ -1,6 +1,8 @@
 //! A circuit of the demo project worked on its pages, step by step as "Try the demo project" in `docs/user/simulation.md` has it: what
 //! a click does, what is refused meanwhile, and that nothing stays.
 
+use std::time::Duration;
+
 use ecad_app::commands::ribbon::SimulationRun;
 use ecad_app::shell::Workspace;
 use ecad_canvas::geom::{Bounds2, Vec2};
@@ -12,7 +14,7 @@ use eframe::egui::{Key, Modifiers, PointerButton, Rect, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
 
-use super::stage::{BREAKER, Place, START, STOP, Stage, WIRE};
+use super::stage::{BREAKER, Place, START, STOP, Stage, WHOLE, WIRE};
 use crate::pages::project_panel::{active, doc, head};
 
 #[test]
@@ -137,4 +139,23 @@ fn a_right_click_near_an_edge_opens_the_list_and_does_nothing() {
         s.h.key_press(Key::Escape);
         s.wait(1);
     }
+}
+
+#[test]
+fn the_line_says_how_fast_it_really_goes_while_the_computer_cannot_keep_up() {
+    let mut s = Stage::new(Theme::DARK);
+    s.enter();
+    s.run_fed();
+    s.lag(WHOLE);
+    let says = |s: &Stage, words: &str| s.h.query_all_by_label_contains(words).count() > 0;
+    assert!(!says(&s, "keep up"));
+    // Five milliseconds of each hundred.
+    s.lag(Duration::ZERO);
+    assert!(says(&s, "×0.05 of ×1: this computer can't keep up"));
+    s.lag(WHOLE);
+    assert!(!says(&s, "keep up"), "it is back");
+    s.lag(Duration::ZERO);
+    s.press_ribbon(SimulationRun::Pause);
+    s.h.run_steps(2);
+    assert!(!says(&s, "keep up"), "a paused one does not lag");
 }
