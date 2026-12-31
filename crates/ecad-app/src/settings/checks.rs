@@ -222,6 +222,12 @@ fn name_of(r: &Row) -> String {
     }
 }
 
+/// The name of `field` where it stands among others: `Cable: Length`.
+pub(crate) fn field_words(field: FieldId) -> String {
+    let of = field.item().unwrap_or(field.object().label());
+    format!("{}: {}", crate::text::label(of), crate::text::label(field.label()))
+}
+
 /// Which level a row's values come from: the project's own, else the standard's, else built in.
 fn from_words(r: &Row) -> &'static str {
     let any = |w: &str| r.row.required_from == w || r.row.name_from == w;

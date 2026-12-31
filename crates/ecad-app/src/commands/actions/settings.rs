@@ -2,7 +2,8 @@
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
-    ("setdefault", "Settings ▸ Standard"),
+    ("setdefault", "each page of Settings: a default's line"),
+    ("restoredefaults", "each page of Settings: Restore this page's defaults"),
     // The standard header and the style detail on Settings ▸ Standard.
     ("standard", "Settings ▸ Standard: the standard header"),
     ("setstyle", "Settings ▸ Standard: a style's detail"),

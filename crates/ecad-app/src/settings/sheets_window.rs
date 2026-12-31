@@ -1,26 +1,12 @@
 //! Project Properties, Revisions and the ECAD section of the Properties palette.
 
+use crate::shell;
 use crate::shell::app::*;
-use crate::{settings, shell};
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
 use ecad_electrical::properties::Button;
 use eframe::egui::{self};
 
 impl App {
-    /// Open the Project info or Project settings popout: Settings ▸ Project at
-    /// that tab, filled from `projectprops {}` (reads only).
-    pub fn open_project_popout(&mut self, popout: crate::settings::sheets::Popout) {
-        self.fill_project_props(popout);
-        if self.dialogs.project_props.is_some() {
-            // Project info, or Sheet and frame for the project's settings.
-            let section = match popout {
-                crate::settings::sheets::Popout::Info => settings::Section::Project,
-                crate::settings::sheets::Popout::Settings => settings::Section::Sheets,
-            };
-            self.open_settings(section);
-        }
-    }
-
     /// Open the Revisions dialog, filled from `projectprops {}` (reads only).
     pub fn open_revisions(&mut self) {
         let read_only = self.header().read_only;
@@ -293,7 +279,7 @@ impl App {
                         d.error = Some(e.to_string());
                     }
                 }
-                Some(crate::settings::sheets::Out::OpenRevisions) | None => {}
+                None => {}
             }
         }
         let question = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.asks.issue_undo_question.clone()).ok().flatten());

@@ -19,7 +19,7 @@ use ecad_model::registry::styles::{Builtin, Catalogue, Field};
 use ecad_model::registry::{Kind, Value};
 
 /// A font field's value meaning "the project font" (`text.font`).
-pub(crate) const PROJECT_FONT: &str = "project";
+pub const PROJECT_FONT: &str = "project";
 
 static FIELDS: [Field; 4] = [
     Field { key: "font", label: "Font", kind: Kind::Text { max_chars: 64 }, slot: Slot::new(&crate::defaults::data::DATA), over: None },

@@ -296,7 +296,11 @@ By keyboard: Up and Down move through the list, Enter opens a page.
   typed value when you leave its box or press Enter (Esc puts it back). Each is one step to undo. **Put back** takes the project's
   own value away; a click on where it comes from opens Standard at that default.
 - **The project's own values** (the paper, columns and rows, the look of references, tags and texts, wire colours, the revision scheme and the details on
-  **Project**) wait for **OK** or **Save** at the foot, which writes what changed; **Cancel** writes nothing.
+  **Project**) are saved in the same way: there is no Save or Cancel. A value that cannot be written stays as you typed it, with the reason
+  under its line, and the others are written.
+- **Restore this page's defaults**, at the top right of a page, takes off what the project sets on that page, so that the standard's values show. It
+  asks first, with each value that changes as it is and as it will be, and is one step to undo. What you typed yourself stays: the project's details,
+  what a letter stands for, parts, load groups, and the page types, styles and types you made. A revision scheme that is fixed stays too.
 - **Fine measures** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
   ([Styles](styles.md#style-catalogues)).
 - **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key. A click, or Enter for the first, opens its page

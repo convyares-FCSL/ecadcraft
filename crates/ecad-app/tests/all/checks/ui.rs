@@ -431,7 +431,6 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert_eq!(row.height, "1.5");
     row.height = "3".into();
     h.run_steps(2);
-    click(&mut h, "ecad.projectprops.ok");
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     {
@@ -442,10 +441,9 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // The settings scroll since the Text section was added; bring the row into view.
     h.get_by_id("ecad.projectsettings.colours.code3").scroll_to_me();
     h.run_steps(3);
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectsettings.colours.code3");
     save(&h, &deltas, "022-wire-settings.png");
-    let before = crate::canvas::mouse::head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
@@ -459,21 +457,17 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code2);
     assert!(d.settings().wiring.label_height.is_none_or(|x| (x - 1.5).abs() < 1e-9));
 
-    // The label rule rows by element name; Every wire and 10 mm run one
-    // `wiresettings` line.
+    // The label rule rows by element name; Every wire and 10 mm are one step each.
     crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
     h.get_by_id("ecad.projectsettings.label_rule.each").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.label_rule.net").is_some());
+    let before = crate::canvas::mouse::head(&mut h);
     click(&mut h, "ecad.projectsettings.label_rule.each");
     h.state_mut().dialogs.project_props.as_mut().unwrap().labels.as_mut().unwrap().min_length = "10".into();
     h.run_steps(2);
     assert!(h.query_by_id("ecad.projectsettings.label_min_length").is_some());
-    let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
-    assert_eq!(line, r#"wiresettings {"label_min_length":10.0,"label_rule":"each"}"#);
-    let before = crate::canvas::mouse::head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
+    assert_eq!(crate::canvas::mouse::head(&mut h), before + 2, "a step each");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.label_rule, Some(ecad_model::connectivity::wiring::LabelRule::Each));
     assert!(d.settings().wiring.label_min_length.is_some_and(|x| (x - 10.0).abs() < 1e-9));

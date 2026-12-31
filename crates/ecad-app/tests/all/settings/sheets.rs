@@ -1,12 +1,11 @@
 //! In the app, headless with
 //! egui_kittest in a 1280×800 window: the Pages tree with folders, the Properties section drawn
-//! through the page view's seam, the Project Properties and Revisions dialogs, opening Rev 1
+//! through the page view's seam, the project's details and the Revisions dialog, opening Rev 1
 //! read-only, and the question a plain `u` across an issue stops at. The reference screenshots
 //! are written to `$ECAD_TESTER_SHOTS` when it is set and a wgpu adapter exists: the sheet,
 //! title block, tree, page and device properties, project info, project settings, revisions
 //! and an opened revision.
 
-use crate::common::ById;
 use crate::pages::project_panel::{Deltas, active, build, click, doc, fixture_p, head, new_app, ok, take};
 
 use ecad_app::pages::project_panel::{self, Action};
@@ -60,7 +59,6 @@ fn show_properties(h: &mut Harness<'static, App>) {
 fn sheets_folders_properties_and_revisions_by_the_ui() {
     let deltas: Deltas = Default::default();
     let mut h = build(new_app(), Some(deltas.clone()));
-    // Tall enough that Settings ▸ Project's OK row is above the floating bottom bar.
     h.set_size(egui::vec2(1280.0, 880.0));
     h.run_steps(2);
     let (supply, field, spare) = fixture_p(&mut h);
@@ -101,39 +99,30 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     h.run_steps(5);
     assert_eq!(h.state().panel.rebuilds, tree_builds, "a line does not rebuild the tree");
 
-    // Project Properties: one transaction; Cancel writes nothing.
+    // The project's details: a box is one transaction, written when it is left.
     crate::pages::project_panel::project_info(&mut h);
-    assert!(h.state().dialogs.project_props.is_some());
-    {
-        let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        d.fields.insert("title".into(), "Panel 7 extension".into());
-        d.fields.insert("drawing_number".into(), "FCS-1708-E-001".into());
-        d.fields.insert("customer".into(), "ACME".into());
-        d.fields.insert("status".into(), "Draft".into());
-    }
-    h.run_steps(2);
-    take(&h, &deltas, "019-projectinfo.png");
     let before = head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
-    assert_eq!(head(&mut h), before + 1, "OK is one transaction");
-    assert!(h.state().dialogs.project_props.is_none());
-    assert_eq!(ecad_electrical::pages::frames::project_text(&doc(&mut h), "customer").as_deref(), Some("ACME"));
-    crate::pages::project_panel::project_info(&mut h);
-    click(&mut h, "ecad.projectprops.cancel");
-    assert_eq!(head(&mut h), before + 1, "Cancel writes nothing");
-
-    // Project settings: the reference style and the tag digits in one transaction; `u` undoes both.
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Sheets);
+    for (n, (field, text)) in
+        [("title", "Panel 7 extension"), ("drawing_number", "FCS-1708-E-001"), ("customer", "ACME"), ("status", "Draft")].into_iter().enumerate()
     {
-        let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
-        assert_eq!(d.popout, sheets::Popout::Settings);
-        d.style = ecad_electrical::pages::commands::sheets::ReferenceStyleWord::Column;
-        d.padding = "3".into();
+        type_into(&mut h, &format!("ecad.projectprops.{field}"), text);
+        assert_eq!(head(&mut h), before + 1 + n as u64, "{field} is one transaction");
     }
+    take(&h, &deltas, "019-projectinfo.png");
+    assert_eq!(ecad_electrical::pages::frames::project_text(&doc(&mut h), "customer").as_deref(), Some("ACME"));
+
+    // Project settings: the tag digits and the reference style, a transaction each; `u` undoes the last.
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Text);
+    h.state_mut().open_setting("tags.padding");
+    h.run_steps(4);
+    type_into(&mut h, "ecad.projectsettings.padding", "3");
+    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Sheets);
+    let before = head(&mut h);
+    let d = h.state_mut().dialogs.project_props.as_mut().unwrap();
+    assert_eq!(d.popout, sheets::Popout::Settings);
+    d.style = ecad_electrical::pages::commands::sheets::ReferenceStyleWord::Column;
     h.run_steps(2);
     take(&h, &deltas, "019-projectsettings.png");
-    let before = head(&mut h);
-    click(&mut h, "ecad.projectprops.ok");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!((d.settings().reference_style(), d.settings().tag_padding()), (ecad_model::ReferenceStyle::PageColumn, 3));
@@ -141,6 +130,12 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     assert_eq!(references.first().map(|m| m.text.as_str()), Some("/100.2"), "the column");
     ok(&mut h, "u");
     assert_eq!(doc(&mut h).settings().reference_style(), ecad_model::ReferenceStyle::PageZone, "undo: back to the default, 2/B5");
+    assert_eq!(doc(&mut h).settings().tag_padding(), 3, "the digits are a step of their own");
+    ok(&mut h, "u");
+    assert_eq!(doc(&mut h).settings().tag_padding(), 2, "the next undo takes the digits back");
+
+    h.state_mut().close_settings();
+    h.run_steps(2);
 
     // Folders: New folder (renamed in place), a page into it, fold; one transaction each.
     let before = head(&mut h);
@@ -297,38 +292,4 @@ fn the_revisions_dialog_follows_undo_and_redo() {
     ok(&mut h, "redo");
     h.run_steps(2);
     assert_eq!(h.state().dialogs.revisions.as_ref().map(|d| d.issued.len()), Some(1), "redo brings it back");
-}
-
-/// The Project info and Project settings popouts size to their content: they reach their size in
-/// a few frames and keep it, never growing a row a frame down to the window's bottom (which a tall
-/// window would show). They are Settings ▸ Project's tabs: their OK row stays put.
-#[test]
-fn the_project_popouts_keep_their_size() {
-    let mut h = build(new_app(), None);
-    let tall = 2000.0;
-    h.set_size(egui::vec2(1920.0, tall));
-    h.run_steps(3);
-    let routes: [(&str, fn(&mut Harness<'static, App>)); 2] = [
-        ("Project info", crate::pages::project_panel::project_info),
-        ("Project settings", |h| crate::pages::project_panel::project_settings(h, ecad_app::settings::Section::Text)),
-    ];
-    for (label, open) in routes {
-        open(&mut h);
-        assert!(h.state().shell.settings_open, "{label} opens Settings");
-        let rect = |h: &Harness<'static, App>| h.query_by_id("ecad.projectprops.ok").map(|n| n.rect());
-        h.run_steps(4);
-        let settled = rect(&h).unwrap_or_else(|| panic!("{label} is open"));
-        let mut rects = Vec::new();
-        for _ in 0..30 {
-            h.run_steps(1);
-            rects.push(rect(&h));
-        }
-        assert!(rects.iter().all(|x| *x == Some(settled)), "{label}: {settled:?} then {rects:?}");
-        // OK and Cancel sit at the foot, inside Settings' panel: a click reaches them.
-        let panel = h.get_by_label(ecad_app::settings::TITLE).rect();
-        assert!(panel.contains_rect(settled), "{label}: OK at {settled:?} inside Settings {panel:?}");
-        click(&mut h, "ecad.projectprops.cancel");
-        assert!(h.state().dialogs.project_props.is_none(), "{label} closed");
-        assert!(!h.state().shell.settings_open, "Cancel closes Settings");
-    }
 }

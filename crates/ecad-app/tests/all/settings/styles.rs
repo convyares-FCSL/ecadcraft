@@ -16,7 +16,6 @@ use ecad_app::settings::style_catalogues as sc;
 use ecad_model::StyleRef;
 use ecad_model::registry::Source;
 use egui_kittest::Harness;
-use egui_kittest::kittest::NodeT;
 
 type H = Harness<'static, ecad_app::shell::app::App>;
 
@@ -77,15 +76,19 @@ fn a_style_field_applies_in_one_transaction_and_patches_one_row() {
     h.run_steps(3);
     assert!(h.query_by_id("ecad.standards.style.field.colour").is_some());
     let (rebuilds, patches) = (h.state().settings.standards.rebuilds, h.state().settings.standards.patches);
-    // Typing a colour says the consequence first; Apply writes one transaction.
+    // Typing a colour says the consequence first; it is written when the box is left, one transaction.
     let before = head(&mut h);
-    let st = &mut h.state_mut().settings.standards.style_detail;
-    st.field = Some("colour");
-    st.edit = "RD".into();
+    let colour = "ecad.standards.style.field.colour";
+    h.get_by_id(colour).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.get_by_id(colour).type_text("RD");
     h.run_steps(2);
     assert!(h.query_by_id(sc::CONSEQUENCE).is_some(), "the consequence line comes first");
     assert_eq!(head(&mut h), before);
-    h.query_all_by_id(sc::APPLY).find(|n| !n.accesskit_node().is_disabled()).unwrap().click();
+    assert_eq!(crate::common::focused(&h).as_deref(), Some(colour), "the box keeps the keyboard");
+    h.key_press(egui::Key::Enter);
     h.run_steps(3);
     let err = h.state().settings.standards.style_detail.error.clone();
     assert_eq!(head(&mut h), before + 1, "one transaction ({err:?})");

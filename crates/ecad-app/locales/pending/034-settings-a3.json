@@ -1,5 +1,10 @@
 {
   "en": {
+    "settings.restore.hover": "Takes off what this project sets on this page, so that the standard's values show. It says first what changes.",
+    "settings.restore.nothing": "This project sets nothing on this page: every value is the standard's.",
+    "settings.restore.what": "On {page}, these go back to the standard's values:",
+    "settings.restore.tag_letter": "Tag letter, {of}",
+    "cmd.restoredefaults": "Restore Defaults",
     "settings.choice.word.teal": "Teal",
     "settings.choice.word.purple": "Purple",
     "settings.choice.word.show": "Shown",
@@ -68,6 +73,11 @@
     "settings.choice.rating.cable_basis.table": "A rating table"
   },
   "fr": {
+    "settings.restore.hover": "Retire ce que ce projet règle sur cette page ; les valeurs du standard s'affichent alors. Les changements sont annoncés d'abord.",
+    "settings.restore.nothing": "Ce projet ne règle rien sur cette page : chaque valeur est celle du standard.",
+    "settings.restore.what": "Sur {page}, ces valeurs reviennent à celles du standard :",
+    "settings.restore.tag_letter": "Lettre de repère, {of}",
+    "cmd.restoredefaults": "Rétablir les valeurs par défaut",
     "settings.choice.word.teal": "Bleu canard",
     "settings.choice.word.purple": "Violet",
     "settings.choice.word.show": "Affichée",
@@ -136,6 +146,11 @@
     "settings.choice.rating.cable_basis.table": "Un tableau d'intensités"
   },
   "de": {
+    "settings.restore.hover": "Entfernt, was dieses Projekt auf dieser Seite einstellt; dann gelten die Werte des Standards. Vorher wird gesagt, was sich ändert.",
+    "settings.restore.nothing": "Dieses Projekt stellt auf dieser Seite nichts ein: Jeder Wert ist der des Standards.",
+    "settings.restore.what": "Auf {page} gelten wieder die Werte des Standards:",
+    "settings.restore.tag_letter": "Kennbuchstabe, {of}",
+    "cmd.restoredefaults": "Standardwerte wiederherstellen",
     "settings.choice.word.teal": "Petrol",
     "settings.choice.word.purple": "Violett",
     "settings.choice.word.show": "Gezeigt",

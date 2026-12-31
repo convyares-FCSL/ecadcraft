@@ -62,7 +62,7 @@ fn a_field_in_the_picture_goes_to_its_box_and_shows_what_is_typed() {
         h.run_steps(4);
         assert!(pictured(&h, key).is_some_and(|l| l.ends_with(&format!(": my {key}"))), "{key}: {:?}", pictured(&h, key));
     }
-    h.get_by_id("ecad.projectprops.ok").click();
+    h.key_press(eframe::egui::Key::Enter);
     h.run_steps(4);
     let now = h.state_mut().cad.run("projectprops", json!({})).unwrap();
     for key in KEYS {
@@ -87,7 +87,7 @@ fn other_properties_are_a_person_s_own() {
     h.run_steps(2);
     h.get_by_id("ecad.projectprops.site").type_text("Hull");
     h.run_steps(2);
-    h.get_by_id("ecad.projectprops.ok").click();
+    h.key_press(eframe::egui::Key::Enter);
     h.run_steps(4);
     let now = h.state_mut().cad.run("projectprops", json!({})).unwrap();
     assert_eq!((&now["site"], &now["props"]["wiring.number_auto"], &now["props"][name]), (&json!("Hull"), &json!("yes"), &json!("North")));
