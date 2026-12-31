@@ -29,6 +29,7 @@ pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+mod controls;
 mod does;
 pub mod graphics;
 pub mod groups;
@@ -342,6 +343,24 @@ ecad_model::word_enum! {
         Chtc,
         Chiol,
         Chterm,
+        Estop1,
+        Estop2,
+        Estop3,
+        Sel3,
+        Safetyrelay,
+        Safetyhead,
+        Drive3,
+        Drive1,
+        Drivectl,
+        Earth,
+        Earthpe,
+        Earthbar5,
+        Earthbar10,
+        Earthbar20,
+        Blackbox,
+        Psuok1,
+        Psuok3,
+        Psu3,
     }
 }
 
@@ -358,7 +377,7 @@ impl StarterKey {
     /// `General` for now: they are not drawing aids yet.
     pub fn device_group(self) -> DeviceGroup {
         match self {
-            K::Psu | K::Trafo => DeviceGroup::PowerSupply,
+            K::Psu | K::Trafo | K::Psuok1 | K::Psuok3 | K::Psu3 => DeviceGroup::PowerSupply,
             K::Fuse
             | K::Mcb1
             | K::Mcb2
@@ -394,7 +413,13 @@ impl StarterKey {
             | K::Pbnc
             | K::Sel
             | K::Swco
-            | K::Isolator3 => DeviceGroup::Switching,
+            | K::Isolator3
+            | K::Estop1
+            | K::Estop2
+            | K::Estop3
+            | K::Sel3
+            | K::Safetyrelay
+            | K::Safetyhead => DeviceGroup::Switching,
             K::Prox3
             | K::Floatno
             | K::Floatnc
@@ -503,6 +528,10 @@ impl StarterKey {
             | K::Chiol
             | K::Chterm => DeviceGroup::PlcSlot,
             K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => DeviceGroup::General,
+            // What feeds a motor through a drive is not followed: its inside is its own.
+            K::Drive3 | K::Drive1 | K::Drivectl | K::Earth | K::Earthpe | K::Earthbar5 | K::Earthbar10 | K::Earthbar20 | K::Blackbox => {
+                DeviceGroup::General
+            }
         }
     }
 
@@ -579,6 +608,24 @@ impl StarterKey {
             | K::Gastx
             | K::Rtd3
             | K::Heater
+            | K::Estop1
+            | K::Estop2
+            | K::Estop3
+            | K::Sel3
+            | K::Safetyrelay
+            | K::Safetyhead
+            | K::Drive3
+            | K::Drive1
+            | K::Drivectl
+            | K::Earth
+            | K::Earthpe
+            | K::Earthbar5
+            | K::Earthbar10
+            | K::Earthbar20
+            | K::Blackbox
+            | K::Psuok1
+            | K::Psuok3
+            | K::Psu3
             | K::Socket2
             | K::Socket3
             | K::Socket4
@@ -685,10 +732,13 @@ impl std::fmt::Display for StarterKey {
 pub(crate) const PE_POINT: &str = "PE";
 
 /// Whether a connection point made from terminal `key` of definition `def` is a protective earth
-/// point: every point of the PE terminal block, and a terminal keyed `PE`. Read from the
+/// point: every point of the PE terminal block and of an earth bar, and a terminal keyed `PE` (`PE2`: the second of a drive). Read from the
 /// symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
 pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> bool {
-    key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(|s| s.key == StarterKey::TerminalBlockPe)
+    let of_symbol = |s: &Starter| {
+        s.key == K::TerminalBlockPe || controls::screws(s.key) > 0 || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
+    };
+    key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(of_symbol)
 }
 
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its
@@ -703,6 +753,8 @@ pub fn seeds_role(ty: Option<&ecad_model::DeviceType>, label: &str, polarity: Op
     use ecad_model::{DeviceType, PointRole};
     let supply = match ty? {
         DeviceType::PowerSupply(PowerSupply::Transformer(_)) => label.starts_with('1'),
+        // Its healthy contact is on neither side.
+        DeviceType::PowerSupply(PowerSupply::Psu(_)) if ecad_model::naming::words::is_digits(label) => return None,
         DeviceType::PowerSupply(PowerSupply::Psu(_)) => matches!(label.to_ascii_uppercase().as_str(), "L" | "L1" | "L2" | "L3" | "N" | "PE"),
         DeviceType::Protection(p) => return p.marked_side(label, polarity),
         DeviceType::Switching(_)
@@ -795,11 +847,13 @@ impl Starter {
             | Kind::SlotTerminal
             | Kind::ChangeOver
             | Kind::Fixed { .. }
-            | Kind::Tagless => printed::bridges(self.key).unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key)),
+            | Kind::Tagless => controls::bridges(self.key)
+                .or_else(|| printed::bridges(self.key))
+                .unwrap_or_else(|| crate::terminal_strips::terminal_blocks::bridges(self.key)),
         };
         let name = ecad_model::DefinitionName::new(self.name)
             .map_err(|e| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name)))?;
-        let (graphics, connection_points) = printed::printed(self);
+        let (graphics, connection_points) = controls::drawing(self.key).zip(controls::points(self.key)).unwrap_or_else(|| printed::printed(self));
         let has_polarity = !self.either_way && connection_points.iter().any(|t| t.polarity.is_some());
         let mut d = Definition {
             behaviour: Box::new(does::of(self, &connection_points)),
@@ -891,7 +945,7 @@ impl Starter {
             use ecad_model::objects::devices::OperatorKind as O;
             let kind = if matches!(self.key, K::Ssrin | K::Ssrout) {
                 O::SolidState
-            } else if matches!(self.key, K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3) {
+            } else if matches!(self.key, K::Pbno | K::Pbnc | K::Sel | K::Swco | K::Isolator3 | K::Estop1 | K::Estop2 | K::Estop3 | K::Sel3) {
                 O::Manual
             } else {
                 O::Coil

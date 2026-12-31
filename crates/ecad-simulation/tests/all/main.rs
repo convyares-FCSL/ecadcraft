@@ -1,6 +1,7 @@
 //! Trying a circuit: the engine on circuits built by hand, the reading of drawings, and drawings tried.
 
 mod additions;
+mod controls;
 mod engine;
 mod fed_side;
 mod first_circuit;

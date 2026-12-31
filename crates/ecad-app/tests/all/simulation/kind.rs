@@ -250,9 +250,13 @@ fn a_wrong_point_is_refused_at_its_field() {
     s.show(page);
     s.run_fed();
     s.open_form(RELAY);
+    // A reset is two points that a button joins, or one that a voltage comes to; a feedback loop is always two.
     s.pick("Reset, 1", "\u{2014}");
-    assert!(!s.can_use() && s.says("Pick both points."));
+    assert!(s.can_use() && !s.says("Pick both points."));
     s.pick("Reset, 1", "S12");
+    s.pick("Feedback loop, 1", "S11");
+    assert!(!s.can_use() && s.says("Pick both points."));
+    s.pick("Feedback loop, 1", "\u{2014}");
     s.pick("Contact 1, point 2", "13");
     assert!(s.says("13 is picked twice.") && !s.can_use());
     s.pick("Contact 1, point 2", "14");

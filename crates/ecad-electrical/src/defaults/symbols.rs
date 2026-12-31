@@ -169,6 +169,24 @@ prefixes! {
     PLCAO = Plcao "plcao", "PLC analogue output slot";
     PLCRTD = Plcrtd "plcrtd", "PLC RTD slot";
     PLCIOL = Plciol "plciol", "PLC IO-Link master";
+    ESTOP1 = Estop1 "estop1", "Emergency stop, 1 NC";
+    ESTOP2 = Estop2 "estop2", "Emergency stop, 2 NC";
+    ESTOP3 = Estop3 "estop3", "Emergency stop, 2 NC + 1 NO";
+    SEL3 = Sel3 "sel3", "Selector switch, 3-position";
+    SAFETYRELAY = Safetyrelay "safetyrelay", "Safety relay, 3 NO + 1 NC";
+    SAFETYHEAD = Safetyhead "safetyhead", "Safety relay, without its contacts";
+    DRIVE3 = Drive3 "drive3", "Drive, 3-phase supply";
+    DRIVE1 = Drive1 "drive1", "Drive, single-phase supply";
+    DRIVECTL = Drivectl "drivectl", "Drive, control terminals";
+    EARTH = Earth "earth", "Earth point";
+    EARTHPE = Earthpe "earthpe", "Protective earth";
+    EARTHBAR5 = Earthbar5 "earthbar5", "Earth bar, 5 screws";
+    EARTHBAR10 = Earthbar10 "earthbar10", "Earth bar, 10 screws";
+    EARTHBAR20 = Earthbar20 "earthbar20", "Earth bar, 20 screws";
+    BLACKBOX = Blackbox "blackbox", "Black box";
+    PSUOK1 = Psuok1 "psuok1", "Power supply, two outputs and DC OK";
+    PSUOK3 = Psuok3 "psuok3", "Power supply, 3-phase, two outputs and DC OK";
+    PSU3 = Psu3 "psu3", "Power supply, 3-phase";
 }
 
 // ---------------------------------------------------------------- the builder

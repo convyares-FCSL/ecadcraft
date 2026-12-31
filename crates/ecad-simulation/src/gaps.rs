@@ -81,7 +81,7 @@ pub(super) fn points_of(device: &Device) -> BTreeSet<Point> {
     match &device.kind {
         Some(Kind::Supply(supply)) => out.extend(supply.input.into_iter().chain(supply.output)),
         Some(Kind::Drive(drive)) => out.extend(drive.input.iter().chain(&drive.output)),
-        Some(Kind::SafetyRelay(relay)) => out.extend(relay.contacts().flatten()),
+        Some(Kind::SafetyRelay(relay)) => out.extend(relay.contacts().flatten().chain(relay.reset_fed_at())),
         Some(Kind::Transmitter(made)) => out.extend(signal_points(made)),
         Some(Kind::Card(card)) => {
             out.extend(card.value_outputs.iter().flat_map(|x| x.ends));

@@ -194,11 +194,12 @@ impl Standing {
             Standing::Coil(c) => c.pulled,
             Standing::Safety(s) => s.is_on(),
             Standing::Drive(d) => d.is_ready(),
+            // Its healthy contact.
+            Standing::Supply(s) => s.gives,
             Standing::Unknown
             | Standing::Joined
             | Standing::Turns { .. }
             | Standing::Transmitter(_)
-            | Standing::Supply(_)
             | Standing::Load(_)
             | Standing::Card(_)
             | Standing::Release(_) => false,

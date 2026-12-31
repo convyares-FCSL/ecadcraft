@@ -274,6 +274,24 @@ impl Connector {
             | K::Gastx
             | K::Rtd3
             | K::Heater
+            | K::Estop1
+            | K::Estop2
+            | K::Estop3
+            | K::Sel3
+            | K::Safetyrelay
+            | K::Safetyhead
+            | K::Drive3
+            | K::Drive1
+            | K::Drivectl
+            | K::Earth
+            | K::Earthpe
+            | K::Earthbar5
+            | K::Earthbar10
+            | K::Earthbar20
+            | K::Blackbox
+            | K::Psuok1
+            | K::Psuok3
+            | K::Psu3
             | K::Pinpair
             | K::Pins
             | K::Pinp
@@ -632,6 +650,25 @@ pub(crate) fn graphics_of(key: StarterKey) -> Vec<Primitive> {
 
 pub(super) fn graphics(key: StarterKey) -> Vec<Primitive> {
     match key {
+        // They are drawn at their printed size.
+        K::Estop1
+        | K::Estop2
+        | K::Estop3
+        | K::Sel3
+        | K::Safetyrelay
+        | K::Safetyhead
+        | K::Drive3
+        | K::Drive1
+        | K::Drivectl
+        | K::Earth
+        | K::Earthpe
+        | K::Earthbar5
+        | K::Earthbar10
+        | K::Earthbar20
+        | K::Blackbox
+        | K::Psuok1
+        | K::Psuok3
+        | K::Psu3 => super::controls::drawing(key).unwrap_or_default(),
         K::Coil => vec![rect((-6.0, -3.0), (6.0, 3.0)), line((0.0, 3.0), (0.0, 10.0)), line((0.0, -3.0), (0.0, -10.0))],
         K::No => contact_no(),
         K::Nc => contact_nc(),
@@ -982,6 +1019,24 @@ pub(super) fn connection_points(key: StarterKey) -> Vec<ConnectionPointDef> {
     let plus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Plus), ..t(k, x, y) };
     let minus = |k: &str, x: f64, y: f64| ConnectionPointDef { polarity: Some(Polarity::Minus), ..t(k, x, y) };
     match key {
+        K::Estop1
+        | K::Estop2
+        | K::Estop3
+        | K::Sel3
+        | K::Safetyrelay
+        | K::Safetyhead
+        | K::Drive3
+        | K::Drive1
+        | K::Drivectl
+        | K::Earth
+        | K::Earthpe
+        | K::Earthbar5
+        | K::Earthbar10
+        | K::Earthbar20
+        | K::Blackbox
+        | K::Psuok1
+        | K::Psuok3
+        | K::Psu3 => super::controls::points(key).unwrap_or_default(),
         K::Coil => vec![plus("A1", 0.0, 10.0), minus("A2", 0.0, -10.0)],
         K::No | K::Pbno | K::Sel | K::Floatno | K::Rollerno | K::Interlockno | K::Pressureno | K::Flowno => {
             vec![t("13", 0.0, 10.0), t("14", 0.0, -10.0)]

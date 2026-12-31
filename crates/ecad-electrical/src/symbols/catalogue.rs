@@ -582,7 +582,61 @@ pub const STARTERS: &[Starter] = &[
     )
     .of(SymbolFamily::Plc)
     .quiet_at(Quiet::All),
+    // ---- Emergency stops, safety relays, drives, earth and what has no symbol of its own ([`super::controls`]).
+    st(K::Estop1, "Emergency stop, 1 NC", ESTOP, PART, ct(1)).of(SymbolFamily::Contacts).with_poles(&[(PoleKind::Nc, false)]),
+    st(K::Estop2, "Emergency stop, 2 NC", ESTOP, PART, ct(2)).of(SymbolFamily::Contacts).with_poles(&[(PoleKind::Nc, false); 2]),
+    st(K::Estop3, "Emergency stop, 2 NC + 1 NO", ESTOP, PART, ct(3)).of(SymbolFamily::Contacts).with_poles(&[
+        (PoleKind::Nc, false),
+        (PoleKind::Nc, false),
+        (PoleKind::No, false),
+    ]),
+    st(
+        K::Sel3,
+        "Selector switch, 3-position",
+        &["selector", "switch", "hand-off-auto", "hoa", "auto-off-manual", "1-0-2", "rotary switch", "three position"],
+        PART,
+        ct(4),
+    )
+    .of(SymbolFamily::Contacts)
+    .with_poles(&[(PoleKind::No, false); 2]),
+    st(K::Safetyrelay, "Safety relay, 3 NO + 1 NC", SAFETY, HEAD, ct(5)).of(SymbolFamily::Actuators).quiet_at(Quiet::AllBut(SAFETY_WIRED)),
+    st(K::Safetyhead, "Safety relay, without its contacts", SAFETY, HEAD, ct(6)).of(SymbolFamily::Actuators).quiet_at(Quiet::AllBut(SAFETY_WIRED)),
+    st(K::Drive3, "Drive, 3-phase supply", DRIVE, HEAD, ct(7))
+        .of(SymbolFamily::Actuators)
+        .quiet_at(Quiet::AllBut(&["L1", "L2", "L3", "PE", "U", "V", "W"])),
+    st(K::Drive1, "Drive, single-phase supply", DRIVE, HEAD, ct(8))
+        .of(SymbolFamily::Actuators)
+        .quiet_at(Quiet::AllBut(&["L", "N", "PE", "U", "V", "W"])),
+    st(K::Drivectl, "Drive, control terminals", DRIVE, PART, ct(9)).of(SymbolFamily::Actuators).quiet_at(Quiet::All),
+    st(K::Earth, "Earth point", &["ground", "pe", "chassis", "earth stud"], HEAD, ct(10)).of(SymbolFamily::Terminals),
+    st(K::Earthpe, "Protective earth", &["ground", "pe", "earth stud"], HEAD, ct(11)).of(SymbolFamily::Terminals),
+    st(K::Earthbar5, "Earth bar, 5 screws", EARTH_BAR, HEAD, ct(12)).of(SymbolFamily::Terminals).quiet_at(Quiet::All),
+    st(K::Earthbar10, "Earth bar, 10 screws", EARTH_BAR, HEAD, ct(13)).of(SymbolFamily::Terminals).quiet_at(Quiet::All),
+    st(K::Earthbar20, "Earth bar, 20 screws", EARTH_BAR, HEAD, ct(14)).of(SymbolFamily::Terminals).quiet_at(Quiet::All),
+    st(K::Blackbox, "Black box", &["device box", "generic device", "box", "custom device", "module"], HEAD, ct(15))
+        .of(SymbolFamily::Plc)
+        .quiet_at(Quiet::All),
+    st(K::Psuok1, "Power supply, two outputs and DC OK", SUPPLY_OK, HEAD, ct(16))
+        .of(SymbolFamily::Supplies)
+        .quiet_at(Quiet::AllBut(&["L", "N", "PE", "+1", "-1"])),
+    st(K::Psuok3, "Power supply, 3-phase, two outputs and DC OK", SUPPLY_OK, HEAD, ct(17))
+        .of(SymbolFamily::Supplies)
+        .quiet_at(Quiet::AllBut(&["L1", "L2", "L3", "PE", "+1", "-1"])),
+    st(K::Psu3, "Power supply, 3-phase", &["psu", "ac/dc", "power supply unit", "three phase", "smps"], HEAD, ct(18)).of(SymbolFamily::Supplies),
 ];
+
+const ESTOP: &[&str] = &["e-stop", "estop", "mushroom button", "stop button", "panic button", "not-halt"];
+const SAFETY: &[&str] = &["safety module", "e-stop relay", "guard monitoring relay", "safety controller", "dual channel"];
+/// What a safety relay does not work without.
+const SAFETY_WIRED: &[&str] = &["A1", "A2", "S11", "S21", "S12", "S22", "S34"];
+const DRIVE: &[&str] = &["vfd", "vsd", "inverter", "frequency converter", "variable speed drive", "servo drive", "motor drive"];
+const EARTH_BAR: &[&str] = &["earth rail", "ground bar", "pe bar", "busbar", "earth terminal"];
+const SUPPLY_OK: &[&str] = &["psu", "ac/dc", "power supply unit", "healthy contact", "dc ok", "smps"];
+
+/// Emergency stops to earth: definition IDs `0x600 + n`.
+const fn ct(n: u128) -> DefinitionId {
+    def_id(0x600 + n)
+}
 
 const TWO: &[&str] =
     &["two-level", "double-deck", "stacked", "terminal", "double deck", "double deck terminal", "two level", "stacked terminal", "two tier"];

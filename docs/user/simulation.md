@@ -152,7 +152,8 @@ Say what it is, once for each symbol. For a safety relay:
    is it off?** of a device behind it, and in **Manage ▸ Settings ▸ Not part of the simulation**.
 3. **What is it?** has what the device can be, the likeliest first. Leave it on **Safety relay**.
 4. The fields are filled in from the marks of its points: A1 and A2 where it is fed, S11-S12 and S21-S22 its channels, 13-14 a contact that is
-   open by default. Of a reset with one marked point, S34, the other is where the wires of its button lead. What is filled in like that has a
+   open by default. Of a reset with one marked point, S34, the other is where the wires of its button lead. When they
+   lead to none, a voltage at S34 resets it. What is filled in like that has a
    small ring until you change it. Check it against the data sheet.
 5. Fill in what is missing. It is said at its field, in red, and **Use** waits for it.
 6. Under **Try it** press **Alternative**: the contacts that are joined then are green on the symbol. In **Default** the others are.

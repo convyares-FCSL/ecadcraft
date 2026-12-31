@@ -1,7 +1,7 @@
 //! Whole circuits: a PLC with a contactor, a sensor on an input, star and delta, an emergency stop with two channels.
 
 use ecad_model::objects::behaviour::TimerFunction;
-use ecad_simulation::model::{Positions, SafetyRelay, SafetyReset, Timer};
+use ecad_simulation::model::{Positions, ResetAt, SafetyRelay, SafetyReset, Timer};
 use ecad_simulation::run::{Fault, Trip};
 
 use super::*;
@@ -147,7 +147,7 @@ pub(in super::super) fn emergency_stop() -> (Bench, [Part; 6]) {
         channel: [d.point("S11"), d.point("S12")],
         second: Some([d.point("S21"), d.point("S22")]),
         feedback: Some([d.point("Y1"), d.point("Y2")]),
-        reset: SafetyReset::ByHandLetGo([d.point("S33"), d.point("S34")]),
+        reset: SafetyReset::ByHandLetGo(ResetAt::Joined([d.point("S33"), d.point("S34")])),
         delay_ms: None,
     };
     let relay = d.device(Some(Kind::SafetyRelay(made)), &[("+", "14", NO), ("+", "24", NO)]);

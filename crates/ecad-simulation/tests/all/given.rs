@@ -1,6 +1,7 @@
 //! Kinds given by a person, and what is proposed to them.
 
 use ecad_electrical::symbols::StarterKey as K;
+use ecad_model::objects::behaviour::PointUse;
 use ecad_model::{DeviceId, Document, Word};
 use ecad_simulation::model::{DriveSpeed, Kind, Moves, Thing, Unknown};
 use ecad_simulation::read::wrong_kinds;
@@ -312,12 +313,20 @@ fn what_the_marks_do_not_say_is_left_open() {
     for is in FunctionKind::ALL {
         assert_eq!(proposed(&["a", "b", "c", "d", "e", "f"], *is).1, None, "{}", is.word());
     }
-    // A reset of which one point is marked is not taken as it is.
+    // A reset of which one point is marked, and that no button joins to another, is one that a voltage comes to.
     let (doc, [one, _]) = boxes(&["A1", "A2", "S11", "S12", "S34", "13", "14"]);
     let form = proposal(&doc, one, FunctionKind::SafetyRelay).unwrap();
     assert_eq!(form.of, Of::Symbol("box".to_string()));
-    let said: Vec<String> = form.wrong().iter().map(ToString::to_string).collect();
-    assert_eq!(said, [r#""reset" is to be two points, not [S34]"#]);
+    assert_eq!((form.role(PointUse::Reset), form.wrong()), (["S34".to_string()].as_slice(), vec![]));
+    // Of anything else one point is still too few, and three are of a reset too.
+    for (role, points, needs) in
+        [(PointUse::Feedback, vec!["Y1"], "two points"), (PointUse::Reset, vec!["S33", "S34", "S35"], "two points, or the one a voltage comes to")]
+    {
+        let mut form = form.clone();
+        form.points.insert(role, points.iter().map(ToString::to_string).collect());
+        let said: Vec<String> = form.wrong().iter().map(ToString::to_string).collect();
+        assert_eq!(said, [format!(r#""{}" is to be {needs}, not [{}]"#, role.word(), points.join(", "))]);
+    }
     let blank = GivenKind::new(form.of, FunctionKind::Motor);
     assert!(blank.wrong()[0].to_string().contains(r#""points" is missing"#));
 }

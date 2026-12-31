@@ -143,6 +143,10 @@ fn only_the_tiles_in_sight_are_drawn() {
 fn a_heading_starts_a_new_symbol_of_its_kind() {
     let (_t, mut h, _) = demo("library-new-in");
     library(&mut h);
+    // The groups above it, so that the heading is in sight.
+    for g in [SymbolFamily::Contacts, SymbolFamily::Actuators] {
+        click(&mut h, &heading(g));
+    }
     right_click(&mut h, &heading(SymbolFamily::Protection), "new");
     let draft = &h.state().library.builder.as_ref().expect("the symbol builder").draft;
     assert_eq!(draft.family, SymbolFamily::Protection.word());

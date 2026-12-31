@@ -16,6 +16,9 @@ use super::{Starter, StarterKey as K};
 
 /// What the symbol of `s`, with these points, says.
 pub(super) fn of(s: &Starter, points: &[ConnectionPointDef]) -> Behaviour {
+    if let Some(says) = super::controls::says(s.key) {
+        return says;
+    }
     let keys: Vec<PointKey> = points.iter().map(|p| p.key.clone()).collect();
     let pairs = || keys.as_chunks::<2>().0.iter().map(|pair| pair.to_vec());
     let main_poles = |moves: WayMoves| {

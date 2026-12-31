@@ -1,6 +1,6 @@
 //! Safety relays.
 
-use ecad_simulation::model::{SafetyRelay, SafetyReset};
+use ecad_simulation::model::{ResetAt, SafetyRelay, SafetyReset};
 use ecad_simulation::run::Timing;
 
 use super::*;
@@ -40,8 +40,8 @@ fn relay(how: How, two: bool) -> Relay {
         feedback: Some([d.point("Y1"), d.point("Y2")]),
         reset: match how {
             How::ByItself => SafetyReset::ByItself,
-            How::ByHand => SafetyReset::ByHand(reset),
-            How::LetGo => SafetyReset::ByHandLetGo(reset),
+            How::ByHand => SafetyReset::ByHand(ResetAt::Joined(reset)),
+            How::LetGo => SafetyReset::ByHandLetGo(ResetAt::Joined(reset)),
         },
         delay_ms: Some(500),
     };

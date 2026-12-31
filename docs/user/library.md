@@ -76,7 +76,7 @@ change-over, 1- to 4-pole power contacts), a main isolator (switch-disconnector,
 banks, power supplies, push buttons and switches (proximity, float, roller, interlock), lamps,
 motors (3-phase, single-phase and DC), a transformer, solenoid valves, a thermocouple and a heater, SSRs, terminal blocks,
 connector halves (plain, D-sub, M12) and RJ45 and USB bulkheads, PLC slot bodies and channels, and
-the reference arrow. The **Built-in** filter shows how many there are.
+the reference arrow. What controls a machine is [below](#emergency-stops-safety-relays-drives-and-earth). The **Built-in** filter shows how many there are.
 
 Symbols are drawn at the size they print on A3, matched to printed reference schematics. A contact, coil, lamp or
 push button is 10 mm from connection point to connection point, with poles 5 mm apart. A breaker (MCB, motor
@@ -97,6 +97,26 @@ A motor circuit breaker's or overload relay's auxiliary contacts are NO and NC c
 its current setting range (`2.5–4 A, 50 kA`), and takes a rated current, trip class, breaking capacity, poles and rated voltage too
 (`4 A, 2.5–4 A, class 10, 50 kA, 3P, 690 V AC`); the overload relay by its range and trip class
 (`2.5–4 A, class 10`).
+
+## Emergency stops, safety relays, drives and earth
+
+| Symbol | Key | What to know |
+| --- | --- | --- |
+| Emergency stop, 2 NC | `estop2` | Stays in until it is turned. Also with 1 NC (`estop1`) and with 2 NC and an NO for a PLC (`estop3`) |
+| Selector, 3 positions | `sel3` | 1-0-2: one contact is closed in 1, the other in 2, none in 0 |
+| Safety relay, 3 NO + 1 NC | `safetyrelay` | Test pulses out at S11 and S21, inputs back at S12 and S22, reset at S34, signal out at Y32. Its contacts are 15 mm apart, so that a coil and its tag stand under each. `safetyhead` is the relay without its contacts: place NO and NC contacts with its tag |
+| Drive | `drive3`, `drive1` | Fed by three phases or by one. `drivectl` has its control terminals: place it with the drive's tag, on another page if you like |
+| Power supply | `psuok1`, `psuok3` | Two + and two -, and a contact that closes while the output is there (DC OK). For one phase and for three; `psu3` is the plain one for three |
+| Earth | `earth`, `earthpe` | Where a wire ends at earth, without and with the ring |
+| Earth bar | `earthbar5`, `earthbar10`, `earthbar20` | One device with 5, 10 or 20 screws, joined to each other |
+| Black box | `blackbox` | For what has no symbol yet. **Edit symbol** changes its terminals |
+
+**The emergency stop over its relay.** With 24 V at the top of the page and 0 V at the bottom, the emergency stop stands over the safety relay. Its
+11 and 21 are at the top. Select it and press **Mirror Y** in Draw ▸ Modify to turn it over: 11 and 21 are then at the bottom, straight over
+the test pulses S11 and S21. Or place it with `"rotation":180,"mirror":true`.
+
+The reset is one terminal: 24 V at S34 through a button, or an output of a PLC. A relay whose reset has two terminals is a symbol of
+your own. In the simulation the 24V terminal of `drivectl` gives nothing: feed EN and the safe stop from the drawing's 24 V.
 
 ## Place a symbol
 
