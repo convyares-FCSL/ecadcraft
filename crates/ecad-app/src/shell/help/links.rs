@@ -148,7 +148,6 @@ mod tests {
         "checks",
         "circuits",
         "simulation",
-        "power",
         "checks/nets",
         "checks/devices",
         "checks/panel",

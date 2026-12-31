@@ -261,7 +261,7 @@ clicks.
 
 - `enclosure {"location":"+CP1","size":"600x800x250"}` makes or changes one. It takes `plate`, `door` (`none` takes it away), `room` (plate to
   door), `ip_rating` and the fields of its part (`manufacturer_part_no`, `manufacturer`, `supplier`, `supplier_part_no`, `description`,
-  `pack_size`). Its heat is in [Power](power.md). `deleteenclosure {"location":"+CP1"}` deletes it with its pages.
+  `pack_size`). Its heat is under [Power and heat](#power-and-heat). `deleteenclosure {"location":"+CP1"}` deletes it with its pages.
 - `rail {"location":"+CP1","from":[20,600],"length":500}`, with `axis` (`horizontal`, `vertical`) and `profile` (`ts35x7.5`, `ts35x15`, `ts15`).
   `rail {"item":"<id>","from":[20,560]}` moves it with everything mounted on it.
 - `trunking {"location":"+CP1","from":[20,500],"length":400,"size":"60x80"}`, with `type` (`slotted`, `closed`, `tray`, or
@@ -310,6 +310,26 @@ clicks.
   `none`. `devices`, `items` or `"enclosure":true` make it theirs alone; then `"place":{"by_hand":{"x":12,"y":20}}` puts the label that far, on
   paper, from the middle of its thing, and `"place":"auto"` lets it go.
 - `panelautoplace {"page":"<id>","labels":"both"}` (`tags`, `bom-refs`).
+
+## Power and heat
+
+- `power {}` lists every source with its `capacity`, `current_drawn`, `inrush`, `load` (%) and check, and the loads no source reaches under
+  `unreached`, each with its `why`. `capacity_at_most` is true where the source may give less. `power {"source": "-G01"}` adds its loads, its
+  branches and its diversity groups. `"diversity": false` counts every group all on, `"inrush": false` leaves the inrush out.
+- `powergroup {"name": "Valves", "on_at_once": 4}` (or `"factor": 70`), `powergroup {"devices": ["-Y01", "-Y02"], "group": "Valves"}` (null
+  takes them out), `powergroup {"rename": "Valves", "to": "Solenoids"}`, `powergroup {"remove": "Valves"}`.
+- `pointrole {"device": "-G01", "point": "L1", "role": "supply"}` (`output`; without `role` it is cleared).
+- `setprop` with the keys `heat_loss` and `climate` and its figures ([Properties](properties.md)).
+- `enclosure {"location": "+CAB1", "installation": "wall", "left": "against", "ambient": 35, "inside_limit": 40, "transfer": "11.9 W/K"}`:
+  `installation` is `wall` or `free_standing`, each side `free` or `against`, `transfer` also an entry's name or ID. `"heater":
+  {"min_ambient": -10, "min_inside": 5}` when it is heated. `"other_loads": [{"what": "Modem", "heat_loss": 40}]` replaces the whole list.
+  Null clears a value.
+- An entry of the heat-transfer table:
+  `setstyle {"catalogue": "heattransfer", "id": "steel", "fields": {"name": "Test steel (made up)", "k": "5.5", "source": "made up"}}`.
+- `heat {}` lists every enclosure with its `heat_loss`, `capacity`, `load` (%), inside temperature and check, and `at_least` when a load's current
+  is not known. `heat {"enclosure": "+CAB1"}` adds its heat sources, the faces counted, its other loads, and as `climate` each cooler and
+  heater with what of it is counted (`per_kelvin`, `cooling`, `heating`) or why it is not (`not_counted`). `inside_or_below` says that it may be
+  cooler than `inside`.
 
 ## Lists
 
