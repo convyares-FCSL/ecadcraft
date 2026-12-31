@@ -29,6 +29,7 @@ ECADCraft, and when SolidCraft changes something big or breaks the plugin's inte
 
 | SolidCraft | System | Plugin | When | Result |
 | --- | --- | --- | --- | --- |
+| 0.74.0 | Windows | 0.2.18 | 2026-12-31 | Not all steps: 3, 8, 9 and 15 by hand, on a real cabinet that stood straight and turned by 90°, and Make box for a gland plate; all end-to-end tests. All as it should be |
 | 0.75.0 | Linux | 0.2.17 | 2026-12-28 | Checked before the list of steps was written, so not by it |
 | 0.74.0 | Windows | not noted | not noted | Tried before the list of steps was written, so not by it |
 
