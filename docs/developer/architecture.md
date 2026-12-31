@@ -261,9 +261,8 @@ The `.ecadproj` file is one format, a redb database written through `ecad-file` 
 description is [`../reference/file-format.md`](../reference/file-format.md). What every crate relies on:
 
 - **Self-contained.** The file holds the whole history and every definition the project uses.
-- **Opening touches the file.** redb marks the database in use when it opens and clears the mark when it
-  closes, so the file's modified time changes on open and close with no edit. ECAD leaves that to redb and never
-  reports it as a save: the bottom bar says "Opened hh:mm" until ECAD writes.
+- **Opening leaves the file as it is.** A project is held for reading until its first write, so a file that is opened and closed with no
+  edit keeps its bytes and its modified time. The bottom bar says "Opened hh:mm" until ECAD writes.
 - **Deterministic replay.** Replay applies the recorded values and IDs. It never snaps, searches, infers a
   connection or allocates an ID.
 - **History is kept.** Nothing rewrites the file to drop transactions needed for the current state or a named

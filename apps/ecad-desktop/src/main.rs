@@ -4,7 +4,7 @@
 //! Usage: `ecad-desktop [--snapshots <dir>] [--control <port>] [<project.ecadproj>]` (see
 //! [`ecad_desktop::args`]).
 //!
-//! With a project file, the app opens it; otherwise it starts a new, unsaved project.
+//! With a project file, the app opens it; otherwise Home shows, or the work left in a project that had no file yet.
 //! `--snapshots <dir>` enables exporting inspector snapshots (a banner button, before a project is
 //! discarded, and at exit). Snapshots are diagnostic files, not saved projects.
 //! See `docs/user/quick-start.md` for building, running and trying the app by hand.
