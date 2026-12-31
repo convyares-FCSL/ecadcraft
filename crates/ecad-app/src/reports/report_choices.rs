@@ -128,7 +128,7 @@ fn arrive(r: &egui::Response) {
 pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: Option<Aspect>, writable: bool) -> (Option<ReportParams>, bool) {
     let mut out = None;
     let mut edit = false;
-    let columns = v.names.all();
+    let columns = v.names.offered();
     // A list to pick a column from, after `first` for none.
     let with = |first: &'static str| -> Vec<&str> { std::iter::once(first).chain(columns.iter().map(|(_, name)| name.as_str())).collect() };
     let at = |c: Option<&ColumnWord>| c.and_then(|c| columns.iter().position(|(x, _)| x == c)).map_or(0, |n| n + 1);
@@ -340,7 +340,7 @@ pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
         Row { key: c.as_str().into(), text: heading.unwrap_or_else(|| name.clone()), generated: name, shown }
     };
     let on = v.choices.columns.iter().map(|c| row(&c.field, c.heading.as_ref().map(ToString::to_string), true));
-    let off = v.names.all().iter().filter(|(c, _)| v.choices.columns.iter().all(|x| x.field != *c)).map(|(c, _)| row(c, None, false));
+    let off = v.names.offered().iter().filter(|(c, _)| v.choices.columns.iter().all(|x| x.field != *c)).map(|(c, _)| row(c, None, false));
     TableEditor::new(EDITS_COLUMNS, tr!("reports.report_choices.columns_of_the_page"), on.chain(off).collect(), Caps::GENERATED, writable)
 }
 
@@ -351,7 +351,7 @@ pub(crate) fn editor(v: &ReportView, writable: bool) -> TableEditor {
 pub(crate) fn columns(v: &ReportView, rows: &[Row]) -> Result<Vec<ReportColumn<ColumnWord>>, crate::AppError> {
     let mut out = Vec::new();
     for r in rows.iter().filter(|r| r.shown) {
-        let Some((field, _)) = v.names.all().iter().find(|(c, _)| c.as_str() == r.key) else { continue };
+        let Some((field, _)) = v.names.offered().iter().find(|(c, _)| c.as_str() == r.key) else { continue };
         let own = Some(r.text.trim()).filter(|t| !t.is_empty() && *t != r.generated);
         let heading = own.map(ReportHeading::new).transpose().map_err(|e| crate::AppError::refused(format!("{}: {e}", r.generated)))?;
         out.push(ReportColumn { field: field.clone(), heading });

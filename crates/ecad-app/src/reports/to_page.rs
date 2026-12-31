@@ -172,7 +172,7 @@ impl ColumnNames {
     }
 
     /// The columns to choose from, in the list's order.
-    pub fn all(&self) -> &[(ColumnWord, String)] {
+    pub fn offered(&self) -> &[(ColumnWord, String)] {
         &self.offered
     }
 
