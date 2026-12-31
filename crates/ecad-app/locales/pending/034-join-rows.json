@@ -1,0 +1,23 @@
+{
+  "en": {
+    "printed.rows_joined": "{n} rows joined into {lines}, quantities and lengths added up",
+    "reports.page_lines.stands_for": "{n} rows joined into this line. A double-click opens the first of them.",
+    "reports.report_choices.join": "Join rows that say the same",
+    "reports.report_choices.joined_into": "{n} rows joined into {lines}",
+    "reports.report_choices.none_alike": "No two of the {n} rows say the same"
+  },
+  "de": {
+    "printed.rows_joined": "{n} Zeilen zu {lines} zusammengefasst, Mengen und Längen addiert",
+    "reports.page_lines.stands_for": "{n} Zeilen sind in dieser zusammengefasst. Ein Doppelklick öffnet die erste davon.",
+    "reports.report_choices.join": "Gleiche Zeilen zusammenfassen",
+    "reports.report_choices.joined_into": "{n} Zeilen zu {lines} zusammengefasst",
+    "reports.report_choices.none_alike": "Keine zwei der {n} Zeilen sind gleich"
+  },
+  "fr": {
+    "printed.rows_joined": "{n} lignes regroupées en {lines}, Qté et longueurs additionnées",
+    "reports.page_lines.stands_for": "{n} lignes sont regroupées dans celle-ci. Un double-clic ouvre la première.",
+    "reports.report_choices.join": "Regrouper les lignes identiques",
+    "reports.report_choices.joined_into": "{n} lignes regroupées en {lines}",
+    "reports.report_choices.none_alike": "Aucune des {n} lignes n'est identique à une autre"
+  }
+}

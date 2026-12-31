@@ -12,7 +12,7 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Access, Cx, Generic, Io, Outcome, Pages};
 use crate::error::CmdError;
 use crate::language::{Language, Prints};
-use crate::reports::kept::{BomColumn, BomField, ReportModels, RowsOf};
+use crate::reports::kept::{BomColumn, BomField, Listed, ReportModels, RowsOf};
 use crate::reports::{self, Group, ReportColumn, Row, Table};
 use ecad_model::objects::report::WireTypeColumn;
 use ecad_model::{CableId, DeviceId, Document, LoosePartId, WireId, Word};
@@ -319,6 +319,12 @@ fn report_result<C: ReportColumn, I: 'static>(
     Ok(Outcome::answer(ReportReply::Page { rows, total, flagged, next }))
 }
 
+/// Of `ids`, one for each row `l` lists, those of the first row of each line.
+fn first_of_each<I>(l: &Listed, ids: Vec<I>) -> Vec<I> {
+    let first: std::collections::HashSet<usize> = (0..l.table.rows.len()).map(|line| l.rows_of(line).start).collect();
+    ids.into_iter().enumerate().filter(|(i, _)| first.contains(i)).map(|(_, id)| id).collect()
+}
+
 /// The file a report writes.
 const FILE: Io = Io { reads: &[], writes: &["path"] };
 
@@ -453,7 +459,7 @@ impl Generic for Wirelist {
                 return Err(CmdError::input(format!("Report {} is no wire list.", r.name)));
             };
             let ids = wires.iter().map(|w| wire_id(cx.doc, *w)).collect();
-            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire", r.name.as_str());
+            return report_result(cx.doc, l.table.clone(), &l.columns(columns), first_of_each(&l, ids), pg, "wire", r.name.as_str());
         }
         let t = o.wire_table();
         report_result(cx.doc, t, &o.wire_columns(), wire_ids(cx.doc, o), pg, "wire", "Wires")
@@ -511,8 +517,9 @@ impl Generic for Wiretypes {
             let RowsOf::WireTypes(columns, wires) = &l.of else {
                 return Err(CmdError::input(format!("Report {} is no wire type list.", r.name)));
             };
-            let ids = wires.iter().map(|w| WireTypeRowIds { wire_ids: w.clone() }).collect();
-            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "wire type", r.name.as_str());
+            let of_line = |line| wires.get(l.rows_of(line)).unwrap_or_default().concat();
+            let ids = (0..l.table.rows.len()).map(|line| WireTypeRowIds { wire_ids: of_line(line) }).collect();
+            return report_result(cx.doc, l.table.clone(), &l.columns(columns), ids, pg, "wire type", r.name.as_str());
         }
         let rows = reports::wire_types::rows(cx.doc, o.wires());
         let t = o.wire_type_table(&rows);
@@ -573,7 +580,7 @@ impl Generic for Cablelist {
             };
             let mut ids: std::collections::BTreeMap<CableId, CableRowIds> = cable_ids(cx.doc, o, true).into_iter().map(|r| (r.cable, r)).collect();
             let ids = cables.iter().filter_map(|k| ids.remove(k)).collect();
-            return report_result(cx.doc, l.table.clone(), columns, ids, pg, "cable", r.name.as_str());
+            return report_result(cx.doc, l.table.clone(), &l.columns(columns), first_of_each(&l, ids), pg, "cable", r.name.as_str());
         }
         let t = o.cable_table_with(include);
         let ids = cable_ids(cx.doc, o, include);

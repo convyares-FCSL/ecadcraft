@@ -3,7 +3,7 @@
 //! person's own and stays as it is.
 
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
-use ecad_electrical::reports::kept::filter_words;
+use ecad_electrical::reports::kept::{ReportModels, filter_words};
 use ecad_model::objects::report::{
     self, CableColumn, CableTypeColumn, ChannelColumn, Choices, ColumnWord, ConnectorColumn, DeviceColumn, FilterLine, FilterValue, Form, FuseColumn,
     GroupLine, Lists, MAX_SORT, PartColumn, Place, ReportColumn, ReportHeading, RollUp, SortLine, TerminalColumn, Test, WireColumn, WireTypeColumn,
@@ -38,6 +38,8 @@ pub const COLUMNS: &str = "ecad.page.report.columns";
 pub const TOO_MANY: &str = "ecad.page.report.too_many";
 pub const ROLL_UP: &str = "ecad.page.report.roll_up";
 pub const FORM: &str = "ecad.page.report.form";
+pub const JOIN: &str = "ecad.page.report.join";
+pub const JOINED: &str = "ecad.page.report.joined";
 
 /// What the table editor of the columns edits.
 pub(crate) const EDITS_COLUMNS: &str = "report_columns";
@@ -55,6 +57,10 @@ pub struct ReportView {
     pub roll_up: RollUp,
     pub levels: Vec<(RollUp, String)>,
     pub form: Form,
+    /// Whether rows that say the same are one line; `None` where that is not offered: a parts list with no two alike.
+    pub join: Option<bool>,
+    /// How many rows were joined into how many lines, while they are.
+    pub joined: Option<(usize, usize)>,
     /// The columns to untick for the others to have the width they need; empty while they all have it.
     pub too_many: Vec<usize>,
 }
@@ -68,9 +74,11 @@ pub struct Typed {
     value: String,
 }
 
-/// What `page` shows; `between`: there are wires between cabinets to list.
-pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Option<ReportView> {
-    let r = report::report(doc, doc.pages().get(&page)?.kind.report()?)?;
+/// What `page` shows, its rows as `reports` have them; `between`: there are wires between cabinets to list.
+pub fn read(doc: &Document, page: PageId, reports: Option<&ReportModels>, between: bool) -> Option<ReportView> {
+    let id = doc.pages().get(&page)?.kind.report()?;
+    let r = report::report(doc, id)?;
+    let names: &Names = &reports.map(|o| o.field_names().clone()).unwrap_or_default();
     let names = match r.lists {
         Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
         Lists::Cables(_) => ColumnNames::of::<CableColumn>(names),
@@ -93,7 +101,11 @@ pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Optio
     let place = places.iter().position(|(p, _)| *p == of);
     let levels = super::bom_setup::roll_up(&super::bom_setup::location_levels(doc), r.roll_up);
     let too_many = ecad_electrical::pages::generated::too_many_columns(doc, page);
-    Some(ReportView { too_many, choices: r.lists.words(), places, place, names, roll_up: r.roll_up, levels, form: r.form })
+    // A parts list adds its parts up already, so it is worked out whether two of its rows are alike.
+    let into = if r.join || matches!(r.lists, Lists::Parts(_)) { reports.and_then(|o| o.joins_into(doc, id)) } else { None };
+    let offered = r.join || !matches!(r.lists, Lists::Parts(_)) || into.is_some_and(|(rows, lines)| lines < rows);
+    let (join, joined) = (offered.then_some(r.join), into.filter(|_| r.join));
+    Some(ReportView { too_many, choices: r.lists.words(), places, place, names, roll_up: r.roll_up, levels, form: r.form, join, joined })
 }
 
 /// The tests a filter line offers, in order: those that compare with a value first.
@@ -251,6 +263,20 @@ pub(crate) fn show(ui: &mut egui::Ui, v: &ReportView, typed: &mut Typed, go_to: 
             out = Form::ALL.get(n).map(|f| ReportParams { form: Some(*f), ..Default::default() });
         }
     });
+    if let Some(mut on) = v.join {
+        widgets::row(ui, tr!("inspector.layout_tab.rows"), |ui| {
+            let r = ui.add_enabled_ui(writable, |ui| prim::Checkbox::new(&mut on, tr!("reports.report_choices.join")).show(ui)).inner;
+            prim::author_id(&r, JOIN);
+            if r.changed() {
+                out = Some(ReportParams { join: Some(on), ..Default::default() });
+            }
+        });
+    }
+    if let Some((n, lines)) = v.joined {
+        let words =
+            if lines < n { tr!("reports.report_choices.joined_into", n = n, lines = lines) } else { tr!("reports.report_choices.none_alike", n = n) };
+        widgets::row(ui, "", |ui| prim::author_id(&prim::body(ui, &words, true), JOINED));
+    }
     widgets::row(ui, tr!("reports.detail.columns"), |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if writable {

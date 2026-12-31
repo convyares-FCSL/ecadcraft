@@ -687,6 +687,7 @@ column becomes is in [Importing a list](../design/lists.md).
 - `"group": {"field": "from_device"}`; `"new_sheet": true` starts each on a sheet of its own, and `"no_group": true` takes the headings off.
 - `"columns": [{"field": "wire_number"}, {"field": "from", "heading": "Connect"}]`.
 - `"roll_up": "2"`, `"form": "ruled"` or `"list"`, and `"release": true` to have a release write it.
+- `"join": true` makes one line of the rows that say the same, with a `qty`; `false` gives each its row again.
 - Without `report` it makes a new one: `{"name": "Loom 1", "copy": "Wire list"}`. `reportremove {"report": "Loom 1"}` removes it; one that comes with
   ECAD is then as it came. `wirelist {"report": "Loom 1"}` gives its rows, and with a `path` writes them.
 

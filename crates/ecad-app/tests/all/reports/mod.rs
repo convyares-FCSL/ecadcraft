@@ -7,6 +7,7 @@ mod connector_plan;
 pub(crate) mod consumables;
 mod excel;
 pub(crate) mod field_names;
+mod joined_rows;
 mod labels;
 mod list_tabs;
 pub(crate) mod lists;

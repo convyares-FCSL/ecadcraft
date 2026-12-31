@@ -10,8 +10,8 @@
 //! that kind (`deletepage {pages}`), one transaction each.
 //!
 //! # Update map
-//! The tab's copy ([`PageView`]) is read again only when the project's change count moves or
-//! another page is shown.
+//! The tab's copy ([`PageView`]) is read again only when the project's change count moves, the reports were worked out
+//! again or another page is shown.
 
 use crate::AppError;
 use ecad_text_macros::tr;
@@ -52,6 +52,8 @@ pub struct FrontRow {
 pub struct PageView {
     pub page: PageId,
     pub at: u64,
+    /// The build of the reports it was read from.
+    pub built: Option<u64>,
     pub kind: GenKind,
     pub title: String,
     pub number: String,
@@ -115,6 +117,7 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
         Some(PageView {
             page,
             at: p.change_count(),
+            built: p.last_reports().map(|o| o.build_id),
             kind,
             title: doc.pages().get(&page).map(|x| x.title.to_string()).unwrap_or_default(),
             number: book.number(doc, page),
@@ -146,7 +149,7 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
                 .then(|| {
                     let o = p.last_reports();
                     let between = o.is_some_and(|o| o.offered(doc).iter().any(|(id, _)| *id == ecad_model::objects::report::BETWEEN_CABINETS));
-                    report_choices::read(doc, page, &o.map(|o| o.field_names().clone()).unwrap_or_default(), between)
+                    report_choices::read(doc, page, o, between)
                 })
                 .flatten(),
             last_front,
@@ -161,8 +164,8 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
 pub fn current(t: &mut App) -> Option<PageView> {
     let page = t.panel.active?;
     let p = t.project.clone()?;
-    let at = p.read(&mut t.cad.session, |p, _| p.change_count()).ok()?;
-    let fresh = t.settings.page_tab.view.as_ref().is_some_and(|v| v.page == page && v.at == at);
+    let (at, built) = p.read(&mut t.cad.session, |p, _| (p.change_count(), p.last_reports().map(|o| o.build_id))).ok()?;
+    let fresh = t.settings.page_tab.view.as_ref().is_some_and(|v| v.page == page && v.at == at && v.built == built);
     if !fresh {
         t.settings.page_tab.view = read(t, page);
         if t.settings.page_tab.view.as_ref().is_none_or(|v| v.page != page) {
