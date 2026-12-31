@@ -127,6 +127,8 @@ drawn and set comes along, and what was true of that job only starts empty.
 
 - **The other project is only read.** It stays as it is, also when it is open, here or in another window. Work of its that is not in
   its file yet comes along. When some of that work cannot be read, ECAD says so and makes no project: open the other one first.
+- **A large project takes a while.** A window says what is being done meanwhile, and **Cancel** ends it: no project is made. Then,
+  or when the project cannot be made, **New project** is open again with everything you typed.
 - **The next number** of a tag follows the highest that is drawn, not the highest that was ever used.
 - **A text you drew on a page or in a title block's own layout** is part of the drawing, so it is kept. Look there for the old
   customer's name.

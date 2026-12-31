@@ -58,6 +58,11 @@ impl Project {
     pub(crate) fn assemble(
         s: &mut Session, name: &str, fresh: Fresh, persistence: Persistence, pages: &[PageId],
     ) -> Result<ProjectHandle, ProjectError> {
+        Self::gather(name, fresh, persistence, pages)?.show(s).map(|(p, _)| p)
+    }
+
+    /// As [`Project::assemble`], with none of its pages open yet: it needs no session.
+    pub(crate) fn gather(name: &str, fresh: Fresh, persistence: Persistence, pages: &[PageId]) -> Result<Opening, ProjectError> {
         let Fresh { ledger, ids, id, layer, baseline } = fresh;
         let derived = views_for(ledger.document());
         let project = Arc::new(Mutex::new(Project {
@@ -161,11 +166,8 @@ impl Project {
         p.catch_up_tags();
         p.find_lost_images();
         p.pages = pages.iter().map(|p| (*p, PageView::default())).collect();
-        if let Some(first) = pages.first() {
-            p.open_page(&mut Pages(s), *first)?;
-        }
         drop(p);
-        Ok(ProjectHandle::new(project))
+        Ok(Opening { project, summary: String::new(), first: pages.first().copied() })
     }
 
     /// Reopen a project from a copy of the test store's bytes ([`MemoryStore::bytes`]), from its
@@ -510,7 +512,8 @@ impl Project {
     }
 }
 
-/// A project read from its file ([`Project::read_file`]) and not yet shown in a session.
+/// A project read from its file ([`Project::read_file`]), or made from another one ([`crate::template::make`]), and not yet
+/// shown in a session.
 pub struct Opening {
     project: Arc<Mutex<Project>>,
     summary: String,
@@ -535,9 +538,12 @@ impl Opening {
     /// # Errors
     /// The first page cannot be shown.
     pub fn attach(self, s: &mut Session) -> Result<(ProjectHandle, String), crate::file::ProjectFileError> {
+        self.show(s).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))
+    }
+
+    fn show(self, s: &mut Session) -> Result<(ProjectHandle, String), ProjectError> {
         if let Some(first) = self.first {
-            let mut p = crate::access::try_lock(&self.project).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))?;
-            p.open_page(&mut Pages(s), first).map_err(|e| crate::file::ProjectFileError::Other(e.to_string()))?;
+            crate::access::try_lock(&self.project)?.open_page(&mut Pages(s), first)?;
         }
         Ok((ProjectHandle::new(self.project), self.summary))
     }

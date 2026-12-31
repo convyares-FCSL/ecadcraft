@@ -29,6 +29,7 @@ deriving, the first page and saving one change. It is a developer tool and is ne
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
+- `template`: a project made from another one, the whole of it and the longest frame of the window meanwhile, made beside the window and waited for, and the longest frame when that project is opened. Alone: `--part template <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `target/bench/`.
 - `src/main.rs`: the command that `cargo xtask bench` runs.
 
