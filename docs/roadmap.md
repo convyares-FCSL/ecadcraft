@@ -540,8 +540,8 @@ division ([plan](design/electrical-modules.md)): what a thing is, then the rules
 what comes before it. Nothing changes for the person using it. It starts once 0.4.0 and the open branches are in,
 and no new feature goes in beside it.
 
-**In this order:** the fresh look (TOOL-68), as it may change the plan; the symbols out of the code (SYM-69), so that they are not moved as code first and
-as files later; the moves (TOOL-67); the new crate last (TOOL-69), as it changes paths all over the program.
+**In this order:** the symbols out of the code (SYM-69), on a branch of its own from now on, so that they are not moved as code first and as files later;
+the fresh look (TOOL-68), as it may change the plan; the moves (TOOL-67); the new crate last (TOOL-69), as it changes paths all over the program.
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
