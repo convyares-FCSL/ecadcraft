@@ -1,7 +1,8 @@
 //! `ecad-mcp`: ECAD over MCP on stdin and stdout, headless.
 //!
 //! Usage: `ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
-//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]`, or `ecad-mcp --check-library <folder>... [--missing]`. Logs go to stderr only; stdout carries JSON-RPC, or
+//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]`, or one of `--check-library`,
+//! `--build-library` and `--write-library`, which go alone. Logs go to stderr only; stdout carries JSON-RPC, or
 //! a script's answers. See `docs/user/quick-start.md` and `docs/agents/scripts.md`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -24,7 +25,9 @@ fn main() -> ExitCode {
         Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch, script }) => {
             (project, create, (read_root, write_root), options, connect, launch, script)
         }
-        Ok(Invocation::CheckLibrary { folders, missing }) => return ecad_mcp::library::run(&folders, missing),
+        Ok(Invocation::CheckLibrary { libraries, missing }) => return ecad_mcp::library::check(&libraries, missing),
+        Ok(Invocation::BuildLibrary { from, to }) => return ecad_mcp::library::build(&from, &to),
+        Ok(Invocation::WriteLibrary { from, to }) => return ecad_mcp::library::write_out(&from, &to),
         Ok(Invocation::Help) => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;

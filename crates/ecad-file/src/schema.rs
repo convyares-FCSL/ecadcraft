@@ -39,8 +39,6 @@ pub const CHUNKS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new("chunk
 /// `assets`: SHA-256 of the uncompressed bytes → flag, media type and body.
 pub(crate) const ASSETS: TableDefinition<[u8; 32], &[u8]> = TableDefinition::new("assets");
 
-/// `meta.format` of a project file.
-pub(crate) const FORMAT_PROJECT: &str = "ecad-project";
 /// `meta.container_version`.
 pub const CONTAINER_VERSION: u64 = 2;
 /// `meta.codec`: steps and chunks are in the compact form ([`crate::compact`]).

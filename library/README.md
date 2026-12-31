@@ -4,7 +4,7 @@ The symbols the program comes with, one text file each. [`ecad-library`](../crat
 built, so nothing here is looked for on the computer it runs on.
 
 A folder like `library/iso` is a library's **source folder**: text that people write, read and keep in git. Any other library is written the same
-way, and [one command](../docs/agents/libraries.md) checks it.
+way, and [commands](../docs/agents/libraries.md) check it, make one file of it (`.ecadlib`) and write such a file out as a folder again.
 
 ```text
 library.toml                    who the library is; the only file that must be there

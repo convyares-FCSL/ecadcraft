@@ -1,7 +1,8 @@
 # The library file
 
 A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Built so far:** the symbols of ISO as text,
-and the reader and checker of a source folder, [as a command](../agents/libraries.md). There is no `.ecadlib` file yet.
+the reader and checker of a source folder, and the file with **Build** and **Write out as text**, [as commands](../agents/libraries.md). The program
+does not draw from such a file yet.
 
 - **One file,** on the same container as a project file. In git a library is a folder of text that the file is built from, and the app writes any
   library out as that text again.
@@ -71,20 +72,34 @@ One redb database, as a project file is, with other tables. `meta.format` is `"e
 | Table | Key | Value |
 | --- | --- | --- |
 | `meta` | Name | JSON: `format`, versions of the container and the records, codec, the [header](#7-the-header-and-names), the build that wrote it |
-| `list` | Kind and key: `symbol/coil`, `part/example works/ex-b106` | What a list shows and a search reads (name, group, words), the version, and the hash of the whole thing |
-| `things` | The same | The rest of it, in the compact form |
-| `values` | Registry key: `symbol.coil.prefix` | The value |
+| `list` | Kind and key: `symbol/coil`, `part/example works/ex-b106` | The hash of the whole thing with its key, then what a list shows and a search reads, in the compact form |
+| `things` | The same | The rest of it, in the compact form; no row for a thing that has said all in `list` |
+| `values` | Registry key: `symbol.coil.prefix`; a field of a style as `styles.text.tag.height` | Its hash and the value |
 | `assets` | SHA-256 of the bytes | Pictures and data sheets, as in a project |
 
 - **One symbol or one part is read alone:** its row in `list`, its row in `things`, and a picture only when it is shown. Nothing stands in both rows.
 - **A list or a search** reads `list` and no drawing.
+- **A thing is kept as its text says it,** word by word and each figure with its unit. It is read by the reader of a source folder, so there is one
+  reader and one list of words.
+
+| Thing | In `list` | In `things` |
+| --- | --- | --- |
+| `symbol/<key>` | Every word that says what it is: name, words, group, tag letter, number, version, how it joins, its contacts | Its points, drawing, texts, device and how it works |
+| `terminal_type/<key>` | All of it | |
+| `part/<manufacturer>/<number>`, in lower case, and the description where there is no manufacturer | Manufacturer, number, description, kind of device, symbols | Its figures, ratings and how it is sold, **with its terminals**: so its hash covers them |
+| `part_terminals/<manufacturer>/<number>` | Whose they are | Terminals of a part that is not in this library |
+| `file/<path>` | | A file that has no agreed fields yet (cables, reports, title blocks), whole and as it was read |
+| `picture/<path>` | Its media type, size and the hash of its bytes | |
+
+**A tag letter stands with its symbol,** not in `values`. What registry key it has follows from the numbers of ISO, which another library's symbol
+doesn't have.
 
 | Piece | Shared? |
 | --- | --- |
-| `ecad-store`: opening, transactions, the guard against damaged pages, the writer lock, replacing a file whole | Shared as it is. New is one small backend, over bytes that are in the program |
-| `ecad-file`: the compact form, canonical form and content hash, compression, how an asset is stored, refusing an unknown version | Shared |
+| `ecad-store`: opening, transactions, the guard against damaged pages, the writer lock, making a file whole and replacing one | Shared, with one small backend for bytes that are in the program |
+| `ecad-file`: the compact form, canonical form and content hash, compression, how an asset is stored, `meta`, telling a project from a library, refusing an unknown version | Shared (`ecad_file::container`) |
 | `ecad-file`: steps, chain, branches, snapshots, undo stacks, the recovery journal, `Binding` | Not used |
-| Tables, records and checker of a library | New, in `ecad-library` |
+| Tables, records and checker of a library | In `ecad-library` |
 
 **Does a library need the history of a project?**
 
@@ -183,15 +198,17 @@ Build runs the [checker](#10-the-checker) first.
 | Way | What is the same | Held by |
 | --- | --- | --- |
 | File → text → file | Every thing, value and picture, by its hash. The bytes of the two files may differ | A test for the base, ISO and the made-up library, thing by thing |
-| Text → file → text | The text, line for line, comments and blank lines apart, for a folder in the app's own order | The same test compares the folders. It names the first line that differs |
+| Text → file → text | The text, line for line, comments and blank lines apart, for a folder in the app's own order. A file with no agreed fields yet is the same to the byte | The same test compares the folders. It names the first line that differs |
 
-- **The app has one order** of files, fields and rows: a symbol in the folder of its group, parts in one CSV for each kind of device, rows by manufacturer
-  and number. A folder written in another order gives the same library, and is in the app's order once it has been written out.
+- **The app has one order** of files, fields and rows: a symbol in the folder of its group, parts in one CSV for each kind of device
+  (`parts/protection_mcb.csv`, and `parts/other.csv` where none is given) with their terminals in one of the same name, rows by manufacturer and number.
+  A head has the unit of its first cell, and a cell in another says its own. A number has no idle noughts: `5.0` is written `5`. A folder written in another order gives the same library, and is in the app's order once it has been written out.
 - **A tag letter** is written in its symbol's file when the library has the symbol, and in `defaults.toml` when it only changes one from below.
-- **Comments live in the source folder.** The file doesn't have them, so writing out over a folder drops them, and the app says so first. A reason that
-  should travel goes in the field `note`, which every kind of thing has.
+- **Comments live in the source folder.** The file doesn't have them, so **Write out** only writes to a new or an empty folder and never over one, and
+  says that the text has none. A reason that should travel goes in the field `note`, where the kind of thing has one: a symbol has none yet.
+- **Build replaces** a library file only when it has the same ID. The new one is read back whole before it takes the name.
 - **Who leads.** For a library kept in git, the folder: edit it and build. For any other, the file.
-- **A word the program doesn't know** is a note at Build and does not go into the file.
+- **A word the program doesn't know** is a note at Build and does not go into the file. In a symbol it leaves the symbol out ([chapter 10](#10-the-checker)).
 
 **Sending one** is sending the file. **Send out…** writes a tidy copy, `example-1.2.ecadlib`.
 
@@ -206,22 +223,31 @@ Build runs the [checker](#10-the-checker) first.
 | How it is opened | As any library, over its bytes and for reading only. **New from this** makes a library that stands on it |
 
 **redb 4.5 can do it.** `Builder::open_read_only_with_backend` takes any `StorageBackend`, and `ecad-store` has a call for it already
-(`Database::with_backend_read_only`). The backend over `&'static [u8]` is new, and has only to give its length and copy a range. Found by reading the
-source of redb, not yet run:
+(`Database::with_backend_read_only`). The backend over `&'static [u8]` (`Database::from_fixed`) gives its length and copies a range.
 
 - Opening reads the header and the table of free pages; after that only the pages asked for are copied. The whole file is not.
-- redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend has to answer
-  those calls with yes, as its `MemoryBackend` does.
-- A database that was not closed cleanly is refused, not repaired, so the build closes the file and opens it once as the program will.
-- A new database starts with 1 MiB of pages. The build compacts it; what is left was not measured.
+- redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend answers those
+  calls with yes, as its `MemoryBackend` does.
+- A database that was not closed cleanly is refused, not repaired, so Build closes the file and opens it once as the program will.
+- Build compacts the file: ISO takes 192 kB, a little less than its text.
+
+**Measured** on the bytes in memory, a release build with other work running on the computer, 200 readings each after a first one:
+
+| Of ISO | From the file: median, worst | From the compiled table: median, worst |
+| --- | --- | --- |
+| Opened | 0.03 ms, 0.04 ms | Nothing to open |
+| All 170 symbols listed | 2.0 ms, 2.3 ms | Under 0.001 ms, 0.003 ms |
+| One symbol read, each in turn | 0.11 ms, 0.92 ms | 0.02 ms, 0.18 ms |
+
+A list is read once and kept, and so is a symbol, so nobody would notice any of the three.
 
 **As quick as now.** Today `crates/ecad-library/build.rs` compiles a table of the 170 symbols into the program: a start reads no symbol, and placing the
 first one takes about 23 ms.
 
 | When | Read from the file in the program |
 | --- | --- |
-| Start | `meta` of the two files and one pass over `values`, in place of the 25 TOML files that are parsed today, each when it is first asked for. No symbol |
-| First list or search | The 170 rows of `list`, once |
+| Start | `meta` of the two files, one pass over `values` and one over `list` for the tag letters, in place of the 25 TOML files that are parsed today, each when it is first asked for. No symbol |
+| First list or search | Nothing more: `list` is kept from the start |
 | A symbol placed for the first time | Its row of `things`, then kept as now |
 
 The same three times are taken before and after. The compiled table goes only when none of them is worse.
@@ -229,7 +255,7 @@ The same three times are taken before and after. The compiled table goes only wh
 | Of `ecad-library` today | |
 | --- | --- |
 | The words of a symbol's file, and the reader that makes a definition | Stay, once, for Build and checker alike |
-| `build.rs`, the static `ISO`, `Symbol` with its text, `LETTERS` | Go. Letters become rows of `values` |
+| `build.rs`, the static `ISO`, `Symbol` with its text, `LETTERS` | Go. The letters are read from `list` |
 | "A key with no file stops the build" in `ecad-electrical` | Becomes a test, and goes with the last use of `StarterKey`, the list of 170 keys that 55 source files name |
 
 ## 7. The header and names
@@ -350,7 +376,7 @@ When a project is open, the hash of each copy is held against the libraries on t
 ## 10. The checker
 
 One checker, for Build, for opening a file, for an agent and for the other libraries' repository. It works on the contents, so it doesn't know whether they
-came from text or from a file. It names the file and row, or the thing, what is wrong and what to write.
+came from text or from a file. It names the file and row, or the thing, what is wrong and what to write. For a library file these are the places in its text, as **Write out** gives it.
 
 | It refuses the library | It leaves one thing out, and says so | It gives a note |
 | --- | --- | --- |
@@ -359,7 +385,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
 | A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
 | A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
-| A damaged file, or a library too large | One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer |
+| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer |
 | | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
 
 - **Blank is not wrong.** A part with a number alone is a good part.
@@ -487,7 +513,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | # | Step | What works then | Rows |
 | --- | --- | --- | --- |
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
-| 2 | The file: tables, Build, Write out as text, both round trips, the inspector | The made-up library is a file and text again | SYM-4 |
+| 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2. The three times taken before and after | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values and terminal types, then connectors, colours, glands and supplies, then pages, text, panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |

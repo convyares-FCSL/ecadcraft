@@ -97,8 +97,7 @@ impl Project {
                         }
                     }
                     "chunks" => {
-                        let (flag, body) = value.split_first().ok_or_else(|| StoreError::Damaged("an empty chunk row".into()))?;
-                        cross_off(&crate::pack::unpack(*flag, body).map_err(damaged)?, &mut unnamed);
+                        cross_off(&crate::pack::unpack_row(value).map_err(damaged)?, &mut unnamed);
                     }
                     "assets" => {}
                     _ => cross_off(value, &mut unnamed),

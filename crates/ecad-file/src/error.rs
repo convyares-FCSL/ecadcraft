@@ -58,6 +58,9 @@ pub enum FileError {
     /// A stored uncompressed body over the most such a body holds.
     #[error("a stored body is larger than {0} bytes")]
     StoredTooLarge(usize),
+    /// A row without even its compression flag.
+    #[error("an empty row")]
+    EmptyRow,
     /// A compression flag this build does not know.
     #[error("unknown compression flag {0}")]
     Flag(u8),

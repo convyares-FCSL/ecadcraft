@@ -1,2 +1,0 @@
-manufacturer,manufacturer_part_no,description,description.german,device_type,symbol,rated_power (W),rated_voltage (V),width (in),height (in),depth (in),heat_loss (W)
-Example Works,EX-F5,Flap drive,Klappenantrieb,load,flap_drive,5,24 V DC,2,4,2.5,1.5

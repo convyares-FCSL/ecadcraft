@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ecad_model::{Base, Document, History, Ledger, ProjectId, Rev};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::lineage::{Line, Lineage, StackState, StoreHistory, encode_tx, line_high, line_state, lineage, load_checked, read_rows};
 use super::report::{Damage, OpenError, Report, SaveError, Saved};
@@ -16,10 +16,10 @@ use crate::FileError;
 use crate::chain::{self, ChainKind, Hash};
 use crate::chunks::{self, ChunkSet, Dirty, ModelMeta};
 use crate::compact::Names;
+use crate::container::{self, Holds};
 use crate::record::SCHEMA_VERSION;
 use crate::schema::{
-    BranchId, BranchRecord, BranchStatus, CODEC, CONTAINER_VERSION, Cache, FORMAT_PROJECT, Point, RowKind, SNAPSHOT_EVERY_RANGE, STACK_CAP,
-    SnapshotRef, VersionRecord, asset_hash, auto_name,
+    BranchId, BranchRecord, BranchStatus, Cache, Point, RowKind, SNAPSHOT_EVERY_RANGE, STACK_CAP, SnapshotRef, VersionRecord, asset_hash, auto_name,
 };
 use crate::steps::Run;
 use crate::store::{Reader, Store, StoreError};
@@ -38,13 +38,6 @@ pub fn project_id(r: &Reader) -> Result<ProjectId, OpenError> {
     read_facts(r).map(|f| f.project)
 }
 
-fn meta_json(r: &Reader, name: &'static str) -> Result<Option<Value>, OpenError> {
-    match r.meta(name)? {
-        None => Ok(None),
-        Some(b) => serde_json::from_slice(&b).map(Some).map_err(|e| OpenError::Damaged(FileError::Meta { name, error: e.to_string() })),
-    }
-}
-
 /// The container facts, checked as a container header is checked.
 pub(super) struct Facts {
     pub(super) project: ProjectId,
@@ -58,29 +51,9 @@ pub(super) struct Facts {
     unknown: Vec<ecad_model::document::strict::UnknownWord>,
 }
 
-/// Refuse a file that is not a project of this build's container and record versions. Read before anything else of the
-/// file is decoded, so a file of another version is said to be one, never damaged. The whole `meta` table is read
-/// first: a damaged page there stops the storage engine here, as for any file.
-fn check_version(r: &Reader) -> Result<(), OpenError> {
-    r.meta_all()?;
-    let format = meta_json(r, "format")?;
-    if format.as_ref().and_then(Value::as_str) != Some(FORMAT_PROJECT) {
-        return Err(OpenError::Unsupported(format!("not an ECAD project file (format {format:?})")));
-    }
-    let cv = meta_json(r, "container_version")?.and_then(|v| v.as_u64());
-    if cv != Some(CONTAINER_VERSION) {
-        return Err(OpenError::Unsupported(format!("container version {cv:?} is not supported (this build reads {CONTAINER_VERSION})")));
-    }
-    match meta_json(r, "schema_version")?.and_then(|v| v.as_u64()).unwrap_or(0) {
-        SCHEMA_VERSION => Ok(()),
-        0 => Err(OpenError::Unsupported("the file has no schema version".into())),
-        file => Err(OpenError::OtherVersion { file }),
-    }
-}
-
 /// The container facts of a file of this build's version.
 pub(super) fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
-    check_version(r)?;
+    container::check(r, Holds::Project, SCHEMA_VERSION)?;
     // A `meta` name this build does not read is an unknown word, so the project opens read-only and names it. Every
     // name this build needs is checked below.
     let unknown = r
@@ -89,21 +62,17 @@ pub(super) fn read_facts(r: &Reader) -> Result<Facts, OpenError> {
         .filter(|(name, _)| !crate::schema::META_NAMES.contains(&name.as_str()))
         .map(|(name, _)| ecad_model::document::strict::UnknownWord::MetaName { name })
         .collect();
-    let codec = meta_json(r, "codec")?;
-    if codec.as_ref().and_then(Value::as_str) != Some(CODEC) {
-        return Err(OpenError::Unsupported(format!("codec {codec:?} is not supported (this build reads {CODEC:?})")));
-    }
-    let project = meta_json(r, "file_id")?.and_then(|v| v.as_str().and_then(ProjectId::parse)).ok_or(OpenError::Damaged(FileError::FileId))?;
-    let cache: Cache = match meta_json(r, "cache")? {
+    let project = r.meta_json("file_id")?.and_then(|v| v.as_str().and_then(ProjectId::parse)).ok_or(OpenError::Damaged(FileError::FileId))?;
+    let cache: Cache = match r.meta_json("cache")? {
         Some(v) => serde_json::from_value(v).map_err(|e| OpenError::Damaged(FileError::Meta { name: "cache", error: e.to_string() }))?,
         None => Cache::default(),
     };
     if !(SNAPSHOT_EVERY_RANGE.0..=SNAPSHOT_EVERY_RANGE.1).contains(&cache.every) {
         return Err(OpenError::Damaged(FileError::CacheEvery(cache.every)));
     }
-    let created_ms = meta_json(r, "created_ms")?.and_then(|v| v.as_u64());
+    let created_ms = r.meta_json("created_ms")?.and_then(|v| v.as_u64());
     // An `active` that does not read is damage, reported when the project opens (on `main`).
-    let (active, active_damage) = match meta_json(r, "active") {
+    let (active, active_damage) = match r.meta_json("active") {
         Ok(None) => (None, None),
         Ok(Some(v)) => match v.as_str().and_then(BranchId::parse) {
             Some(b) => (Some(b), None),
@@ -698,12 +667,8 @@ impl Project {
         let head = (ledger.head(), prev);
         let rec = BranchRecord::main(Point::new(head.0, &head.1));
         w.put_branch(branch, &rec)?;
-        w.set_meta("format", &json!(FORMAT_PROJECT))?;
-        w.set_meta("container_version", &json!(CONTAINER_VERSION))?;
-        w.set_meta("schema_version", &json!(SCHEMA_VERSION))?;
-        w.set_meta("codec", &json!(CODEC))?;
+        w.put_facts(Holds::Project, SCHEMA_VERSION, writer)?;
         w.set_meta("file_id", &json!(project.hex()))?;
-        w.set_meta("writer", &json!(writer))?;
         w.set_meta("created_ms", &json!(created_ms))?;
         w.set_meta("cache", &serde_json::to_value(&cache).map_err(|e| SaveError::Encode(FileError::json(&e)))?)?;
         w.commit()?;

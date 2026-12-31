@@ -36,7 +36,8 @@ ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [-
 | `--connect <port>` | live: drive the ECAD window listening on `127.0.0.1:<port>` (1024–65535) |
 | `--launch` | with `--connect`: open the ECAD window when nothing answers |
 | `--script <file>`, `--keep-going` | run the commands of a file, or of stdin, instead of serving a client, and end: [Scripts](scripts.md) |
-| `--check-library <folder>...`, `--missing` | check the source folders of libraries instead of serving a client, and end; goes alone: [Checking a library](libraries.md) |
+| `--check-library <folder or file>...`, `--missing` | check libraries instead of serving a client, and end; goes alone: [Checking a library](libraries.md) |
+| `--build-library <folder> <file>`, `--write-library <file> <folder>` | make one file of a library's source folder, or write one out as text, and end; each goes alone: [the same page](libraries.md) |
 | `--help`, `--version` | usage; the version and the commit it is built at, as **About ECAD** shows them |
 
 Register it with Claude Code, headless on one file:

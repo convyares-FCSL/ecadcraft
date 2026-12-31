@@ -1,6 +1,6 @@
 [package]
 name = "ecad-library"
-description = "The built-in libraries of ECAD: the text files of `library/`, one for each symbol, checked while the crate is built and read into definitions"
+description = "Libraries: the built-in one from the text files of `library/`, the reader and checker of any source folder, and the library file"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,9 +11,16 @@ workspace = true
 
 [dependencies]
 ecad-model = { workspace = true }
+# A library file: the database, and what it shares with a project file.
+ecad-store = { workspace = true }
+ecad-file = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [build-dependencies]
 # The table of the symbols is made from the files while the crate is built.

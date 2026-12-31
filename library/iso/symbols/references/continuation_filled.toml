@@ -35,7 +35,7 @@ drawing = [
 
 # Where the texts of its device stand
 texts = [
-  { rotation = 1.5707963267948966, text = "wire_number", v = "bottom", at = [-0.75, 0] },
-  { rotation = 1.5707963267948966, text = "reference_place", v = "top", at = [0.75, 0] },
-  { h = "right", rotation = 1.5707963267948966, text = "description", v = "middle", at = [0, -5.75] },
+  { text = "wire_number", at = [-0.75, 0], rotation = 1.5707963267948966, v = "bottom" },
+  { text = "reference_place", at = [0.75, 0], rotation = 1.5707963267948966, v = "top" },
+  { text = "description", at = [0, -5.75], rotation = 1.5707963267948966, h = "right", v = "middle" },
 ]

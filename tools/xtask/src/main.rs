@@ -889,6 +889,7 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-library",
                 "ecad-mcp",
                 "ecad-simulation",
                 "ecad-store"

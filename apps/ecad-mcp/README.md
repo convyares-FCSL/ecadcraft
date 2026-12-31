@@ -26,7 +26,8 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 
 **A script** (`--script`) is a list of such calls from a file, one after the other, with no client.
 
-**A check of a library** (`--check-library`) opens no project and serves nobody: it reads source folders, prints what is wrong and ends.
+**Work on a library** opens no project and serves nobody: it checks (`--check-library`), makes one file of a source folder (`--build-library`) or
+writes a file out as text (`--write-library`), prints what is wrong and ends.
 
 ## Contents
 - `src/lib.rs`: `EcadMcp` (the server: the protocol, with the ECAD gate, tools and resources behind it), `Options`,
@@ -35,8 +36,8 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 - `args`, `launch`: command-line options, and starting the window (`--launch`).
 - `print_file`: `printbook` with a `path`: the PDF in a file of the write folder ([the gate](../../docs/agents/mcp.md#the-gate)).
 - `script`: a list of commands from a file or stdin, run without a client (`--script`, [scripts](../../docs/agents/scripts.md)).
-- `library`: the source folders of libraries checked from the command line (`--check-library`, [how](../../docs/agents/libraries.md)). The rules are
-  `ecad-library`'s.
+- `library`: libraries checked, built and written out from the command line ([how](../../docs/agents/libraries.md)). The rules and
+  the file are `ecad-library`'s.
 - `demo`, `src/bin/ecad-demo.rs`: builds the demo project from [`examples/`](../../examples/README.md) (`cargo xtask demo`).
 
 The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `drawing` (the drawing tools'

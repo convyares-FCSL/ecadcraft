@@ -20,7 +20,7 @@ use ecad_model::objects::parts::OnBom;
 use ecad_model::objects::wire_range::WireRange;
 use ecad_model::{DeviceType, Language};
 
-use crate::contents::{Link, Other, Part, PartTerminal, TerminalType, Written};
+use crate::contents::{Cells, Link, Other, Part, PartTerminal, TerminalType, Written};
 use crate::rules::{KEY_WORDS, clip, is_key};
 use crate::table::{Is, Record, Value, Wrong, measured};
 use crate::units::{self, Quantity};
@@ -85,6 +85,46 @@ fn stored_word(group: DeviceGroup, field: &RatingField) -> String {
 fn ratings(head: &str) -> impl Iterator<Item = (DeviceGroup, &'static RatingField)> {
     let of = |g: DeviceGroup| g.rating_fields().iter().map(move |f| (g, f));
     DeviceGroup::ALL.iter().copied().flat_map(of).filter(move |(g, f)| stored_word(*g, f) == head)
+}
+
+/// The columns of a part in the order the program writes them, the ratings apart: these come between the two.
+const FIRST: &[&str] = &["manufacturer", "manufacturer_part_no", "description", "device_type", "symbol"];
+const LAST: &[&str] = &[
+    "contacts",
+    "width",
+    "height",
+    "depth",
+    "behind",
+    "pitch",
+    "heat_loss",
+    "current_drawn",
+    "inrush",
+    "boost",
+    "supplier",
+    "supplier_part_no",
+    "unit",
+    "pack_size",
+    "stock_length",
+    "on_bom",
+    "wire_sizes",
+    "datasheet",
+    "link",
+    "note",
+];
+
+/// Whether the column `word` says what a part is: a list shows it, and a search reads it.
+pub(crate) fn is_first(word: &str) -> bool {
+    FIRST.contains(&word.split('.').next().unwrap_or(word))
+}
+
+/// Where the column `word` of a part stands among the others.
+pub(crate) fn part_column(word: &str) -> (usize, usize) {
+    let at = |list: &[&str]| list.iter().position(|w| *w == word);
+    if let Some(i) = at(FIRST) {
+        return (0, i);
+    }
+    let rating = || DeviceGroup::ALL.iter().flat_map(|g| g.rating_fields().iter().map(move |f| (*g, f))).position(|(g, f)| stored_word(g, f) == word);
+    at(LAST).map(|i| (2, i)).unwrap_or_else(|| (1, rating().unwrap_or(usize::MAX)))
 }
 
 /// The device type `text` names: a group (`motor`), or a group and what kind it is of (`protection.mcb`).
@@ -267,6 +307,10 @@ impl Record for Part {
         self.descriptions.insert(language, text.to_string());
     }
 
+    fn written(&mut self) -> Option<&mut Cells> {
+        Some(&mut self.written)
+    }
+
     fn named(&self) -> Result<(), Wrong> {
         if self.line.manufacturer_part_no.is_some() { Ok(()) } else { Wrong::new("there is no manufacturer_part_no", "Fill it in") }
     }
@@ -286,6 +330,10 @@ impl Record for PartTerminal {
             _ => self.note = Some(t.to_string()),
         }
         Ok(())
+    }
+
+    fn written(&mut self) -> Option<&mut Cells> {
+        Some(&mut self.written)
     }
 
     fn named(&self) -> Result<(), Wrong> {
@@ -325,6 +373,10 @@ impl Record for TerminalType {
         self.names.insert(language, text.to_string());
     }
 
+    fn written(&mut self) -> Option<&mut Cells> {
+        Some(&mut self.written)
+    }
+
     fn named(&self) -> Result<(), Wrong> {
         if self.key.is_empty() { Wrong::new("there is no key", "Fill it in") } else { Ok(()) }
     }
@@ -339,6 +391,10 @@ impl Record for Other {
             self.key = Some(key(words(value))?);
         }
         Ok(())
+    }
+
+    fn written(&mut self) -> Option<&mut Cells> {
+        None
     }
 
     fn named(&self) -> Result<(), Wrong> {

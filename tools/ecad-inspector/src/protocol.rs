@@ -16,15 +16,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_file::Store;
 use ecad_file::schema::RowKind;
 use ecad_file::store::TABLES as TABLES_ORDER;
 use ecad_file::verify::VerifyReport;
+use ecad_file::{Reader, Store, StoreError};
+use ecad_library::file::Shown;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Subject, WireId};
 use serde_json::{Map, Value, json};
 
 use crate::sizes;
-use crate::source::{Opened, Problem, SizesState, Source, VerifyState, size_text};
+use crate::source::{LIBRARY, Opened, Problem, SizesState, Source, VerifyState, size_text};
 use crate::text;
 
 /// The protocol version this server speaks.
@@ -197,7 +198,9 @@ pub fn not_open() -> Problem {
 /// What `source` offers.
 fn capabilities(s: &dyn Source) -> Vec<&'static str> {
     let mut out = Vec::new();
-    if s.store().is_some() {
+    if s.problem().is_some_and(|p| p.what == LIBRARY) {
+        out.push("tables");
+    } else if s.store().is_some() {
         out.push("store");
         if s.problem().is_none() {
             out.push("verify");
@@ -235,12 +238,12 @@ fn op(s: &dyn Source, req: &Request) -> Result<Value, Problem> {
         "branches" => store(s).and_then(|st| branches(st).map(|rows| json!({"total": rows.len(), "rows": rows}))),
         "log" => store(s).and_then(|st| log(st, s, req)),
         "versions" => store(s).and_then(versions).map(|rows| json!({"total": rows.len(), "rows": rows})),
-        "tables" => store(s).and_then(|st| tables(st, s)),
+        "tables" => tables_of(s).and_then(|st| tables(st, s)),
         "sizes" => store(s).and_then(|_| sizes_json(&s.sizes())),
         "rows" if req.str("table") == Some(JOURNAL) => journal_rows(s, req),
         "row" if req.str("table") == Some(JOURNAL) => journal_row(s, req),
-        "rows" => store(s).and_then(|st| rows(st, req)),
-        "row" => store(s).and_then(|st| row(st, req)),
+        "rows" => tables_of(s).and_then(|st| rows(st, req)),
+        "row" => tables_of(s).and_then(|st| row(st, req)),
         "check_chain" => match s.chain() {
             Some(c) => Ok(report_json(c)),
             None => Err(s
@@ -258,7 +261,16 @@ fn model(s: &dyn Source) -> Result<&Opened, Problem> {
     s.opened().map_err(Problem::clone)
 }
 
+/// The store of a project.
 fn store(s: &dyn Source) -> Result<&Store, Problem> {
+    if let Some(p) = s.problem().filter(|p| p.what == LIBRARY) {
+        return Err(p.clone());
+    }
+    tables_of(s)
+}
+
+/// The store of a project or a library, for its tables alone.
+fn tables_of(s: &dyn Source) -> Result<&Store, Problem> {
     s.store().ok_or_else(|| {
         s.problem()
             .cloned()
@@ -921,8 +933,8 @@ fn versions(st: &Store) -> Result<Vec<Value>, Problem> {
 
 fn tables(st: &Store, s: &dyn Source) -> Result<Value, Problem> {
     let r = st.reader().map_err(engine)?;
-    let rows: Vec<Value> = r
-        .stats()
+    let rows: Vec<Value> = Shown::of(&r)
+        .map_or_else(|| r.stats(), |l| l.stats())
         .map_err(engine)?
         .iter()
         .map(|t| json!({"name": t.name, "rows": t.rows, "stored": t.stored_bytes, "metadata": t.metadata_bytes, "fragmented": t.fragmented_bytes}))
@@ -1010,7 +1022,7 @@ fn put_raw(v: &mut Value, value: &[u8]) {
 /// The key of the row `value` in words, by table.
 fn key_text(table: &str, key: &[u8], value: &[u8]) -> String {
     match table {
-        "meta" => String::from_utf8_lossy(key).into_owned(),
+        "meta" | "list" | "things" | "values" => String::from_utf8_lossy(key).into_owned(),
         "transactions" => match (key.get(..16), key.get(16..24).and_then(|b| <[u8; 8]>::try_from(b).ok())) {
             (Some(b), Some(seq)) => {
                 let last = u64::from_be_bytes(seq);
@@ -1036,28 +1048,38 @@ fn kind_name(byte: u8) -> String {
         .map_or_else(|| format!("kind {byte}"), |k| k.name().to_string())
 }
 
-fn table_of(req: &Request) -> Result<&'static str, Problem> {
+/// The table that `req` names, of a project or of a library.
+fn table_of(r: &Reader, req: &Request) -> Result<&'static str, Problem> {
     let want = req.str("table").unwrap_or_default();
-    TABLES_ORDER.iter().copied().find(|t| *t == want).ok_or_else(|| {
-        Problem::new("bad-request", format!("`table` is one of: {}.", TABLES_ORDER.join(", ")), r#"Send {"v":1,"op":"tables"} for the list."#)
+    let known: &[&str] = if Shown::of(r).is_some() { &Shown::NAMES } else { &TABLES_ORDER };
+    known.iter().copied().find(|t| *t == want).ok_or_else(|| {
+        Problem::new("bad-request", format!("`table` is one of: {}.", known.join(", ")), r#"Send {"v":1,"op":"tables"} for the list."#)
     })
+}
+
+/// Every row of the file, a project's or a library's.
+fn raw_rows(r: &Reader, each: impl FnMut(&'static str, &[u8], &[u8]) -> Result<(), StoreError>) -> Result<(), StoreError> {
+    match Shown::of(r) {
+        Some(library) => library.raw_rows(each),
+        None => r.raw_rows(each),
+    }
 }
 
 fn stored_flag(table: &str, value: &[u8]) -> Option<&'static str> {
     match table {
         "transactions" | "chunks" | "assets" => value.first().map(|f| text::flag_name(*f)),
-        _ => None,
+        _ => Shown::flag(table, value).map(text::flag_name),
     }
 }
 
 fn rows(st: &Store, req: &Request) -> Result<Value, Problem> {
-    let table = table_of(req)?;
     let r = st.reader().map_err(engine)?;
+    let table = table_of(&r, req)?;
     let q = req.str("q").map(str::to_lowercase).filter(|q| !q.is_empty());
     let (from, count) = window(req);
     let mut total = 0usize;
     let mut out = Vec::new();
-    r.raw_rows(|t, key, value| {
+    raw_rows(&r, |t, key, value| {
         if t != table {
             return Ok(());
         }
@@ -1078,12 +1100,12 @@ fn rows(st: &Store, req: &Request) -> Result<Value, Problem> {
 }
 
 fn row(st: &Store, req: &Request) -> Result<Value, Problem> {
-    let table = table_of(req)?;
     let want = req.str("key").unwrap_or_default().to_ascii_lowercase();
     let raw = req.str("form") == Some("raw");
     let r = st.reader().map_err(engine)?;
+    let table = table_of(&r, req)?;
     let mut found: Option<Value> = None;
-    r.raw_rows(|t, key, value| {
+    raw_rows(&r, |t, key, value| {
         if found.is_some() || t != table || text::hex(key) != want {
             return Ok(());
         }

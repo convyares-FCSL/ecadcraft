@@ -17,10 +17,11 @@ use ecad_model::LibraryId;
 use ecad_model::registry::data::{DefaultsError, Registry, load_in};
 
 use crate::ISO;
-use crate::contents::{Contents, From, Header, Link, Number, Other, PartTerminal, Placed, Symbol, TerminalType};
-use crate::findings::{Findings, Place, Weight, line};
+use crate::contents::{Contents, From, Header, Link, Number, Other, Placed, Symbol, TerminalType};
+use crate::findings::{Findings, Place, Weight};
 use crate::rules::clip;
 use crate::source::Opened;
+use crate::text;
 
 /// The most libraries a standard stands on.
 const MAX_LAYERS: usize = 8;
@@ -92,8 +93,8 @@ fn alone(c: &mut Contents, findings: &mut Findings) {
             false
         }
     });
-    twice(&mut c.symbols, findings, |s| Some(s.is.key.clone()), |s| format!("the symbol `{}`", s.key));
-    twice(&mut c.symbols, findings, |s| Some(s.is.number), |s| format!("the number {:#x}", s.number));
+    twice(&mut c.symbols, findings, |s| Some(s.is.about.key.clone()), |s| format!("the symbol `{}`", s.about.key));
+    twice(&mut c.symbols, findings, |s| Some(s.is.about.number), |s| format!("the number {:#x}", s.about.number));
     twice(&mut c.terminal_types, findings, |t| Some(t.is.key.clone()), |t| format!("the terminal type `{}`", t.key));
     for t in &mut c.terminal_types {
         let place = (&t.file, t.place);
@@ -102,18 +103,19 @@ fn alone(c: &mut Contents, findings: &mut Findings) {
         if !t.is.bridged.iter().flatten().all(there) {
             says(findings, Weight::LeftOut, place, format!("bridged: it has {levels} levels, and another is named"), "Correct it");
             t.is.bridged.clear();
+            t.is.written.remove("bridged");
         }
         if t.is.pe_level.is_some_and(|n| !there(&n)) {
             says(findings, Weight::LeftOut, place, format!("pe_level: it has {levels} levels, and another is named"), "Correct it");
             t.is.pe_level = None;
+            t.is.written.remove("pe_level");
         }
     }
     twice(&mut c.parts, findings, |p| Some(p.is.key()), |p| p.named());
-    let owner = |t: &PartTerminal| Number::of(t.manufacturer.as_ref(), t.manufacturer_part_no.as_ref());
     twice(
         &mut c.part_terminals,
         findings,
-        |t| Some((owner(&t.is), t.is.terminal.clone())),
+        |t| Some((t.is.number(), t.is.terminal.clone())),
         |t| format!("the terminal {} of this part", clip(&t.terminal)),
     );
     let with_file = |o: &Placed<Other>| o.is.key.clone().map(|k| (o.file.clone(), k));
@@ -127,41 +129,38 @@ fn points_fault(s: &Symbol) -> Option<String> {
     if let Some(p) = again {
         return Some(format!("two terminals have the key `{}`", p.key));
     }
-    let gone = s.needs_wire.iter().find(|n| !keys.contains(*n))?;
+    let gone = s.about.needs_wire.iter().find(|n| !keys.contains(*n))?;
     Some(format!("`needs_wire` names `{}`, and it has no such terminal", clip(gone)))
 }
 
-/// The default values, each by its own kind and range.
-fn defaults(c: &Contents, registry: Option<&'static Registry>, findings: &mut Findings) {
-    let Some(d) = &c.defaults else { return };
+/// The default values, each by its own kind and range. One that can't be used is taken out.
+fn defaults(c: &mut Contents, registry: Option<&'static Registry>, findings: &mut Findings) {
+    let Some(first) = c.defaults.first() else { return };
     let Some(registry) = registry else {
-        return says(findings, Weight::Note, d.at(), "its values are not checked here: nothing says what each may be".into(), "");
+        return says(findings, Weight::Note, (&first.file, Place::File), "its values are not checked here: nothing says what each may be".into(), "");
     };
-    let sets: Vec<Vec<DefaultsError>> = registry.sets().map(|s| load_in(s, &d.file, &d.is.text).problems().to_vec()).collect();
-    let text = &d.is.text;
-    let mut said = BTreeSet::new();
-    for e in sets.iter().flatten().cloned() {
-        let (at, weight, what) = match e {
-            // One set does not know the values of another.
-            DefaultsError::UnknownKey { key, span, .. } => {
-                let everywhere = sets.iter().all(|s| s.iter().any(|o| matches!(o, DefaultsError::UnknownKey { key: k, .. } if *k == key)));
-                if !everywhere {
-                    continue;
-                }
-                (span, Weight::Note, format!("`{}` is not a value that is known", clip(&key)))
+    c.defaults.retain(|d| {
+        let text = text::defaults([(d.is.key.as_str(), &d.is.is)]);
+        let (mut known, mut fault) = (false, None);
+        // One set does not know the values of another.
+        for set in registry.sets() {
+            match load_in(set, &d.file, &text).problems().first() {
+                None => known = true,
+                Some(DefaultsError::UnknownKey { .. }) => {}
+                Some(DefaultsError::WrongKind { expected, .. }) => fault = Some(format!("`{}` should be {expected}", clip(&d.is.key))),
+                Some(DefaultsError::TooDeep { .. }) => fault = Some(format!("`{}` is nested too deep", clip(&d.is.key))),
+                Some(_) => fault = Some(format!("`{}` is out of range or not allowed", clip(&d.is.key))),
             }
-            DefaultsError::WrongKind { key, expected, span, .. } => (span, Weight::LeftOut, format!("`{}` should be {expected}", clip(&key))),
-            DefaultsError::OutOfRange { key, span, .. } => (span, Weight::LeftOut, format!("`{}` is out of range or not allowed", clip(&key))),
-            DefaultsError::TooDeep { span, .. } => (span, Weight::LeftOut, "it is nested too deep, and is not read".into()),
-            // Counted beside the ones listed; the rest were met when the file was read.
-            DefaultsError::MoreUnknownKeys { .. } | DefaultsError::TooLarge { .. } | DefaultsError::Syntax { .. } | DefaultsError::Missing { .. } => {
-                continue;
-            }
-        };
-        if said.insert(what.clone()) {
-            says(findings, weight, (&d.file, line(text, &at)), what, "");
         }
-    }
+        if let Some(what) = fault {
+            says(findings, Weight::LeftOut, d.at(), what, "");
+            return false;
+        }
+        if !known {
+            says(findings, Weight::Note, d.at(), format!("`{}` is not a value that is known, and is not read", clip(&d.is.key)), "");
+        }
+        known
+    });
 }
 
 /// What the parts do not say, counted.
@@ -235,7 +234,7 @@ impl Known {
             standard: header.is_some_and(|h| h.stands_on.is_some() || h.id.0 == ISO.id),
             stands_on: header.and_then(|h| h.stands_on),
             uses: header.map(|h| h.uses.clone()).unwrap_or_default(),
-            symbols: l.contents.symbols.iter().map(|s| (s.is.key.clone(), points(&s.is.definition))).collect(),
+            symbols: l.contents.symbols.iter().map(|s| (s.is.about.key.clone(), points(&s.is.definition))).collect(),
             terminal_types: l.contents.terminal_types.iter().map(|t| t.is.key.clone()).collect(),
         }
     }
@@ -324,10 +323,11 @@ fn layers(open: &Open, i: usize, findings: &mut Findings) -> Vec<At> {
 
 /// Values of a library that is no layer: it stands on nothing, and nothing that is open stands on it.
 fn never_count(library: &mut Opened, open: &Open) {
-    let Opened { contents: Contents { header: Some(h), defaults: Some(d), .. }, findings, .. } = library else { return };
+    let Opened { contents: Contents { header: Some(h), defaults, .. }, findings, .. } = library else { return };
+    let Some(d) = defaults.first() else { return };
     if h.stands_on.is_none() && h.id.0 != ISO.id && !open.given.iter().any(|k| k.stands_on == Some(h.id)) {
         let what = "the library stands on none and none that is open stands on it, so its values never count".into();
-        says(findings, Weight::Note, d.at(), what, "Say in the header what it stands on");
+        says(findings, Weight::Note, (&d.file, Place::File), what, "Say in the header what it stands on");
     }
 }
 
@@ -338,9 +338,9 @@ fn over_the_lower(library: &mut Opened, open: &Open, layers: &[At]) {
     const REPLACE: &str = "Write `replaces` with that key, or give it another key";
     contents.symbols.retain(|s| {
         let is: &Symbol = &s.is;
-        match &is.replaces {
-            None if below(&is.key).is_some() => {
-                let what = format!("a library below has the symbol `{}`, which stays in use", is.key);
+        match &is.about.replaces {
+            None if below(&is.about.key).is_some() => {
+                let what = format!("a library below has the symbol `{}`, which stays in use", is.about.key);
                 says(findings, Weight::LeftOut, s.at(), what, REPLACE);
                 return false;
             }
@@ -413,7 +413,7 @@ fn links(library: &mut Opened, open: &Open, own: usize, layers: &[At]) {
     let parts: HashMap<Number, &[Link]> = c.parts.iter().map(|p| (p.is.number(), p.is.symbols.as_slice())).collect();
     let mut told = HashSet::new();
     for t in &c.part_terminals {
-        let number = Number::of(t.is.manufacturer.as_ref(), t.is.manufacturer_part_no.as_ref());
+        let number = t.is.number();
         match (parts.get(&number), &t.is.point) {
             (None, _) => {
                 if told.insert(number) {
