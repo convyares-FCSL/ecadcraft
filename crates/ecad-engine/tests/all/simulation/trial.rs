@@ -7,6 +7,7 @@ use std::time::Duration;
 use ecad_electrical::{CmdError, ErrorKind};
 use ecad_engine::Persistence;
 use ecad_engine::commands::take_refusal;
+use ecad_engine::simulation::graph::{GraphRow, Graphed, Traces, point_ms};
 use ecad_engine::simulation::{MOST_MS, Picture, REFUSAL, Shows};
 use ecad_model::connectivity::derive::connection_point_positions;
 use ecad_model::connectivity::wiring::default_potential_id;
@@ -14,6 +15,7 @@ use ecad_model::geometry::geom::nearest_on_segment;
 use ecad_model::{Author, DeviceId, PageId, Pt};
 use ecad_simulation::model::{Part, Thing};
 use ecad_simulation::page::{Line, Symbol};
+use ecad_simulation::record::Shown;
 use ecad_simulation::run::{Act, State};
 use ecad_simulation::solve::Flow;
 use serde_json::{Value, json};
@@ -141,8 +143,12 @@ impl Starter {
         s
     }
 
+    fn first_part(h: &mut H, c: DeviceId) -> Part {
+        h.p(|p| Part(p.trial().unwrap().read().devices_of(c)[0]))
+    }
+
     fn part(&mut self, c: DeviceId) -> Part {
-        self.h.p(|p| Part(p.trial().unwrap().read().devices_of(c)[0]))
+        Starter::first_part(&mut self.h, c)
     }
 
     fn state(&mut self, c: DeviceId) -> State {
@@ -706,4 +712,52 @@ fn what_went_wrong_is_kept_with_its_times_until_it_is_cleared() {
     }
     s.h.cfg(|p| p.trial_mut().unwrap().switch_all(false)).unwrap();
     assert!(s.h.p(|p| p.trial().unwrap().is_all_off()));
+}
+
+/// The lines of a long trial are made for the points there are, and what was drawn is not read again in every frame.
+#[test]
+fn a_long_graph_reads_its_changes_once_a_point() {
+    let (mut h, relay) = chattering(0x61);
+    let relay = Starter::first_part(&mut h, relay);
+    h.cfg(|p| {
+        let trial = p.trial_mut().unwrap();
+        let row = GraphRow::new(trial.kept(Thing::Part(relay)).unwrap(), Shown::OnOff);
+        let rows = [row];
+        trial.follow_rows(&rows);
+        trial.step_ms = MOST_MS;
+        (0..200).for_each(|_| trial.step());
+        let now = trial.record().now_ms();
+        let count = trial.row_of(&rows[0]).unwrap().between(0, now).len();
+        assert!(count > 1_000, "it chattered: {count}");
+
+        const WIDE: f64 = 1_000.0;
+        let mut traces = Traces::default();
+        // A minute more is shown than there is: 160 ms to a point.
+        let time = [0, now + 60_000];
+        let made = traces.of(trial, 1, &rows, time, WIDE)[0].clone().expect("it has the row");
+        let places: usize = made.lines.iter().map(Vec::len).sum();
+        assert!(places as f64 <= 5.0 * WIDE, "{places} places on {WIDE} points");
+        let once = traces.taken();
+        assert_eq!(once, count);
+        // Nothing of it is read again while it stands, and once for each point as it goes on.
+        (0..50).for_each(|_| _ = traces.of(trial, 1, &rows, time, WIDE));
+        assert_eq!(traces.taken(), once);
+        trial.is_running = true;
+        for _ in 0..100 {
+            assert!(trial.advance_within(10.0, WHOLE));
+            traces.of(trial, 1, &rows, time, WIDE);
+        }
+        let points = 1_000 / point_ms(time[1] as f64, WIDE) as usize + 1;
+        assert!(traces.taken() - once <= points * (count + 100), "{} of {count} changes in a second", traces.taken() - once);
+        // Another width, time or trial is another graph.
+        for (trial_no, time, width) in [(1, time, WIDE / 2.0), (1, [0, now], WIDE), (2, time, WIDE)] {
+            let before = traces.taken();
+            traces.of(trial, trial_no, &rows, time, width);
+            assert!(traces.taken() > before);
+        }
+        // Begun again, nothing of what was before stays.
+        trial.reset();
+        let made = traces.of(trial, 2, &rows, time, WIDE)[0].clone().unwrap();
+        assert!(made.lines.iter().flatten().all(|[x, _]| *x < 1.0), "{:?}", made.lines);
+    });
 }
