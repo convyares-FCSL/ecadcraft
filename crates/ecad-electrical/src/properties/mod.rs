@@ -97,7 +97,7 @@ pub struct Section {
 pub enum Button {
     /// **Go to** a cable reference.
     GoTo(ecad_model::RepresentationId),
-    /// **Show plan**: Reports ▸ Terminal blocks on this strip.
+    /// **Show plan**: Terminals ▸ Strips on this strip.
     ShowPlan(DeviceId),
     /// **Show cores**: a cable's cores.
     ShowCores(ecad_model::CableId),

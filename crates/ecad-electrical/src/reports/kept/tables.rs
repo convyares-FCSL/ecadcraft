@@ -148,14 +148,14 @@ impl ReportModels {
 }
 
 impl ReportModels {
-    /// The terminal plan as a table (Reports ▸ Terminals, CSV): every strip, or `strip` only;
+    /// The terminal plan as a table (CSV): every strip, or `strip` only;
     /// one line per position and conductor, with where each line goes.
     pub fn terminal_block_table(&self, strip: Option<DeviceId>) -> (Table, Vec<Option<(PageId, Pt)>>) {
         self.terminal_block_table_with(strip, true)
     }
 
-    /// [`ReportModels::terminal_block_table`], with or without the accessory gap rows (the
-    /// Terminals tab's Accessories check box; view only).
+    /// [`ReportModels::terminal_block_table`], with or without the accessory gap rows (as **Accessories** over the terminals leaves
+    /// them out).
     pub fn terminal_block_table_with(&self, strip: Option<DeviceId>, accessories: bool) -> (Table, Vec<Option<(PageId, Pt)>>) {
         let style = self.style;
         let mut t = Table {

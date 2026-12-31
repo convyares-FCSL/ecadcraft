@@ -64,7 +64,7 @@ fn item(h: &H, pn: &str) -> String {
     }
 }
 
-fn menu(h: &mut H, at: Pos2, words: &str) {
+pub(super) fn menu(h: &mut H, at: Pos2, words: &str) {
     for pressed in [true, false] {
         h.event(Event::PointerMoved(at));
         h.event(Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed, modifiers: Default::default() });

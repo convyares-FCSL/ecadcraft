@@ -23,7 +23,8 @@ what you draw, and are never typed by hand. Each can be exported to CSV or Excel
 | Device list | Devices |
 | Terminal plans | Terminals |
 | Terminal list | Terminals ▸ Terminal list |
-| Wire list, wire types | Wiring ▸ Wires |
+| Wire list | Wiring ▸ Wires |
+| Wire types, with their metres | Wiring ▸ Wire types |
 | Cable list | Wiring ▸ Cables |
 | Connector plan | Wiring ▸ Connectors |
 | PLC nodes | PLC |

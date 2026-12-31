@@ -171,7 +171,7 @@ It has three panels, which can be reordered and folded:
 
 | Panel | What it has |
 | --- | --- |
-| **Cables** | A row for each cable. Type the tag, the cable type or the length in its cell; click a heading to sort. **…** sets how many a page |
+| **Cables** | A row for each cable. Take the tick off **Include not-drawn cables** for the drawn ones alone, on a page made from the list and in its file too; **Marked ?** has those with a value missing. Type the tag, the cable type or the length in its cell; click a heading to sort. **…** sets how many a page |
 | **Detail** | The cable picked, end to end, with an open end in red |
 | **Cores** | Its cores, each with colour, size, **Pair or group**, both ends, the wire, and **Spare** |
 
@@ -186,7 +186,7 @@ The **Cores** of a cable are typed as a count (`7`, `7G` with a green/yellow ear
 than are in use is refused.
 
 **Colour** of a core is picked in its cell, for that core alone ([Choosing a colour](wires.md#choosing-a-colour)). **Rating** in Properties has the cable's volt drop, or what is missing for one
-([Circuits](circuits.md#volt-drop)). **Reports ▸ Cables** has **Include not-drawn cables**.
+([Circuits](circuits.md#volt-drop)).
 
 ### Cable types
 

@@ -369,7 +369,8 @@ a run shares with a wire is drawn so along its whole length; its colour and numb
 **Wiring ▸ Wires** lists every wire. Wires are drawn on pages, so none is added here.
 
 - **Find:** type in **Search**. It looks in every column, shown or not. **Grouping** beside it: **Potential**, **Page**, **Cable** or **None**.
-- **Choose what it shows:** press **Columns** ([Columns](workspace.md#columns)).
+- **Those with a value missing:** press **Marked ?**.
+- **Choose what it shows:** press **Columns** ([Columns](workspace.md#columns)). The device and the location at each end, the cable and the core wait there for their tick.
 - **Your own [user fields](properties.md#user-fields)** for a wire, once they have a name, are typed in the wire's Properties, and each has a column to tick.
 - **Go to a wire on its page:** press **Its page**.
 - **Number them:** press **Number wires** for those with none, or **Renumber**, which opens the dialog on the rows picked, or on all.
@@ -414,7 +415,8 @@ A wire list fills in the wires that are drawn. **Import** on the ribbon of **Wir
   colour's own in the table under the sizes.
 
 How its wires are drawn, their labels and its reel lengths are in **Properties**. **Datasheet** opens its page, **Export** copies or saves the sizes shown, and
-**Wires** counts the wires that use it.
+**Wires** counts the wires that use it. **Run length** adds up the lengths typed on the wires of a size that are cut from a reel, and says how many have none; **Estimate** is what the BOM
+counts for them.
 
 ### Bring in a manufacturer's table
 

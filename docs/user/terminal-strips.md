@@ -57,7 +57,8 @@ Select a terminal block or its strip:
 ## Terminals ▸ Strips
 
 The upper list has every strip. Under it are the terminals of the one picked, drawn and spare, in the order they are wired: clamp 1's side at the left (**From**, **Cable**, **Core**, **Wire**, **Size**),
-the terminal in the middle, clamp 2's side at the right. A cable can be on either side: the drawing says. **Columns** adds more, such as **Label**, **Rating** and **Description**.
+the terminal in the middle, clamp 2's side at the right. A cable can be on either side: the drawing says. **Columns** adds more, such as **Label**, **Rating** and **Description**. Take the
+tick off **Accessories** over it to see the terminals alone.
 
 - **Make a strip before anything is drawn:** press **New strip**, then set how many terminals it offers in Properties.
 - **Add a spare:** press **Add**. It goes after each terminal picked, or at the end. The numbers after it count up as far as the first gap.

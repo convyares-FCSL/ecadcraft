@@ -1,0 +1,14 @@
+{
+  "en": {
+    "reports.headers.from_device": "From device",
+    "reports.headers.to_device": "To device"
+  },
+  "fr": {
+    "reports.headers.from_device": "Appareil de départ",
+    "reports.headers.to_device": "Appareil d'arrivée"
+  },
+  "de": {
+    "reports.headers.from_device": "Betriebsmittel von",
+    "reports.headers.to_device": "Betriebsmittel nach"
+  }
+}

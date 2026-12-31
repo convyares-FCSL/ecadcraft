@@ -1,7 +1,7 @@
 //! `cargo xtask readme-shots [--out <folder>]`: retake the main README's pictures from the demo project. It writes
 //! the demo to a scratch folder (`ecad-demo`), opens it in `ecad-desktop` with agent access on a local port, and
 //! takes each picture over the control channel: the control page as it prints (`ui.render` on paper) first,
-//! then the main window on that page, the panel layout page and the Reports window (`ui.screenshot`). An agent cannot
+//! then the main window on that page, the panel layout page and the parts list (`ui.screenshot`). An agent cannot
 //! run a circuit in the window, so the picture of Simulation is taken without one, by a test of `ecad-app`. The pictures
 //! of the 3D panel come from SolidCraft and are not retaken.
 //!

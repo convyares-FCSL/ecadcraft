@@ -4,11 +4,16 @@
 //! and a colour's by `wiresize`. A refusal shows under its cell. The ISO and the US series are offered, and any other size is
 //! typed. The rest of a type (how its wires are drawn, their labels, the levels its values come from) is in Properties.
 //!
-//! **Update map:** the types are read again when the project has changed while the tab is shown, in one pass over its wires.
+//! **Update map:** the types are read again when the project has changed while the tab is shown, in one pass over its wires, and
+//! the metres of its wires when the report models were worked out again.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use ecad_electrical::CmdError;
+use ecad_electrical::reports::bom::Qty;
+use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::reports::wire_types::WireTypeRow;
 use ecad_electrical::styles::wire::{AWG_SERIES, CATALOGUE, ISO_SERIES, WireDraws, size_lines};
 use ecad_model::objects::styles::wire::{RouteLabelForm, RouteLabels};
 use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine};
@@ -67,6 +72,9 @@ pub const RESISTANCE: ColumnId = ColumnId(7);
 pub const PART_NO: ColumnId = ColumnId(8);
 pub const DATASHEET: ColumnId = ColumnId(9);
 pub const WIRES: ColumnId = ColumnId(10);
+/// The metres of its wires: as typed on them, and as the BOM counts them.
+pub const RUN_LENGTH: ColumnId = ColumnId(12);
+pub const ESTIMATE: ColumnId = ColumnId(13);
 /// The part number of the ferrule for its ends.
 pub const FERRULE: ColumnId = ColumnId(11);
 
@@ -266,7 +274,33 @@ pub struct SizesSource {
     keys: Vec<usize>,
     pub lines: Vec<SizeLine>,
     wires: Vec<usize>,
+    /// The wires of each size to cut, as the wire type list has them.
+    cut: Vec<Option<WireTypeRow>>,
     writable: bool,
+}
+
+/// The wires to cut of each size of each wire type, all its colours together, from the report models.
+fn cut_by_size(doc: &Document, o: &ReportModels) -> BTreeMap<(StyleRef, String), WireTypeRow> {
+    let mut by: BTreeMap<(StyleRef, String), WireTypeRow> = BTreeMap::new();
+    for r in ecad_electrical::reports::wire_types::rows(doc, o.wires()) {
+        let Some((id, _)) = r.wire_type.clone() else { continue };
+        match by.entry((id, r.size.clone())) {
+            Entry::Vacant(e) => {
+                e.insert(r);
+            }
+            Entry::Occupied(mut e) => {
+                let all = e.get_mut();
+                all.wires.extend(r.wires);
+                all.length += r.length;
+                all.without_length += r.without_length;
+                all.estimate = match (all.estimate, r.estimate) {
+                    (Some(a), Some(b)) => Some(Qty(a.0.saturating_add(b.0))),
+                    (a, b) => a.or(b),
+                };
+            }
+        }
+    }
+    by
 }
 
 impl SizesSource {
@@ -285,8 +319,17 @@ impl SizesSource {
             set(DATASHEET, en!("wires.rating.datasheet"), 130.0),
             set(FERRULE, en!("printed.ferrule"), 130.0),
             Column::read(WIRES.0, en!("devices.renumber_dialog.wires"), Width::Initial(90.0)),
+            Column::read(RUN_LENGTH.0, en!("reports.wire_types.run_length"), Width::Initial(190.0)),
+            Column::read(ESTIMATE.0, en!("reports.wire_types.estimate"), Width::Initial(110.0)),
         ];
         Self { cols, ..Self::default() }
+    }
+}
+
+impl SizesSource {
+    /// The wires to cut of size row `k`, when there are any.
+    fn cut(&self, k: usize) -> Option<&WireTypeRow> {
+        self.cut.get(k)?.as_ref()
     }
 }
 
@@ -334,6 +377,8 @@ impl TableSource for SizesSource {
             DATASHEET => typed(l.datasheet.as_ref().map(ToString::to_string).unwrap_or_default()),
             FERRULE => typed(l.ferrule.as_ref().and_then(|f| f.manufacturer_part_no()).unwrap_or_default().to_string()),
             WIRES => Cell::Number(self.wires.get(k).copied().unwrap_or_default() as f64, ""),
+            RUN_LENGTH => self.cut(k).map_or(Cell::Empty, |r| Cell::read(crate::text::said(&r.length_text()))),
+            ESTIMATE => self.cut(k).and_then(|r| r.estimate).map_or(Cell::Empty, |q| Cell::read(q.to_string())),
             _ => Cell::Empty,
         }
     }
@@ -430,6 +475,9 @@ pub struct WireTypes {
     /// Properties' typing.
     pub detail: DetailState,
     seen: Option<(u64, u64)>,
+    /// The wires to cut, and the (project, report models) they were read at.
+    cut: BTreeMap<(StyleRef, String), WireTypeRow>,
+    cut_seen: Option<(u64, u64)>,
     pub(crate) stack: crate::workspace::panels::Stack,
 }
 
@@ -458,6 +506,8 @@ impl Default for WireTypes {
             refusal: None,
             detail: DetailState::default(),
             seen: None,
+            cut: BTreeMap::new(),
+            cut_seen: None,
             stack: crate::workspace::panels::Stack::new(1),
         }
     }
@@ -535,15 +585,24 @@ impl WireTypes {
         self.follow();
     }
 
+    /// The metres of each size brought up to date with the report models; read again only when those were worked out again.
+    fn refresh_cut(&mut self, serial: u64, doc: &Document, o: Option<&ReportModels>) {
+        let Some(o) = o.filter(|o| self.cut_seen != Some((serial, o.build_id))) else { return };
+        self.cut_seen = Some((serial, o.build_id));
+        self.cut = cut_by_size(doc, o);
+        self.follow();
+    }
+
     /// The two lower tables brought to the type and the size picked.
     fn follow(&mut self) {
         let us = self.shows_us();
         let at = self.types.rows.iter().position(|r| Some(&r.id) == self.picked.as_ref());
         self.type_table.selection.set(at);
-        let (mut lines, mut wires) = (Vec::new(), Vec::new());
+        let (mut lines, mut wires, mut cut) = (Vec::new(), Vec::new(), Vec::new());
         if let Some(r) = self.row() {
             for l in r.sizes.iter().filter(|l| l.size.mm2().is_none() == us) {
                 wires.push(r.by_size.get(&l.size.to_string()).copied().unwrap_or_default());
+                cut.push(self.cut.get(&(r.id.clone(), l.size.to_string())).cloned());
                 lines.push(l.clone());
             }
         }
@@ -552,7 +611,7 @@ impl WireTypes {
         self.colours.rows = k.and_then(|k| lines.get(k)).map(|l| l.colours.clone()).unwrap_or_default();
         self.colours.keys = (0..self.colours.rows.len()).collect();
         self.sizes.keys = (0..lines.len()).collect();
-        (self.sizes.lines, self.sizes.wires) = (lines, wires);
+        (self.sizes.lines, self.sizes.wires, self.sizes.cut) = (lines, wires, cut);
         self.size_table.selection.set(k);
         self.size_table.update(&self.sizes, Changed::All);
         self.colour_table.update(&self.colours, Changed::All);
@@ -910,7 +969,10 @@ impl App {
         let Some(p) = self.project.clone() else { return };
         let mut view = std::mem::take(&mut self.settings.wire_types);
         let serial = self.seen.project_serial;
-        let _ = p.read(&mut self.cad.session, |p, _| view.refresh((serial, p.change_count()), p.ledger.document()));
+        let _ = p.read(&mut self.cad.session, |p, _| {
+            view.refresh((serial, p.change_count()), p.ledger.document());
+            view.refresh_cut(serial, p.ledger.document(), p.last_reports());
+        });
         if let Some(to) = self.shell.state.table_export.take() {
             use ecad_widgets::table::export::Export;
             crate::workspace::export(

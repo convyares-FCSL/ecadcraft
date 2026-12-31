@@ -104,7 +104,7 @@ What the words mean that ECAD uses on its buttons, in its panels, lists and mess
 | **spare terminal block** | A position the strip offers (**Terminals offered**, `12` or `12+2PE`) that no terminal block symbol draws yet. |
 | **core offer** | The cores a cable has: its **Cores** (`7`, `7G`, `5X`, `BN,BK,GY,BU,GNYE`), else read from its type (`7G1.5` → `7G`: cores 1–6 and green-yellow). Cores of two sizes are written `4G2.5+2x1.5`, and the sizes are the cores' own. |
 | **used / spare / over core** | A core a wire of the cable takes / offered and not taken / a wire beyond the offer. A new wire added to a cable takes the next spare core. |
-| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Reports ▸ Terminals and on a generated **Terminal plan** page. |
+| **terminal plan** | Per strip, one row per position (drawn and spare): each clamp's targets, wire numbers, cables and cores, jumper bars, bridges and place. Derived, shown in Terminals ▸ Strips and on a generated **Terminal plan** page. |
 | **terminal list** | A report: one row per terminal of every strip, with what lands on each clamp at its two sides, a line for each wire. |
 | **device list** | A report: one row per device, drawn or not, with its part and where it is drawn. |
 | **connector plan** | The report with a row for each pin of a connector: what lands on its socket at the left, on its plug at the right. |

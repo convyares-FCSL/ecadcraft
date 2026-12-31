@@ -908,7 +908,7 @@ fn label_line(params: TerminalblocklabelParams) -> Option<String> {
     ecad_engine::commands::line::<Terminalblocklabel>(&params).ok()
 }
 
-/// Reports ▸ Terminals: the source, the table and what it last read.
+/// The terminals of Terminals ▸ Strips: the source, the table and what it last read.
 #[derive(Debug)]
 pub struct TerminalStripPlanView {
     pub source: TerminalStripPlanSource,
