@@ -378,7 +378,11 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui) {
     };
     let Some(entry) = t.settings.standards.defaults.entry(row) else { return };
     let Some(d) = detail(t, entry) else { return };
-    ui.label(RichText::new(crate::text::label(entry.label)).font(bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(ecad_widgets::SHELL.text)));
+    ui.label(
+        RichText::new(crate::settings::standards_list::name_of(entry))
+            .font(bar::font(ui, ui_type::TITLE))
+            .color(ecad_widgets::color(ecad_widgets::SHELL.text)),
+    );
     ui.label(
         RichText::new(crate::workspace::detail::kind_line(tr!("devices.structure.default"), &[crate::text::label(entry.group), entry.key]))
             .font(bar::font(ui, ui_type::SMALL))

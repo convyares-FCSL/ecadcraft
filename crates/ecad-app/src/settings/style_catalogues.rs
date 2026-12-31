@@ -199,7 +199,7 @@ impl TableSource for CatalogueSource {
                 Layer::Project => Tone::Ok,
             };
             let dot = if r.overridden { " •" } else { "" };
-            return Cell::Badge(format!("{}{dot}", r.layer.badge()), tone);
+            return Cell::Badge(format!("{}{dot}", crate::text::label(r.layer.badge())), tone);
         }
         if col == Self::used_col(self.catalogue) {
             return match &self.used {

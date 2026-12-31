@@ -235,6 +235,24 @@ fn texts(h: &egui_kittest::Harness<'_, impl Sized>) -> Vec<(String, bool)> {
     out
 }
 
+/// A section's title is whole in a narrow panel: the summary beside it gives way.
+#[test]
+fn a_sections_title_comes_before_its_summary() {
+    const TITLE: &str = "Articles (nomenclature)";
+    const SUMMARY: &str = "Generic · PT-10BAR-4-20MA, and an accessory";
+    let mut h = harness(
+        |ui, (): &mut ()| {
+            ui.set_width(300.0);
+            ecad_widgets::panel::section_header(ui, true, TITLE, SUMMARY);
+        },
+        (),
+    );
+    h.run();
+    let drawn = texts(&h);
+    assert!(drawn.contains(&(TITLE.to_string(), false)), "{drawn:?}");
+    assert!(drawn.contains(&(SUMMARY.to_string(), true)), "{drawn:?}");
+}
+
 /// In a narrow row the value is drawn whole and the hint gives way (cut short), in a read value,
 /// a value box and a text entry alike.
 #[test]

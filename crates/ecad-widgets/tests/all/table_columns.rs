@@ -329,3 +329,33 @@ fn a_mark_says_how_many_and_a_click_goes_from_it() {
     h.run();
     assert!(h.state().2.contains(&TableEvent::GoTo { key: 7, col: ColumnId(3) }), "{:?}", h.state().2);
 }
+
+/// A column that says which words its cells show is wider in a language where they are longer, and as set in English.
+#[test]
+fn a_column_starts_wider_for_the_longer_words_of_a_language() {
+    let width = |german: bool| {
+        let mut src = Wide::new(3, 2);
+        if let Some(c) = src.cols.get_mut(1) {
+            *c = c.clone().words(&["Warning"]);
+        }
+        let mut h = harness(
+            move |ui, s: &mut State| {
+                if german {
+                    ecad_widgets::i18n::install(
+                        ui.ctx(),
+                        |w| if w == "Warning" { "Warnung mit langem Wort" } else { w },
+                        |_, one, _| one.to_string(),
+                    );
+                }
+                s.0.show(ui, &s.1);
+            },
+            (Table::new("wide", "Things"), src, Vec::new()),
+        );
+        h.run();
+        (heading(&h, "C1").unwrap().width(), heading(&h, "Tag").unwrap().width())
+    };
+    let (english, german) = (width(false), width(true));
+    assert_eq!(english.0, 150.0);
+    assert!(german.0 > english.0 + 40.0, "{german:?} beside {english:?}");
+    assert_eq!(german.1, english.1, "the others stay");
+}

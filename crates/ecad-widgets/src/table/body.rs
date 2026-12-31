@@ -14,6 +14,10 @@ use crate::table::{Dir, Over, Row, Table, TableEvent, cells, choice_editor, drop
 use crate::tokens::{Icon, line, radius, size, space, ui_type};
 use crate::{color, icons};
 
+/// The Columns button's side.
+const COLUMNS_BUTTON: f32 = size::ICON + space::S;
+/// What the Columns button takes of the last column's heading.
+const BUTTON_ROOM: f32 = space::M + (size::ICON + COLUMNS_BUTTON) / 2.0;
 /// The least width of a titled column that takes the room left.
 const REST_LEAST: f32 = 120.0;
 /// A column dragged this near the edge of the columns that scroll moves them along, by [`NUDGE`] a frame.
@@ -93,25 +97,33 @@ fn rows_between<K: Clone>(rows: &[Row<K>], grouped: bool, from: f32, to: f32) ->
 
 impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// The columns' widths in a view `view` wide. One starts at least as wide as its heading (with its padding and the sort
-    /// arrow's room), so a longer heading in another language is not cut off.
+    /// arrow's room, or the Columns button's over the last one), so a longer heading in another language is not cut off; so are the
+    /// words of the app's own in its cells ([`Column::words`]).
     fn widths(&self, ui: &Ui, cols: &[&Column], view: f32) -> Vec<f32> {
+        let wide = |words: &str, style| {
+            ui.painter().layout_no_wrap(words.to_string(), crate::fonts::font(ui.ctx(), style), color(crate::SHELL.text_2)).size().x
+        };
+        let last = cols.last().map(|c| c.id);
         let heading = |c: &Column| {
-            let title = crate::i18n::t(ui.ctx(), &c.title);
-            let g = ui.painter().layout_no_wrap(title.to_string(), crate::fonts::font(ui.ctx(), ui_type::CAPTION), color(crate::SHELL.text_2));
-            (g.size().x + 2.0 * space::M + size::ICON).ceil()
+            let beside = if last == Some(c.id) && !c.title.is_empty() { BUTTON_ROOM } else { size::ICON };
+            (wide(crate::i18n::t(ui.ctx(), &c.title), ui_type::CAPTION) + 2.0 * space::M + beside).ceil()
+        };
+        let longer = |c: &Column| {
+            let widest = |shown: &dyn Fn(&'static str) -> &'static str| c.words.iter().map(|w| wide(shown(w), ui_type::BODY)).fold(0.0, f32::max);
+            (widest(&|w| crate::i18n::t(ui.ctx(), w)) - widest(&|w| w)).max(0.0).ceil()
         };
         let mut widths: Vec<f32> = cols
             .iter()
             .map(|c| match c.width {
                 Width::Fixed(w) => w,
-                Width::Initial(w) => self.kept_width(c.id).unwrap_or_else(|| w.max(heading(c))).max(space::XXL),
+                Width::Initial(w) => self.kept_width(c.id).unwrap_or_else(|| (w + longer(c)).max(heading(c))).max(space::XXL),
                 Width::Remainder => 0.0,
             })
             .collect();
         let rest = cols.iter().filter(|c| c.width == Width::Remainder).count().max(1) as f32;
         let each = (view - widths.iter().sum::<f32>()) / rest;
         for (w, c) in widths.iter_mut().zip(cols).filter(|(_, c)| c.width == Width::Remainder) {
-            *w = each.max(if c.title.is_empty() { space::XXL } else { heading(c).max(REST_LEAST) });
+            *w = each.max(if c.title.is_empty() { space::XXL } else { heading(c).max(REST_LEAST + longer(c)) });
         }
         widths
     }
@@ -306,10 +318,8 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             ui.painter().galley(pos2(r.left() + space::M, r.bottom() - g.size().y), g, color(s.text_3));
         }
         // The Columns button stands at the header row's right end, over whichever column is there.
-        let button = Rect::from_center_size(
-            pos2(f.left + f.across - space::M - size::ICON / 2.0, titles.center().y),
-            vec2(size::ICON + space::S, size::ICON + space::S),
-        );
+        let button =
+            Rect::from_center_size(pos2(f.left + f.across - space::M - size::ICON / 2.0, titles.center().y), vec2(COLUMNS_BUTTON, COLUMNS_BUTTON));
         for p in f.seen {
             let Some(c) = f.cols.get(p.i) else { continue };
             let seen = f.seen(p, titles.y_range());
