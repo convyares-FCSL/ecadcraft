@@ -17,11 +17,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use ecad_electrical::checks::marks;
+use ecad_engine::Project;
+use ecad_engine::simulation::Trial;
 use ecad_engine::simulation::plc::Now;
 use ecad_engine::simulation::plc::channels::{Direction, PlcChannel, PlcNames, Row, Stands, rows};
 use ecad_engine::simulation::plc::scale::Scale;
 use ecad_engine::simulation::things::Kept as Id;
 use ecad_model::{DeviceId, Document};
+use ecad_simulation::model::Thing;
 use ecad_text_macros::{en, tr};
 use ecad_widgets::pick::PickList;
 use ecad_widgets::prim::{self, Button, Tone};
@@ -120,6 +123,11 @@ impl Checked for Rows {
     fn called(&self, key: Chan) -> String {
         self.called.get(&key).cloned().unwrap_or_default()
     }
+}
+
+/// A channel as the tiles and rows name it: `Q0.1 Fault`.
+pub(super) fn called_on_page(p: &Project, t: &Trial, thing: Thing) -> String {
+    format!("{} {}", t.name(thing), p.trial_words(t, thing)).trim_end().to_owned()
 }
 
 /// Whether a channel has no variable that the PLC knows.
@@ -496,6 +504,7 @@ impl App {
         let mut take = false;
         let plc = &self.plc_link;
         let stand = plc.stand(self.is_trial_going(), self.trial_lags());
+        let failed = plc.not_put_back().map(|(title, why)| format!("{title}. {why}"));
         let Tally { matched, of } = plc.tally;
         let (suggested, is_live) = (plc.names.suggested(), plc.is_joined());
         ui.horizontal(|ui| {
@@ -514,9 +523,19 @@ impl App {
                         prim::note(ui, tr!("simulation.plc.no_address"), Tone::Neutral);
                         return;
                     };
-                    line::head(ui, stand).on_hover_text(stand.whole());
-                    if !stand.more.is_empty() {
-                        prim::note(ui, &stand.more, stand.tone).on_hover_text(stand.whole());
+                    line::head(ui, stand, is_live);
+                    let figure = stand.figure_words();
+                    if !figure.is_empty() {
+                        prim::read_value(ui, &figure);
+                    }
+                    if let Some(failed) = &failed {
+                        prim::note(ui, failed, Tone::Error).on_hover_text(failed);
+                    } else {
+                        let mut words = stand.words();
+                        if is_live && !plc.without_variable().is_empty() {
+                            words = format!("{words}. {}", tr!("simulation.plc.line.live_off_to_match"));
+                        }
+                        prim::note(ui, &words, if stand.tone == Tone::Ok { Tone::Neutral } else { stand.tone }).on_hover_text(&words);
                     }
                 });
             });
@@ -597,7 +616,7 @@ impl App {
                 tally.of += 1;
                 let thing = t.thing_of(&row.channel.id);
                 if is_missing(&row.stands) {
-                    missing.extend(thing.map(|thing| t.name(thing)));
+                    missing.extend(thing.map(|thing| called_on_page(p, t, thing)));
                 }
                 if let (Stands::Matched(_), Some(variable)) = (&row.stands, row.channel.variable) {
                     tally.matched += 1;

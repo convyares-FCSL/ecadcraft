@@ -88,7 +88,7 @@ pub(crate) struct Built {
     pub(crate) says: Says,
     /// Where it is located, as kept.
     pub(crate) location: Location,
-    /// How it stands turned in the design.
+    /// How it stands turned to the cabinet's directions.
     pub(crate) rotation: Rotation,
     /// Its placement: the ids of the occurrences from the design down to it.
     pub(crate) path: Vec<Value>,
@@ -102,8 +102,14 @@ pub(crate) struct Says {
     pub(crate) drawn: Option<String>,
     /// The turn ECAD had it at when it was assigned, in degrees.
     pub(crate) turn: u16,
-    /// How it stood in the design when it was assigned.
+    /// How a device stood in the design when it was assigned, or the mounting plate, against which the others' turns are counted. As the design
+    /// is read it is turned as the cabinet has been since, in the cabinet's directions.
     pub(crate) base: Option<Rotation>,
+}
+
+/// The turn of the whole cabinet whose plate stands at `now` and stood at `base` when it was assigned.
+pub(crate) fn cabinet_turn(now: &Rotation, base: &Rotation) -> Rotation {
+    facing::after(now, &facing::back(base))
 }
 
 /// `r` as the text a property holds.
@@ -111,7 +117,7 @@ pub(crate) fn rotation_text(r: &Rotation) -> String {
     r.iter().flatten().map(|v| format!("{}", (v * 1e9).round() / 1e9)).collect::<Vec<_>>().join(" ")
 }
 
-fn rotation_of(text: &str) -> Option<Rotation> {
+pub(crate) fn rotation_of(text: &str) -> Option<Rotation> {
     let v: Vec<f64> = text.split(' ').map(str::parse).collect::<Result<_, _>>().ok()?;
     let [a, b, c, d, e, f, g, h, i] = v.as_slice() else { return None };
     Some([[*a, *b, *c], [*d, *e, *f], [*g, *h, *i]])
@@ -454,6 +460,13 @@ pub(crate) fn read_with(
     }
     if let Some(choose) = choose {
         world = measure(host, Some(&choose(&built, &places)))?;
+    }
+    // How the cabinet was turned since its plate was assigned: the parts turned with it, which is no turn of their own.
+    let plate = built.iter().find(|c| c.role == Role::Plate).and_then(|c| Some(cabinet_turn(&c.rotation, c.says.base.as_ref()?)));
+    let (frame, since) = (host.frame(), plate.unwrap_or(NOT_TURNED));
+    for c in &mut built {
+        c.rotation = frame.turned(&c.rotation);
+        c.says.base = Some(frame.turned(&facing::after(&since, &c.says.base.unwrap_or(NOT_TURNED))));
     }
     let mut bodies: Vec<Placed> = Vec::new();
     for p in places {

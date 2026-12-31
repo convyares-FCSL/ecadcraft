@@ -73,13 +73,13 @@
     {
       "package": "async-opcua-core-namespace",
       "licences": ["MPL-2.0"],
-      "owner": "waiting",
+      "owner": "yes",
       "reason": "A crate of the same library (async-opcua 0.20.1), of its server: only the tests of crates/ecad-opcua use it, to have a server on 127.0.0.1. It is in no program."
     },
     {
       "package": "async-opcua-server",
       "licences": ["MPL-2.0"],
-      "owner": "waiting",
+      "owner": "yes",
       "reason": "A crate of the same library (async-opcua 0.20.1), of its server: only the tests of crates/ecad-opcua use it, to have a server on 127.0.0.1. It is in no program."
     }
   ]

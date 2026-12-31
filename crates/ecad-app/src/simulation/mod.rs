@@ -9,8 +9,8 @@
 //! - It paints over the page ([`paint`], from a [`scene`] made once for each picture) and takes the mouse there ([`mouse`]): nothing is
 //!   selected and nothing is drawn. What gives a value has a [`slider`] on the page.
 //! - What a device does that the drawing does not say it of is given by a person ([`kind`]).
-//! - The line over the page ([`bar`]) says what goes on; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]),
-//!   a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]; how it went is said by [`stands`]) and what is wrong ([`check`]); the
+//! - The tiles over the page and the rows under them ([`bar`], drawn by [`tile`]) say what goes on and what waits for the
+//!   person; the cards at the right ([`panel`]) are **Operate** and **Watch** ([`lists`]), a test built step by step ([`script`], of ready-made [`blocks`], shown as a [`step_list`]; how it went is said by [`stands`]) and what is wrong ([`check`]); the
 //!   [`graph`] at the foot of the page has what things did over time.
 //! - The trial can be joined to a person's own PLC program ([`crate::plc_link`]).
 //! - It repaints only while something moves, at most 30 times a second; a running circuit with nothing moving on the page ten times, for
@@ -40,6 +40,7 @@ pub(crate) mod slider;
 mod stands;
 mod step_list;
 mod steps;
+pub(crate) mod tile;
 pub(crate) mod words;
 
 use std::collections::BTreeMap;
@@ -361,7 +362,7 @@ impl App {
         self.read_simulation();
     }
 
-    /// Reads again what the line, the ribbon and the panel show, where something moved.
+    /// Reads again what the tiles, the ribbon and the panel show, where something moved.
     fn read_simulation(&mut self) {
         let serial = self.simulation.serial;
         let was = self.simulation.now.moved;
@@ -448,7 +449,7 @@ impl App {
     }
 
     /// Where nothing feeds the lines of the drawing and no supply was given: begins again with the supply used last, else with the first
-    /// usual one that suits the lines. Where none does the line over the page asks.
+    /// usual one that suits the lines. Where none does a row over the page asks.
     fn feed_at_once(&mut self, is_running: bool, setup: Setup) {
         let is_fed = setup.supply.is_some() || self.simulation.bar.said.unfed.is_empty();
         if is_fed || !self.simulation.is_on {
@@ -542,7 +543,7 @@ impl App {
         !self.manage_shown() && (self.simulation.mouse.close() || std::mem::take(&mut self.simulation.is_cutting))
     }
 
-    /// The page of the trial, over the page drawn: what it shows, the mouse, and the line above it.
+    /// The page of the trial, over the page drawn: what it shows, the mouse, and the tiles above it.
     pub(crate) fn simulation_page(&mut self, ui: &mut egui::Ui, page_rect: Option<Rect>) {
         if !self.simulation_shown() {
             return;

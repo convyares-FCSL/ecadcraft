@@ -29,6 +29,7 @@ ECADCraft, and when SolidCraft changes something big or breaks the plugin's inte
 
 | SolidCraft | System | Plugin | When | Result |
 | --- | --- | --- | --- | --- |
+| 0.74.0 | Windows | 0.2.18 | 2026-12-31 | Not all steps: 3, 8, 9 and 15 by hand, on a real cabinet that stood straight and turned by 90°, and Make box for a gland plate; all end-to-end tests. All as it should be |
 | 0.75.0 | Linux | 0.2.17 | 2026-12-28 | Checked before the list of steps was written, so not by it |
 | 0.74.0 | Windows | not noted | not noted | Tried before the list of steps was written, so not by it |
 
@@ -82,8 +83,8 @@ ECADCraft, and when SolidCraft changes something big or breaks the plugin's inte
   is emptied at the end. After a run SolidCraft ended by itself it holds the last part until the next.
 - **A view of more than 1 MiB** cannot be read by `files.read-file`, and a reply so long would end the run. The part becomes its outline, `too_heavy`.
   With the exchange folder given in `export-with`, which SolidCraft asks for at each run, it is read in pieces.
-- **What stops it.** Rails, trunking or a fitted plate assigned to a component with no body are named, and nothing is written: without them in the file ECADCraft would take its own off. So is nothing written of a cabinet that
-  [does not look to the front](#in-3d).
+- **What stops it.** Rails, trunking or a fitted plate assigned to a component with no body are named, and nothing is written: without them in the file ECADCraft would take its own off. So is nothing written when the
+  mounting plate [does not lie across the front](#front-and-top).
 - **Kept views.** Each view is kept in the plugin's data in the design, with the faces and edges it was drawn from: kind, area, middle and
   radius of each face, length, middle and ends of each edge, from the part's own corner. While each has its own within 0.01 mm, the
   same bytes are exported. A body of about 2,300 faces or 3,000 edges cannot be read in one reply: with its volume, area and centre the same it is
@@ -112,7 +113,7 @@ ECADCraft, and when SolidCraft changes something big or breaks the plugin's inte
 
 **The panel**, in the plugin's own data in the design (`record.rs`): the export's fingerprint, project, enclosure, location, cut-outs, fitted plates and place in the
 exchange folder, and of each device its id, tag, description, location, size, part and place, and how much of it is behind its face when it goes through that. The enclosure's IP rating, a trunking type, a device's shape
-and printed terminals, and what a comb busbar lies across are read and checked in the file, and not kept. Another import replaces it, and no link is in it.
+and printed terminals, and what a comb busbar lies across are read and checked in the file, and not kept. The [Front and Top](#front-and-top) read last are beside it, when the design has its own. Another import replaces it, and no link is in it.
 
 **Which part is which**, on the components, so that an undo, a deleted part and a pasted copy need no repair:
 
@@ -122,7 +123,8 @@ and printed terminals, and what a comb busbar lies across are read and checked i
 | `ecad.enclosure` | every part assigned | The ECAD id of the cabinet it is of (`enc-…`) |
 | `ecad.device` | a device | Its ECAD id (`cmp-…`) |
 | `ecad.plate` | a fitted plate | Its ECAD id (`pni-…`) |
-| `ecad.turn`, `ecad.base` | a device | The turn ECAD had it at when it was assigned, and how it stood then, from which its turn is counted |
+| `ecad.turn` | a device | The turn ECAD had it at when it was assigned |
+| `ecad.base` | a device, the mounting plate | How it stood in the design when it was assigned, from which a device's turn is counted. That of a part assigned after the whole cabinet was turned is as if it had not been |
 | `ecad.drawn` | a device, the door, the plate | `detailed` or `outline`, as the person chose; without it a device is detailed and a face an outline |
 | `ecad.location`, `ecad.located_by` | rails and trunking | [Where they are located](#locations), and `hand` when a person said so; without them they are on the mounting plate |
 
@@ -238,16 +240,30 @@ SolidCraft lets no plugin switch to a perspective view, so a camera inside the c
 - **Outside**: the door, the enclosure, and every device, fitted plate, rail and piece of trunking [located](#locations) on the outside of the door or of a wall.
 - **Inside**: all else that is assigned: the mounting plate, and what is on it and on the inside of the door and the walls. The plate goes with the inside because seen from the front it is behind the door, and all that is on it is hidden then.
 
-`goto` shows the half that the part is of, hides the other and looks from the front. For a row with parts in both, as **Rails** may be, it shows the inside and every part of the row. `show-inside-outside` changes over
+`goto` shows the half that the part is of, hides the other and looks from the [front](#front-and-top). For a row with parts in both, as **Rails** may be, it shows the inside and every part of the row. `show-inside-outside` changes over
 without turning the view: with anything of the outside in view it shows the inside, else the outside. The part asked for and what holds something shown are never hidden, so an enclosure that is one component with
 the plate in it stays. A part that is nothing of the panel is left as it is. What changes in that is an undo step; a click that changes nothing of it adds none.
 
 ### In 3D
 
-The mounting plate's lower left corner, seen from the front, is the zero of every place, wherever the plate stands. The cabinet's front must look along
-negative world Y with Z up, as SolidCraft's front view shows it when nobody changed that. Where the door is, seen from the mounting plate, says which way it looks (`front.rs`). When that is another way, `export` and `make-box` are refused and
-`auto-locate` locates nothing, and the message says how to turn the cabinet. SolidCraft's **Set as Front** is no way out: it gives the views another direction and moves nothing, and the places are measured in the design. With no door
-assigned, only a cabinet turned a quarter is noticed, by its plate. Of a part on the door `export` draws only what comes through.
+The mounting plate's lower left corner, seen from the front, is the zero of every place, wherever the plate stands. Of a part on the door `export` draws only what comes through.
+
+### Front and Top
+
+The cabinet may stand any way round in the design, or lie. Which side is its front and which its top is the design's own say: SolidCraft's **Set as Front** and **Set as Top**, or with neither
+SolidCraft's defaults, the front to negative Y with Z up. For a person whose up axis is Y in SolidCraft's preferences the default is the front to Z with Y up, as SolidCraft shows it. The plugin works out nothing from the door, which may stand open.
+
+- **One seam.** Inside, the plugin works in the cabinet's directions: x right, the front to negative y, z up (`front.rs`). `seam.rs` turns all that SolidCraft says of places and directions into these, and all it is told back. The
+  files, the messages and what the entries return, `moved` of `put-on-rail` too, are as seen from the cabinet's front. A place that an agent gives in a pick is SolidCraft's.
+- **How they are read.** No command of SolidCraft's tells them alone. The plugin takes a checkpoint, saves a named view, which SolidCraft notes the design's Front and Top with, lists the views, goes back to the checkpoint and selects
+  again what was selected. The person's view does not move, and the design and the undo list stay as they were. It never sets them.
+- **When.** `import`, `refresh`, `export`, `auto-locate` and `make-box`, with their other forms, read them at each run. The rest go by what was read last while the design is open, and after it was opened again by what the plugin's record in
+  the design has from the last run that wrote it. So after **Set as Front** press **Import/Refresh**; until then **Tags**, **Put on rail** and **Show inside/outside** go by the old one. A click on a row with a part turns the view, and SolidCraft's reply to that has them
+  and the up axis, so it is always right. The up axis is known from the first such click.
+- **What is noticed.** When the mounting plate does not lie flat across the front, `export` and `make-box` are refused and `auto-locate` locates nothing, and the message says to use **Set as Front** and **Set as Top**. A front that is wrong by half a turn is not noticed.
+- **A cabinet that is turned** as a whole, and its Front and Top set anew, is exported as before, with the views it had. A device's turn is counted against the mounting plate (`ecad.base` of both), so the turn of the whole is none of its own. In a design whose plate
+  was assigned by a plugin before 0.2.18, take the plate off and assign it again before you turn the cabinet.
+- A cabinet that stands askew, along none of the design's axes, is refused: its plate lies flat across no front.
 
 ### Which bodies are a device
 

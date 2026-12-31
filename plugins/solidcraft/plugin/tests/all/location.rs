@@ -295,14 +295,3 @@ fn auto_locate_finds_a_gland_plate_that_lies_in_the_opening_of_a_wall() {
     let r = auto_locate(&mut h);
     assert_eq!(r["fitted_plates"], json!([{"name": "Gland plate 1", "located": "bottom-outside"}]), "{r}");
 }
-
-/// Nothing is measured in a cabinet that looks another way, as the plate and the door would be taken for each other's place.
-#[test]
-fn auto_locate_says_so_of_a_cabinet_that_does_not_face_the_front() {
-    let mut h = cabinet();
-    h.turn_all(2);
-    let before = h.stored.clone();
-    let r = auto_locate(&mut h);
-    assert!(words(&r).contains("Nothing was located") && words(&r).contains("the door looks to the back"), "{r}");
-    assert_eq!((&r["changed"], &h.stored), (&json!(false), &before));
-}

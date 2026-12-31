@@ -207,6 +207,7 @@ fn a_person_trusts_the_server_then_is_told_to_have_it_trust_ecadcraft_and_is_con
     assert_eq!(by.server.trusted.lock().unwrap().len(), 1);
     assert!(by.rig.says("ECADCraft on WORKSHOP-PC"), "what to look for there");
     assert!(by.has(CONNECT) && !by.rig.s.h.state().is_plc_connected() && !by.rig.says("trying again"));
+    assert!(by.rig.says("Not tried again before this is settled"), "the tile over the page");
     let asked = by.asked();
     by.rig.s.wait(5);
     assert_eq!(by.asked(), asked, "only a person can go on");

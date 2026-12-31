@@ -1,7 +1,7 @@
 {
   "en": {
     "shell.home.built_in_opcua": "OPC UA, for PLCs other than TwinCAT",
-    "simulation.plc.line.waits": "No connection to the PLC. {why}",
+    "simulation.tile.waits": "Not tried again before this is settled",
     "simulation.plc.lists.read_only": {
       "one": "{n} input can only be read in the PLC",
       "other": "{n} inputs can only be read in the PLC"
@@ -73,7 +73,7 @@
   },
   "fr": {
     "shell.home.built_in_opcua": "OPC UA, pour les automates autres que TwinCAT",
-    "simulation.plc.line.waits": "Pas de connexion à l'automate. {why}",
+    "simulation.tile.waits": "Pas de nouvel essai avant que ce soit réglé",
     "simulation.plc.lists.read_only": {
       "one": "{n} entrée est en lecture seule dans l'automate",
       "other": "{n} entrées sont en lecture seule dans l'automate"
@@ -145,7 +145,7 @@
   },
   "de": {
     "shell.home.built_in_opcua": "OPC UA, für andere SPS als TwinCAT",
-    "simulation.plc.line.waits": "Keine Verbindung zur SPS. {why}",
+    "simulation.tile.waits": "Kein neuer Versuch, bevor das geklärt ist",
     "simulation.plc.lists.read_only": {
       "one": "{n} Eingang ist in der SPS nur lesbar",
       "other": "{n} Eingänge sind in der SPS nur lesbar"

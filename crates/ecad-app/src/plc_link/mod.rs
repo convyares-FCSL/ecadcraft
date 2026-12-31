@@ -16,9 +16,9 @@
 //! - A trial that begins anew while it is live goes on live.
 //! - **Manage ▸ PLC** says which variable each channel is. That is the one thing of the drawing that can be changed while a trial runs, and not while
 //!   it is live. A channel is switched on and off at any time, there and from its right-click.
-//! - No button here does what one of the ribbon does, which stands above both tabs: the line and the page only say what to press.
-//! - The page has a mark at each channel ([`marks`]), the line over the page says how the link stands ([`line`]), and **Check** has the inputs that
-//!   the program does not get.
+//! - No button here does what one of the ribbon does, which stands above both tabs: the tile and the rows over the page only say what to press.
+//! - The page has a mark at each channel ([`marks`]), the tile and the rows over the page say how the link stands ([`line`]), and **Check**
+//!   has the inputs that the program does not get.
 //! - **A window that closes** waits until the inputs of the PLC are 0 again, as long as the last round may take, and says so.
 //! - The address, the yes to it, the scales and which channels are off are the window's own state on this computer ([`kept`]), never the project's.
 //! - **A PLC of another maker** is reached through its OPC UA server ([`opc_ua`]), where the program was built with that. Without it nothing here offers it, and a
@@ -55,7 +55,7 @@ use ecad_simulation::model::Thing;
 use ecad_text_macros::tr;
 use eframe::egui;
 
-pub(super) use line::LEAVES;
+pub(super) use line::PlcDoes;
 
 use kept::{Kept, Protocol};
 use marks::Mark;
@@ -168,8 +168,6 @@ pub(crate) struct PlcLink {
     /// The end of the last link, and since when it is told, in seconds of the window.
     ending: Option<Ending>,
     told: Option<f64>,
-    /// The person read that the PLC is slow.
-    read_slow: bool,
     /// Since when a window that is to close waits.
     closing: Option<Instant>,
 }
@@ -205,7 +203,6 @@ impl PlcLink {
             marks: BTreeMap::new(),
             unmatched: Vec::new(),
             followed: None,
-            read_slow: false,
             changes: self.changes + 1,
             ..self
         }
@@ -352,9 +349,9 @@ impl App {
 
     /// Reads how the link of the trial stands.
     pub(super) fn read_plc(&mut self) {
-        let read = self.trial(|_, t| {
+        let read = self.trial(|p, t| {
             t.plc_status().map(|status| {
-                let name = |id: &ecad_engine::simulation::things::Kept| t.thing_of(id).map(|thing| t.name(thing));
+                let name = |id: &ecad_engine::simulation::things::Kept| t.thing_of(id).map(|thing| names::called_on_page(p, t, thing));
                 let not_joined: Vec<String> = status.not_joined.iter().filter_map(name).collect();
                 (status, not_joined, t.plc_names(), t.plc_now())
             })
@@ -367,8 +364,6 @@ impl App {
             return;
         };
         let plc = &mut self.plc_link;
-        // Told again when it is slow again.
-        plc.read_slow &= status.pace.is_some_and(|pace| pace.is_slow);
         (plc.status, plc.not_joined, plc.now) = (Some(status), not_joined, now);
         if let Some(list) = list.filter(|list| !list.is_empty()) {
             self.index_names(list);
@@ -429,7 +424,7 @@ impl App {
         match self.trial_mut(|p| p.join_plc(join).map(|()| p.plc_ending().cloned())) {
             Some(Ok(ending)) => {
                 let plc = &mut self.plc_link;
-                (plc.ending, plc.told, plc.read_slow, plc.is_held) = (ending, None, false, true);
+                (plc.ending, plc.told, plc.is_held) = (ending, None, true);
                 self.read_plc();
             }
             Some(Err(why)) => {

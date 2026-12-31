@@ -102,7 +102,7 @@ fn entries(reply: &str, of: &str, each: impl FnMut(&mut Scan) -> Option<()>) -> 
 }
 
 impl Shape {
-    /// The shape of `bodies`, in the box of `size`; `local` gives a place in the design its place in that box.
+    /// The shape of `bodies`, in the box of `size`; `local` gives a place in the cabinet its place in that box.
     ///
     /// # Errors
     /// Whatever a command refuses.
@@ -110,10 +110,13 @@ impl Shape {
         host: &mut dyn Host, bodies: &[Counted], size: [f64; 3], cut: Option<f64>, local: &dyn Fn([f64; 3]) -> [f64; 3],
     ) -> Result<Shape, Error> {
         let mut shape = Shape { size: size.map(units), cut: cut.map(units), bodies: bodies.len(), ..Shape::default() };
-        let at = |p: Option<[f64; 3]>| p.map_or([0; 3], |p| local(p).map(units));
+        let frame = host.frame();
+        let within = |p: Option<[f64; 3]>| p.map_or([0; 3], |p| local(p).map(units));
+        // The places in the long replies are the design's.
+        let at = |p: Option<[f64; 3]>| within(p.map(|p| frame.to_cabinet(p)));
         for b in bodies {
             if !b.is_readable() {
-                shape.unread.push(Unread { name: b.name.clone(), volume: b.volume, area: b.area, centre: at(Some(b.centre)) });
+                shape.unread.push(Unread { name: b.name.clone(), volume: b.volume, area: b.area, centre: within(Some(b.centre)) });
                 continue;
             }
             let ask = json!({"body": b.name});

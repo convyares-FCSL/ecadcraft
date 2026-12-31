@@ -322,8 +322,8 @@ fn the_card_is_for_small_tests_and_a_large_one_is_followed() {
     s.wait(5);
     // The step at work is in sight, however far it is.
     let at_work = |s: &Stage| {
-        let says = s.h.query_all_by_label_contains("Test at step ").next().and_then(|n| n.accesskit_node().label().or(n.accesskit_node().value()));
-        says.and_then(|says| says.split_whitespace().nth(3)?.parse::<usize>().ok()).expect("a test runs")
+        let mut says = s.h.query_all_by_label_contains(" of 26").filter_map(|n| n.accesskit_node().label().or(n.accesskit_node().value()));
+        says.find(|says| says.starts_with("Step ")).and_then(|says| says.split_whitespace().nth(1)?.parse::<usize>().ok()).expect("a test runs")
     };
     for _ in 0..3 {
         s.wait(4);

@@ -270,7 +270,25 @@ fn moved_back_it_says_how_far_and_goes_to_now_again() {
     assert!(s.moved_back().is_none());
 }
 
-/// All is from the start of the trial to now: there is nothing to go back to, and the wheel makes a time of its own of it.
+/// While the circuit runs the wheel stays at now, until a drag moved the graph back.
+#[test]
+fn while_the_circuit_runs_the_wheel_does_not_move_the_graph_back() {
+    let mut s = paused_at(60_000);
+    let row = s.h.get_all_by_label_contains("-S02, on or off, ").next().unwrap().rect();
+    let at = pos2(row.left() + 700.0, row.center().y);
+    s.press_ribbon(SimulationRun::Run);
+    for up in [120.0, 120.0, -40.0] {
+        let was = s.time_shown();
+        s.wheel(at, up);
+        assert!(s.moved_back().is_none() && s.time_shown() != was, "{was}");
+    }
+    s.drag(at, 300.0);
+    assert!(s.moved_back().is_some());
+    s.wheel(at, 120.0);
+    assert!(s.moved_back().is_some());
+}
+
+/// All is from the start of the trial to now: there is nothing to go back to. A drag and the wheel make a time of its own of it.
 #[test]
 fn all_of_a_long_trial_is_shown_and_its_times_read_as_a_clock() {
     let mut s = paused_at(3_750_000);
@@ -278,7 +296,8 @@ fn all_of_a_long_trial_is_shown_and_its_times_read_as_a_clock() {
     let row = s.h.get_all_by_label_contains("-S02, on or off, ").next().unwrap().rect();
     let at = pos2(row.left() + 700.0, row.center().y);
     s.drag(at, 300.0);
-    assert!(s.moved_back().is_none());
+    assert!(s.moved_back().is_none() && s.time_shown().starts_with("1 h "), "{}", s.time_shown());
+    s.pick_time("All");
     s.click_graph(at);
     let said = s.h.get_by_label_contains("First cursor at").value().unwrap();
     let time = said.trim_start_matches("First cursor at ").split('.').next().unwrap().to_string();

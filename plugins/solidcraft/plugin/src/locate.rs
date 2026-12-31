@@ -10,7 +10,7 @@
 //! - **auto-locate** gives every device and every fitted plate that has one part, and every component of rails or trunking, the face it stands at
 //!   now (`standing`). What was set by hand is left, and what stands at no face keeps the location it has and is named. So is a component whose
 //!   rails or pieces stand at different faces. What stands on a door that is open is on the outside or the inside of it.
-//! - In a cabinet that does not look to the front (`front`) nothing is located, and what to do is said.
+//! - With a plate that does not lie flat across the design's Front (`front`) nothing is located, and what to do is said.
 //! - It needs the enclosure, the door, when the panel has one in ECADCraft, and the plate. With all of them assigned it runs on the click.
 //!   Else it changes nothing and opens the form of **auto-locate-with**, which asks for those that are missing, assigns them and goes on.
 //!   One left empty there is done without. SolidCraft opens a form for an entry that has fields and none for one that has not, so they are two.
@@ -264,7 +264,7 @@ fn components(host: &mut dyn Host, l: &Links, design: &Design, stands: &Stands, 
 /// Whatever a command refuses.
 fn measure(host: &mut dyn Host, l: &Links, done: String) -> Result<Value, Error> {
     let design = design::read(host, &l.enclosure, &l.locations)?;
-    if let Some(why) = front::turned_away(&design.built) {
+    if let Some(why) = front::misfit(&design.built) {
         let words = format!("{done}Nothing was located: {why}. Then press Auto locate again.");
         return Ok(json!({"changed": !done.is_empty(), "message": words}));
     }

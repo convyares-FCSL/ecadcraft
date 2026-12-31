@@ -74,7 +74,7 @@ fn run_alone_feeds_what_the_drawing_leaves_open() {
     s.h.get_by_label("Run").click();
     s.wait(1);
     assert!(s.is_live(page), "live down to the main switch");
-    s.h.get_by_label("Fed with 400/230 V 3~ 50 Hz: the drawing does not say it");
+    s.h.get_by_label("Fed with 400/230 V 3~ 50 Hz");
     let shows = s.h.state().simulation_shows();
     assert!(shows.flow && shows.potentials && shows.figures);
     s.press_ribbon(SimulationRun::AllOff);
@@ -159,13 +159,13 @@ fn a_short_is_still_to_be_read_once_it_is_over() {
     assert_eq!(wrong(&s), 0);
     s.click(SHORT);
     s.wait(1);
-    assert!(wrong(&s) > 0, "in Check and in the line over the page");
+    assert!(wrong(&s) > 0, "in Check and in a row over the page");
     s.click(SHORT);
     s.press_ribbon(SimulationRun::MendAll);
     s.wait(1);
     let says = |s: &Stage| s.h.query_all_by_label_contains("\u{2013} ").count();
     assert!(wrong(&s) > 0 && says(&s) > 0, "over, with from when to when");
-    assert!(s.h.query_by_label("1 more").is_none(), "nothing in the line over the page");
+    assert!(s.h.query_by_label("Short circuit").is_none(), "no row over the page");
     s.choose(Card::Check, "Clear");
     assert_eq!(says(&s), 0);
     s.h.get_by_label("Nothing is wrong, on any page.");

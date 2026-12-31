@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::design::{Built, Design, Place, Said, placement_of, rotation_text};
+use crate::design::{Built, Design, Place, Said, cabinet_turn, placement_of, rotation_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation, Side};
 use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row, Spread};
@@ -84,6 +84,8 @@ pub(crate) struct Part {
     device: Option<String>,
     enclosure: Option<String>,
     drawn: Option<String>,
+    /// How it stood when it was assigned, for a device or the mounting plate.
+    base: Option<Rotation>,
     /// Where it is located, for rails and trunking.
     pub(crate) location: Location,
 }
@@ -265,6 +267,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
             device: None,
             enclosure: None,
             drawn: None,
+            base: None,
             location: Location::PLATE,
         };
         parts.insert(id, part);
@@ -281,6 +284,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
         p.role = Role::of(of("ecad.role").as_deref());
         p.device = p.role.and_then(Role::id_property).and_then(of);
         (p.enclosure, p.drawn) = (of("ecad.enclosure"), of(DRAWN));
+        p.base = of("ecad.base").as_deref().and_then(rotation_of);
         p.location = Location::of_properties(&meta["properties"]);
     }
     // A body counts for every component it is placed in.
@@ -475,6 +479,14 @@ impl Links {
     fn rotation(&self, part: &Part) -> Rotation {
         let path = self.placements(part).into_iter().next().unwrap_or_default();
         path.iter().filter_map(|o| self.turns.get(o)).fold(NOT_TURNED, |all, r| facing::after(&all, r))
+    }
+
+    /// What to keep of a part that stands turned by `now` as it is assigned: how it would stand had the cabinet not been turned since its plate was
+    /// assigned. A plate that takes the place of another goes on from that.
+    fn base(&self, now: &Rotation) -> Rotation {
+        let plate = self.parts.values().find(|p| p.role == Some(Role::Plate) && p.enclosure.as_deref() == Some(&self.enclosure));
+        let since = plate.and_then(|p| Some(cabinet_turn(&self.rotation(p), p.base.as_ref()?)));
+        since.map_or(*now, |since| facing::after(&facing::back(&since), now))
     }
 
     /// What `part` lies in, from the component it is in upwards.
@@ -1099,8 +1111,8 @@ fn unlink(host: &mut dyn Host, part: &Part) -> Result<(), Error> {
     host.run("component.metadata.set", &json!({"component": part.id, "properties": none})).map(|_| ())
 }
 
-/// The properties that make a component, turned as `base`, the part of `w`.
-fn link_of(l: &Links, w: &Wanted, base: &Rotation, drawn: Option<&str>) -> Value {
+/// The properties that make a component, turned as `now`, the part of `w`.
+fn link_of(l: &Links, w: &Wanted, now: &Rotation, drawn: Option<&str>) -> Value {
     let mut p = role_of(l, w.role, drawn);
     if let Some(key) = w.role.id_property() {
         p[key] = json!(w.id);
@@ -1108,7 +1120,9 @@ fn link_of(l: &Links, w: &Wanted, base: &Rotation, drawn: Option<&str>) -> Value
     if w.role == Role::Device {
         // Its turn is counted from how it stands now, which is how ECAD has it now.
         p["ecad.turn"] = json!(w.turn.map(|t| t.to_string()));
-        p["ecad.base"] = json!(rotation_text(base));
+    }
+    if matches!(w.role, Role::Device | Role::Plate) {
+        p["ecad.base"] = json!(rotation_text(&l.base(now)));
     }
     p
 }

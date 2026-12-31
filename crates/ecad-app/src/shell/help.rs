@@ -471,7 +471,6 @@ pub(crate) fn view(t: &mut App, ui: &mut egui::Ui) {
 mod tests {
     use super::*;
 
-    /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.
     /// A program without OPC UA says no word of it, in Help and in What's new.
     #[test]
     fn the_guide_of_opc_ua_is_listed_only_where_the_program_has_it() {
@@ -487,6 +486,7 @@ mod tests {
         assert_eq!(said, [crate::shell::whats_new::OF_OPC_UA]);
     }
 
+    /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.
     #[test]
     fn every_check_has_its_topic_on_its_groups_page() {
         let headings = |page: usize| GUIDES[page].text.lines().filter_map(links::heading).filter(|(depth, _)| *depth == 2).map(|(_, words)| words);

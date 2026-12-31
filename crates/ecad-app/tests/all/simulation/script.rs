@@ -52,7 +52,7 @@ fn the_test_of_the_demo_passes_on_the_page_and_leaves_the_project_as_it_was() {
     s.wait(1);
     s.h.get_by_label("Run test").click();
     s.wait(4);
-    s.h.get_by_label("Test at step 6 of 26");
+    assert!(s.h.get_all_by_label("Step 6 of 26").next().is_some());
     assert_eq!(s.state("-K01"), Some(State::PulledIn), "the circuit shown is the test's");
 
     // What a person does meanwhile is refused, and changes nothing.
