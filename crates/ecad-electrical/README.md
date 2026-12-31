@@ -81,7 +81,8 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
 
 - `error.rs`, `fields.rs`, `hover.rs`, `user_fields.rs`: the crate's errors, the grammars of text typed into a field, a line of a hover, the fields a company
   names itself. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
-- `dev.rs`: test counters, built only with the `test-counts` feature (the engine's tests turn it on).
+- `dev.rs`: test counters. `checks/dev.rs`: three readings of a device's poles, for the test that compares them all (`references::poles` in
+  `ecad-mcp`). Built only with the `test-counts` feature, which the tests of the engine and of `ecad-mcp` turn on.
 - `defaults/`, beside `src/`: the built-in data as TOML. `examples/check_panel_drawing.rs`: reads a panel drawing file, for the SolidCraft plugin's tests.
 
 The look (text styles, fonts, the text, location and frame catalogues, the built-in title block)
