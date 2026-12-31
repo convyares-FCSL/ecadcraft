@@ -1,6 +1,10 @@
 //! Where a check's subject is on the drawing, and how it is named in a row.
 
+use super::drawn_at::first_page;
 use super::*;
+
+pub(crate) use super::drawn_at::connection_point_place;
+
 /// The words of each net, worked out once in a pass over the wires or the lines: to name a net with no number goes
 /// through every point of it, so a rail would be gone through once for each of its wires. Made for one pass over one
 /// document, and not kept.
@@ -15,16 +19,6 @@ impl NetNames {
         let name = || wiring::number_seen(doc, net).unwrap_or_else(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default());
         self.of.borrow_mut().entry(id).or_insert_with(name).clone()
     }
-}
-
-/// The first of `pages` in book order. The project's pages are gone through only when there are several to choose from:
-/// this is asked for every wire and connection point.
-fn first_page(doc: &Document, pages: impl Iterator<Item = PageId>) -> Option<PageId> {
-    let pages: BTreeSet<PageId> = pages.collect();
-    if pages.len() < 2 {
-        return pages.first().copied();
-    }
-    doc.page_order().iter().find(|p| pages.contains(p)).copied()
 }
 
 /// Where a conductor is: the first page in book order of the routes drawing it
@@ -58,20 +52,6 @@ pub(crate) fn route_place(doc: &Document, r: RouteId, end: Option<End>) -> (Opti
 /// A route's sentence: the words of the wire it stands for, else `a wire with no connection point`.
 pub(super) fn route_sentence(doc: &Document, names: &NetNames, r: RouteId) -> Sentence {
     wires::routes::wire_of_route(doc, r).map_or_else(|| Sentence::new("a wire with no connection point"), |w| conductor_sentence(doc, names, w))
-}
-
-/// Where a connection point is shown first (book order).
-pub(crate) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
-    // A device's point or a drawing aid's (a continuation's).
-    let Some(owner) = doc.connection_points().get(&t).map(|x| x.owner.subject()) else { return (None, None) };
-    let mut shown: BTreeMap<PageId, Pt> = BTreeMap::new();
-    for page in doc.representations_of(owner).map(|(_, r)| r.page).collect::<BTreeSet<_>>() {
-        if let Some(at) = ecad_model::connectivity::derive::connection_point_position(doc, page, t) {
-            shown.insert(page, at);
-        }
-    }
-    let page = first_page(doc, shown.keys().copied());
-    (page, page.and_then(|p| shown.get(&p)).copied())
 }
 
 /// A conductor's sentence: its cable and core, or its net's number.

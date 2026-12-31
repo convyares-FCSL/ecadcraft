@@ -141,6 +141,37 @@ pub enum Fix {
     OpenPotentials,
 }
 
+/// Whether `k` is one of the rated kinds.
+fn is_rating_kind(k: Kind) -> bool {
+    matches!(
+        k,
+        Kind::RatingUnder
+            | Kind::RatingTooHot
+            | Kind::RatingLoadOver
+            | Kind::RatingLoadMissing
+            | Kind::VoltdropOver
+            | Kind::VoltdropLoad
+            | Kind::RatingBundlingUnset
+            | Kind::RatingDeviceMissing
+            | Kind::RatingNoDevice
+            | Kind::RatingFedBreakers
+            | Kind::RatingTwoDevices
+            | Kind::RatingDeviceUnread
+            | Kind::RatingNamedDevice
+            | Kind::RatingNoData
+            | Kind::RatingNoTable
+            | Kind::RatingTableBadRow
+            | Kind::RatingTableOdd
+            | Kind::RatingAssumed
+            | Kind::RatingNoCurrent
+            | Kind::VoltdropMissing
+            | Kind::RatingBadValue
+            | Kind::RatingCableVoltage
+            | Kind::RatingSupplyMixed
+            | Kind::RatingSupplyNoVoltage
+    )
+}
+
 /// One row of the Checks list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
@@ -302,7 +333,7 @@ impl Check {
                 Some(&self.said)
             }
             // Every rating row says its own sentence.
-            k if crate::circuits::rows::is_rating_kind(k) && !self.said.is_empty() => Some(&self.said),
+            k if is_rating_kind(k) && !self.said.is_empty() => Some(&self.said),
             _ => None,
         }
     }

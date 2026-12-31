@@ -1,13 +1,15 @@
 //! `heat`: Power ▸ Heat as a command. Every enclosure's heat loss against its capacity, or one
 //! enclosure with its heat sources, free faces, coolers and heaters. Reads only.
 
-use ecad_model::{Document, EnclosureId};
+use ecad_model::Document;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 use crate::panel::heat::{ClimateDevice, EnclosureBudget, NotCounted, UaFrom, budgets};
+
+pub use crate::panel::names::enclosure_tag;
 
 /// Each enclosure's heat budget: the heat loss of its devices against its capacity, what it can lose at its inside
 /// limit; or one enclosure with its heat sources, the faces counted, its coolers and heaters and its heater need.
@@ -121,12 +123,6 @@ impl Request for Heat {
     const ID: &'static str = "heat";
     type Params = HeatParams;
     type Reply = HeatReply;
-}
-
-/// Enclosure `e`'s location tag.
-pub fn enclosure_tag(doc: &Document, e: EnclosureId) -> String {
-    let loc = doc.enclosures().get(&e).map(|x| x.location);
-    loc.and_then(|l| doc.project().location_designation(l)).unwrap_or_else(|| e.hex())
 }
 
 /// The check word of `b`, the warn level a share.

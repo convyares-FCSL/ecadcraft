@@ -7,37 +7,6 @@ use super::*;
 use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Kind as CheckKind, Object, Sentence};
 use crate::styles::figures::Figures;
 
-/// Whether `k` is one of the rated kinds.
-pub(crate) fn is_rating_kind(k: CheckKind) -> bool {
-    matches!(
-        k,
-        CheckKind::RatingUnder
-            | CheckKind::RatingTooHot
-            | CheckKind::RatingLoadOver
-            | CheckKind::RatingLoadMissing
-            | CheckKind::VoltdropOver
-            | CheckKind::VoltdropLoad
-            | CheckKind::RatingBundlingUnset
-            | CheckKind::RatingDeviceMissing
-            | CheckKind::RatingNoDevice
-            | CheckKind::RatingFedBreakers
-            | CheckKind::RatingTwoDevices
-            | CheckKind::RatingDeviceUnread
-            | CheckKind::RatingNamedDevice
-            | CheckKind::RatingNoData
-            | CheckKind::RatingNoTable
-            | CheckKind::RatingTableBadRow
-            | CheckKind::RatingTableOdd
-            | CheckKind::RatingAssumed
-            | CheckKind::RatingNoCurrent
-            | CheckKind::VoltdropMissing
-            | CheckKind::RatingBadValue
-            | CheckKind::RatingCableVoltage
-            | CheckKind::RatingSupplyMixed
-            | CheckKind::RatingSupplyNoVoltage
-    )
-}
-
 /// The line a volt drop is of (`L1`, or `L1\u{2013}L2` for a load between two), by the potentials it names.
 fn line_fill(doc: &Document, line: &str) -> Fill {
     let id = |name: &str| doc.settings().wiring.potential(name).map(|p| About::Potential(p.id));
