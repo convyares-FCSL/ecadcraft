@@ -18,7 +18,7 @@ that you enter or import, from a source you are licensed to use. Every number in
 ## Rate a wire or a cable
 
 1. Type the supply of each potential in **Wiring ▸ Potentials** ([Wires](wires.md)), and the ratings of the devices ([Devices](devices.md)).
-2. For cables, make a [rating table](#rating-tables) and choose it at **Rating table** in **Settings ▸ Panel and power**.
+2. For cables, make a [rating table](#rating-tables) and choose it at **Rating table** in **Settings ▸ Panel and power ▸ Current and volt drop**.
 3. Pick the wire in **Wiring ▸ Wires**, or the cable in **Wiring ▸ Cables**. Its **Rating** section is in the right panel.
 4. Type its **Length** for the volt drop, and what is asked for: a wire's **Bundled**, a cable's **Method**, **Ambient** and **Grouping**.
 5. Read **Carries**, with the protective device and a tick or a warning, and **Volt drop**.
@@ -26,7 +26,7 @@ that you enter or import, from a source you are licensed to use. Every number in
 An unset factor shows `not set: × 1.00 assumed`. A row in Checks takes you there with **Show rating**, and where a larger size passes it offers that
 size as the fix. A wire or cable with no rating data makes no rows; a length typed on a wire is enough for its volt drop.
 
-The project's own values are in **Settings ▸ Panel and power**; in brackets what a new project has: **Panel wire basis**, **Field cable basis**,
+The project's own values are in **Settings ▸ Panel and power ▸ Current and volt drop**; in brackets what a new project has: **Panel wire basis**, **Field cable basis**,
 **Panel temperature (°C)** (40), **Field ambient (°C)** (30), **Rating table** (none), **Bundling**, **Installation method** (E), **Volt-drop limit
 (%)** (5), **Volt-drop limit from supply to load (%)** (5) and **Supply voltage tolerance (%)** (5).
 

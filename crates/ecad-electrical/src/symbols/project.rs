@@ -204,9 +204,22 @@ fn query_text(query: &str) -> String {
     query.trim().chars().take(MAX_QUERY).collect::<String>().to_lowercase()
 }
 
+/// Whether every word of the lower-case text `q` starts a word of one of `said`, in any order: `changeover contact` and
+/// `contact normally open` are found though nobody wrote them so.
+fn every_word<'a>(q: &str, said: impl Iterator<Item = &'a str>) -> bool {
+    let words = |t: &str| {
+        let cut = t.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | '/' | '(' | ')')).filter(|w| !w.is_empty());
+        cut.map(str::to_lowercase).collect::<Vec<_>>()
+    };
+    let said: Vec<String> = said.flat_map(words).collect();
+    let asked = words(q);
+    !asked.is_empty() && asked.iter().all(|w| said.iter().any(|s| s.starts_with(w.as_str())))
+}
+
 /// The built-in symbols matching `query`: a substring of the key, name, an alias or the word of its group, or the
-/// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. An empty
-/// query lists every symbol, in table order.
+/// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. A query that
+/// finds none so is looked for word by word, each of them in the name, the aliases or the group. An empty query lists
+/// every symbol, in table order.
 pub fn search(query: &str) -> Vec<&'static Starter> {
     let q = query_text(query);
     if q.is_empty() {
@@ -223,19 +236,26 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
                 || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
         })
         .collect();
+    if found.is_empty() {
+        let said = |s: &Starter| every_word(&q, [s.name, s.group.word()].into_iter().chain(s.aliases.iter().copied()));
+        return STARTERS.iter().filter(|s| said(s)).collect();
+    }
     found.sort_by_key(|s| s.key.word() != q);
     found
 }
 
 /// Whether a search for `query` finds the project symbol `d`, by what it says of itself as [`search`] does a built-in: its
-/// key, name, an alias or its group's word in part, or its tag prefix. An empty query finds every symbol.
+/// key, name, an alias or its group's word in part, its tag prefix, or every word of the query in its name, aliases and group.
+/// An empty query finds every symbol.
 pub fn search_finds(d: &Definition, query: &str) -> bool {
     let q = query_text(query);
     let bare = q.trim_start_matches('-');
     let said = |t: &str| t.to_lowercase().contains(&q);
+    let family = crate::symbols::groups::family_of(d);
     said(&d.name)
         || d.defaults.key.as_ref().is_some_and(|k| said(k.as_str()))
         || d.defaults.aliases.iter().any(|a| said(a.as_str()))
-        || crate::symbols::groups::said_by(crate::symbols::groups::family_of(d), &q)
+        || crate::symbols::groups::said_by(family, &q)
         || d.defaults.prefix.as_ref().is_some_and(|p| !bare.is_empty() && p.as_str().trim_start_matches('-').eq_ignore_ascii_case(bare))
+        || every_word(&q, [&*d.name, family.word()].into_iter().chain(d.defaults.aliases.iter().map(|a| a.as_str())))
 }

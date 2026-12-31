@@ -470,7 +470,7 @@ Entity lineweights, always carried to plots and exports. Thick is the cable sect
 
 | Token | Value | Used for |
 | --- | --- | --- |
-| `ecad.cable-weight` | 0.70 mm (lineweight code 70), built-in; Settings ▸ Wires and cables | Trunk and spine |
+| `ecad.cable-weight` | 0.70 mm (lineweight code 70), built-in; Settings ▸ Wires and cables ▸ Wires | Trunk and spine |
 | `ecad.wire-weight` | 0.25 mm (lineweight code 25) | Bends, tails, label box frame, reference flag, frame lines |
 
 ## Panels and text
@@ -555,7 +555,7 @@ All ink (ACI 7): a terminal strip page prints in mono like every generated page.
 | --- | --- | --- |
 | `ecad.strip.pe` | green and yellow (ACI 3 and 2), 45° stripes of four 0.35 mm strokes each, a clear channel for the number | PE levels |
 | `ecad.strip.accessory` | ink, solid fill | End stops, end plates, partitions |
-| `ecad.strip.lane-gap` | 2 mm jumper bars, 2.5 mm cable bars | Lane spacing (built-in; Settings ▸ Terminals and connectors) |
+| `ecad.strip.lane-gap` | 2 mm jumper bars, 2.5 mm cable bars | Lane spacing (built-in; Settings ▸ Terminals and connectors ▸ Strip pages) |
 
 Also used there: `ecad.dot-size`, `ecad.level-box`, `ecad.cable-weight`, `ecad.missing-box`, `ecad.flagged-print`.
 

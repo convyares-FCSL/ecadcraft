@@ -240,6 +240,12 @@ pub(crate) fn open_setting(h: &mut H, key: &str) {
     h.run_steps(4);
 }
 
+/// Settings opened at the line that shows `own`, on its tab, unfolded and in view.
+pub(crate) fn open_own(h: &mut H, own: ecad_app::settings::lines::Own) {
+    h.state_mut().open_line(ecad_app::settings::lines::LINES.iter().find(|l| l.own == Some(own)).unwrap(), None);
+    h.run_steps(5);
+}
+
 /// Type `text` over the value of the default `key` and leave the field, which writes it.
 pub(crate) fn set_by_hand(h: &mut H, key: &str, text: &str) {
     open_setting(h, key);

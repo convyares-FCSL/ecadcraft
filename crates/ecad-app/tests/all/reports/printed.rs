@@ -1,4 +1,4 @@
-//! The report pages as they print, on the demo (docs/user/reports.md, "Report pages in the book"): one BOM row for one
+//! The report pages as they print, on the demo (docs/user/reports.md, "Report pages"): one BOM row for one
 //! part, what has no part at the BOM's end, a ruled cable list, and which sheet of the report each sheet is.
 
 use crate::common::run_undrawn as run;

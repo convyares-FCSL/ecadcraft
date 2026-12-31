@@ -111,7 +111,7 @@ fn pictures_of_the_pages() {
             crate::common::open_setting(&mut h, last);
             save_shot(&h, &deltas, &format!("{section:?}-{theme}-{wide}-{last}.png"));
         }
-        crate::settings::leaving::open_own(&mut h, ecad_app::settings::lines::Own::LetterWords);
+        crate::common::open_own(&mut h, ecad_app::settings::lines::Own::LetterWords);
         save_shot(&h, &deltas, &format!("Letters-{theme}-{wide}.png"));
         h.state_mut().open_setting("text.tag.show");
         h.run_steps(5);

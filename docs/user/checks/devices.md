@@ -237,7 +237,8 @@ coil (or the input of a solid-state relay). One row for the device, at its first
 - a breaker, a motor breaker or an overload, whose auxiliary contacts follow it;
 - a sensor, a limit switch or a door switch;
 - a [sub-part](../devices.md) of a device whose coil is drawn;
-- an auxiliary block with a link of the kind **auxiliary block** to a device whose coil is drawn (`linkdevices`).
+- an auxiliary block with a link of the kind **auxiliary block** to a device whose coil is drawn, which is made with a
+  [command](../scripts.md#properties).
 
 **What it leaves out.** A coil on another page counts, whatever kind of page that is. Whether the coil is wired is another check.
 

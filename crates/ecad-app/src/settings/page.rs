@@ -324,7 +324,7 @@ impl PageView {
         self.top = ui.cursor().top();
         if let Some(Go { line, .. }) = self.go.filter(|g| g.line.section == sec) {
             self.open.extend(line.fold.map(|f| fold_id(sec, line.tab, f)));
-            if let Some(own) = line.own.filter(|o| o.opens()) {
+            if let Some(own) = line.own.filter(|o| o.opens() && !line.named_by_tab()) {
                 self.unfold(&opens_id(own));
             }
         }
@@ -396,7 +396,13 @@ impl PageView {
     /// One line, over a hairline.
     fn line(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
         let group = line.own.map_or(line.keys.len() > 1, Own::group);
-        if let Some(own) = line.own.filter(|o| o.opens()) {
+        if let (Some(Own::Catalogue(word)), true) = (line.own, line.named_by_tab()) {
+            // The tab is the table's own: it stands open, down to the foot of the page.
+            small(ui, line.what());
+            ui.add_space(space::S);
+            let room = to_the_foot(ui, TABLE_MIN_H);
+            crate::settings::in_rect(ui, room, &opens_id(Own::Catalogue(word)), |ui| crate::settings::standards::catalogue(t, ui, word));
+        } else if let Some(own) = line.own.filter(|o| o.opens()) {
             ui.add_space(space::S);
             let id = opens_id(own);
             let open = self.heading(ui, &id, &id, line.name());
@@ -418,6 +424,8 @@ impl PageView {
             small(ui, line.what());
             ui.add_space(space::S);
             self.controls(t, ui, line, todo);
+        } else if group && self.headed_by_first(line) {
+            self.group_of_first(t, ui, line, todo);
         } else if group {
             group_heading(ui, line.name(), line.what());
             self.controls(t, ui, line, todo);
@@ -426,6 +434,23 @@ impl PageView {
         }
         ui.add_space(space::S);
         hairline(ui);
+    }
+
+    /// Whether the first default of the group `line` has the group's own name.
+    fn headed_by_first(&self, line: &Line) -> bool {
+        let first = line.own.is_none().then(|| line.keys.first()).flatten();
+        first.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).is_some_and(|e| short_name(crate::text::label(e.label)) == line.name())
+    }
+
+    /// A group whose first default has its name: the name stands once, with that default's value beside it.
+    fn group_of_first(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
+        let defaults: Vec<&'static Entry> = line.keys.iter().filter_map(|k| ecad_drawing_style::REGISTRY.find(k)).collect();
+        let Some((first, rest)) = defaults.split_first() else { return };
+        framed(ui, line.name(), line.what(), |ui| self.default(t, ui, line, first, false, todo));
+        ui.add_space(space::S);
+        for e in rest {
+            self.default(t, ui, line, e, true, todo);
+        }
     }
 
     /// What sets the line.
@@ -441,14 +466,13 @@ impl PageView {
             Some(Own::LetterWords) => self.tag_letters(t, ui),
             Some(Own::Frames) => crate::settings::frames::show(t, ui),
             Some(Own::PageTypes) => {
-                // The table and the type beside it take the room there is: down to the line under them, and to the right.
-                let below = ui.clip_rect().bottom() - ui.cursor().top() - 2.0 * space::S - space::L - 2.0 * ui.spacing().item_spacing.y;
-                let height = crate::settings::pages::height(t).max(below);
-                let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), height));
-                room.set_right(room.right().max(ui.clip_rect().right() - space::XL));
+                let room = to_the_foot(ui, crate::settings::pages::height(t));
                 crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
             }
-            Some(Own::StripParts) => crate::settings::strip_defaults::parts(t, ui),
+            Some(Own::StripParts) => {
+                let room = height_to_foot(ui);
+                crate::settings::strip_defaults::parts(t, ui, room);
+            }
             Some(Own::StripSizes) => crate::settings::strip_defaults::sizes(t, ui),
             Some(Own::PowerGroups) => crate::settings::power_groups::show(t, ui),
             Some(Own::Wiring) => {
@@ -629,6 +653,19 @@ fn short_name(name: &str) -> String {
     let short: String = c.next().map(|first| first.to_uppercase().chain(c).collect()).unwrap_or_default();
     // `two-level terminal` is the symbol's name too, which has its own message.
     crate::text::label(&short).to_string()
+}
+
+/// The room of a table that has a tab to itself, with what is picked in it beside it: at least `least` high, down to the line
+/// under it and out to the right of the page.
+fn to_the_foot(ui: &mut egui::Ui, least: f32) -> Rect {
+    let (_, mut room) = ui.allocate_space(vec2(ui.available_width(), least.max(height_to_foot(ui))));
+    room.set_right(room.right().max(ui.clip_rect().right() - space::XL));
+    room
+}
+
+/// The height from here down to the line under what a tab holds alone.
+fn height_to_foot(ui: &egui::Ui) -> f32 {
+    ui.clip_rect().bottom() - ui.cursor().top() - 2.0 * space::S - space::L - 2.0 * ui.spacing().item_spacing.y
 }
 
 /// Small words.

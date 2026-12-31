@@ -102,7 +102,6 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("panels/mod.rs", 1, "a page of three panels in a low window: a list, a picture and a list, each list paged by the table"),
     ("panels/questions_from_3d.rs", 1, "a dialog body: questions that wrap, under headings, with folded lists below"),
     ("publish/mod.rs", 2, "a gallery of page tiles; the right panel's form"),
-    ("settings/agent.rs", 1, "a settings page: a form, with the last twenty visits at its foot"),
     ("settings/mod.rs", 2, "a settings page: a form; the sixteen pages under two headings, which scroll in a short window"),
     ("settings/pages.rs", 1, "a form"),
     ("settings/project.rs", 1, "two forms"),
