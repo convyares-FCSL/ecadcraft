@@ -8,6 +8,8 @@
 //! whole table (`Changed::All`): the models do not say which rows a change touched.
 
 use ecad_model::Word;
+use ecad_model::objects::fields::Object;
+use ecad_widgets::pick::PickList;
 use ecad_widgets::prim::Tone;
 use ecad_widgets::table::{Cell, ColumnId};
 
@@ -42,21 +44,50 @@ pub fn named_columns(
 /// The first column id of a table's user fields: `USER` is number 1's.
 const USER: u16 = 1000;
 
+/// The user fields whose value is one of a list, each with what its cell offers.
+pub type Lists = std::collections::BTreeMap<ecad_model::objects::fields::FieldId, PickList>;
+
+/// Those of `doc`.
+pub(crate) fn lists(doc: &ecad_model::Document) -> Lists {
+    let standard = doc.standard().into_iter().flat_map(|s| s.fields.keys());
+    let ruled = doc.settings().fields.keys().chain(standard).filter(|f| f.user_no().is_some());
+    ruled.filter_map(|f| Some((*f, crate::workspace::user_fields::offers(ecad_electrical::user_fields::kind(doc, *f))?))).collect()
+}
+
 /// The column of each user field of `object` that has a name in `names`, off until it is ticked in the table's columns.
-/// `set`: typed in its cells.
-pub(crate) fn user_columns(object: ecad_model::objects::fields::Object, names: &Names, set: bool) -> Vec<ecad_widgets::table::Column> {
-    use ecad_widgets::table::{Column, Width};
-    let column = |(id, n): (u16, &ecad_model::UserFieldNo)| {
-        let name = names.get(&n.field(object)?)?.clone();
-        let c = if set { Column::set(id, name, Width::Initial(120.0)) } else { Column::read(id, name, Width::Initial(120.0)) };
-        Some(c.off_until_ticked())
+/// `set`: its cells are set, a value of one of these lists picked and any other typed.
+pub(crate) fn user_columns(object: Object, names: &Names, set: Option<&Lists>) -> Vec<ecad_widgets::table::Column> {
+    let column = |(at, n): (u16, &ecad_model::UserFieldNo)| {
+        let f = n.field(object)?;
+        Some(user_column(at, names.get(&f)?.clone(), set.map(|lists| lists.contains_key(&f))))
     };
-    (USER..).zip(ecad_model::UserFieldNo::ALL).filter_map(column).collect()
+    (0..).zip(ecad_model::UserFieldNo::ALL).filter_map(column).collect()
+}
+
+/// The column at `at` among a table's user fields, headed `name`. `picks`: it is set in its cells, picked or typed.
+pub(crate) fn user_column(at: u16, name: String, picks: Option<bool>) -> ecad_widgets::table::Column {
+    use ecad_widgets::table::{Column, Width};
+    let of = match picks {
+        None => Column::read,
+        Some(false) => Column::set,
+        Some(true) => Column::pick,
+    };
+    of(USER + at, name, Width::Initial(120.0)).off_until_ticked()
+}
+
+/// Where column `col` is among a table's user fields, if it is one's.
+pub(crate) fn user_at(col: ColumnId) -> Option<usize> {
+    col.0.checked_sub(USER).map(usize::from)
+}
+
+/// What a cell of column `col` offers, where it is a user field of `object` whose value is one of a list.
+pub(crate) fn user_picks(lists: &Lists, object: Object, col: ColumnId) -> PickList {
+    user_field(col).and_then(|n| lists.get(&n.field(object)?)).cloned().unwrap_or_default()
 }
 
 /// The user field column `col` shows, if it is one's.
 pub(crate) fn user_field(col: ColumnId) -> Option<ecad_model::UserFieldNo> {
-    ecad_model::UserFieldNo::ALL.get(usize::from(col.0.checked_sub(USER)?)).copied()
+    ecad_model::UserFieldNo::ALL.get(user_at(col)?).copied()
 }
 
 /// The cell of column `col`, if it is a user field's, with what `said` has of that field; `set`: typed there.

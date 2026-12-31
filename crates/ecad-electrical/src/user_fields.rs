@@ -27,6 +27,11 @@ pub const PREFIX: &str = "user.";
 /// Values a command gives, by number or by the name shown: text, or none (or empty) to clear one.
 pub type Given = BTreeMap<String, Option<String>>;
 
+/// What a command says of `of`, a parameter of user fields: how one is named and what it is given.
+pub(crate) fn given_help(of: &str) -> String {
+    format!("{of}, by number (1 to {}) or by the name shown: text, or null to clear one.", UserFieldNo::COUNT)
+}
+
 /// The user fields of `object` that have a name in `doc`, with it, in order.
 pub fn named(doc: &Document, object: Object) -> Vec<(UserFieldNo, String)> {
     UserFieldNo::ALL.iter().filter_map(|n| Some((*n, crate::required_fields::name_of(doc, n.field(object)?)?))).collect()
@@ -36,6 +41,24 @@ pub fn named(doc: &Document, object: Object) -> Vec<(UserFieldNo, String)> {
 /// `names` are the fields the project names ([`crate::required_fields::renamed`]).
 pub fn has_column<C: Word>(c: C, names: &BTreeMap<FieldId, String>) -> bool {
     c.user_field().is_none_or(|f| names.contains_key(&f))
+}
+
+/// The columns a list of several types of object offers: one for a name, the first type's that has a field of it, since each
+/// object says its own type's field of that name in it ([`of_device`]). A field with no name has none. Where one of `chosen` has
+/// the name, that one is the column.
+pub fn offered<C: Word + PartialEq>(names: &BTreeMap<FieldId, String>, chosen: &[C]) -> Vec<C> {
+    let mut of_name: BTreeMap<String, Object> = BTreeMap::new();
+    for f in chosen.iter().filter_map(|c| c.user_field()) {
+        if let Some(n) = names.get(&f) {
+            of_name.entry(n.to_lowercase()).or_insert(f.object());
+        }
+    }
+    let offers = |c: &C| {
+        let Some(f) = c.user_field() else { return true };
+        let Some(n) = names.get(&f) else { return false };
+        *of_name.entry(n.to_lowercase()).or_insert(f.object()) == f.object() || chosen.contains(c)
+    };
+    C::ALL.iter().copied().filter(offers).collect()
 }
 
 /// The kind of user field `field`, as `doc` resolves it.
@@ -78,7 +101,8 @@ pub fn problem(doc: &Document, field: FieldId, value: &str) -> Option<Sentence> 
 /// One user field of one object, as a command answers it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct UserField {
-    /// Its number, 1 to 5.
+    /// Its number.
+    #[schemars(description = format!("Its number, 1 to {}.", UserFieldNo::COUNT))]
     pub number: u8,
     /// The name it is shown by (absent: it has none, so nobody sees it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,16 +215,6 @@ pub fn of_device(doc: &Document, d: &ecad_model::Device, f: FieldId) -> String {
     }
     let Some(name) = crate::required_fields::name_of(doc, f).map(|n| n.to_lowercase()) else { return String::new() };
     named(doc, object).into_iter().find(|(_, own)| own.to_lowercase() == name).map(|(n, _)| text(&d.user, n)).unwrap_or_default()
-}
-
-/// What device `d` says in each of a device's fields: its own, or for a connector and a PLC node or slot, those of its fields
-/// that have the same name ([`of_device`]).
-pub fn as_devices(doc: &Document, d: &ecad_model::Device) -> UserValues {
-    if d.user.is_empty() || object_of(&d.device_type) == Object::Device {
-        return d.user.clone();
-    }
-    let of = |n: &UserFieldNo| Some((*n, UserText::new(&of_device(doc, d, n.field(Object::Device)?)).ok()?));
-    UserFieldNo::ALL.iter().filter_map(of).collect()
 }
 
 /// Two devices made one: `ours` takes each value of `theirs` it leaves blank. What is not kept, in words.

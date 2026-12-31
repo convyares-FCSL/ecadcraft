@@ -717,7 +717,7 @@ impl PartsTable {
 
     /// What it is grouped by, and what its rows are sorted by under that, in words.
     pub(crate) fn order_words(&self, names: &crate::reports::report::Names) -> [String; 2] {
-        let names = ColumnNames::of::<PartColumn>(names);
+        let names = ColumnNames::of::<PartColumn>(names, &[]);
         let name = |c: PartColumn| names.name(Some(&ColumnWord::of(c)));
         let by = self.grouped().map_or_else(|| tr!("cables.editor.none").to_string(), name);
         // Unsorted, a part's row is where a person put it, else where the first of its tags is.

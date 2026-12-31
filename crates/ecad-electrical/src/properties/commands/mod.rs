@@ -814,8 +814,8 @@ pub struct SetpropParams {
     /// A cable's reference end: its `direction` (`To` or `From`), or its `link` (the end it is linked to; null for none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<RepresentationId>,
-    /// The property's key. A user field of a device or cable is `user.` and its number, 1 to 5, or the name shown
-    /// (`user.1`, `user.Panel row`).
+    /// The property's key.
+    #[schemars(description = format!("The property's key. A user field of a device or cable is `user.` and its number, 1 to {}, or the name shown (`user.1`, `user.Panel row`).", ecad_model::UserFieldNo::COUNT))]
     pub key: String,
     /// The value, or null to clear the property.
     #[serde(deserialize_with = "nullable")]

@@ -5,8 +5,8 @@
 use ecad_electrical::reports::commands::report::{PlaceParam, ReportParams};
 use ecad_electrical::reports::kept::filter_words;
 use ecad_model::objects::report::{
-    self, CableColumn, CableTypeColumn, ChannelColumn, Choices, ColumnWord, ConnectorColumn, DeviceColumn, FilterLine, FilterValue, Form, FuseColumn,
-    GroupLine, Lists, MAX_SORT, PartColumn, Place, ReportColumn, ReportHeading, RollUp, SortLine, TerminalColumn, Test, WireColumn, WireTypeColumn,
+    self, Choices, ColumnWord, FilterLine, FilterValue, Form, GroupLine, ListColumn, Lists, MAX_SORT, Place, ReportColumn, ReportHeading, RollUp,
+    SortLine, Test,
 };
 use ecad_model::{Document, PageId, Word};
 use ecad_text_macros::tr;
@@ -68,20 +68,27 @@ pub struct Typed {
     value: String,
 }
 
+/// The columns of the list `c` is chosen on, those it uses among them.
+fn of<C: ListColumn + ecad_electrical::reports::ReportColumn>(c: &Choices<C>, names: &Names) -> ColumnNames {
+    let shown = c.columns.iter().map(|c| c.field);
+    let judged = c.filter.iter().filter_map(|l| l.field).chain(c.sort.iter().map(|s| s.field)).chain(c.group.iter().map(|g| g.field));
+    ColumnNames::of(names, &shown.chain(judged).collect::<Vec<C>>())
+}
+
 /// What `page` shows; `between`: there are wires between cabinets to list.
 pub fn read(doc: &Document, page: PageId, names: &Names, between: bool) -> Option<ReportView> {
     let r = report::report(doc, doc.pages().get(&page)?.kind.report()?)?;
-    let names = match r.lists {
-        Lists::Wires(_) => ColumnNames::of::<WireColumn>(names),
-        Lists::Cables(_) => ColumnNames::of::<CableColumn>(names),
-        Lists::CableTypes(_) => ColumnNames::of::<CableTypeColumn>(names),
-        Lists::WireTypes(_) => ColumnNames::of::<WireTypeColumn>(names),
-        Lists::Fuses(_) => ColumnNames::of::<FuseColumn>(names),
-        Lists::Parts(_) => ColumnNames::of::<PartColumn>(names),
-        Lists::ConnectorPins(_) => ColumnNames::of::<ConnectorColumn>(names),
-        Lists::Devices(_) => ColumnNames::of::<DeviceColumn>(names),
-        Lists::Terminals(_) => ColumnNames::of::<TerminalColumn>(names),
-        Lists::PlcChannels(_) => ColumnNames::of::<ChannelColumn>(names),
+    let names = match &r.lists {
+        Lists::Wires(c) => of(c, names),
+        Lists::Cables(c) => of(c, names),
+        Lists::CableTypes(c) => of(c, names),
+        Lists::WireTypes(c) => of(c, names),
+        Lists::Fuses(c) => of(c, names),
+        Lists::Parts(c) => of(c, names),
+        Lists::ConnectorPins(c) => of(c, names),
+        Lists::Devices(c) => of(c, names),
+        Lists::Terminals(c) => of(c, names),
+        Lists::PlcChannels(c) => of(c, names),
     };
     // Only a wire list can be of the wires between cabinets.
     let places = places(doc, r.place == Place::BetweenCabinets || between && matches!(r.lists, Lists::Wires(_)));

@@ -32,7 +32,7 @@ use ecad_widgets::table::{
 use serde_json::json;
 
 use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
-use crate::reports::report::{Names, user_cell, user_columns, user_field};
+use crate::reports::report::{Lists, Names, user_cell, user_columns, user_field};
 use crate::workspace::ListAction;
 
 /// A row: its strip and its place in the strip's plan.
@@ -79,7 +79,7 @@ pub(crate) const SUPPLIER_PART: ColumnId = ColumnId(27);
 /// terminal with the sizes it takes and its jumper bars, clamp 2's wire and what it goes to (left-aligned away from it), then what the
 /// terminal is. Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
 /// The user fields of a terminal that have a name in `names` are ticked where they are wanted.
-pub fn columns(names: &Names) -> Vec<Column> {
+pub fn columns(names: &Names, lists: &Lists) -> Vec<Column> {
     use ecad_model::objects::fields::{FieldId, Object};
     let mut cols = vec![
         // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
@@ -117,7 +117,7 @@ pub fn columns(names: &Names) -> Vec<Column> {
     ];
     // Before the checks and the room left.
     let at = cols.len().saturating_sub(2);
-    cols.splice(at..at, user_columns(Object::TerminalBlock, names, true));
+    cols.splice(at..at, user_columns(Object::TerminalBlock, names, Some(lists)));
     cols
 }
 
@@ -167,6 +167,8 @@ pub enum PlanRow {
 #[derive(Debug)]
 pub struct TerminalStripPlanSource {
     cols: Vec<Column>,
+    /// What a user field with a list offers.
+    lists: Lists,
     keys: Vec<BlockKey>,
     rows: HashMap<BlockKey, PlanRow>,
     /// Each strip's keys, in plan order.
@@ -198,7 +200,8 @@ impl crate::checks::column::Checked for TerminalStripPlanSource {
 impl Default for TerminalStripPlanSource {
     fn default() -> Self {
         Self {
-            cols: columns(&Names::new()),
+            cols: columns(&Names::new(), &Lists::new()),
+            lists: Lists::new(),
             keys: Vec::new(),
             rows: HashMap::new(),
             by_strip: BTreeMap::new(),
@@ -740,7 +743,7 @@ impl TableSource for TerminalStripPlanSource {
                 let other = self.level_to(&[key]).map(|(words, run)| item(words.into(), level_word(run)));
                 PickList { items: std::iter::once(item(level.clone(), &level)).chain(other).collect(), ..PickList::default() }
             }
-            _ => PickList::default(),
+            _ => crate::reports::report::user_picks(&self.lists, ecad_model::objects::fields::Object::TerminalBlock, col),
         }
     }
 
@@ -966,8 +969,11 @@ impl TerminalStripPlanView {
 
     /// Bring the view up to date with the models (the update map in the module docs), then pick the position the last
     /// edit left to look at.
-    pub fn sync(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
-        self.read(serial, o, strip, accessories, style);
+    pub fn sync(
+        &mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, strip: Option<DeviceId>, accessories: bool,
+        style: ecad_model::ReferenceStyle,
+    ) {
+        self.read(serial, doc, o, strip, accessories, style);
         if let Some((c, label)) = self.pick.take() {
             let at = self.source.by_strip.get(&c).into_iter().flatten().copied();
             let row = at.into_iter().find(|k| matches!(self.source.row(*k), Some(PlanRow::Block { row, .. }) if row.label == label));
@@ -1005,7 +1011,10 @@ impl TerminalStripPlanView {
         self.table.selection.remap(|k| Some(now.get(&k).copied().unwrap_or(k)));
     }
 
-    fn read(&mut self, serial: u64, o: &ReportModels, strip: Option<DeviceId>, accessories: bool, style: ecad_model::ReferenceStyle) {
+    fn read(
+        &mut self, serial: u64, doc: &ecad_model::Document, o: &ReportModels, strip: Option<DeviceId>, accessories: bool,
+        style: ecad_model::ReferenceStyle,
+    ) {
         let key = (serial, strip, accessories, style as u64);
         let shown: Vec<&StripData> = match strip {
             Some(c) => o.strips.get(c).into_iter().collect(),
@@ -1014,7 +1023,9 @@ impl TerminalStripPlanView {
         let order: Vec<DeviceId> = shown.iter().map(|s| s.component).collect();
         if self.built != Some(key) {
             let checks = std::mem::take(&mut self.source.checks);
-            self.source = TerminalStripPlanSource { checks, cols: columns(o.field_names()), ..TerminalStripPlanSource::default() };
+            let lists = crate::reports::report::lists(doc);
+            let cols = columns(o.field_names(), &lists);
+            self.source = TerminalStripPlanSource { checks, cols, lists, ..TerminalStripPlanSource::default() };
             for s in &shown {
                 self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
@@ -1032,7 +1043,8 @@ impl TerminalStripPlanView {
             return;
         }
         self.read = o.build_id;
-        let cols = columns(o.field_names());
+        self.source.lists = crate::reports::report::lists(doc);
+        let cols = columns(o.field_names(), &self.source.lists);
         if cols != self.source.cols {
             self.source.cols = cols;
             self.table.update(&self.source, Changed::All);

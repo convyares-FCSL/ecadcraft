@@ -14,9 +14,10 @@
 //! a new project, or a feed that rolled over.
 
 use crate::checks::column::Checked as _;
-use crate::reports::report::{user_cell, user_field};
+use crate::reports::report::{Lists, user_at, user_column};
 use ecad_electrical::checks::About;
-use ecad_model::objects::fields::FieldId;
+use ecad_model::UserFieldNo;
+use ecad_model::objects::fields::{FieldId, Object};
 use ecad_text_macros::{en, tr};
 use std::collections::{BTreeSet, HashMap};
 
@@ -106,18 +107,55 @@ pub(crate) fn report_column(col: ColumnId) -> Option<DeviceColumn> {
         PAGES => DeviceColumn::Page,
         DATASHEET => DeviceColumn::Datasheet,
         LINK => DeviceColumn::Link,
-        _ => DeviceColumn::User(user_field(col)?),
+        _ => {
+            let at = user_at(col)?;
+            DeviceColumn::User(*FIELDS_OF.get(at / UserFieldNo::COUNT)?, *UserFieldNo::ALL.get(at % UserFieldNo::COUNT)?)
+        }
     })
 }
 
-/// The property a set column writes.
-pub fn property(col: ColumnId) -> Option<&'static str> {
+/// The types of device that have user fields of their own, in the order the list has their columns.
+const FIELDS_OF: [Object; 3] = [Object::Device, Object::Connector, Object::Plc];
+
+/// The user fields the list has a column of: one for a name, whichever of the types have it.
+fn shown_fields(names: &crate::reports::report::Names) -> impl Iterator<Item = (ColumnId, Object, UserFieldNo)> {
+    let offered = ecad_electrical::user_fields::offered::<DeviceColumn>(names, &[]);
+    offered.into_iter().filter_map(|c| {
+        let DeviceColumn::User(of, n) = c else { return None };
+        let at = FIELDS_OF.iter().position(|x| *x == of)? * UserFieldNo::COUNT + n.index();
+        Some((user_column(u16::try_from(at).ok()?, String::new(), None).id, of, n))
+    })
+}
+
+/// The user field each type of device shows in a column: its own where the column is its, else its first of the same name.
+fn fields_in(names: &crate::reports::report::Names) -> HashMap<(ColumnId, Object), UserFieldNo> {
+    let mut first: HashMap<(Object, String), UserFieldNo> = HashMap::new();
+    for of in FIELDS_OF {
+        for n in UserFieldNo::ALL {
+            if let Some(name) = n.field(of).and_then(|f| names.get(&f)) {
+                first.entry((of, name.to_lowercase())).or_insert(*n);
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for (col, of, n) in shown_fields(names) {
+        let Some(name) = n.field(of).and_then(|f| names.get(&f)) else { continue };
+        for type_of in FIELDS_OF {
+            let its = if type_of == of { Some(n) } else { first.get(&(type_of, name.to_lowercase())).copied() };
+            out.extend(its.map(|its| ((col, type_of), its)));
+        }
+    }
+    out
+}
+
+/// The property a set column writes, but for a user field's, which goes by the device ([`DevicesSource::property`]).
+fn property(col: ColumnId) -> Option<&'static str> {
     match col {
         TAG => Some("tag"),
         DESCRIPTION => Some("description"),
         SIZE => Some("size"),
         MOUNTING => Some("mounting"),
-        _ => user_field(col).map(ecad_electrical::user_fields::key),
+        _ => None,
     }
 }
 
@@ -135,7 +173,7 @@ pub fn column_of(key: &str) -> Option<ColumnId> {
 /// The columns, in order. The state (provisional, not on a page yet,
 /// fixed) is no column of its own: the tag shows a provisional one, Symbols says "not yet", and
 /// the chips still filter by both.
-pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+pub fn columns(names: &crate::reports::report::Names, lists: &Lists) -> Vec<Column> {
     let cols = vec![
         Column::set(TAG.0, en!("cables.editor.tag"), Width::Initial(90.0)).holds(Holds::Item),
         Column::set(DESCRIPTION.0, en!("cables.editor.description"), Width::Initial(190.0)).holds(Holds::Description),
@@ -159,7 +197,13 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
         Column::read(LINK.0, en!("shell.web.link"), Width::Initial(220.0)).off_until_ticked(),
     ];
     let mut cols = crate::reports::report::named_columns(cols, &FIELDS, names);
-    cols.extend(crate::reports::report::user_columns(ecad_model::objects::fields::Object::Device, names, true));
+    let fields = fields_in(names);
+    cols.extend(shown_fields(names).filter_map(|(col, of, n)| {
+        let name = names.get(&n.field(of)?)?.clone();
+        // A list where any type of device has one there.
+        let picks = |of: &Object| fields.get(&(col, *of)).and_then(|n| n.field(*of)).is_some_and(|f| lists.contains_key(&f));
+        Some(user_column(u16::try_from(user_at(col)?).ok()?, name, Some(FIELDS_OF.iter().any(picks))))
+    }));
     cols
 }
 
@@ -182,10 +226,10 @@ pub const NOT_YET: &str = "not yet";
 pub struct DeviceRow {
     /// The columns that do not apply to a device of its type.
     not_applicable: Vec<DeviceColumn>,
-    /// What it says in each of a device's user fields.
+    /// Its user fields, those of its type.
     pub user: ecad_model::UserValues,
-    /// The user fields are its own, so they are typed here; a connector's and a PLC slot's are typed in their own lists.
-    own_fields: bool,
+    /// The type whose user fields it has.
+    fields_of: Object,
     pub entry: DeviceEntry,
     /// What it is (`Switching`); `None` for a device of no type.
     pub device_type: Option<&'static str>,
@@ -257,6 +301,10 @@ impl DeviceRow {
 #[derive(Debug)]
 pub struct DevicesSource {
     cols: Vec<Column>,
+    /// The user field each type of device shows in a column.
+    fields: HashMap<(ColumnId, Object), UserFieldNo>,
+    /// What one with a list offers.
+    lists: Lists,
     keys: Vec<DeviceId>,
     rows: HashMap<DeviceId, DeviceRow>,
     /// The search matches as the Devices filter does (`k1` finds `-K01`).
@@ -276,7 +324,9 @@ impl crate::checks::column::Checked for DevicesSource {
 impl Default for DevicesSource {
     fn default() -> Self {
         Self {
-            cols: columns(&Default::default()),
+            cols: columns(&Default::default(), &Default::default()),
+            fields: HashMap::new(),
+            lists: Lists::new(),
             keys: Vec::new(),
             rows: HashMap::new(),
             search: true,
@@ -351,8 +401,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         on_bom: doc.devices().get(&e.id).is_none_or(|d| d.main.as_deref().and_then(|m| m.on_bom) != Some(ecad_model::objects::parts::OnBom::LeftOut)),
         heat_loss: doc.devices().get(&e.id).and_then(|d| d.datasheet.power.heat_loss).map(|w| w.0),
         drawn: drawn(doc, loads, e.id),
-        user: device.map(|d| ecad_electrical::user_fields::as_devices(doc, d)).unwrap_or_default(),
-        own_fields: device.is_some_and(|d| ecad_model::objects::user::object_of(&d.device_type) == ecad_model::objects::fields::Object::Device),
+        user: device.map(|d| d.user.clone()).unwrap_or_default(),
+        fields_of: device.map_or(Object::Device, |d| ecad_model::objects::user::object_of(&d.device_type)),
         rated: rated_at(doc, e.id),
         web: ecad_electrical::reports::bom::web_addresses(doc, e.id),
         panel,
@@ -423,8 +473,20 @@ impl DevicesSource {
     }
 
     /// Head the columns by the names the project gives their fields.
-    pub(crate) fn name_columns(&mut self, names: &crate::reports::report::Names) {
-        self.cols = columns(names);
+    pub(crate) fn name_columns(&mut self, names: &crate::reports::report::Names, lists: Lists) {
+        self.cols = columns(names, &lists);
+        self.fields = fields_in(names);
+        self.lists = lists;
+    }
+
+    /// The user field that row `r` shows in column `col`: none where its type has none of that name.
+    fn field_in(&self, r: &DeviceRow, col: ColumnId) -> Option<UserFieldNo> {
+        self.fields.get(&(col, r.fields_of)).copied()
+    }
+
+    /// The property that column `col` writes of device `c`.
+    pub(crate) fn property(&self, c: DeviceId, col: ColumnId) -> Option<&'static str> {
+        property(col).or_else(|| self.field_in(self.rows.get(&c)?, col).map(ecad_electrical::user_fields::key))
     }
 
     /// Whether `c` is a row.
@@ -501,7 +563,10 @@ impl TableSource for DevicesSource {
             },
             DESCRIPTION => Cell::Input(prop(1)),
             crate::checks::column::CHECKS => self.checks_cell(key),
-            _ if let Some(cell) = user_cell(col, r.own_fields, |n| ecad_electrical::user_fields::text(&r.user, n)) => cell,
+            _ if user_at(col).is_some() => match self.field_in(r, col) {
+                Some(n) => Cell::Input(ecad_electrical::user_fields::text(&r.user, n)),
+                None => Cell::read(String::new()),
+            },
             FUNCTION => Cell::read(prop(5)),
             LOCATION => Cell::read(r.location.clone()),
             // On no page yet: the symbol it will be drawn with, when it has one.
@@ -565,6 +630,13 @@ impl TableSource for DevicesSource {
         }
     }
 
+    /// A user field's list; where the device's own field of that name has none, the value is typed.
+    fn picks(&self, key: DeviceId, col: ColumnId) -> ecad_widgets::pick::PickList {
+        let Some((r, n)) = self.rows.get(&key).and_then(|r| Some((r, self.field_in(r, col)?))) else { return Default::default() };
+        let list = n.field(r.fields_of).and_then(|f| self.lists.get(&f)).cloned();
+        list.unwrap_or_else(|| crate::workspace::user_fields::typed(ecad_electrical::user_fields::text(&r.user, n)))
+    }
+
     fn has_row_menu(&self) -> bool {
         true
     }
@@ -615,8 +687,10 @@ impl TableSource for DevicesSource {
         let q = query.trim();
         let close = |t: &str| t.to_lowercase().replace(' ', "");
         // A user field nobody sees finds nothing.
-        let user =
-            |r: &DeviceRow| self.cols.iter().filter_map(|c| r.user.get(&user_field(c.id)?)).any(|v| v.to_lowercase().contains(&q.to_lowercase()));
+        let shown = |r: &DeviceRow| {
+            self.cols.iter().filter_map(|c| r.user.get(&self.field_in(r, c.id)?)).any(|v| v.to_lowercase().contains(&q.to_lowercase()))
+        };
+        let user = |r: &DeviceRow| !r.user.is_empty() && shown(r);
         let rated = |r: &DeviceRow| close(&rated_text(&r.rated)).contains(&close(q));
         Some(
             self.rows.get(&key).is_some_and(|r| ecad_electrical::devices::device_list::matches(&r.entry, query) || r.is_in(q) || rated(r) || user(r)),

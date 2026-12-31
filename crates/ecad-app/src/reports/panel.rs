@@ -322,7 +322,7 @@ impl Reports {
         }
         let shown = style.wrapping_mul(4).wrapping_add(u64::from(self.hide_accessories)).wrapping_add(u64::from(self.hide_not_drawn) << 1);
         if self.tab == Tab::TerminalBlocks {
-            self.connection_points.sync(serial, o, self.strip, !self.hide_accessories, reference_style);
+            self.connection_points.sync(serial, doc, o, self.strip, !self.hide_accessories, reference_style);
         }
         let parts = (self.tab == Tab::Bom).then(|| (self.list.parts.purchase, self.list.parts.group()));
         if parts.is_some() {

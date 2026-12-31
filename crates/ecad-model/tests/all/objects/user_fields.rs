@@ -78,9 +78,9 @@ fn ends_with<C: Word + PartialEq + std::fmt::Debug + serde::Serialize + schemars
 fn every_list_of_columns_ends_with_its_user_fields() -> Result<(), serde_json::Error> {
     ends_with::<WireColumn>("page", &["wire"])?;
     ends_with::<CableColumn>("drawn", &["cable"])?;
-    ends_with::<PartColumn>("rating_voltages", &["device", "item", "enclosure", "cable"])?;
+    ends_with::<PartColumn>("rating_voltages", &["device", "item", "enclosure", "cable", "connector", "plc"])?;
     ends_with::<ConnectorColumn>("page", &["connector"])?;
-    ends_with::<DeviceColumn>("link", &["device"])?;
+    ends_with::<DeviceColumn>("link", &["device", "connector", "plc"])?;
     ends_with::<TerminalColumn>("page", &["terminal_block"])?;
     ends_with::<ChannelColumn>("terminals_from", &["plc"])
 }

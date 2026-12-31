@@ -242,7 +242,7 @@ fn report_column(id: ColumnId) -> Option<WireColumn> {
 const HIDDEN: [(ColumnId, Shows); 1] = [(CABLE, Shows::Report(WireColumn::Cable))];
 
 /// The columns, with the user fields of a wire that have a name in `names`, ticked where they are wanted.
-pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
+pub fn columns(names: &crate::reports::report::Names, lists: &crate::reports::report::Lists) -> Vec<Column> {
     let column = |id: ColumnId, shows: Shows, width| match shows {
         Shows::Marked(_) | Shows::Length => Column::set(id.0, shows.title(), width),
         // The one its cell shows can be picked for the other rows picked.
@@ -253,7 +253,7 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
     let mut cols: Vec<Column> = SHOWN.iter().map(|(id, shows, width, _)| column(*id, *shows, *width).holds(shows.holds())).collect();
     // Before its page.
     let at = cols.len().saturating_sub(1);
-    let own = user_columns(ecad_model::objects::fields::Object::Wire, names, true);
+    let own = user_columns(ecad_model::objects::fields::Object::Wire, names, Some(lists));
     cols.splice(at..at, own.into_iter().chain([crate::checks::column::column()]));
     crate::reports::report::named_columns(cols, &FIELDS, names)
 }
@@ -262,6 +262,8 @@ pub fn columns(names: &crate::reports::report::Names) -> Vec<Column> {
 #[derive(Debug)]
 pub struct WiresSource {
     cols: Vec<Column>,
+    /// What a user field with a list offers.
+    lists: crate::reports::report::Lists,
     pub rows: ReportRows,
     /// Each row's conductor, and the rating results.
     pub ids: Vec<ecad_model::WireId>,
@@ -297,7 +299,8 @@ impl crate::checks::column::Checked for WiresSource {
 impl Default for WiresSource {
     fn default() -> Self {
         Self {
-            cols: columns(&Default::default()),
+            cols: columns(&Default::default(), &Default::default()),
+            lists: Default::default(),
             rows: ReportRows::default(),
             ids: Vec::new(),
             pages: Vec::new(),
@@ -544,6 +547,9 @@ impl TableSource for WiresSource {
     }
     fn picks(&self, k: usize, col: ColumnId) -> ecad_widgets::pick::PickList {
         use crate::settings::potentials as p;
+        if user_field(col).is_some() {
+            return crate::reports::report::user_picks(&self.lists, ecad_model::objects::fields::Object::Wire, col);
+        }
         let Some(t) = self.taken.get(k) else { return Default::default() };
         if col == POTENTIAL {
             use ecad_widgets::pick::{PickItem, PickList};
@@ -657,7 +663,8 @@ impl WiresView {
         self.source.rows.take(o.wire_table_of(&READ.into_iter().chain(own).collect::<Vec<_>>()));
         // The wires in number order, sorted once.
         let wires = o.wires();
-        self.source.cols = columns(o.field_names());
+        self.source.lists = crate::reports::report::lists(doc);
+        self.source.cols = columns(o.field_names(), &self.source.lists);
         self.gos = wires.iter().map(|w| w.go).collect();
         // The rows are in number order, so a new number moves them: the same wires stay selected.
         let was = std::mem::replace(&mut self.source.ids, wires.iter().map(|w| w.conductor).collect());

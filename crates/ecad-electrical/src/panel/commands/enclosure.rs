@@ -96,7 +96,8 @@ pub struct EnclosureParams {
     /// Where the BOM lists it: `listed`, `consumables` or `left_out` (null: with the parts).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub on_bom: Option<Option<ecad_model::objects::parts::OnBom>>,
-    /// Its user fields, by number (1 to 5) or by the name shown: text, or null to clear one.
+    /// Its user fields.
+    #[schemars(description = crate::user_fields::given_help("Its user fields"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<crate::user_fields::Given>,
     /// How it stands: which of its back and floor lose heat.
