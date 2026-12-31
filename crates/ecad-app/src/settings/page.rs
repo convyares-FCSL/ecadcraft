@@ -1,8 +1,9 @@
 //! The settings pages that are made of lines ([`crate::settings::lines`]): Sheets, Text and tags, Wires and cables, Terminals
 //! and connectors, PLC, Panel and power, and Lists and release.
 //!
-//! A line has its plain name and what it changes at the left, what sets it in the middle, and where its value comes from at
-//! the right, with **Put back** where the project sets it. A default is written when its field is left, as one `setdefault`;
+//! A setting has its plain name and what it changes at the left, what sets it in the middle, and where its value comes from at
+//! the right, with **Put back** where the project sets it. A group or a table is a heading with what it is for under it, then its
+//! rows from the left edge of the page; the values of a group start where those of the single settings do ([`group_row`]). A default is written when its field is left, as one `setdefault`;
 //! Esc puts back what was typed. The project's own fields are written in the same way ([`crate::settings::leave`]).
 //! Fine measures stand folded at the foot, under **More** and **Sizes**.
 //!
@@ -36,16 +37,15 @@ pub const CHAIN: &str = "ecad.setting.from";
 /// The heading of a line that opens, followed by the word of what it opens.
 pub const OPENS: &str = "ecad.setting.open";
 
-/// The widest a page's lines grow; the words' column; a default's own name where a line holds several; a value.
+/// The widest a page's lines grow; the column of names, up to where the values start; a value.
 const MAX_W: f32 = 1120.0;
 const WORDS_W: f32 = 330.0;
 const WORDS_MIN_W: f32 = 220.0;
-const NAME_W: f32 = 210.0;
 const VALUE_W: f32 = 240.0;
-/// Under this width a default's own name stands over its value.
-const NARROW: f32 = 900.0;
-/// The height a line is taken to have until it is drawn.
+/// The height a single setting is taken to have until it is drawn, and those of a group's heading and of each of its rows.
 const LINE_H: f32 = 48.0;
+const GROUP_H: f32 = 70.0;
+const ROW_H: f32 = 32.0;
 /// The room of a table that opens from its line.
 const TABLE_H: f32 = 460.0;
 
@@ -102,6 +102,14 @@ enum Do {
     Chain(&'static str),
     Potentials,
     WireTypes,
+}
+
+/// The height `line` is taken to have until it is drawn.
+fn height_until_drawn(line: &Line) -> f32 {
+    match line.keys.len() {
+        0 | 1 => LINE_H,
+        n => GROUP_H + ROW_H * n as f32,
+    }
 }
 
 /// Whether `sec` is a page of lines drawn by [`show`], with its own scroll and foot.
@@ -283,7 +291,7 @@ impl PageView {
                 }
             }
             for line in lines {
-                let height = self.heights.get(line.id()).copied().unwrap_or(LINE_H);
+                let height = self.heights.get(line.id()).copied().unwrap_or_else(|| height_until_drawn(line));
                 let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
                 let wanted = self.go.is_some_and(|g| g.line == line) || self.typing == Some(line.id());
                 if !wanted && !ui.is_rect_visible(room) {
@@ -333,7 +341,7 @@ impl PageView {
 
     /// One line, over a hairline.
     fn line(&mut self, t: &mut App, ui: &mut egui::Ui, line: &'static Line, todo: &mut Option<Do>) {
-        let wide = line.own.is_some_and(Own::wide);
+        let group = line.own.map_or(line.keys.len() > 1, Own::group);
         if let Some(own) = line.own.filter(|o| o.opens()) {
             ui.add_space(space::S);
             let id = opens_id(own);
@@ -347,11 +355,8 @@ impl PageView {
                     _ => crate::settings::pages::show(t, ui),
                 });
             }
-        } else if wide {
-            ui.add_space(space::S);
-            prim::body(ui, line.name(), false);
-            small(ui, line.what());
-            ui.add_space(space::XS);
+        } else if group {
+            group_heading(ui, line.name(), line.what());
             self.controls(t, ui, line, todo);
         } else {
             framed(ui, line.name(), line.what(), |ui| self.controls(t, ui, line, todo));
@@ -397,21 +402,19 @@ impl PageView {
         let field = crate::inspector::ticks::user_field(e.key).map(|n| crate::inspector::ticks::user_name(&self.kept.user_fields, n));
         let own_name = field.unwrap_or_else(|| short_name(crate::text::label(e.label)));
         let label = if several { own_name.as_str() } else { line.name() };
-        let over = several && ui.available_width() < NARROW - WORDS_W;
-        if over {
-            small(ui, label);
-        }
-        ui.horizontal(|ui| {
-            if several && !over {
-                words(ui, label, NAME_W);
-            }
+        let value = |ui: &mut egui::Ui| {
             let left = ui.cursor().left();
             self.control(ui, e, &current, label, on, todo);
             // The source stands in a column of its own, whatever the value's width.
             let gap = VALUE_W - (ui.cursor().left() - ui.spacing().item_spacing.x - left);
             ui.add_space(gap.max(0.0) + space::S);
             source(ui, e, from, label, on, todo);
-        });
+        };
+        if several {
+            group_row(ui, label, value);
+        } else {
+            ui.horizontal(value);
+        }
         if let Some((_, why)) = self.error.as_ref().filter(|(k, _)| *k == e.key) {
             prim::note(ui, why, prim::Tone::Error);
         }
@@ -546,6 +549,30 @@ fn small(ui: &mut egui::Ui, words: &str) {
     ui.add(egui::Label::new(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3))).wrap());
 }
 
+/// The width of the column of names on a page as wide as `ui`: the values start at its right.
+fn names_width(ui: &egui::Ui) -> f32 {
+    (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W)
+}
+
+/// The heading of a group or a table, over what it is for. Its rows follow, from the left edge of the page.
+pub(crate) fn group_heading(ui: &mut egui::Ui, name: &str, what: &str) {
+    ui.add_space(space::L);
+    prim::heading(ui, name);
+    small(ui, what);
+    ui.add_space(space::S);
+}
+
+/// A row of a group: its name at the left, and its value where the value of a single setting starts ([`framed`]).
+pub(crate) fn group_row<R>(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = names_width(ui);
+    ui.horizontal(|ui| {
+        words(ui, name, width);
+        ui.add_space(space::M);
+        add(ui)
+    })
+    .inner
+}
+
 /// `text` in a column `width` wide, on as many lines as it needs.
 fn words(ui: &mut egui::Ui, text: &str, width: f32) {
     let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
@@ -557,7 +584,7 @@ fn words(ui: &mut egui::Ui, text: &str, width: f32) {
 /// A line's words at the left, `name` over `what`, and what sets it beside them.
 pub(crate) fn framed(ui: &mut egui::Ui, name: &str, what: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(space::S);
-    let width = (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W);
+    let width = names_width(ui);
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(width);

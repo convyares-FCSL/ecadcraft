@@ -49,9 +49,9 @@ impl Own {
         !matches!(self, Own::PageTypes | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::Wiring | Own::Catalogue(_))
     }
 
-    /// Whether it takes the width of the page, under its words.
-    pub(crate) fn wide(self) -> bool {
-        matches!(self, Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::PowerGroups | Own::RevScheme)
+    /// Whether it is a table or a group: its rows stand under its words, from the left edge of the page.
+    pub(crate) fn group(self) -> bool {
+        matches!(self, Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::RevScheme)
     }
 
     /// Whether it opens from its line, which is folded at first.

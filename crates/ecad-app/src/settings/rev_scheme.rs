@@ -6,6 +6,7 @@
 //! This module excludes what a scheme means (`ecad_model::RevScheme`) and the rest of the card.
 
 use crate::AppError;
+use crate::settings::page::group_row;
 use ecad_model::{LetterSet, RevKind, RevPrefix, RevScheme, RevStage, StageKindWord, StageWords};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{TextEntry, Toggle};
@@ -102,7 +103,7 @@ impl SchemeEdit {
 pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>, read_only: bool) {
     if let Some(rev) = fixed {
         let run = edit.scheme().map(|s| s.example()).unwrap_or_default();
-        crate::settings::row(ui, tr!("settings.rev_scheme.scheme"), |ui| ecad_widgets::prim::read_value(ui, &run));
+        group_row(ui, tr!("settings.rev_scheme.scheme"), |ui| ecad_widgets::prim::read_value(ui, &run));
         ecad_widgets::prim::note(ui, &tr!("settings.rev_scheme.fixed", rev = rev.to_string()), Tone::Neutral);
         return;
     }
@@ -114,7 +115,7 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
         let n = i + 1;
         let id = |c: &str| format!("{SCHEME}.{n}.{c}");
         let label = if i == 0 { tr!("settings.rev_scheme.scheme").to_string() } else { String::new() };
-        crate::settings::row(ui, &label, |ui| {
+        group_row(ui, &label, |ui| {
             ui.add_enabled_ui(!read_only, |ui| {
                 // A column of its own (a wrapped line inside the row's own line would start at the label).
                 ui.vertical(|ui| {
@@ -159,7 +160,7 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
         edit.stages.remove(i);
     }
     if edit.stages.len() < ecad_model::document::rev::MAX_STAGES && !read_only {
-        crate::settings::row(ui, "", |ui| {
+        group_row(ui, "", |ui| {
             let add = ui.add(Button::new(tr!("settings.rev_scheme.add_stage")).small());
             ecad_widgets::prim::author_id(&add, ADD);
             if add.clicked() {
@@ -170,13 +171,13 @@ pub(crate) fn show(ui: &mut egui::Ui, edit: &mut SchemeEdit, fixed: Option<&str>
     match edit.scheme() {
         Ok(s) => {
             let run = s.example();
-            crate::settings::row(ui, tr!("settings.rev_scheme.revisions_run"), |ui| {
+            group_row(ui, tr!("settings.rev_scheme.revisions_run"), |ui| {
                 let r = ecad_widgets::prim::read_value(ui, &run);
                 ecad_widgets::prim::author_id(&r, RUN);
             });
         }
         Err(why) => {
-            crate::settings::row(ui, tr!("settings.rev_scheme.revisions_run"), |ui| {
+            group_row(ui, tr!("settings.rev_scheme.revisions_run"), |ui| {
                 let r = ecad_widgets::prim::note(ui, &why.to_string(), Tone::Warning);
                 ecad_widgets::prim::author_id(&r, RUN);
             });
