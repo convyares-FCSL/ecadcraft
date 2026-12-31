@@ -92,7 +92,7 @@ setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 ## Styles and texts
 
 - `styles {"catalogue": "text"}` lists a table of styles. The catalogues are `text`, `wire`, `cable`, `gland`, `location`, `page`, `frame`,
-  `heattransfer` and the others a refusal names.
+  `connector`, `parttype`, `ratingtable` and `heattransfer`.
 - `setstyle {"catalogue": "text", "id": "tag", "fields": {"colour": "RD", "height": 3}}` changes one;
   `setstyle {"catalogue": "text", "new": true, "name": "Tag large", "copy_of": "tag", "fields": {"height": 5}}` makes one.
 - `deletestyle {"catalogue": "text", "name": "Tag large", "replace_with": "tag"}`, `promote {"catalogue": "text", "name": "Tag large"}`.
@@ -184,6 +184,29 @@ networkcable {"cable": "-W12", "to": null}
 - `numbering {"provisional":true}`, then `finalise {}`.
 - `tagsettings {"padding":3,"prefixes":{"coil":"KA"}}`; `null` goes back to the built-in prefix, and `tagsettings {}` lists them. A busbar and a cable
   are the keys `busbar` and `cable`. `tagsettings {"letter_words":{"K":"Contactors and relays"}}` sets what a letter stands for.
+
+## Properties
+
+- `setprop {"device": "<id>", "key": "description", "value": "Pump contactor"}`; `"devices": [...]` changes several at once, each value checked as on one.
+- `pageprops {"page": "<id>"}` and `projectprops {}` read; add fields to set them.
+- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `cut_out` (`22.5` for a round hole,
+  `92x92` for a rectangle), `behind` (mm) and, on a terminal strip, `pitch`. An empty value clears one. The rest is under
+  [Panel layout](#panel-layout).
+- Power: `heat_loss` (W), `current_drawn`, `inrush` and `boost` (A), `derating` (`40C 2.5%/K`), `diversity_group` (a group's name), and `climate` (`fan`,
+  `filter_fan`, `heater`, `air_conditioner`, `heat_exchanger` or `custom`) with the figures of that kind: `airflow` (m³/h), `heater_power` and
+  `cooling_power` (W), `cooling_inside` and `cooling_ambient` (°C), `cooling_per_kelvin` (W/K) and `climate_name`.
+
+**User fields**
+
+- `fieldrule {"field": "device.user_1", "name": "Panel row"}` names a device's first field; `"level": "standard"` is for the company's name, `""` for
+  none. The other types are `connector`, `plc`, `terminal_block`, `wire`, `cable`, `enclosure`, `item`, `page` and `location`.
+- `"kind": "number"`, `"kind": "list", "choices": ["Shop", "Site"]` and `"prints": "yes"` say the rest; `inherit` gives either back.
+- `fieldrules {"object": "device"}` lists them, with how many objects have a value in each.
+- A value goes by the field's number or name: `setprop {"device": "<id>", "key": "user.Panel row", "value": "3"}` (or `cable`, `wires`), and
+  `"user": {"1": "3"}` in `pageprops`, `enclosure`, `bomitem`, `designationedit` and `stripposition` with `"edit": "fields"`.
+
+**Device links:** `linkdevices {"devices": ["-Q01", "-M01"]}` answers the link's ID; `kind` can be `mechanical_interlock` (a reversing pair) or
+`auxiliary_block`. `unlinkdevices {"link": "<id>"}` removes it.
 
 ## Wires
 
