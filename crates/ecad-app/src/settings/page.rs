@@ -212,6 +212,7 @@ pub(crate) fn leave(t: &mut App) {
         }
     }
     t.settings.page.error = None;
+    crate::settings::frames::leave(t);
     t.drop_project_props();
 }
 
@@ -369,6 +370,7 @@ impl PageView {
                     self.default(t, ui, line, e, several, todo);
                 }
             }
+            Some(Own::Frames) => crate::settings::frames::show(t, ui),
             Some(Own::StripParts) => crate::settings::strip_defaults::parts(t, ui),
             Some(Own::StripSizes) => crate::settings::strip_defaults::sizes(t, ui),
             Some(Own::PowerGroups) => crate::settings::power_groups::show(t, ui),
@@ -548,6 +550,22 @@ fn small(ui: &mut egui::Ui, words: &str) {
     ui.add(egui::Label::new(egui::RichText::new(words).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_3))).wrap());
 }
 
+/// The width of the column of names on a page as wide as `ui`: the values start at its right.
+pub(crate) fn names_width(ui: &egui::Ui) -> f32 {
+    (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W)
+}
+
+/// A row of a group with its name in a column `names` wide ([`names_width`] of the page), and its value where the value of a
+/// single setting starts.
+pub(crate) fn named_row<R>(ui: &mut egui::Ui, name: &str, names: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        words(ui, name, names);
+        ui.add_space(space::M);
+        add(ui)
+    })
+    .inner
+}
+
 /// `text` in a column `width` wide, on as many lines as it needs.
 fn words(ui: &mut egui::Ui, text: &str, width: f32) {
     let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
@@ -559,7 +577,7 @@ fn words(ui: &mut egui::Ui, text: &str, width: f32) {
 /// A line's words at the left, `name` over `what`, and what sets it beside them.
 pub(crate) fn framed(ui: &mut egui::Ui, name: &str, what: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(space::S);
-    let width = (ui.available_width() * 0.34).clamp(WORDS_MIN_W, WORDS_W);
+    let width = names_width(ui);
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.set_width(width);

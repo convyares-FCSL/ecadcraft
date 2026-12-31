@@ -42,8 +42,6 @@ const DETAIL_MIN_W: f32 = 300.0;
 pub const HEADER: &str = "ecad.standards.header";
 pub const MAKE: &str = "ecad.standards.header.make";
 pub const RENAME: &str = "ecad.standards.header.rename";
-/// Standards ▸ Frames, a frame's **Edit in Library**.
-pub(crate) const EDIT_IN_LIBRARY: &str = "ecad.standards.frame.edit_in_library";
 pub(crate) const COPY_FROM: &str = "ecad.standards.header.copy_from";
 pub const BACK_TO_IEC: &str = "ecad.standards.header.back_to_iec";
 pub const HEADER_NAME: &str = "ecad.standards.header.name";
@@ -54,7 +52,6 @@ pub const HEADER_CONFIRM: &str = "ecad.standards.header.confirm";
 pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Text, "standards.text"),
     (ecad_model::StyleCatalogue::Location, "standards.location"),
-    (ecad_model::StyleCatalogue::Frame, "standards.frame"),
     (ecad_model::StyleCatalogue::Cable, "standards.cable"),
     (ecad_model::StyleCatalogue::Connector, "standards.connector"),
     (ecad_model::StyleCatalogue::Gland, "standards.gland"),
@@ -70,7 +67,6 @@ pub const CATALOGUES: &[(ecad_model::StyleCatalogue, &str)] = &[
 pub const EMPTY_TEXTS: &[(ecad_model::StyleCatalogue, &str)] = &[
     (ecad_model::StyleCatalogue::Cable, "No cable types in this standard yet."),
     (ecad_model::StyleCatalogue::Connector, "No connector types in this standard yet."),
-    (ecad_model::StyleCatalogue::Frame, "No frames in this standard yet."),
     (ecad_model::StyleCatalogue::Gland, "No gland types in this standard yet."),
     (ecad_model::StyleCatalogue::Location, "No location boxes in this standard yet."),
     (ecad_model::StyleCatalogue::Page, "No page types in this standard yet."),
@@ -701,15 +697,6 @@ fn style_detail_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
     {
         src.used = Some((row, d.users.0.to_string()));
         tb.update(src, Changed::Keys(vec![row]));
-    }
-    // A frame's block is edited in Library ▸ Title blocks.
-    if cat.catalogue == ecad_model::StyleCatalogue::Frame
-        && ui.button(tr!("settings.standards.edit_in_library")).with_author_id(EDIT_IN_LIBRARY).clicked()
-    {
-        t.open_title_blocks(None);
-        t.tb_refresh();
-        t.tb_open(&id.text());
-        return;
     }
     let actions = sc::show_detail(ui, cat, &d, &mut t.settings.standards.style_detail, writable, &others);
     for a in actions {

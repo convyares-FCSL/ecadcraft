@@ -25,7 +25,8 @@ fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     let mut h = build(new_app(), None);
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
     h.state_mut().open_page_types();
-    h.run_steps(4);
+    // The frames over the table take their height first.
+    h.run_steps(10);
     for id in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         assert!(h.query_by_id(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
     }
@@ -310,7 +311,8 @@ fn panel_layout_in_new_page_adds_a_locations_page_once() {
 fn each_page_settings_control_writes_one_setstyle() {
     let mut h = shell();
     h.state_mut().open_page_types();
-    h.run_steps(4);
+    // The frames over the table take their height first.
+    h.run_steps(10);
     assert!(has(&h, "ecad.settings.pages.table"));
     // Every element name of the page types table; the missing ones are reported together at the end.
     let mut missing = Vec::new();
@@ -345,7 +347,8 @@ fn read_only_disables_every_page_settings_control() {
     run(&mut h, "issuerevision", json!({}));
     run(&mut h, "openrevision", json!({"rev": "1"}));
     h.state_mut().open_page_types();
-    h.run_steps(4);
+    // The frames over the table take their height first.
+    h.run_steps(10);
     for col in ["sheet", "zones", "titleblock"] {
         assert!(disabled(&h, &format!("ecad.settings.pages.{col}.schematic")), "{col} disabled while read only");
     }

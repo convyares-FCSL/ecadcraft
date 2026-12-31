@@ -9,9 +9,8 @@ use crate::settings::Section;
 /// What a line shows in place of the plain controls of its defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Own {
-    Paper,
-    Columns,
-    Rows,
+    /// The frames as pictures, with the settings of the one picked and the project's sheet.
+    Frames,
     ReferenceStyle,
     ContactTable,
     /// The table of the kinds of text, with the font.
@@ -51,7 +50,7 @@ impl Own {
 
     /// Whether it takes the width of the page, under its words.
     pub(crate) fn wide(self) -> bool {
-        matches!(self, Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::PowerGroups | Own::RevScheme)
+        matches!(self, Own::Frames | Own::TextTable | Own::TagLetters | Own::LetterWords | Own::StripParts | Own::PowerGroups | Own::RevScheme)
     }
 
     /// Whether it opens from its line, which is folded at first.
@@ -147,7 +146,9 @@ pub(crate) fn page_types() -> Option<&'static Line> {
 
 /// The line of a table of styles or types.
 pub fn catalogue(word: StyleCatalogue) -> Option<&'static Line> {
-    LINES.iter().find(|l| l.own == Some(Own::Catalogue(word)))
+    // The frames are pictures of their own.
+    let own = if word == StyleCatalogue::Frame { Own::Frames } else { Own::Catalogue(word) };
+    LINES.iter().find(|l| l.own == Some(own))
 }
 
 /// Every line, page by page.
@@ -156,11 +157,7 @@ pub const LINES: &[Line] = &[
     // Standard.
     Line::new(Section::Standard, "printed.language", "settings.line.drawing_language.what").keys(&["print.language"]),
     // Sheets.
-    Line::new(Section::Sheets, "settings.pages.frame", "settings.line.frame.what").keys(&["print.frame.style"]),
-    Line::new(Section::Sheets, "publish.paper", "settings.line.paper.what").own(Own::Paper),
-    Line::new(Section::Sheets, "reports.detail.columns", "settings.line.columns.what").own(Own::Columns),
-    Line::new(Section::Sheets, "inspector.layout_tab.rows", "settings.line.rows.what").own(Own::Rows),
-    Line::new(Section::Sheets, "settings.line.frame_styles", "settings.line.frame_styles.what").own(Own::Catalogue(StyleCatalogue::Frame)),
+    Line::new(Section::Sheets, "settings.frames.frame_and_sheet", "settings.frames.what").own(Own::Frames).keys(&["print.frame.style"]),
     Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]),
     Line::new(Section::Sheets, "settings.line.arrow_symbol", "settings.line.arrow_symbol.what").keys(&["continuation.symbol"]),
     Line::new(Section::Sheets, "settings.line.other_ends", "settings.line.other_ends.what").keys(&["continuation.places.max"]),

@@ -43,7 +43,7 @@ pub(crate) fn of(section: Section) -> Option<RestoredefaultsParams> {
 /// The setting that `own` shows, where it is no default and no content.
 pub fn setting(own: Own) -> Option<OwnSetting> {
     Some(match own {
-        Own::Paper | Own::Columns | Own::Rows => OwnSetting::Sheet,
+        Own::Frames => OwnSetting::Sheet,
         Own::ContactTable => OwnSetting::ContactTable,
         Own::TextTable => OwnSetting::TextKinds,
         Own::TagLetters => OwnSetting::TagLetters,
@@ -166,9 +166,13 @@ fn own_words(r: &Restored) -> (String, String, String) {
     }
 }
 
-/// `A3, 8 × 6`.
+/// A stored sheet in words.
 fn sheet_words(text: &str) -> String {
-    let Ok(sheet) = SheetSpec::parse(text) else { return text.to_string() };
+    SheetSpec::parse(text).map_or_else(|_| text.to_string(), |sheet| grid_words(&sheet))
+}
+
+/// `A3, 8 × 6`.
+pub(crate) fn grid_words(sheet: &SheetSpec) -> String {
     let size = sheet.preset_name().map_or_else(|| format!("{} \u{d7} {} mm", sheet.width, sheet.height), crate::settings::sheets::size_words);
     format!("{size}, {} \u{d7} {}", sheet.columns, sheet.rows)
 }

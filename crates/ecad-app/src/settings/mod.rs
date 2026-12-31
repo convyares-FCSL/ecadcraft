@@ -20,6 +20,7 @@ pub mod custom_type;
 pub mod designations;
 pub(crate) mod display;
 pub mod drawing;
+pub mod frames;
 pub(crate) mod later;
 mod leave;
 pub mod lines;
@@ -33,6 +34,7 @@ pub mod projects;
 pub mod restore;
 pub mod rev_scheme;
 pub mod search;
+pub mod sheet_edit;
 pub mod sheets;
 pub(crate) mod sheets_window;
 pub mod standards;
@@ -279,6 +281,8 @@ pub struct Settings {
     /// The diversity groups being typed.
     pub power_groups: power_groups::PowerGroupsView,
     pub standards: standards::StandardsView,
+    /// Sheets' frames.
+    pub(crate) frames: Box<frames::FramesView>,
     /// Page types' table.
     pub pages: pages::PagesView,
     /// The right panel's Page tab on a generated page.

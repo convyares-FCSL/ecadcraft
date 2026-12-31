@@ -4,6 +4,7 @@ pub(crate) mod checks;
 mod choices;
 mod descriptions;
 pub(crate) mod drawing_language;
+mod frames;
 pub(crate) mod functions_locations;
 pub(crate) mod languages;
 mod leaving;

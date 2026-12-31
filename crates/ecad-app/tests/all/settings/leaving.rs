@@ -10,7 +10,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 
-fn demo(section: Section) -> (tempfile::TempDir, H) {
+pub(crate) fn demo(section: Section) -> (tempfile::TempDir, H) {
     let tmp = tempfile::Builder::new().prefix("ecad-leaving-").tempdir().unwrap();
     let path = demo_file(tmp.path());
     let mut h = harness(Opts::new().size(1920.0, 1080.0));
@@ -28,7 +28,7 @@ fn show(h: &mut H, section: Section) {
 }
 
 /// Type `text` over what the box `id` holds, and stay in it.
-fn type_over(h: &mut H, id: &str, text: &str) {
+pub(crate) fn type_over(h: &mut H, id: &str, text: &str) {
     h.get_by_id(id).scroll_to_me();
     h.run_steps(3);
     h.get_by_id(id).focus();
@@ -42,7 +42,7 @@ fn type_over(h: &mut H, id: &str, text: &str) {
     h.run_steps(2);
 }
 
-fn shown(h: &H, id: &str) -> String {
+pub(crate) fn shown(h: &H, id: &str) -> String {
     h.get_by_id(id).accesskit_node().value().unwrap_or_default()
 }
 

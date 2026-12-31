@@ -51,7 +51,7 @@ Each table of styles is on the page of **Settings** its subject has, under its n
 
 | Page | Tables |
 | --- | --- |
-| **Sheets** | **Frame styles**, **Page types** |
+| **Sheets** | **Page types**; the frame styles are [pictures](pages.md#frames) |
 | **Text and tags** | **Text styles**, **Location box styles** |
 | **Wires and cables** | **Cable types**, **Gland types** |
 | **Terminals and connectors** | **Connector types** (saved from the [connector builder](connectors.md#a-type-of-your-own); renamed and deleted here, changed by saving again) |

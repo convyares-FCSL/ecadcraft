@@ -513,7 +513,8 @@ impl App {
     pub(crate) fn tb_copy(&mut self, id: &str) {
         let rows = &self.library.tb.rows;
         let Some(row) = rows.iter().find(|r| r.id == id) else { return };
-        let name = copy_name(crate::text::label(&row.name), rows);
+        let taken: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        let name = copy_name(crate::text::label(&row.name), &taken);
         let sheet = row.state.fields.get(sheet::FRAME_SHEET_FIELD).filter(|s| s.as_str() != ecad_drawing_style::catalogues::frame::PAGE_SHEET);
         self.tb_run(TbWrite::New { from: id.to_string(), sheet: sheet.cloned(), name: Some(name) });
     }
@@ -540,7 +541,7 @@ impl App {
 
     /// Delete own title block `id`. One that pages or page types use, or that new pages would get, asks first.
     fn tb_delete(&mut self, id: String) {
-        if self.read_doc(|doc| StyleRef::parse(&id).is_some_and(|id| in_use(doc, &id))).unwrap_or_default() {
+        if self.read_doc(|doc| StyleRef::parse(&id).is_some_and(|id| !uses(doc, &id).is_empty())).unwrap_or_default() {
             self.ask_sure(crate::shell::sure::Act::DeleteTitleBlock(id));
         } else {
             self.tb_run(TbWrite::Delete(id));
@@ -685,21 +686,10 @@ impl App {
     }
 }
 
-/// Whether a page, a page type or the project's choice for its pages names title block `id`.
-fn in_use(doc: &ecad_model::Document, id: &StyleRef) -> bool {
-    !pages_using(doc, id).is_empty()
-        || !ecad_electrical::styles::page::types_with_frame(doc, id).is_empty()
-        || doc.display().get(FRAME_STYLE_KEY).is_some_and(|v| *v == id.text())
-}
-
-/// What deleting title block `id` does, a sentence each: the page types and the pages that use it, and what they get instead.
-pub(crate) fn delete_words(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
+/// Where title block `id` is used, a sentence each: the page types and the pages that name it, the project and the standard.
+pub(crate) fn uses(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
     /// How many are named before the rest is counted.
     const NAMED: usize = 5;
-    let name_of = |id: &StyleRef| {
-        let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, id);
-        crate::text::label(&name).to_string()
-    };
     let list = |mut names: Vec<String>| {
         let more = names.len().saturating_sub(NAMED);
         names.truncate(NAMED);
@@ -709,24 +699,38 @@ pub(crate) fn delete_words(doc: &ecad_model::Document, id: &StyleRef) -> Vec<Str
     let types = ecad_electrical::styles::page::types_with_frame(doc, id).into_iter().map(|r| crate::text::label(&r.name).to_string());
     let types: Vec<String> = types.collect();
     let pages: Vec<String> = pages_using(doc, id).into_iter().map(|p| crate::checks::panel::page_name(doc, p)).collect();
-    let mut out = vec![tr!("title_blocks.delete.what", name = name_of(id))];
+    let mut out = Vec::new();
     if !types.is_empty() {
         out.push(tr!("title_blocks.delete.page_types", n = types.len() as u64, names = list(types)));
     }
     if !pages.is_empty() {
         out.push(tr!("title_blocks.delete.pages", n = pages.len() as u64, names = list(pages)));
     }
+    let [project, standard] = ecad_electrical::styles::page::frame_choosers(doc, id);
+    out.extend(project.then(|| tr!("title_blocks.uses.project").to_string()));
+    out.extend(standard.then(|| tr!("title_blocks.uses.standard").to_string()));
+    out
+}
+
+/// What deleting title block `id` does, a sentence each: where it is used, and what is there instead.
+pub(crate) fn delete_words(doc: &ecad_model::Document, id: &StyleRef) -> Vec<String> {
+    let name_of = |id: &StyleRef| {
+        let name = ecad_model::registry::styles::name(doc, &ecad_drawing_style::catalogues::frame::CATALOGUE, id);
+        crate::text::label(&name).to_string()
+    };
+    let mut out = vec![tr!("title_blocks.delete.what", name = name_of(id))];
+    out.extend(uses(doc, id));
     out.push(tr!("title_blocks.delete.instead", name = name_of(&StyleRef::Builtin(BUILTIN_FRAME.to_string()))));
     out
 }
 
-/// A name for a copy of the block called `name` that no block of `rows` has: `House`, `House 2`, `House 3`.
-pub(crate) fn copy_name(name: &str, rows: &[Row]) -> String {
+/// A name for a copy of the block called `name` that is not among `taken`: `House`, `House 2`, `House 3`.
+pub(crate) fn copy_name(name: &str, taken: &[&str]) -> String {
     let base = name.rsplit_once(' ').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(name, |(base, _)| base);
     // Room for the number.
     let base: String = base.chars().take(ecad_model::objects::styles::MAX_NAME_CHARS - 5).collect();
-    let taken = |n: &String| rows.iter().any(|r| r.name.eq_ignore_ascii_case(n) || crate::text::label(&r.name).eq_ignore_ascii_case(n));
-    (2..10_000).map(|n| format!("{base} {n}")).find(|n| !taken(n)).unwrap_or(base)
+    let is_taken = |n: &String| taken.iter().any(|t| t.eq_ignore_ascii_case(n) || crate::text::label(t).eq_ignore_ascii_case(n));
+    (2..10_000).map(|n| format!("{base} {n}")).find(|n| !is_taken(n)).unwrap_or(base)
 }
 
 /// What the editor's parts ask of the window.
