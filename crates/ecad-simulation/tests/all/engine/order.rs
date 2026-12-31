@@ -42,6 +42,7 @@ fn of_two_alike_the_one_nearest_the_load_trips_in_either_order() {
     }
 }
 
+/// Two circuits side by side, both at the end of their time: the first trips first, and the other does not wait for a time of its own.
 #[test]
 fn of_two_as_far_the_first_trips() {
     let mut d = Drawing::default();
@@ -50,8 +51,8 @@ fn of_two_as_far_the_first_trips() {
     d.lamp("a", "N", 230.0, Some(6.0));
     d.lamp("b", "N", 230.0, Some(6.0));
     let mut b = d.tried();
-    b.run.advance(5_100);
+    b.run.advance(5_000);
     assert_eq!(tripped(&b, both), [true, false]);
-    b.run.advance(5_100);
+    b.run.advance(100);
     assert_eq!(tripped(&b, both), [true, true]);
 }

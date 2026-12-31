@@ -132,6 +132,8 @@ resistance, times are round figures, and starting currents, leakage to earth and
    device in `by`, or `behind_itself`, its name drawn again behind a contact that it feeds itself. Two supplies that each go through a contact or
    to one side of a change-over both feed what lies between them. `what` says where, and how to settle it: with `fed_by` of that potential in
    `wiresettings`. That is the power supply it comes from, the terminals or the plug it comes in at, or the device whose contact leads to it.
+   `doubts` has what else the drawing leaves open or has twice: a way back that is not known, a line on earth, one name behind two breakers of one
+   supply, and lines that each have one phase typed with a load between two of them. `what` says how to settle each.
 4. `unknown` has what the drawing does not say, by device: what is not known, what follows from it, and where to say it. A device that
    nothing says what it does lets nothing through, and nothing is live behind it because of a name on its wires. `behind` has each such
    device with what is `dead` only because of it, and a dead device says in `why` which one its way goes through.

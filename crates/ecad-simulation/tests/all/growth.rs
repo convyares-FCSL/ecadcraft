@@ -95,6 +95,41 @@ pub(super) fn plant(cells: usize) -> Document {
     b.finish()
 }
 
+/// What names lead past, so many times: a feeder from the arrows of L1 and L2 out to terminals, which look like the way in, with two poles on L1; two breakers onto
+/// one name, and one beside them that is wired to the first; a generator that a change-over chooses instead of L1, and a motor on two lines of one
+/// phase each.
+fn looped(cells: usize) -> Document {
+    let one_phase = Some(Supply::Ac1 { line_to_neutral: Volts(230.0), line_to_line: None, frequency: None });
+    let mut b = Board::new();
+    b.incoming();
+    let name = |of: &str, i: usize| -> &'static str { Box::leak(format!("{of}{i}").into_boxed_str()) };
+    ["U1", "U2"].into_iter().for_each(|of| line(&mut b, of, one_phase));
+    for i in 0..cells {
+        let feeder = b.place(1, K::Isolator3);
+        for (line, [up, down]) in [("L1", ["1", "2"]), ("L1", ["3", "4"]), ("L2", ["5", "6"])] {
+            let x = b.terminal(1, K::TerminalBlock2, None, "1");
+            b.wire(1, &[(x, "1"), (feeder, up)]);
+            b.arrow_to(1, line, (feeder, down));
+        }
+        let [behind, generator] = ["1L", "G"].map(|of| name(of, i));
+        line(&mut b, behind, None);
+        line(&mut b, generator, one_phase);
+        let three = [K::Mcb1; 3].map(|key| protects(&mut b, key));
+        three.into_iter().for_each(|breaker| b.arrow_to(1, "L1", (breaker, "1")));
+        [three[0], three[1]].into_iter().for_each(|breaker| b.arrow_to(1, behind, (breaker, "2")));
+        b.wire(1, &[(three[0], "2"), (three[2], "2")]);
+        let (over, lamp) = (b.place(1, K::Swco), b.place(1, K::Lamp));
+        b.arrow_to(1, "L1", (over, "12"));
+        b.arrow_to(1, generator, (over, "14"));
+        b.wire(1, &[(over, "11"), (lamp, "X1")]);
+        b.arrow_to(1, "N", (lamp, "X2"));
+        let between = b.place(1, K::Lamp);
+        b.arrow_to(1, "U1", (between, "X1"));
+        b.arrow_to(1, "U2", (between, "X2"));
+    }
+    b.finish()
+}
+
 /// What is said of the plant beside the drawing.
 #[derive(Debug, Clone, Copy)]
 enum Said {
@@ -120,7 +155,7 @@ fn steps(doc: &Document, said: Said) -> Vec<(Step, u64)> {
     });
     let before = taken();
     let read = read(&doc);
-    assert!(!read.behind.is_empty());
+    assert!(!read.behind.is_empty() || !read.doubts.is_empty());
     taken().into_iter().zip(before).map(|((step, now), (_, before))| (step, now - before)).collect()
 }
 
@@ -153,5 +188,20 @@ fn the_steps_of_a_reading_grow_no_faster_than_the_drawing() {
         for ((step, one), (_, five)) in one.iter().zip(&five) {
             assert!(*five <= *one * 5, "{said:?}, {step:?}: {all:#?}");
         }
+    }
+}
+
+/// Of loops that names close four more take as many steps as the four before them, to a twentieth: twice as many where it grew with the square. The first of a
+/// name has none to close a loop with, so what a whole drawing takes says less here.
+#[test]
+fn the_steps_for_what_names_lead_past_grow_no_faster_than_the_drawing() {
+    let all = [1, 5, 9].map(looped);
+    for said in [Said::AsDrawn, Said::Nothing] {
+        let [first, second, third] = [0, 1, 2].map(|i| steps(&all[i], said));
+        for (((step, first), (_, second)), (_, third)) in first.iter().zip(&second).zip(&third) {
+            let [before, after] = [second - first, third - second];
+            assert!(after <= before + before / 20, "{said:?}, {step:?}: {first} {second} {third}");
+        }
+        assert!(first.iter().any(|(step, n)| *step == Step::Past && *n > 0));
     }
 }

@@ -231,7 +231,8 @@ pub struct SupposedRow {
     pub what: String,
 }
 
-/// What the drawing leaves open of the way back to a supply.
+/// What the drawing leaves open of the way back to a supply; a name that stands behind two breakers; lines of one phase each with something
+/// between them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct DoubtRow {
     /// The potential, or the point of a line that has none.

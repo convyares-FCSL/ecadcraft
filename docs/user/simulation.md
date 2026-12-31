@@ -198,7 +198,8 @@ The four cards, **Operate**, **Watch**, **Script** and **Check**, fold, are pinn
 
 **Check** has all that is wrong in the circuit now, on every page, the newest first: a short circuit, a breaker that tripped, too much
 current on its way to a trip, a wrong voltage, a coil that chatters, a broken loop, and what you did yourself, marked **yours**. A device
-that nothing is known of and a line that nothing feeds are there too.
+that nothing is known of and a line that nothing feeds are there too. So are, in one row, the breakers and fuses with no rated current: they never trip by
+themselves until you type it in their Properties.
 
 1. A row says how bad it is (error, warning or note), the device and its page, since when, and what is wrong with its figures.
 2. Click it to go there.
@@ -446,13 +447,27 @@ well. **Check** has it as a note, with what the line was taken for. If that is n
 2. Type what feeds it: the power supply (`-G2`), the terminals or the plug it comes in at, or the device whose contact leads to it (`-K5`).
 3. Go back to Simulation and press **Run**. The note is gone.
 
-Two supplies that each come through a contact of their own both feed the line, and nothing is asked.
+Two supplies that each come through a contact of their own both feed the line, and nothing is asked. So a change-over between two intakes needs nothing
+more, also when both go back by one neutral.
+
+Give each intake a name of its own (`L1` and `G1`), and what is behind the change-over a third one. When you change over with two main switches or breakers
+and not with contacts, type the terminals each intake comes in at under **Fed by…**. Otherwise the second is taken to be fed through the two from the first,
+and nothing says so.
 
 ### Which side of a breaker is fed
 
 A breaker, a fuse or a switch is fed at the side the supply comes to, from above or from below; the numbers of its terminals do not count. Where the
 same line comes in at both sides, by an arrow at one and a terminal at the other, **Check** has a note with the side it was taken to be fed at. Settle it
 with **Fed by…**, as above: type the terminals or the plug the line comes in at.
+
+**A feeder can look like the way in.** Terminals at one side of a breaker and the arrow `L1` at the other is how an incoming supply is drawn. A feeder that is
+fed from below and goes out to terminals is drawn just the same.
+
+- When nothing else is on `L1`, **Check** has a note: the line was taken to come in at the terminals, and could come from the arrow.
+- When an intake is drawn as well, the line could come in at both, and both have the note of [the next part](#a-name-that-leads-past-a-switch).
+- When `L1` goes on to something and no other intake is drawn, it is taken for the main switch, and nothing is said. With the breaker off everything on `L1` is dead.
+
+If it is a feeder, give the line at the terminals a name of its own, such as `1L1`, and type the breaker as what feeds it. The arrow is then where `L1` comes in.
 
 ### A name that leads past a switch
 
@@ -462,6 +477,15 @@ note for each such device, with the two places that the name joins. It stays unt
 
 - Give the line at one of the two places a name of its own.
 - If they are terminals, one where the line comes in and one where it goes out, press **Fed by…** and type the terminals or the plug it comes in at.
+
+**One name behind two breakers.** `L1` goes through `-F1` and through `-F2`, and the arrows behind both say `1L1`. With one of them off everything on `1L1` stays
+live through the other. **Check** has a note with the two places:
+
+- Typed twice by mistake: give the line behind one of them a name of its own.
+- Meant to be fed by both: draw a line between the two places. What is drawn is there for all to see, and is not told.
+
+It is not told when the two come from different supplies, when a contact lies between a breaker and the name, when one of the two is a disconnect that bypasses the
+breaker, or for a neutral: each of these can be meant, and the drawing does not say. Two breakers on two phases with one name are a short circuit, and trip.
 
 A bridge that you draw as a line past a fuse is not told, and nor are two breakers side by side from one line. For a breaker that opens a line and its
 neutral together, a neutral with the same name at both sides is not told either; for a fuse in the 0 V it is.
@@ -477,6 +501,13 @@ When a line has no 0 V or neutral of its own on the drawing it is taken to go ba
 
 A DC + is always above its 0 V and a DC − below it, whether you type `24 V DC` or `-24 V DC`. A load between the two has both voltages: 48 V.
 
+### Three phases
+
+`L1`, `L2` and `L3` are 400 V apart only when a supply of three phases is typed for them. Give each of the three the same one in Wiring ▸ Potentials,
+`400/230 V 3~ 50 Hz`, or let them follow the incoming supply. With `230 V 1~` typed for each they are taken for the same phase: a lamp to N lights, and a
+motor between them stands still. Nothing else can tell that the three belong together, so **Check** has a warning with the lines and with what lies between them.
+Lines of one phase each that only go to loads with a neutral need nothing, and nothing is told.
+
 ### Lines on earth
 
 A line that is joined to earth trips its breaker only when the current finds its way back to the supply:
@@ -484,6 +515,8 @@ A line that is joined to earth trips its breaker only when the current finds its
 - **AC:** where the drawing joins neutral to earth, or the project has a point marked as its neutral and earth bond (**This is the bond**, in
   [Checks](checks.md)).
 - **DC:** where the drawing joins the 0 V of that supply to earth. The bond of the AC side says nothing of it.
+
+A transformer with one side of its output on earth needs nothing more: that side is its way back, and the breaker in the other one trips.
 
 Otherwise nothing trips, and **Check** has a warning that names the line and the point where it meets the earth, also when only a contact that is open
 stands between them.
@@ -595,7 +628,8 @@ are in the project, as they belong to its PLC channels. To give a test to someon
 ## What it does not do
 
 - It runs no PLC program itself: you switch the outputs, or [your own PLC](#your-own-plc-program) does, and the inputs read what comes back.
+- Poles and contacts side by side share a current evenly, whatever their make and the length of their wires. A real pair does not share so well.
 - Currents come from the ratings of the loads. Starting currents, wave forms, volt drop and leakage to earth are left out.
 - Times are round figures: a contactor pulls in after 20 ms, a motor takes 1 s to its speed, and an overload trips after the same time
-  whatever its curve.
+  whatever its curve. When one breaker trips, the time of what lies in its way begins again, and that of other circuits goes on.
 - A drive gives its motor the full voltage at any speed, and has no losses of its own.

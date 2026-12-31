@@ -300,6 +300,10 @@ fn every_doubt_reads_as_a_sentence() {
     let returns = vec![PotentialId(3), PotentialId(4)];
     let mut all = vec![Doubt::SeveralReturns { line, returns: returns.clone() }, Doubt::AnothersReturn { line, returns }];
     all.extend([false, true].map(|is_dc| Doubt::OnEarth { line: Is::Potential(line), at, is_dc }));
+    let two = [at, ConnectionPointId(5)];
+    all.push(Doubt::Joined { at: two });
+    all.extend([None, Some(line)].map(|line| Doubt::BehindTwo { line, at: two }));
+    all.push(Doubt::OnePhase { lines: vec![line, PotentialId(3)], at: two });
     for doubt in all {
         let sentence = doubt.sentence(|is| if let Is::Potential(p) = is { format!("P{}", p.0) } else { "-X1:4".to_string() });
         let named: BTreeSet<&str> = placeholders(sentence.template()).into_iter().collect();

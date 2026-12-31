@@ -5,6 +5,8 @@
 //!   the first point on earth. So a fault made by a button is told before the button is pressed.
 //! - Nothing is told where the way back of the same supply is joined to that earth while everything stands as it begins: by a wire, by the
 //!   neutral and earth bond, by a contact closed at rest or a breaker. The current then comes back, and trips what is in its way.
+//! - **A transformer or another supply of AC with one side of its output on earth** by wires alone has that side for its way back, whichever of
+//!   the two is drawn first: what is said of a line is asked of the other side.
 //! - A line is called by the potential it has where it meets earth: past a contact it can be another than at its supply.
 //! - Two contacts of one device that are never closed together lead nowhere. How a point was come to counts only where that shuts a way on, as in
 //!   [`Leads::walk`](super::leads::Leads::walk): so each point is gone through once, and not once for each contact at it.
@@ -88,7 +90,8 @@ pub(super) fn earthed(source: &Source<'_>, circuit: &Circuit) -> Vec<Doubt> {
 
     let mut out: Vec<Doubt> = Vec::new();
     // One that comes to no earth, whatever is closed, needs no walk.
-    let outs = outs(circuit, &ids, &lines).into_iter().filter(|x| meets.get(x.at) != Some(&false));
+    let earth: BTreeSet<Point> = ids.iter().enumerate().filter(|(_, t)| on_earth.contains(t)).map(|(p, _)| place(p)).collect();
+    let outs = outs(circuit, &ids, &lines, |p| earth.contains(&place(p))).into_iter().filter(|x| meets.get(x.at) != Some(&false));
     for Out { line, at, back, is_dc } in outs {
         let comes_back: BTreeSet<Point> = back.iter().map(|p| begins(*p)).collect();
         let way = |(d, w): WayAt| circuit.devices.get(d).and_then(|device| device.ways.get(w));
@@ -190,7 +193,10 @@ fn meeting(circuit: &Circuit, fixed: &[Vec<Point>], ways: &[Vec<(Point, WayAt)>]
 }
 
 /// Every line that comes in and every supply that is drawn, but for a drive: what it gives has no way back to earth.
-fn outs(circuit: &Circuit, ids: &[ConnectionPointId], lines: &dyn Fn(ConnectionPointId) -> Vec<PotentialId>) -> Vec<Out> {
+/// `is_on_earth`: whether wires and joins alone join a point to earth.
+fn outs(
+    circuit: &Circuit, ids: &[ConnectionPointId], lines: &dyn Fn(ConnectionPointId) -> Vec<PotentialId>, is_on_earth: impl Fn(Point) -> bool,
+) -> Vec<Out> {
     let mut out = Vec::new();
     for mains in &circuit.mains {
         let (back, live): (Vec<&MainsLine>, Vec<&MainsLine>) = mains.lines.iter().partition(|l| l.volts.size() == 0.0);
@@ -199,10 +205,12 @@ fn outs(circuit: &Circuit, ids: &[ConnectionPointId], lines: &dyn Fn(ConnectionP
     }
     for device in &circuit.devices {
         if let Some(Kind::Supply(supply)) = &device.kind
-            && let Some(t) = ids.get(supply.output[0])
+            && let [first, second] = supply.output
+            && let [at, back] = if !supply.output_dc && is_on_earth(first) { [second, first] } else { [first, second] }
+            && let Some(t) = ids.get(at)
         {
             let line = lines(*t).first().map_or(Is::Point(*t), |p| Is::Potential(*p));
-            out.push(Out { line, at: supply.output[0], back: vec![supply.output[1]], is_dc: supply.output_dc });
+            out.push(Out { line, at, back: vec![back], is_dc: supply.output_dc });
         }
     }
     out
