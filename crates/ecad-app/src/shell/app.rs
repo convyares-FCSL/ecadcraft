@@ -121,6 +121,10 @@ pub enum DialogKind {
     SaveAs,
     /// Home's Find the file: where a project on its list is now.
     FindProject,
+    /// Where one's own settings are written.
+    SaveOwnSettings,
+    /// The file of one's own settings to take in.
+    OpenOwnSettings,
 }
 
 /// The app's own file dialog: a path field, and for Open the project files in the typed folder.

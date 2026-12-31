@@ -32,7 +32,7 @@ use crate::languages::Language;
 use crate::settings::{Section, card};
 use crate::shell::app::App;
 use crate::shell::keymap::{self, Keymap};
-use crate::shell::pick::{self, PathSpec, ask_path, path_field};
+use crate::shell::pick::PickFor;
 use crate::shell::state::LongLists;
 use crate::shell::theme::Choice;
 use crate::shell::tool_card::Spot;
@@ -42,24 +42,18 @@ pub const FORMAT: &str = "ecad-own-settings/1";
 /// What [`FORMAT`] starts with in every version.
 const FAMILY: &str = "ecad-own-settings/";
 /// The name offered for the file.
-const FILE_NAME: &str = "ecad-settings.json";
+pub(crate) const FILE_NAME: &str = "ecad-settings.json";
 /// No file of these settings is larger.
 const MOST_BYTES: u64 = 256 * 1024;
 /// The ports an agent can be listened for on.
 const PORTS: std::ops::RangeInclusive<u16> = 1024..=u16::MAX;
 
-/// Stable ids: the buttons, the path of each where paths are typed, and a group's tick (followed by `.` and [`Group::word`]).
+/// Stable ids: the buttons, and a group's tick (followed by `.` and [`Group::word`]).
 pub const SAVE: &str = "ecad.settings.own.save";
-pub const SAVE_PATH: &str = "ecad.settings.own.save.path";
 pub const OPEN: &str = "ecad.settings.own.open";
-pub const OPEN_PATH: &str = "ecad.settings.own.open.path";
 pub const TAKE_IN: &str = "ecad.settings.own.take-in";
 pub const CANCEL: &str = "ecad.settings.own.cancel";
 pub const TICK: &str = "ecad.settings.own.tick";
-
-const JSON: Option<(&str, &[&str])> = Some(("JSON", &["json"]));
-const TO_SAVE: PathSpec = PathSpec::save("ecad.settings", JSON);
-const TO_OPEN: PathSpec = PathSpec::open("ecad.settings", JSON);
 
 /// Why a file of settings could not be used, in words for the person.
 #[derive(Debug, thiserror::Error)]
@@ -298,15 +292,12 @@ pub struct OwnFile {
     ticks: Ticks,
     /// The file chosen, read, waiting for its ticks.
     pub(crate) read: Option<(String, OwnSettings)>,
-    /// The paths being typed, where no picker can be shown.
-    to_save: String,
-    to_open: String,
     said: Option<(Tone, String)>,
 }
 
 impl Default for OwnFile {
     fn default() -> Self {
-        OwnFile { ticks: first_ticks(), read: None, to_save: String::new(), to_open: String::new(), said: None }
+        OwnFile { ticks: first_ticks(), read: None, said: None }
     }
 }
 
@@ -406,62 +397,66 @@ impl App {
     }
 }
 
-/// A button, and where paths are typed the path beside it: the path given.
-fn asked(ui: &mut egui::Ui, button: (&str, &str), typed: &mut String, field: &str, spec: PathSpec, current: &str, on: bool) -> Option<String> {
-    let types = pick::typed(ui.ctx());
-    if types {
-        path_field(ui, typed, field, spec, None);
+impl App {
+    /// Write the groups ticked on the card to the file at `path`. With `replace` off a file that is there is never replaced.
+    ///
+    /// # Errors
+    /// The file could not be written, in words.
+    pub(crate) fn save_own_settings(&mut self, path: &str, replace: bool) -> Result<(), OwnFileError> {
+        let path = self.resolve(path)?;
+        let text = self.own_settings(self.settings.own.ticks).to_text();
+        let done = if replace { disk::write_replacing(&path, text.as_bytes()) } else { disk::write_new_file(&path, text.as_bytes()) };
+        let name = path.display().to_string();
+        done.map_err(|why| OwnFileError::Write { path: name.clone(), why })?;
+        self.settings.own.said = Some((Tone::Neutral, tr!("settings.own.saved", path = name)));
+        Ok(())
     }
-    let b = Button::new(button.0).small();
-    let r = ui.add(if on { b } else { b.disabled(tr!("settings.own.tick_one")) });
-    prim::author_id(&r, button.1);
-    if r.clicked() {
-        if types {
-            return Some(typed.trim().to_string()).filter(|p| !p.is_empty());
+
+    /// Read the file at `path`: the card then asks what of it to take in.
+    ///
+    /// # Errors
+    /// The file could not be read, or not used whole, in words.
+    pub(crate) fn read_own_settings(&mut self, path: &str) -> Result<(), OwnFileError> {
+        let path = self.resolve(path)?;
+        let name = path.display().to_string();
+        let bytes = disk::read_all(&path, MOST_BYTES).map_err(|why| OwnFileError::Read { path: name.clone(), why })?;
+        let file = OwnSettings::from_text(&String::from_utf8(bytes).map_err(|_| OwnFileError::Damaged)?)?;
+        self.settings.own = OwnFile { read: Some((name, file)), ..OwnFile::default() };
+        Ok(())
+    }
+
+    /// Say on the card why the file chosen could not be used.
+    pub(crate) fn own_settings_done(&mut self, done: Result<(), OwnFileError>) {
+        if let Err(why) = done {
+            self.settings.own.said = Some((Tone::Error, why.to_string()));
         }
-        ask_path(ui.ctx(), field, spec, current);
     }
-    if types { None } else { pick::take_answer(ui.ctx(), field) }
-}
-
-/// Write `text` as the file at `path`; the system's dialog has asked about replacing one, and a typed name never replaces a file.
-fn write(t: &App, path: &str, text: &str, typed: bool) -> Result<PathBuf, OwnFileError> {
-    let path = t.resolve(path)?;
-    let done = if typed { disk::write_new_file(&path, text.as_bytes()) } else { disk::write_replacing(&path, text.as_bytes()) };
-    match done {
-        Ok(()) => Ok(path),
-        Err(why) => Err(OwnFileError::Write { path: path.display().to_string(), why }),
-    }
-}
-
-fn read(t: &App, path: &str) -> Result<(String, OwnSettings), OwnFileError> {
-    let path = t.resolve(path)?;
-    let name = path.display().to_string();
-    let bytes = disk::read_all(&path, MOST_BYTES).map_err(|why| OwnFileError::Read { path: name.clone(), why })?;
-    let text = String::from_utf8(bytes).map_err(|_| OwnFileError::Damaged)?;
-    Ok((name, OwnSettings::from_text(&text)?))
 }
 
 /// The ticks: every group, or those of `file`.
 fn ticks(ui: &mut egui::Ui, ticks: &mut Ticks, file: Option<&OwnSettings>) {
-    for (group, on) in Group::ALL.into_iter().zip(ticks.iter_mut()) {
-        if file.is_some_and(|f| !f.has(group)) {
-            *on = false;
-            continue;
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (group, on) in Group::ALL.into_iter().zip(ticks.iter_mut()) {
+            if file.is_some_and(|f| !f.has(group)) {
+                *on = false;
+                continue;
+            }
+            let missing = file.and_then(|f| f.missing(group));
+            *on &= missing.is_none();
+            let r = ui.add_enabled_ui(missing.is_none(), |ui| Checkbox::new(on, group.section().label()).show(ui)).inner;
+            prim::author_id(&r, &format!("{TICK}.{}", group.word()));
+            if let Some(folder) = missing {
+                prim::note(ui, &tr!("settings.own.folder_missing", folder = folder), Tone::Warning);
+            }
         }
-        let missing = file.and_then(|f| f.missing(group));
-        *on &= missing.is_none();
-        let r = ui.add_enabled_ui(missing.is_none(), |ui| Checkbox::new(on, group.section().label()).show(ui)).inner;
-        prim::author_id(&r, &format!("{TICK}.{}", group.word()));
-        if let Some(folder) = missing {
-            prim::note(ui, &tr!("settings.own.folder_missing", folder = folder), Tone::Warning);
-        }
-    }
+    });
 }
 
 /// Draw the card.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let mut own = std::mem::take(&mut t.settings.own);
+    let mut asked = None;
     card(
         ui,
         tr!("settings.own.title"),
@@ -494,7 +489,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     own.read = Some((name, file));
                 }
             } else {
-                choose(t, ui, &mut own);
+                asked = choose(ui, &mut own);
             }
             if let Some((tone, words)) = &own.said {
                 prim::note(ui, words, *tone);
@@ -502,28 +497,28 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         },
     );
     t.settings.own = own;
+    if let Some(what) = asked {
+        t.choose_file(what);
+    }
 }
 
-/// No file is chosen: what to save, and the two buttons.
-fn choose(t: &App, ui: &mut egui::Ui, own: &mut OwnFile) {
+/// No file is chosen: what to save, and the two buttons. Each asks for its file at once.
+fn choose(ui: &mut egui::Ui, own: &mut OwnFile) -> Option<PickFor> {
     prim::body(ui, tr!("settings.own.what"), true);
     ticks(ui, &mut own.ticks, None);
-    let any = own.ticks.contains(&true);
-    let typed = pick::typed(ui.ctx());
-    let words = (tr!("settings.own.save"), SAVE);
-    if let Some(path) = asked(ui, words, &mut own.to_save, SAVE_PATH, TO_SAVE, FILE_NAME, any) {
-        own.said = Some(match write(t, &path, &t.own_settings(own.ticks).to_text(), typed) {
-            Ok(path) => (Tone::Neutral, tr!("settings.own.saved", path = path.display().to_string())),
-            Err(why) => (Tone::Error, why.to_string()),
-        });
-    }
-    if let Some(path) = asked(ui, (tr!("settings.own.open"), OPEN), &mut own.to_open, OPEN_PATH, TO_OPEN, "", true) {
-        match read(t, &path) {
-            Ok(file) => {
-                (own.read, own.ticks, own.said) = (Some(file), first_ticks(), None);
-                own.to_open.clear();
-            }
-            Err(why) => own.said = Some((Tone::Error, why.to_string())),
+    let mut asked = None;
+    ui.horizontal(|ui| {
+        let b = Button::new(tr!("settings.own.save")).small();
+        let r = ui.add(if own.ticks.contains(&true) { b } else { b.disabled(tr!("settings.own.tick_one")) });
+        prim::author_id(&r, SAVE);
+        if r.clicked() {
+            asked = Some(PickFor::SaveOwnSettings);
         }
-    }
+        let r = ui.add(Button::new(tr!("settings.own.open")).small());
+        prim::author_id(&r, OPEN);
+        if r.clicked() {
+            asked = Some(PickFor::OpenOwnSettings);
+        }
+    });
+    asked
 }

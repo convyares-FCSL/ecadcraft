@@ -341,9 +341,9 @@ By keyboard: Up and Down move through the list, Enter opens a page.
 **Settings ▸ Folders and copies ▸ Your settings in a file** takes your own settings, the pages under **This computer**, to another
 computer.
 
-1. Tick what goes in the file: **Look**, **Drawing**, **Folders and copies**, **Agent**, **Keys**. **Save to a file…** writes them to one
-   text file (`ecad-settings.json` unless you give another name).
-2. On the other computer, **Take in from a file…** reads it and lists what it holds. Tick what to take in, then **Take in**. It replaces what
+1. Tick what goes in the file: **Look**, **Drawing**, **Folders and copies**, **Agent**, **Keys**. **Save to a file…** asks
+   where, and writes them to one text file (`ecad-settings.json` unless you give another name).
+2. On the other computer, **Take in from a file…** asks for the file, reads it and lists what it holds. Tick what to take in, then **Take in**. It replaces what
    is set there. **Cancel** changes nothing.
 
 - **Folders and copies** and **Agent** are not ticked until you tick them, for saving and for taking in: they name folders of one
