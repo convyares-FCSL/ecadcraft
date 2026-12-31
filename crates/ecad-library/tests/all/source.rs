@@ -33,7 +33,7 @@ fn the_made_up_library_reads_whole() {
     assert_eq!(relay.group(), DeviceGroup::Switching);
     assert_eq!(part("EX-S2").device_type, None);
     assert_eq!((c.terminal_types[2].is.levels.len(), &c.terminal_types[2].is.bridged), (2, &vec![vec![1, 2]]));
-    assert_eq!(c.symbols[0].is.names[&Language::French], "Servomoteur de volet");
+    assert_eq!(c.symbols[0].is.about.names[&Language::French], "Servomoteur de volet");
 }
 
 #[test]

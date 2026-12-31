@@ -21,11 +21,12 @@ fn the_built_in_library_has_nothing_wrong_and_reads_as_the_table_says() {
     for s in ISO.symbols {
         let file = s.file.strip_prefix("library/iso/").unwrap();
         let of = &iso.contents.symbols.iter().find(|p| &*p.file == file).unwrap().is;
+        let (of, definition) = (&of.about, &of.definition);
         assert_eq!((of.key.as_str(), of.number, of.version, of.group), (s.key, s.number, s.version, s.group), "{file}");
         assert_eq!((of.letter.as_str(), of.joins, of.poles.as_slice()), (s.letter, s.joins, s.poles), "{file}");
-        assert_eq!(of.definition, s.definition().unwrap(), "{file}");
-        assert_eq!(of.definition.name.as_str(), s.name, "{file}");
-        assert!(!of.definition.graphics.is_empty() && of.definition.origin.is_none(), "{file}");
+        assert_eq!(*definition, s.definition().unwrap(), "{file}");
+        assert_eq!(definition.name.as_str(), s.name, "{file}");
+        assert!(!definition.graphics.is_empty() && definition.origin.is_none(), "{file}");
     }
 }
 

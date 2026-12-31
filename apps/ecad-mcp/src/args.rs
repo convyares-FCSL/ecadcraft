@@ -7,7 +7,9 @@ use crate::Options;
 /// Command-line usage.
 pub const USAGE: &str = "usage: ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>]\n\
                  [--connect <port>] [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]\n\
-       ecad-mcp --check-library <folder>... [--missing]\n\n\
+       ecad-mcp --check-library <folder or file.ecadlib>... [--missing]\n\
+       ecad-mcp --build-library <folder> <file.ecadlib>\n\
+       ecad-mcp --write-library <file.ecadlib> <new folder>\n\n\
 ECAD over MCP (JSON-RPC on stdin and stdout). Headless (no window) opens <project.ecadproj>; with no\n\
 project, a new project that is never saved. Read-only unless --write is given.\n\
   --automation-read-root <dir>   the folder the agent's files may be read from (required). Drawings of panels from 3D\n\
@@ -24,12 +26,14 @@ project, a new project that is never saved. Read-only unless --write is given.\n
                    and then its values as one JSON object (newpage {\"title\": \"Pumps\"}); # starts a comment.\n\
                    Each answers one line of JSON. Stops at the first refusal. The changes are `agent script`'s\n\
   --keep-going     with --script: go on after a refusal\n\
-  --check-library <folder>...   check the source folders of libraries, each with the others, print what is wrong, and end.\n\
-                   Nothing is changed. --missing also counts what the parts do not give\n\n\
+  --check-library <folder or file>...   check libraries, each with the others, print what is wrong, and end.\n\
+                   Nothing is changed. --missing also counts what the parts do not give\n\
+  --build-library <folder> <file>       check the source folder of a library, and make one file of it\n\
+  --write-library <file> <folder>       write a library file out as text, to a folder that is new or empty\n\n\
 A script's exit code: 0 every command ran; 1 ECAD could not do it (the project does not open, or\n\
 a file cannot be read or written); 2 the command line is wrong; 3 a command was refused.\n\
-A check's exit code: 0 nothing is wrong, or only notes; 1 a folder cannot be opened; 2 the command line\n\
-is wrong; 3 a library is refused, or something in it is left out.\n\n\
+The exit code for a library: 0 nothing is wrong, or only notes; 1 it cannot be opened or written; 2 the command\n\
+line is wrong; 3 a library is refused, or something in it is left out.\n\n\
 See docs/user/quick-start.md, and docs/agents/scripts.md for scripts.";
 
 /// Refused: a root left out.
@@ -64,11 +68,21 @@ pub enum Invocation {
         /// `--script <file>`: run these commands instead of serving.
         script: Option<Script>,
     },
-    /// Check the source folders of libraries together, and end.
+    /// Check libraries together, each a source folder or a file, and end.
     CheckLibrary {
-        folders: Vec<String>,
+        libraries: Vec<String>,
         /// `--missing`: say what the parts do not give, too.
         missing: bool,
+    },
+    /// Make the file `to` of the source folder `from`, and end.
+    BuildLibrary {
+        from: String,
+        to: String,
+    },
+    /// Write the library file `from` out as text to the folder `to`, and end.
+    WriteLibrary {
+        from: String,
+        to: String,
     },
     Help,
     Version,
@@ -80,7 +94,7 @@ pub enum Invocation {
 /// A usage error, in words: an unknown option, `--agent` without a name, `--connect` without a
 /// port from 1024 to 65535, `--launch` without `--connect`, `--create` without a project, `--script` without
 /// a file, `--keep-going` without `--script`, more
-/// than one project, `--check-library` with anything but folders and `--missing`, a name that is not valid Unicode, or either automation root left out.
+/// than one project, `--check-library` with another option than `--missing`, `--build-library` or `--write-library` with anything but two names, a name that is not valid Unicode, or either automation root left out.
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
     let mut project: Option<String> = None;
     let mut create = false;
@@ -92,6 +106,14 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
     let mut args = args.into_iter().peekable();
     if args.next_if(|a| a == "--check-library").is_some() {
         return check_library(args);
+    }
+    if args.next_if(|a| a == "--build-library").is_some() {
+        let [from, to] = two(args, "--build-library", "a folder and the file to make of it")?;
+        return Ok(Invocation::BuildLibrary { from, to });
+    }
+    if args.next_if(|a| a == "--write-library").is_some() {
+        let [from, to] = two(args, "--write-library", "a library file and a new folder")?;
+        return Ok(Invocation::WriteLibrary { from, to });
     }
     while let Some(a) = args.next() {
         let Some(s) = a.to_str() else {
@@ -133,7 +155,8 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
                 Some(n) if !n.trim().is_empty() => options.agent = Some(n),
                 _ => return Err("--agent needs a name".into()),
             },
-            "--check-library" | "--missing" => return Err(format!("{s} is for checking libraries: --check-library <folder>... goes alone")),
+            "--check-library" | "--missing" => return Err(format!("{s} is for checking libraries: --check-library <folder or file>... goes alone")),
+            "--build-library" | "--write-library" => return Err(format!("{s} goes alone, with what to read and what to write")),
             "--help" | "-h" => return Ok(Invocation::Help),
             "--version" | "-V" => return Ok(Invocation::Version),
             other if other.starts_with('-') => return Err(format!("unknown argument {other:?}")),
@@ -155,15 +178,25 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation
     Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch, script })
 }
 
+/// The two arguments of `option`, which takes `what`.
+fn two(args: impl Iterator<Item = OsString>, option: &str, what: &str) -> Result<[String; 2], String> {
+    let args: Result<Vec<String>, OsString> = args.map(OsString::into_string).collect();
+    let args = args.map_err(|a| format!("the argument {:?} is not valid Unicode", a.to_string_lossy()))?;
+    if let Some(a) = args.iter().find(|a| a.starts_with('-') || a.trim().is_empty()) {
+        return Err(format!("{option} takes {what}, not {a:?}"));
+    }
+    args.try_into().map_err(|_| format!("{option} needs {what}"))
+}
+
 fn check_library(args: impl Iterator<Item = OsString>) -> Result<Invocation, String> {
-    let (mut folders, mut missing) = (Vec::new(), false);
+    let (mut libraries, mut missing) = (Vec::new(), false);
     for a in args {
         match a.into_string() {
             Err(a) => return Err(format!("the argument {:?} is not valid Unicode", a.to_string_lossy())),
             Ok(a) if a == "--missing" => missing = true,
-            Ok(a) if a.starts_with('-') || a.trim().is_empty() => return Err(format!("--check-library takes folders and --missing, not {a:?}")),
-            Ok(a) => folders.push(a),
+            Ok(a) if a.starts_with('-') || a.trim().is_empty() => return Err(format!("--check-library takes libraries and --missing, not {a:?}")),
+            Ok(a) => libraries.push(a),
         }
     }
-    if folders.is_empty() { Err("--check-library needs a folder".into()) } else { Ok(Invocation::CheckLibrary { folders, missing }) }
+    if libraries.is_empty() { Err("--check-library needs a folder or a file".into()) } else { Ok(Invocation::CheckLibrary { libraries, missing }) }
 }

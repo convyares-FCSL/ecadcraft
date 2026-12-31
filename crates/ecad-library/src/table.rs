@@ -13,7 +13,7 @@ use std::sync::Arc;
 use ecad_model::Language;
 use ecad_model::naming::words::Word;
 
-use crate::contents::Placed;
+use crate::contents::{Cells, Placed, Written};
 use crate::findings::{Findings, Place, Weight};
 use crate::rules::clip;
 use crate::units::{self, Quantity, Unit};
@@ -77,6 +77,10 @@ pub(crate) trait Record: Default {
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong>;
 
     fn translate(&mut self, _: Language, _: &str) {}
+
+    /// Where the cells that were read are kept as they were written; `None` where the whole file is kept. Figures and ratings put
+    /// themselves there in [`Record::set`], as they know their units.
+    fn written(&mut self) -> Option<&mut Cells>;
 
     /// Whether the row says what it is.
     fn named(&self) -> Result<(), Wrong>;
@@ -268,6 +272,12 @@ pub(crate) fn rows<R: Record>(file: &Arc<str>, text: &str, findings: &mut Findin
                 (None, Is::Rating(_), head) => record.set(&c.word, Value::Rating { text: cell, head, comma_is_decimal }),
                 _ => record.set(&c.word, Value::Words(cell)),
             };
+            if done.is_ok()
+                && c.is == Is::Words
+                && let Some(written) = record.written()
+            {
+                written.insert(c.word.clone(), Written { text: cell.to_string(), unit: None });
+            }
             if let Err(Wrong(what, write)) = done {
                 let place = Place::Cell { row, column: numbered(c.at) };
                 findings.say(Weight::LeftOut, (file, place), format!("{}: {what}", c.word), write);

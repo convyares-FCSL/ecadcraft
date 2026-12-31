@@ -11,19 +11,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::ops::Range;
 use std::sync::Arc;
 
 use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::registry::data::MAX_BYTES;
 use ecad_model::{Language, LibraryId, SymbolFamily};
-use toml::Spanned;
-use toml::de::DeTable;
+use toml::de::{DeTable, DeValue};
 
-use crate::contents::{Contents, Defaults, Header, Other, Placed, Symbol, Version};
+use crate::contents::{About, Contents, DefaultValue, Header, Kept, Other, Picture, Placed, Symbol, Version};
 use crate::findings::{Findings, Place, Weight, line};
 use crate::rules::{self, Head, Top, clip};
 use crate::table::rows;
+use crate::text;
 
 /// The most files a source folder has.
 pub const MAX_FILES: usize = 10_000;
@@ -109,7 +110,7 @@ impl Holds {
     }
 }
 
-const HEADER: &str = "library.toml";
+pub(crate) const HEADER: &str = "library.toml";
 
 /// The files at the top and the folders, a folder with a `/` after its name.
 const PLACES: &[(&str, Holds)] = &[
@@ -134,6 +135,25 @@ const PLACES: &[(&str, Holds)] = &[
 const NOT_READ_YET: &[&str] = &["supplies", "potentials", "papers", "line_weights", "rails", "trunking"];
 /// Files for people.
 const FOR_PEOPLE: &[&str] = &["README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "CHANGELOG.md"];
+
+/// How a picture or a data sheet starts, and its media type.
+const PICTURES: &[(&[u8], &str)] = &[(b"\x89PNG\r\n\x1a\n", "image/png"), (&[0xff, 0xd8, 0xff], "image/jpeg"), (b"%PDF-", "application/pdf")];
+
+/// Whether `path` is where a library has a file that is kept whole, or a picture.
+pub(crate) fn is_kept_at(path: &str, picture: bool) -> bool {
+    let ending = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    let top = path.split_once('/').map_or_else(|| path.to_string(), |(top, _)| format!("{top}/"));
+    path.split('/').count() <= MAX_DEEP
+        && path.split('/').all(|n| is_a_name(n) && !n.starts_with('.'))
+        && PLACES.iter().any(|(at, holds)| {
+            let kind = if picture { *holds == Holds::Pictures } else { matches!(holds, Holds::OtherTable | Holds::OtherText) };
+            *at == top && kind && holds.endings().contains(&ending.as_str())
+        })
+}
+
+fn whole_file<T>(file: &Arc<str>, is: T) -> Placed<T> {
+    Placed { file: file.clone(), place: Place::File, is }
+}
 
 /// Whether `name` is one name, and not a way to somewhere else on any system.
 fn is_a_name(name: &str) -> bool {
@@ -282,9 +302,9 @@ impl Opened {
         let weight = if holds == Holds::Header { Weight::Refused } else { Weight::LeftOut };
         if holds == Holds::Pictures {
             let Some(head) = self.bytes(folder, file, 8, weight) else { return };
-            let known: [&[u8]; 3] = [b"\x89PNG\r\n\x1a\n", &[0xff, 0xd8, 0xff], b"%PDF-"];
-            if !known.iter().any(|k| head.starts_with(k)) {
-                self.findings.say(weight, (file, Place::File), "it is no PNG or JPEG picture, and no PDF", "Save it as one of them");
+            match PICTURES.iter().find(|(starts, _)| head.starts_with(starts)) {
+                Some((_, media)) => self.contents.pictures.push(whole_file(file, Picture { media })),
+                None => self.findings.say(weight, (file, Place::File), "it is no PNG or JPEG picture, and no PDF", "Save it as one of them"),
             }
             return;
         }
@@ -312,7 +332,12 @@ impl Opened {
             Holds::TerminalTypes => contents.terminal_types.extend(rows(file, text, findings, &mut count)),
             Holds::Parts => contents.parts.extend(rows(file, text, findings, &mut count)),
             Holds::PartTerminals => contents.part_terminals.extend(rows(file, text, findings, &mut count)),
-            Holds::OtherTable => contents.others.extend(rows::<Other>(file, text, findings, &mut count)),
+            Holds::OtherTable => {
+                contents.others.extend(rows::<Other>(file, text, findings, &mut count));
+                if !text.trim().is_empty() {
+                    contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
+                }
+            }
             Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Pictures => match DeTable::parse(text) {
                 Err(e) => {
                     let place = e.span().map_or(Place::File, |at| line(text, &at));
@@ -320,10 +345,9 @@ impl Opened {
                 }
                 Ok(t) => match holds {
                     Holds::Header => contents.header = header(file, text, t.get_ref(), findings),
-                    Holds::Defaults => {
-                        contents.defaults = Some(Placed { file: file.clone(), place: Place::File, is: Defaults { text: text.to_string() } });
-                    }
-                    Holds::Symbols => contents.symbols.extend(symbol(file, text, &t, findings)),
+                    Holds::Defaults => contents.defaults = defaults(file, text, t.get_ref(), findings),
+                    Holds::OtherText => contents.kept.push(whole_file(file, Kept { text: text.to_string() })),
+                    Holds::Symbols => contents.symbols.extend(symbol(file, text, t.get_ref(), findings)),
                     _ => {}
                 },
             },
@@ -332,7 +356,7 @@ impl Opened {
     }
 }
 
-fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<Header> {
+pub(crate) fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<Header> {
     let mut faults = Vec::new();
     let head = rules::header(t, &mut faults);
     for f in faults {
@@ -370,24 +394,18 @@ fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings)
     })
 }
 
-fn symbol(file: &Arc<str>, text: &str, t: &Spanned<DeTable<'_>>, findings: &mut Findings) -> Option<Placed<Symbol>> {
+/// What the top of a symbol's file says; what is wrong with it is found.
+pub(crate) fn about(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<About> {
     let named = file.rsplit('/').next().unwrap_or_default();
     let named = named.rsplit_once('.').map_or(named, |(n, _)| n);
-    let top = match rules::symbol(t.get_ref(), named) {
+    let top = match rules::symbol(t, named) {
         Ok(top) => top,
         Err(f) => {
             findings.say(f.weight, (file, line(text, &f.at)), f.what, f.write);
             return None;
         }
     };
-    let definition = match crate::read::definition(file, text) {
-        Ok(d) => d,
-        Err(e) => {
-            findings.say(Weight::LeftOut, (file, e.line.map_or(Place::File, Place::Line)), e.why, "");
-            return None;
-        }
-    };
-    let Top { key, number, version, name: _, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was } = top;
+    let Top { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was } = top;
     let Some(group) = SymbolFamily::parse(&group) else {
         let what = format!("`group`: `{}` is not known", clip(&group));
         findings.say(Weight::LeftOut, (file, Place::File), what, format!("Write one of {}", SymbolFamily::WORDS.join(", ")));
@@ -406,21 +424,86 @@ fn symbol(file: &Arc<str>, text: &str, t: &Spanned<DeTable<'_>>, findings: &mut 
         }
     }
     let poles = poles.iter().filter_map(|(k, power)| PoleKind::parse(k).map(|k| (k, *power))).collect();
-    let is = Symbol {
-        key,
-        number,
-        version,
-        names: translated,
-        search,
-        group,
-        letter,
-        joins,
-        poles,
-        may_stay_unwired,
-        needs_wire,
-        replaces,
-        was,
-        definition,
+    let names = translated;
+    Some(About { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was })
+}
+
+pub(crate) fn symbol(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<Placed<Symbol>> {
+    let about = about(file, text, t, findings)?;
+    let definition = match crate::read::definition(file, text) {
+        Ok(d) => d,
+        Err(e) => {
+            findings.say(Weight::LeftOut, (file, e.line.map_or(Place::File, Place::Line)), e.why, "");
+            return None;
+        }
     };
-    Some(Placed { file: file.clone(), place: Place::File, is })
+    let Some(mut written) = plain_table(t) else {
+        findings.say(Weight::LeftOut, (file, Place::File), "a date, or a number that is too large, is in it", "Take it out");
+        return None;
+    };
+    // A name in what is no language was left out above.
+    if let Some(toml::Value::Table(names)) = written.get_mut("names") {
+        names.retain(|word, _| Language::parse(word).is_some());
+        if names.is_empty() {
+            written.remove("names");
+        }
+    }
+    Some(whole_file(file, Symbol { about, definition, written }))
+}
+
+/// The sections of a file of default values.
+const SECTIONS: &[&str] = &["values", "fields", "styles"];
+
+/// The default values `t` gives, each with its line.
+fn defaults(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Vec<Placed<DefaultValue>> {
+    let mut out = Vec::new();
+    for (section, v) in t.iter() {
+        let at = |r| (file, line(text, &r));
+        let named = section.get_ref().as_ref();
+        let Some(under) = v.get_ref().as_table().filter(|_| SECTIONS.contains(&named)) else {
+            let what = format!("`{}` is not a section of default values, and is not read", clip(named));
+            findings.say(Weight::LeftOut, at(section.span()), what, format!("The sections are [{}]", SECTIONS.join("], [")));
+            continue;
+        };
+        let mut found = Vec::new();
+        leaves(named, under, named != "values", &mut found);
+        for (key, line_of, v) in found {
+            let place = line(text, &line_of);
+            // A key of a value may not be taken for a field of a style.
+            let mixed = named == "values" && SECTIONS.iter().any(|s| key.starts_with(&format!("{s}.")));
+            match plain(v).filter(|_| !mixed) {
+                Some(is) => out.push(Placed { file: file.clone(), place, is: DefaultValue { key, is } }),
+                None => findings.say(Weight::LeftOut, (file, place), format!("`{}` is not a value that is known", clip(&key)), ""),
+            }
+        }
+    }
+    out
+}
+
+/// Every value under `t`, by its key and its place: below the tables of it when they are sections too (`deep`).
+fn leaves<'t>(named: &str, t: &'t DeTable<'_>, deep: bool, out: &mut Vec<(String, Range<usize>, &'t DeValue<'t>)>) {
+    for (k, v) in t.iter() {
+        let key = if deep { format!("{named}.{}", text::key(k.get_ref())) } else { k.get_ref().to_string() };
+        match v.get_ref().as_table().filter(|_| deep) {
+            Some(under) => leaves(&key, under, deep, out),
+            None => out.push((key, k.span(), v.get_ref())),
+        }
+    }
+}
+
+/// `v` without its places; `None` when a date, or a number too large, is in it.
+fn plain(v: &DeValue<'_>) -> Option<toml::Value> {
+    Some(match v {
+        DeValue::String(s) => toml::Value::String(s.to_string()),
+        DeValue::Integer(_) => toml::Value::Integer(rules::integer(v)?),
+        DeValue::Float(f) => toml::Value::Float(f.as_str().replace('_', "").parse().ok().filter(|x: &f64| x.is_finite())?),
+        DeValue::Boolean(b) => toml::Value::Boolean(*b),
+        DeValue::Datetime(_) => return None,
+        DeValue::Array(a) => toml::Value::Array(a.iter().map(|v| plain(v.get_ref())).collect::<Option<_>>()?),
+        DeValue::Table(t) => toml::Value::Table(plain_table(t)?),
+    })
+}
+
+fn plain_table(t: &DeTable<'_>) -> Option<toml::Table> {
+    t.iter().map(|(k, v)| Some((k.get_ref().to_string(), plain(v.get_ref())?))).collect()
 }

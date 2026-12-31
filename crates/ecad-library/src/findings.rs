@@ -76,6 +76,18 @@ impl Findings {
         self.count(Weight::Refused) > 0
     }
 
+    /// Puts those of `other` after these.
+    pub(crate) fn extend(&mut self, other: Findings) {
+        for (count, more) in self.counts.iter_mut().zip(other.counts) {
+            *count += more;
+        }
+        for f in other.kept {
+            if self.kept.len() < MOST || f.weight == Weight::Refused {
+                self.kept.push(f);
+            }
+        }
+    }
+
     pub(crate) fn say(&mut self, weight: Weight, at: (&Arc<str>, Place), what: impl Into<String>, write: impl Into<String>) {
         self.counts[weight as usize] += 1;
         if self.kept.len() < MOST || weight == Weight::Refused {

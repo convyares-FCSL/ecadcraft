@@ -121,11 +121,12 @@ fn what_is_blank_is_said_only_when_asked_for() {
     assert_eq!(
         missing,
         [
-            "note: parts/breakers.csv, row 2: 2 parts, this one the first, have no height.",
-            "note: parts/relays.csv, row 3: 1 part has no device_type.",
-            "note: parts/relays.csv, row 2: 2 parts, this one the first, have no height.",
-            "note: parts/relays.csv, row 3: 1 part has no symbol.",
-            "note: parts/relays.csv, row 3: 1 part has no width.",
+            "note: parts/other.csv, row 2: 1 part has no device_type.",
+            "note: parts/other.csv, row 2: 1 part has no height.",
+            "note: parts/other.csv, row 2: 1 part has no symbol.",
+            "note: parts/other.csv, row 2: 1 part has no width.",
+            "note: parts/protection_mcb.csv, row 2: 2 parts, this one the first, have no height.",
+            "note: parts/switching_coil.csv, row 2: 1 part has no height.",
         ]
     );
 }
@@ -149,7 +150,7 @@ fn every_symbol_of_a_part_is_looked_for() {
 #[test]
 fn values_of_a_library_that_is_no_layer_are_noted() {
     let count = |l: &[&Memory]| lines(&checked(l, &With::default())[0]).iter().filter(|l| l.contains("its values never count")).count();
-    let l = empty().with("defaults.toml", "");
+    let l = empty().with("defaults.toml", "[values]\n\"symbol.coil.prefix\" = \"K\"\n");
     assert_eq!((count(&[&l]), count(&[&l, &standard('b', &on('a'))])), (1, 0));
 }
 

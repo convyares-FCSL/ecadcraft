@@ -2331,6 +2331,7 @@ name = "ecad-inspector"
 version = "0.4.1"
 dependencies = [
  "ecad-file",
+ "ecad-library",
  "ecad-model",
  "ecad-store",
  "redb",
@@ -2344,8 +2345,12 @@ dependencies = [
 name = "ecad-library"
 version = "0.4.1"
 dependencies = [
+ "ecad-file",
  "ecad-model",
+ "ecad-store",
  "serde",
+ "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "toml",
 ]

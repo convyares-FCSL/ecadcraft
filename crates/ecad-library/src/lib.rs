@@ -1,9 +1,11 @@
-//! Libraries: the built-in one, from the text files under `library/`, and the reader and checker of any other library's source folder.
+//! Libraries: the built-in one, from the text files under `library/`, and the reader and checker of any other library's source folder,
+//! and the library file.
 //!
 //! # Semantics
 //! - **A source folder** is text that people write and keep in git. [`source::read`] turns one into its [`contents::Contents`], and
 //!   [`check`] finds what does not fit together in the contents of one or more. The checker knows nothing of folders and files, so what
-//!   else a library is kept in can be read by a reader of its own and checked the same way.
+//!   comes from a library file is checked the same way.
+//! - **A library file** ([`mod@file`]) is made from a source folder, read whole or one thing at a time, and written out as text again.
 //! - Nothing of that runs when the program starts. It runs when somebody asks.
 //! - `library/iso/library.toml` says who the library is. `library/iso/symbols/<group>/<key>.toml` is one symbol, all lengths in
 //!   millimetres on paper. How a file is written is in `library/README.md`.
@@ -13,17 +15,19 @@
 //! - The tag letters stand in the symbols' files only; [`LETTERS`] gives them to the defaults registry.
 //! - The words of a symbol's file and of a header are listed once, in `rules.rs`, for the build and for the reader.
 //!
-//! Excluded: the disk (a [`source::Folder`] is handed in), the rules for symbols (what is valid, placing, copying, the symbol builder), and
-//! the content hash (`ecad-file`).
+//! Excluded: reading a folder on the disk (a [`source::Folder`] is handed in), the rules for symbols (what is valid, placing, copying, the
+//! symbol builder), and the container and the content hash (`ecad-file`).
 
 mod check;
 pub mod contents;
+pub mod file;
 pub mod findings;
 mod read;
 mod records;
 mod rules;
 pub mod source;
 mod table;
+mod text;
 pub mod units;
 
 pub use check::{With, check};

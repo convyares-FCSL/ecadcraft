@@ -1,10 +1,14 @@
-//! `ecad-mcp --check-library`, as docs/agents/libraries.md ("Checking a library") has it.
+//! `ecad-mcp --check-library`, `--build-library` and `--write-library`, as docs/agents/libraries.md has them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn run(args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--check-library").args(args).output().unwrap();
+    with("--check-library", args)
+}
+
+fn with(option: &str, args: &[&str]) -> (Option<i32>, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg(option).args(args).output().unwrap();
     let text = |b: Vec<u8>| String::from_utf8(b).unwrap().replace("\r\n", "\n");
     (out.status.code(), text(out.stdout), text(out.stderr))
 }
@@ -29,11 +33,14 @@ fn libraries_with_nothing_wrong_are_checked_together() {
     let (iso, example) = (repository().join("library").join("iso"), example());
     let (code, out, err) = run(&[iso.to_str().unwrap(), example.to_str().unwrap()]);
     assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
-    assert!(out.contains("Example Works 1.2 (") && out.contains("It has: symbols 1, terminal types 3, parts 5, terminals of parts 4."), "{out}");
+    assert!(
+        out.contains("Example Works 1.2 (") && out.contains("It has: symbols 1, terminal types 3, parts 5, terminals of parts 4, default values 2."),
+        "{out}"
+    );
     assert!(!out.contains("Left out") && !out.contains("Notes"), "{out}");
     let (code, out, _) = run(&[example.to_str().unwrap(), "--missing"]);
     assert_eq!(code, Some(0));
-    assert!(out.contains("Notes: 5\n") && out.contains("parts/relays.csv, row 3: 1 part has no symbol."), "{out}");
+    assert!(out.contains("Notes: 6\n") && out.contains("parts/other.csv, row 2: 1 part has no symbol."), "{out}");
 }
 
 #[test]
@@ -62,6 +69,38 @@ fn a_wrong_command_line_or_a_folder_that_is_not_there_says_so() {
     let (code, out, _) = run(&[dir.path().to_str().unwrap()]);
     assert_eq!(code, Some(3));
     assert!(out.contains("The library is refused: 1\n    library.toml: it is not there."), "{out}");
+}
+
+/// As "Making one file of it" and "Writing it out as text" have it: a folder, a file, and a folder with the same files again.
+#[test]
+fn a_folder_is_made_a_file_of_and_written_out_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_string();
+    let (file, text, from) = (at("example.ecadlib"), at("text"), example().to_str().unwrap().to_string());
+    let (code, out, err) = with("--build-library", &[&from, &file]);
+    assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
+    assert!(out.ends_with(&format!("  Made: {file}\n")), "{out}");
+    // The check says of the file what it says of the folder.
+    let (code, out, _) = run(&[&file]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("It has: symbols 1, terminal types 3, parts 5, terminals of parts 4, default values 2."), "{out}");
+    let (code, out, err) = with("--write-library", &[&file, &text]);
+    assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
+    assert!(out.starts_with("Example Works 1.2 is text in "), "{out}");
+    let parts = |folder: &Path| std::fs::read_to_string(folder.join("parts").join("load.csv")).unwrap().replace("\r\n", "\n");
+    assert_eq!(parts(Path::new(&text)), parts(&example()));
+    // Nothing is written over.
+    let (code, _, err) = with("--write-library", &[&file, &text]);
+    assert_eq!(code, Some(1));
+    assert!(err.contains("the folder has something in it"), "{err}");
+    let (code, _, err) = with("--build-library", &[repository().join("library").join("iso").to_str().unwrap(), &file]);
+    assert_eq!(code, Some(1));
+    assert!(err.contains("the file that is there is another library, Example Works"), "{err}");
+    for (option, args) in [("--build-library", &["a"][..]), ("--write-library", &["a", "b", "c"]), ("--build-library", &["a", "--write"])] {
+        let (code, _, err) = with(option, args);
+        assert_eq!(code, Some(2));
+        assert!(err.starts_with(option), "{err}");
+    }
 }
 
 /// Links are made without special rights on Linux only; the rule itself is tested on every system in `ecad-library`.

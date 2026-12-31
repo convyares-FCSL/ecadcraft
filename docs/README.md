@@ -78,7 +78,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
 - [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
-- [Checking a library](agents/libraries.md): what is wrong in a library's source folder, and what to write.
+- [Checking, building and writing out a library](agents/libraries.md): what is wrong in a library and what to write, one file made of its folder, and the file as text again.
 - [Command reference](agents/commands.md): how to get each command's parameters.
 
 ## Reference
@@ -98,7 +98,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
 - [Libraries](../library/README.md): how a built-in symbol is written in its file, and how to change one.
-- [The library file](design/library-file.md): the `.ecadlib` file as it is to be built: its groups, its text, names, layers, updates, what still has to leave the code and the order of building.
+- [The library file](design/library-file.md): the `.ecadlib` file, as it is and as it is to be used: its groups, its text, names, layers, updates, what still has to leave the code and the order of building.
 - [How `ecad-electrical` is divided](design/electrical-modules.md): what stands on what in it, how it should stand, and the steps there.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),

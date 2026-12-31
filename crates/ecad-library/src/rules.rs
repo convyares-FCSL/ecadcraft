@@ -102,8 +102,8 @@ const JOINS: &[(&str, Joins, Option<&str>)] = &[
     ("cable", Joins::Cable, None),
 ];
 
-/// The words at the top of a symbol's file.
-const SYMBOL_WORDS: &[&str] = &[
+/// The words at the top of a symbol's file, in the order the program writes them.
+pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "format",
     "key",
     "number",
@@ -114,11 +114,13 @@ const SYMBOL_WORDS: &[&str] = &[
     "group",
     "letter",
     "joins",
-    "part",
-    "device",
+    "replaces",
+    "was",
     "poles",
     "may_stay_unwired",
     "needs_wire",
+    "part",
+    "device",
     "bridges",
     "defaults",
     "terminals",
@@ -126,15 +128,16 @@ const SYMBOL_WORDS: &[&str] = &[
     "texts",
     "works",
     "also_works",
-    "replaces",
-    "was",
 ];
+/// Those of them that only the drawing and the simulation need. The others say what the symbol is.
+pub(crate) const DRAWN_WORDS: &[&str] = &["part", "device", "bridges", "defaults", "terminals", "drawing", "texts", "works", "also_works"];
 /// Words kept for what is not built yet: a part that repeats, and the front on a panel.
 const KEPT: &[&str] = &["repeat", "panel"];
 
-/// The words of a header, and of its table `[source]`.
-const HEADER_WORDS: &[&str] = &["format", "id", "short", "name", "version", "made_by", "language", "stands_on", "licence", "source", "uses"];
-const SOURCE_WORDS: &[&str] = &["from", "may_be_shared"];
+/// The words of a header, in the order the program writes them, and those of its table `[source]`.
+pub(crate) const HEADER_WORDS: &[&str] =
+    &["format", "id", "short", "name", "version", "made_by", "language", "stands_on", "licence", "source", "uses"];
+pub(crate) const SOURCE_WORDS: &[&str] = &["from", "may_be_shared"];
 
 /// Whether `text` is a key: `a-z`, `0-9`, `_` and `.`, up to [`MAX_KEY`].
 pub(crate) fn is_key(text: &str) -> bool {
@@ -157,7 +160,7 @@ pub(crate) fn version(text: &str) -> Option<Vec<u32>> {
     parts.filter(|p| p.len() <= 4)
 }
 
-fn integer(v: &DeValue<'_>) -> Option<i64> {
+pub(crate) fn integer(v: &DeValue<'_>) -> Option<i64> {
     let i = v.as_integer()?;
     i64::from_str_radix(&i.as_str().replace('_', ""), i.radix()).ok()
 }
@@ -316,8 +319,6 @@ pub(crate) struct Top {
     pub(crate) key: String,
     pub(crate) number: u32,
     pub(crate) version: u64,
-    // The build reads it; the reader has it from the definition.
-    #[allow(dead_code)]
     pub(crate) name: String,
     pub(crate) names: Vec<(String, String)>,
     pub(crate) search: Vec<String>,
