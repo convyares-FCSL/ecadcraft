@@ -12,7 +12,7 @@ pub(crate) use crate::mcp_contracts::{AGENT, Client};
 
 /// A client on a fresh in-memory project made with `seed`, writes on.
 pub(crate) fn writer(seed: u64) -> Client {
-    Client::new(EcadMcp::in_memory("mcp", seed, Options { write: true, agent: None }).unwrap())
+    Client::new(EcadMcp::in_memory("mcp", seed, Options { write: true, ..Options::default() }).unwrap())
 }
 
 /// The demo project, open with writes on from a file of its own, and the folder that holds it: keep both, the folder first,
@@ -21,7 +21,7 @@ pub(crate) fn on_the_demo() -> (tempfile::TempDir, EcadMcp) {
     let folder = tempfile::Builder::new().prefix("ecad-mcp-demo-").tempdir().unwrap();
     let path = folder.path().join("demo.ecadproj");
     std::fs::write(&path, demo_bytes()).unwrap();
-    let (mcp, _) = EcadMcp::open(&path.to_string_lossy(), Options { write: true, agent: None }).unwrap();
+    let (mcp, _) = EcadMcp::open(&path.to_string_lossy(), Options { write: true, ..Options::default() }).unwrap();
     (folder, mcp)
 }
 
@@ -44,7 +44,7 @@ fn demo_bytes() -> &'static [u8] {
         let tmp = tempfile::Builder::new().prefix("mcp-demo-built-").tempdir_in(kept).unwrap();
         let path = tmp.path().join("demo.ecadproj");
         // The same ids each time it is built: rows that tie are listed by id.
-        let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+        let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, ..Options::default() }).unwrap();
         demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
         let save_as = serde_json::json!({"path": path.to_string_lossy()});
         mcp.with_session(|s, _| s.execute("saveas", &save_as).map(drop)).unwrap().unwrap();

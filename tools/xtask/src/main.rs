@@ -67,6 +67,7 @@ mod pin_guards;
 mod readme;
 mod readme_shots;
 mod release;
+mod settings_guards;
 mod starter_guards;
 mod test_paths;
 mod types_guards;
@@ -235,6 +236,7 @@ fn layers() -> Result<(), String> {
     v.extend(engine_guards::violations(&meta)?);
     v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
+    v.extend(settings_guards::violations(&meta)?);
     v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);

@@ -10,13 +10,13 @@ use serde_json::{Value, json};
 use crate::mcp_contracts::{Client, TempDir};
 
 fn open(path: &str) -> Client {
-    Client::new(EcadMcp::open(path, Options { write: true, agent: None }).unwrap().0)
+    Client::new(EcadMcp::open(path, Options { write: true, ..Options::default() }).unwrap().0)
 }
 
 /// A file project: one coil (`-K01`, "Pump") and one loose wire, saved.
 fn project(dir: &TempDir, name: &str) -> (Client, String, String, String) {
     let path = dir.file(name);
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let coil = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["device"].as_str().unwrap().to_string();
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump"}));
     let w = c.wire_pp(json!({"points": [[100, 40], [160, 40]]}))["wire"].as_str().unwrap().to_string();
@@ -273,7 +273,7 @@ fn the_same_new_tag_on_both_sides_is_renumbered_and_tags_stay_unique() {
 fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
     let dir = TempDir::new("t020b-end");
     let path = dir.file("end.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
     let t: Vec<String> =
         placed["connection_points"].as_array().unwrap().iter().map(|t| t["connection_point"].as_str().unwrap().to_string()).collect();
@@ -328,7 +328,7 @@ fn a_line_end_attached_differently_on_both_sides_offers_main_or_branch() {
 fn a_branch_wire_attached_to_a_point_main_removed_offers_bring_back_or_leave_loose() {
     let dir = TempDir::new("t020b-bring");
     let path = dir.file("bring.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
     let coil = placed["device"].as_str().unwrap().to_string();
     let t0 = placed["connection_points"][0]["connection_point"].as_str().unwrap().to_string();
@@ -432,7 +432,7 @@ fn update_from_main_undo_and_redo_on_the_branch_and_save() {
     drop(c);
     // The file opens again (at a615fa54: "the file is damaged: the main branch's record is
     // inconsistent", because the redo's save marked main merged).
-    let reopened = EcadMcp::open(&path, Options { write: true, agent: None });
+    let reopened = EcadMcp::open(&path, Options { write: true, ..Options::default() });
     assert!(reopened.is_ok(), "reopen after redo of an update: {:?}", reopened.err());
     assert_eq!(statuses, ("open".to_string(), "open".to_string()), "an update never closes main (nor the branch)");
     let mut c = Client::new(reopened.unwrap().0);

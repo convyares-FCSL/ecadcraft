@@ -23,11 +23,11 @@ fn s(v: &Value) -> String {
 }
 
 fn create(path: &str) -> Client {
-    Client::new(EcadMcp::create(path, Options { write: true, agent: None }).unwrap())
+    Client::new(EcadMcp::create(path, Options { write: true, ..Options::default() }).unwrap())
 }
 
 fn open(path: &str) -> Client {
-    Client::new(EcadMcp::open(path, Options { write: true, agent: None }).unwrap().0)
+    Client::new(EcadMcp::open(path, Options { write: true, ..Options::default() }).unwrap().0)
 }
 
 fn own_id(v: &Value) -> String {

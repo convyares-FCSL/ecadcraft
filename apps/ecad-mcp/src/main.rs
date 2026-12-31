@@ -48,7 +48,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let settings = ecad_mcp::user_settings();
+    let settings = ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k));
+    options.settings = settings.clone();
     // What the person set in the window counts beside the roots, here and at every call.
     if let Some(p) = &project
         && let whole = ecad_engine::normalize(p).unwrap_or_else(|_| p.clone())
@@ -88,7 +89,7 @@ fn main() -> ExitCode {
         let open: ecad_mcp::Opener = if script.is_some() && project.is_none() {
             Box::new(move || Err(Refused::new(ErrorKind::Failed, format!("no ECAD window answers on 127.0.0.1:{port}, and no project was given"))))
         } else {
-            ecad_mcp::opener(project, create, write)
+            ecad_mcp::opener(project, create, write, settings.clone())
         };
         let mut server = match EcadMcp::connect(port, launch, open, options) {
             Ok(s) => s,

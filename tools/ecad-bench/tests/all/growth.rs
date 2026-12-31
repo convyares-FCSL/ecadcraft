@@ -30,7 +30,7 @@ impl Bench {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("growth.ecadproj");
         ecad_bench::container::write(&ecad_bench::generate(tier, Variant::Lean).unwrap(), &path).unwrap();
-        let (server, _) = EcadMcp::open(path.to_str().unwrap(), Options { write: true, agent: Some("bench".into()) }).unwrap();
+        let (server, _) = EcadMcp::open(path.to_str().unwrap(), Options { write: true, agent: Some("bench".into()), ..Options::default() }).unwrap();
         let mut b = Bench { server, _folder: folder };
         let page = b.read(|p| p.ledger.document().page_order()[0]);
         b.call("newpage", json!({"report": "Parts list"}), true);

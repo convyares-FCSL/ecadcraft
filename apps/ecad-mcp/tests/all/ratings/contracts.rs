@@ -31,7 +31,7 @@ fn rating_and_ratingtable_are_one_agent_transaction_and_refused_with_writes_off(
     let dir = TempDir::new("lane057");
     let path = dir.file("Ratings 057.ecadproj");
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let w = c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
         let conductor = w["wire"].as_str().unwrap().to_string();
         one_by_agent_then_undo(&mut c, "rating", json!({"wire": conductor, "basis": "manual", "manual": "10 A", "bundling": "0.8"}));

@@ -28,7 +28,7 @@ fn last_modified(c: &mut Client) -> (Author, Wire) {
 
 #[test]
 fn a_wires_values_set_through_mcp_record_one_modify_wire() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d", 72, Options { write: true, ..Options::default() }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
     let w = v["wire"].as_str().unwrap().to_string();
 
@@ -61,7 +61,7 @@ fn a_wires_values_set_through_mcp_record_one_modify_wire() {
 /// (`CreateWire`); with writes off it is refused and records nothing.
 #[test]
 fn wire_point_to_point_through_mcp_records_the_route_and_its_wire_as_the_agent() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-wire", 721, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-wire", 721, Options { write: true, ..Options::default() }).unwrap());
     let [a, b] = c.points_at(&[(0.0, 0.0), (60.0, 0.0)])[..] else { panic!("two points") };
     let before = c.log().len();
     let v = c.exec("wire", json!({"points": [[0, 0], [30, 0], [60, 0]]}));
@@ -103,7 +103,7 @@ fn wire_point_to_point_through_mcp_records_the_route_and_its_wire_as_the_agent()
 /// under `lines` and no conductor; with writes off it is refused.
 #[test]
 fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-slash", 722, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-slash", 722, Options { write: true, ..Options::default() }).unwrap());
     let [a] = c.points_at(&[(0.0, 0.0)])[..] else { panic!("one point") };
     let line = c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
     assert_eq!(line["wire"], Value::Null, "a line with a free end carries no wire: {line}");
@@ -142,7 +142,7 @@ fn cableslash_across_a_loose_line_puts_the_core_on_the_line() {
 /// not know is refused.
 #[test]
 fn number_by_through_mcp_renumbers_in_the_settings_edit_as_the_agent() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-number-by", 722, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-number-by", 722, Options { write: true, ..Options::default() }).unwrap());
     // Numbered as wires are drawn (new projects leave it off).
     c.exec("setdefault", json!({"key": "wiring.number_auto", "value": "yes"}));
     let _ = c.points_at(&[(0.0, 0.0), (30.0, 0.0), (60.0, 0.0)]);
@@ -200,7 +200,7 @@ fn last_cable(c: &mut Client) -> (Author, ecad_model::Cable) {
 #[test]
 fn a_cables_values_set_through_mcp_record_one_modify_cable() {
     use ecad_model::{CorePosition, Purpose};
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-cable", 723, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-cable", 723, Options { write: true, ..Options::default() }).unwrap());
     for x in [0, 10] {
         c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
     }
@@ -252,7 +252,7 @@ fn a_cables_values_set_through_mcp_record_one_modify_cable() {
 /// brings it back; a name that is no device is refused and records nothing.
 #[test]
 fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-protect", 723, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-protect", 723, Options { write: true, ..Options::default() }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
     let w = v["wire"].as_str().unwrap().to_string();
     let q = c.exec("place", json!({"symbol": "mcb1", "at": [200, 100]}))["device"].as_str().unwrap().to_string();
@@ -285,7 +285,7 @@ fn protected_by_through_mcp_is_the_device_and_deleting_it_clears_it() {
 /// `setprop cable_type` one `ModifyCable` writing `cable_type`, each by the agent.
 #[test]
 fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-types", 724, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-types", 724, Options { write: true, ..Options::default() }).unwrap());
     let v = c.wire_pp(json!({"points": [[0, 0], [50, 0]]}));
     let w = v["wire"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -328,7 +328,7 @@ fn wire_and_cable_types_set_through_mcp_record_typed_fields_as_the_agent() {
 /// a line, its dot drawn with the page).
 #[test]
 fn place_junction_through_mcp_is_refused_and_no_command_offers_one() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072d-junction", 724, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072d-junction", 724, Options { write: true, ..Options::default() }).unwrap());
     let before = c.log();
     let m = c.refused("execute", json!({"command": "place", "params": {"symbol": "junction", "at": [10, 10]}}));
     assert!(m.contains("No symbol \"junction\""), "{m}");

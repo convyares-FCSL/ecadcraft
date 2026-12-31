@@ -10,7 +10,7 @@ use crate::mcp_contracts::{AGENT, Client};
 
 #[test]
 fn setstyle_records_a_typed_wire_type() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072g", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072g", 72, Options { write: true, ..Options::default() }).unwrap());
     let before = c.log().len();
     let params = json!({"catalogue": "wire", "id": "panel", "fields": {"manufacturer": "Wire Works", "insulation": "XLPE"}});
     c.exec("setstyle", params.clone());
@@ -33,7 +33,7 @@ fn setstyle_records_a_typed_wire_type() {
 
 #[test]
 fn a_value_the_field_does_not_take_is_refused() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072g-bad", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072g-bad", 72, Options { write: true, ..Options::default() }).unwrap());
     let before = c.log().len();
     for fields in [json!({"insulation": "paper"}), json!({"size": "6"}), json!({"colours": "GN/YE"}), json!({"line_colour": "tartan"})] {
         c.refused("execute", json!({"command": "setstyle", "params": {"catalogue": "wire", "id": "panel", "fields": fields}}));
@@ -45,7 +45,7 @@ fn a_value_the_field_does_not_take_is_refused() {
 #[test]
 fn setstyle_records_a_cable_type_with_a_core_scheme() {
     use ecad_model::objects::styles::cable::CoreScheme;
-    let mut c = Client::new(EcadMcp::in_memory("lane072g-cable", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072g-cable", 72, Options { write: true, ..Options::default() }).unwrap());
     let params =
         json!({"catalogue": "cable", "new": true, "name": "Power 5G", "fields": {"cores": "5G", "size": "2.5", "core_scheme": "harmonised"}});
     c.exec("setstyle", params.clone());

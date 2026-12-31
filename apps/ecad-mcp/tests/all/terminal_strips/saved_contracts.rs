@@ -39,7 +39,7 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
     let dir = TempDir::new("t028 Schaltpl\u{e4}ne mit Leerzeichen");
     let path = dir.file("Klemmen -X01 (A).ecadproj");
     let (strip, cable, terms, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         for x in [100, 120, 140, 160] {
             c.wire_pp(json!({"points": [[x, 200], [x, 100]]}));
         }

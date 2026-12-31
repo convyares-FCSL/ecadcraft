@@ -11,7 +11,7 @@ use crate::mcp_contracts::{AGENT, Client};
 
 #[test]
 fn a_strip_page_by_the_agent_then_refused_with_writes_off() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp 046", 46, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp 046", 46, Options { write: true, ..Options::default() }).unwrap());
     let n = c.log().len();
     let v = c.exec("newpage", json!({"generated": "terminal_blocks", "style": "graphic"}));
     let page = PageId::from(u128::from_str_radix(v["page"].as_str().unwrap(), 16).unwrap());

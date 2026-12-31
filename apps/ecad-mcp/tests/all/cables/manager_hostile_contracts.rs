@@ -14,7 +14,7 @@ use crate::mcp_contracts::{Client, TempDir};
 
 fn writer(dir: &TempDir, name: &str) -> (Client, String) {
     let path = dir.file(name);
-    (Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap()), path)
+    (Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap()), path)
 }
 
 /// Why `m` is not plain, bounded words, if it is not.

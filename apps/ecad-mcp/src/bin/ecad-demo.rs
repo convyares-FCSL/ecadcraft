@@ -47,7 +47,7 @@ fn run() -> Result<(), String> {
     if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let mut mcp = EcadMcp::create(&path, Options { write: true, agent: Some(demo::AUTHOR.into()) })?;
+    let mut mcp = EcadMcp::create(&path, Options { write: true, agent: Some(demo::AUTHOR.into()), ..Options::default() })?;
     let n = demo::run(&mut mcp, demo::COMMANDS)?;
     let saved = mcp
         .handle(serde_json::json!({"jsonrpc": "2.0", "id": 9999, "method": "tools/call",

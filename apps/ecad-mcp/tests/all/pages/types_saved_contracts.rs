@@ -22,7 +22,7 @@ fn s(v: &Value) -> String {
 }
 
 fn create(path: &str) -> Client {
-    Client::new(EcadMcp::create(path, Options { write: true, agent: None }).unwrap())
+    Client::new(EcadMcp::create(path, Options { write: true, ..Options::default() }).unwrap())
 }
 
 /// The command recorded one transaction by the agent; `u` restores `before` exactly; redo.
