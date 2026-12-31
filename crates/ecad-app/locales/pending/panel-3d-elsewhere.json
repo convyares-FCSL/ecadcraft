@@ -1,0 +1,14 @@
+{
+  "en": {
+    "panels.update_3d.elsewhere": "In another place in 3D",
+    "panels.update_3d.elsewhere_means": "These stand somewhere else in 3D than here. Choose the place that is right."
+  },
+  "fr": {
+    "panels.update_3d.elsewhere": "À une autre position en 3D",
+    "panels.update_3d.elsewhere_means": "Ceux-ci ne sont pas à la même position en 3D qu'ici. Choisissez la bonne position."
+  },
+  "de": {
+    "panels.update_3d.elsewhere": "In 3D an einem anderen Platz",
+    "panels.update_3d.elsewhere_means": "Diese stehen in 3D an einem anderen Platz als hier. Wählen Sie den richtigen Platz."
+  }
+}

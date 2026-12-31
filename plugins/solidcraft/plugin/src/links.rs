@@ -41,7 +41,7 @@ use serde_json::{Value, json};
 use crate::design::{Built, Design, Place, Said, placement_of, rotation_text};
 use crate::entries::MAX_COMMANDS;
 use crate::facing::{self, NOT_TURNED, Rotation, Side};
-use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row};
+use crate::list::{self, Drawn, Lists, Mark, PART_ROW, RAIL_ROW, Row, Spread};
 use crate::location::{self, Location, Locations};
 use crate::pick::{self, Located, Pick};
 use crate::rails::{self, Rail};
@@ -245,7 +245,7 @@ fn read_all(host: &mut dyn Host, document: &Value, panel: &Value, within: Option
     let listed = host.run("component.list", &json!({"compact": true}))?;
     let mut parts: BTreeMap<i64, Part> = BTreeMap::new();
     let mut turns = BTreeMap::new();
-    for c in list(&listed["components"]) {
+    for c in crate::listed(&listed, "component.list", "components")? {
         let occurrences: Vec<(i64, i64)> =
             list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, o["parent"].as_i64().unwrap_or(0)))).collect();
         turns.extend(list(&c["occurrences"]).iter().filter_map(|o| Some((o["id"].as_i64()?, placement_of(o)))).filter(|(_, r)| *r != NOT_TURNED));
@@ -534,7 +534,11 @@ impl Links {
             Row::Part { id: w.id.clone(), mark, drawn: self.exported_as(w), name, parts: parts.iter().map(|p| p.name.clone()).collect(), side }
         };
         let is_fitted = |w: &&Wanted| w.role == Role::FittedPlate;
-        let runs = |(role, pieces): (Role, usize)| Row::Runs { id: role.word(), name: role.name(), parts: self.runs_of(role).len(), pieces };
+        let runs = |(role, pieces): (Role, usize)| {
+            let parts = self.runs_of(role);
+            let located = Spread::of(parts.iter().map(|p| p.location.side));
+            Row::Runs { id: role.word(), name: role.name(), parts: parts.len(), pieces, located }
+        };
         let own: Vec<&Wanted> = self.wanted.iter().filter(|w| w.role != Role::Device).collect();
         let (done, _, mark) = self.counted(&own);
         let heading = Row::Cabinet { mark, done, all: own.len() };
@@ -561,21 +565,22 @@ impl Links {
         for (name, mut of) in groups {
             of.sort_by(|a, b| in_order(a.name(), b.name()));
             let (is_open, (done, marks, mark)) = (open.contains(&name), self.counted(&of));
-            rows.push(Row::Group { name, is_open, mark, done, all: of.len() });
+            let side = |w: &Wanted| self.location_of(w).unwrap_or(Location::PLATE).side;
+            rows.push(Row::Group { name, is_open, mark, done, all: of.len(), located: Spread::of(of.iter().map(|w| side(w))) });
             let item = |(w, mark): (&&Wanted, Mark)| Row::Item {
                 id: w.id.clone(),
                 mark,
                 drawn: self.exported_as(w),
                 name: w.name().into(),
                 part_number: w.part_number.clone(),
-                side: self.location_of(w).unwrap_or(Location::PLATE).side,
+                side: side(w),
             };
             rows.extend(of.iter().zip(marks).filter(|_| is_open).map(item));
         }
         let strays = self.strays();
         if !strays.is_empty() {
             let is_open = open.contains(list::STRAYS);
-            rows.push(Row::Group { name: list::STRAYS.into(), is_open, mark: Mark::Half, done: 0, all: strays.len() });
+            rows.push(Row::Group { name: list::STRAYS.into(), is_open, mark: Mark::Half, done: 0, all: strays.len(), located: Spread::Nowhere });
             rows.extend(strays.into_iter().filter(|_| is_open).map(|p| Row::Stray { component: p.id, name: p.name.clone() }));
         }
         rows

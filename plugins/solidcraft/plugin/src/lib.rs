@@ -12,7 +12,7 @@
 //!   `auto-locate` measures them, and `auto-locate-with` is the same with the enclosure, the door and the plate picked first.
 //! - `show-inside-outside` changes over between the inside and the outside of the cabinet, of which one is seen at a time (`seen`).
 //! - The rails have a list of their own, by the names ECADCraft gives them (`rails`), to go to.
-//! - `make-box` makes a device with no part a box, the only shape the plugin makes (`boxes`).
+//! - `make-box` makes a device or a fitted plate with no part a box, the only shape the plugin makes (`boxes`).
 //! - `put-on-rail` seats a device on a rail with a sliding joint (`put_on_rail`), by the faces it remembers for its part number (`seats`).
 //! - `export` writes `<name>.panel-drawing.json`, which says where each part stands now and holds a view of each (`export`,
 //!   `panel_drawing`). `export-with` is the same with its questions answered. ECAD's `panelfrom3d` takes this file.
@@ -42,6 +42,7 @@ pub mod entries;
 pub mod exchange;
 mod export;
 pub mod facing;
+mod front;
 mod go;
 mod kept;
 pub mod links;
@@ -166,6 +167,33 @@ pub trait Host {
     fn cancelled(&mut self) -> bool;
 }
 
+/// The oldest SolidCraft the plugin runs in, as the manifest has it. SolidCraft itself refuses to install the plugin when it is older.
+const OLDEST_HOST: &str = "0.72.0";
+
+/// What to say when `what`, something of SolidCraft's interface, is not as this plugin knows it.
+pub(crate) fn unfit(what: &str) -> Error {
+    Error::Unsupported(format!(
+        "{what}: this SolidCraft and the ECAD plugin {} do not fit together. The plugin needs SolidCraft {OLDEST_HOST} or newer: update SolidCraft when it is older. When it is newer, its interface has changed: install the plugin of the newest ECADCraft",
+        env!("CARGO_PKG_VERSION")
+    ))
+}
+
+/// `e`, or [`unfit`] when SolidCraft does not have the command.
+fn of_interface(e: Error) -> Error {
+    match e {
+        Error::Command { command, reason } if reason.starts_with("unknown command") => unfit(&format!("SolidCraft has no command `{command}`")),
+        other => other,
+    }
+}
+
+/// The list `key` of the reply of `command`.
+///
+/// # Errors
+/// `unsupported` ([`unfit`]) for a reply without it.
+pub(crate) fn listed<'a>(reply: &'a Value, command: &str, key: &str) -> Result<&'a Vec<Value>, Error> {
+    reply[key].as_array().ok_or_else(|| unfit(&format!("the reply of SolidCraft's command `{command}` has no `{key}`")))
+}
+
 /// The plugin's manifest.
 pub const MANIFEST: &str = include_str!("../../package/plugin.json");
 
@@ -183,12 +211,12 @@ fn say(host: &mut dyn Host, message: &str) -> Result<(), Error> {
 pub fn fields(host: &mut dyn Host, entry: &str, values: &str) -> Result<String, Error> {
     let values = &serde_json::from_str(values).unwrap_or_default();
     let patches = match entry {
-        "location" => locate::now(host)?,
-        "auto-locate-with" => locate::asked(host)?,
-        "put-on-rail" => put_on_rail::present(host, values)?,
-        _ => serde_json::json!({}),
+        "location" => locate::now(host),
+        "auto-locate-with" => locate::asked(host),
+        "put-on-rail" => put_on_rail::present(host, values),
+        _ => Ok(serde_json::json!({})),
     };
-    Ok(patches.to_string())
+    patches.map(|p| p.to_string()).map_err(of_interface)
 }
 
 /// The entries after which the tags in 3D are put right, when they are on: those that read the list again, change what is assigned, move a part or
@@ -213,8 +241,13 @@ const RIGHTS_TAGS: [&str; 14] = [
 /// Run entry `entry` with its JSON parameters.
 ///
 /// # Errors
-/// `invalid-input` for an unknown entry or bad parameters; whatever the entry refuses, in words.
+/// `invalid-input` for an unknown entry or bad parameters; `unsupported` for a SolidCraft without a command the entry needs; whatever the
+/// entry refuses, in words.
 pub fn execute(host: &mut dyn Host, entry: &str, params: &str) -> Result<String, Error> {
+    ran(host, entry, params).map_err(of_interface)
+}
+
+fn ran(host: &mut dyn Host, entry: &str, params: &str) -> Result<String, Error> {
     let params: Value = if params.trim().is_empty() {
         Value::Object(Default::default())
     } else {

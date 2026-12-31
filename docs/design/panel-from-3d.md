@@ -101,7 +101,8 @@ one and undo ECAD's move.
 | Neither, or both to the same | Nothing |
 | 3D only | 3D's place is taken |
 | ECAD only | ECAD's place stays, and the closing line says so |
-| Both, or no point of agreement | Asked; preset ECAD's |
+| Both | Asked, as moved on both sides; preset ECAD's |
+| No point of agreement, as at the first update for a part that took no place from ECAD | Asked, as in another place in 3D, since nobody can say which side moved it; preset ECAD's |
 
 Lengths within 0.5 mm are the same, and ECAD's own number stays.
 
@@ -136,7 +137,7 @@ are those its picture is of, the room it takes on the page and in the checks is 
 | Used twice in 3D, or behind the door | Its footprint stays as it is; named |
 | A rail moved in 3D with a device on it that 3D does not have | The device goes with it; only across when the rail's length changed too |
 | Only an outline from the side is new | Taken without a question; the closing line says so (`2 devices: new outline from the side`) |
-| The same drawing again | `Nothing new from 3D`; the places ECAD kept are offered again, preset ECAD's |
+| The same drawing again | `Nothing new from 3D`; the places ECAD kept are offered again, as in another place in 3D, preset ECAD's |
 
 **Rails and off-centre devices.** A real device's centre is often far from its rail's centre line. The file names the rail and the
 place is taken as it is. A move along the rail keeps both the rail and the distance from its line.

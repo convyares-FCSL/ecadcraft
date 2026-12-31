@@ -455,7 +455,8 @@ impl App {
         let (is_on, is_one) = (self.simulation.is_on, things.len() == 1 && wires.is_empty());
         let read = self.circuit(|_, t| {
             let run = t.run();
-            let is_off = matches!(thing, Thing::Part(part) if is_on && is_one && run.why_off(part).is_some());
+            let has_no_supply = |thing| matches!(thing, Thing::Part(part) if run.why_off(part).is_some());
+            let is_off = is_on && is_one && (has_no_supply(thing) || !run.wrong_pulses(thing).is_empty());
             let now = if let Thing::Input(part, channel) = thing { run.forced_to(part, channel) } else { run.set_to(thing) };
             let typed = now.or_else(|| run.value(thing)?.is).map(words::number).unwrap_or_default();
             let mut offers: Vec<Vec<(Thing, Offer)>> = Vec::new();
@@ -537,12 +538,16 @@ impl App {
         }
     }
 
-    /// Why the device `thing` has no voltage.
+    /// Why the device `thing` has no voltage, or which wrong test pulse keeps it or an input of it off.
     fn why_off(&mut self, thing: Thing) -> Option<Reason> {
         let near = self.panel.active;
-        let Thing::Part(part) = thing else { return None };
         self.trial(|p, t| {
-            let (says, open) = match t.run().why_off(part)? {
+            let has_none = if let Thing::Part(part) = thing { t.run().why_off(part).map(|why| (part, why)) } else { None };
+            let Some((part, why)) = has_none else {
+                let wrong = t.run().wrong_pulses(thing).iter().map(|what| said(&what.sentence())).collect::<Vec<_>>().join("\n");
+                return (!wrong.is_empty()).then_some(Reason { says: wrong, open: Vec::new() });
+            };
+            let (says, open) = match why {
                 Why::NoSupply => (tr!("simulation.why.no_supply"), Vec::new()),
                 Why::FeedOpen { open } => (tr!("simulation.why.feed_open"), open),
                 Why::ReturnOpen { open } if open.is_empty() => (tr!("simulation.why.no_return"), open),

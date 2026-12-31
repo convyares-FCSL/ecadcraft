@@ -14,6 +14,9 @@
 //!   one can come through such a device, that device is the answer.
 //! - A supply that gives nothing is no pole. What hangs on it has no supply, and the supply itself can be asked why.
 //!
+//! - **A test pulse that is not the one expected** is why a safety relay, a slot's input or a drive is off with a voltage there
+//!   ([`Run::wrong_pulses`]).
+//!
 //! [`Circuit::not_known`]: super::super::model::Circuit::not_known
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -21,10 +24,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ecad_model::WireId;
 
 use super::super::gaps::{gaps, points_of};
-use super::super::model::{Kind, Part, Point, Transmitter, Volts, Wired};
+use super::super::model::{Kind, Part, Point, Thing, Transmitter, Volts, Wired};
 use super::super::solve::CLEAR_VOLTS;
 use super::parts::Standing;
-use super::{MainsPart, Run};
+use super::{MainsPart, Run, What};
 
 /// The most things said to be in the way.
 const MOST: usize = 5;
@@ -62,6 +65,32 @@ impl Why {
 }
 
 impl Run {
+    /// What is wrong at this moment with the test pulses that come to a safety relay, a drive, a slot of a PLC or one input of that. Of a safety
+    /// relay in fault, that too.
+    pub fn wrong_pulses(&self, thing: Thing) -> Vec<What> {
+        let (Thing::Part(part) | Thing::Input(part, _)) = thing else { return Vec::new() };
+        let of_it = |channel: u32| if let Thing::Input(_, own) = thing { own == channel } else { true };
+        match self.parts.get(part.0) {
+            Some(Standing::Card(card)) => card.wrong_pulses(&self.solution).filter(|(n, _)| of_it(*n)).map(|(_, what)| what).collect(),
+            Some(Standing::Safety(safety)) => safety.told_of_pulses(&self.solution),
+            Some(Standing::Drive(drive)) => drive.wrong_pulses(&self.solution),
+            Some(
+                Standing::Unknown
+                | Standing::Joined
+                | Standing::Switch { .. }
+                | Standing::Turns { .. }
+                | Standing::Sensor(_)
+                | Standing::Transmitter(_)
+                | Standing::Breaker(_)
+                | Standing::Coil(_)
+                | Standing::Supply(_)
+                | Standing::Load(_)
+                | Standing::Release(_),
+            )
+            | None => Vec::new(),
+        }
+    }
+
     /// Why a load, a coil, electronics or the input of a supply has no voltage. `None`: it has one, it stays as it was put without
     /// one, or it is nothing that draws a current.
     pub fn why_off(&self, device: Part) -> Option<Why> {

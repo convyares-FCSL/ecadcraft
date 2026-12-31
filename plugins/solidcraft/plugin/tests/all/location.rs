@@ -284,3 +284,25 @@ fn auto_locate_does_without_what_is_left_empty_and_refuses_a_part_that_is_someth
     let r = run(&mut h, "auto-locate-with", json!({})).unwrap();
     assert!(words(&r).contains("Located 2 devices") && words(&r).contains("enclosure is not assigned"), "{r}");
 }
+
+/// The gland plate lies in the opening of the bottom, flush with it, and reaches from one side wall to the other.
+#[test]
+fn auto_locate_finds_a_gland_plate_that_lies_in_the_opening_of_a_wall() {
+    let mut x = example_value();
+    x["fitted_plates"] = json!([fitted_plate(0x60, "gland", "bottom-outside", [300.0, 125.0], [600.0, 200.0])]);
+    let mut h = assigned(&sealed(x));
+    h.shift("Gland plate 1", [0.0, 0.0, 2.0]);
+    let r = auto_locate(&mut h);
+    assert_eq!(r["fitted_plates"], json!([{"name": "Gland plate 1", "located": "bottom-outside"}]), "{r}");
+}
+
+/// Nothing is measured in a cabinet that looks another way, as the plate and the door would be taken for each other's place.
+#[test]
+fn auto_locate_says_so_of_a_cabinet_that_does_not_face_the_front() {
+    let mut h = cabinet();
+    h.turn_all(2);
+    let before = h.stored.clone();
+    let r = auto_locate(&mut h);
+    assert!(words(&r).contains("Nothing was located") && words(&r).contains("the door looks to the back"), "{r}");
+    assert_eq!((&r["changed"], &h.stored), (&json!(false), &before));
+}

@@ -9,6 +9,7 @@
 //!   either side it is the stored supply side.
 //! - **With as good evidence at both** the drawing leaves it open, as with an arrow at one side and a terminal on the same potential at the other. The stored supply side is taken, or
 //!   what is drawn first where none is stored, and it is told ([`TakenFor::FedHere`]). What the potential is typed as fed by settles it.
+//!   An intake with no name behind a contact ([`front`](super::front)) is as good as one at the pole.
 //!   It is not told where it is drawn as such a pole is as a rule: a main switch, with nothing but the terminals ahead of it and the arrows of
 //!   the line behind it; and a feeder that goes out to terminals, of a line that comes in at another place.
 //! - **An arrow that leads to nothing** behind a pole, with terminals ahead of it, is hardly a supply that comes in: with nothing on the name it is
@@ -270,7 +271,9 @@ impl Potentials<'_, '_> {
             return (false, false);
         }
         if behind.best > ahead.best {
-            let could_be_ahead = ahead.best == Evidence::None && ahead.ends_nameless;
+            let by_contact =
+                |line: &PotentialDef| self.has_intake_by_contact(line, [a, b], |n| by_poles.beside.get(&n).map(Vec::as_slice).unwrap_or_default());
+            let could_be_ahead = ahead.best == Evidence::None && (ahead.ends_nameless || self.on(b).is_some_and(by_contact));
             return match behind.best {
                 Evidence::None | Evidence::OnSupplied | Evidence::ComesIn if could_be_ahead => (false, false),
                 Evidence::Supplied | Evidence::Sure if could_be_ahead => (false, ahead.has_load || behind.ends_named),

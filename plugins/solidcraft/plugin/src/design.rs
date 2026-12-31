@@ -237,7 +237,7 @@ fn named(host: &mut dyn Host, args: &Value) -> Result<BTreeSet<String>, Error> {
         (page["limit"], page["offset"]) = (json!(NAMED_AT_ONCE), json!(offset));
         let listed = host.run("inspect.measure", &page)?;
         offset += NAMED_AT_ONCE;
-        all.extend(listed["bodies"].as_array().into_iter().flatten().filter_map(|b| b["name"].as_str()).map(str::to_string));
+        all.extend(crate::listed(&listed, "inspect.measure", "bodies")?.iter().filter_map(|b| b["name"].as_str()).map(str::to_string));
         if listed["truncated"] != true {
             return Ok(all);
         }
@@ -263,7 +263,7 @@ pub(crate) fn measure(host: &mut dyn Host, bodies: Option<&[String]>) -> Result<
         }
         let measured = host.run("inspect.measure", &args)?;
         offset += MEASURED_AT_ONCE;
-        for b in measured["bodies"].as_array().into_iter().flatten() {
+        for b in crate::listed(&measured, "inspect.measure", "bodies")? {
             let Some((name, block)) = b["name"].as_str().and_then(|n| Some((n, box_of(n, &b["bbox"])?))) else { continue };
             let count = |key: &str| b["kernel"][key].as_u64().or(b[key].as_u64()).unwrap_or(0);
             let of = |v: &Value| v.as_f64().unwrap_or(0.0);
@@ -310,7 +310,8 @@ pub(crate) fn read_with(
     host: &mut dyn Host, enclosure: &str, locations: &Locations, said: Option<&Said>, choose: Option<Choose>,
 ) -> Result<Design, Error> {
     let list = host.run("component.list", &json!({"bodies": true}))?;
-    let comps: Vec<(i64, &Value)> = list["components"].as_array().into_iter().flatten().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
+    let comps: Vec<(i64, &Value)> =
+        crate::listed(&list, "component.list", "components")?.iter().filter_map(|c| Some((c["id"].as_i64()?, c))).collect();
     if comps.len() + 16 > MAX_COMMANDS {
         return Err(Error::Unsupported(format!(
             "this design has {} components and one run of the plugin may make {MAX_COMMANDS} commands",

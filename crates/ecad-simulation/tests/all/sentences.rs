@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use ecad_electrical::checks::{Fill, Sentence, Tongue, placeholders};
 use ecad_model::{PotentialId, Word};
 use ecad_simulation::model::{Part, Unknown};
+use ecad_simulation::pulses::{PulseAt, PulseName, WrongPulse};
 use ecad_simulation::read::{Supposed, TakenFor};
 use ecad_simulation::run::{Fault, Refused, State, Trip, What};
 use ecad_simulation::script::{Action, Check, Expect, Is, MOST_REPEATS, Measure, Outcome, Refusal, Runner, Script, Step, Wrong, WrongStep};
@@ -42,6 +43,8 @@ fn whats() -> Vec<What> {
         What::ChannelStayed { channel },
         What::FeedbackOpen,
         What::OutputSwapped,
+        What::InFault { resets: true },
+        What::InFault { resets: false },
         What::LoopBroken { channel, milliamps: Some(0.0) },
         What::LoopBroken { channel, milliamps: None },
         What::NoSignal { channel },
@@ -57,6 +60,11 @@ fn whats() -> Vec<What> {
     for channel in [None, Some(channel)] {
         out.extend([What::GoesNowhere { channel }, What::SignalShorted { channel }, What::NotDriven { channel, milliamps: 8.0, wanted: 12.0 }]);
     }
+    let [own, other] = [PulseName::new("T1", None), PulseName::new("T1", Some("-K5"))];
+    let wrong = [WrongPulse::Other(other.clone()), WrongPulse::OtherToo(other), WrongPulse::Supply, WrongPulse::WayBack, WrongPulse::NotGiven];
+    let at = [PulseAt::Input(3), PulseAt::Feedback, PulseAt::Reset, PulseAt::SafeStop, PulseAt::Enable, PulseAt::Direction];
+    let all = at.into_iter().flat_map(|at| wrong.iter().map(move |is| (at, is.clone())));
+    out.extend(all.chain([(PulseAt::Channel(2), WrongPulse::Supply)]).map(|(at, is)| What::WrongPulse { at, expects: own.clone(), is }));
     out
 }
 
@@ -165,7 +173,7 @@ fn unknowns() -> [Unknown; 13] {
 fn states() -> Vec<State> {
     let mut out: Vec<State> = [true, false].map(|forward| State::Turning { forward, speed: 0.5 }).to_vec();
     out.extend([State::Unknown, State::Joined, State::Off, State::On, State::Tripped, State::PulledIn, State::Lit, State::Working, State::Jammed]);
-    out.extend([State::Broken, State::At { position: 2 }, State::WaitsForReset, State::WaitsForFeedback, State::WaitsForChannel]);
+    out.extend([State::Broken, State::At { position: 2 }, State::WaitsForReset, State::WaitsForFeedback, State::WaitsForChannel, State::InFault]);
     out
 }
 
