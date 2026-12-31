@@ -182,7 +182,7 @@ ones is not offered: it would be a new kind of edit, not an undo.
 A refusal carries its kind. A refusal because the person was busy is worded in the past and leaves when the
 person finishes; any other stays until the agent's next accepted call or until the person dismisses it.
 
-The switch, the port and the cards are the same controls as on Settings ▸ Agent access, and work in
+The switch, the port and the cards are the same controls as on Settings ▸ Agent, and work in
 every state: off, available, connected, waiting, and under `--control`, where a new mode holds for this run
 (the file's mode is never written) and a new port is saved for the next start. Off is one click; On turns
 access on with what an agent may do, Read only unless the person chose the other card.

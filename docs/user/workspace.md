@@ -229,7 +229,7 @@ checks are Release ▸ Checks; the mark in a row's **Checks**, and a PLC slot's 
 ## Settings
 
 Settings is a place you visit, opened from **File** or the gear in the title bar. It is described in
-[Projects](projects.md#project-info-and-project-settings).
+[Projects](projects.md#the-pages-of-settings).
 
 ## Zoom
 

@@ -47,7 +47,7 @@ pub(crate) const MIN_PORT: u16 = 1024;
 /// Largest preference file read, in bytes; a larger one reads as Off.
 pub const MAX_FILE_BYTES: u64 = 16 * 1024;
 /// Said when the file cannot be used.
-pub const UNREADABLE: &str = "Agent access settings could not be read; agent access is off.";
+pub const UNREADABLE: &str = "Settings ▸ Agent could not be read: agent access is off, and an agent may use no folder.";
 
 /// Also read as Read only when typed.
 const READONLY: &str = "readonly";

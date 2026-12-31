@@ -115,7 +115,7 @@ Project values are not in the panel: they are in **Settings** (**File ▸ Settin
   functions and locations list, the defaults for new pages, and **Other properties** (free name and
   value pairs), with a picture of the title block. **Save** writes, **Cancel** writes nothing.
 - **The other pages of Settings**: sheets, texts and tags, wires, terminals, PLC, panels, lists and checks, each setting on one page
-  (see [projects.md](projects.md#project-info-and-project-settings)).
+  (see [projects.md](projects.md#the-pages-of-settings)).
 - **Revisions** (Release ▸ **Revisions**): see [releases.md](releases.md).
 
 ## User fields

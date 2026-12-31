@@ -113,7 +113,7 @@ project's stored font name is kept. A sign ECAD writes that the font lacks is dr
 has: an arrow as `>`, `cos φ` as `cos phi`. Text you draw on a page yourself is left as you wrote it.
 
 To change the font and each kind's height, bold and shown state in one step: **Settings ▸ Text
-and tags ▸ Texts**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
+and tags ▸ Text styles**. **Shown** takes a kind of text off every page, the wire labels too; the texts beside a symbol have their own list above
 the table. **OK** writes every change as one undoable step; Cancel or Esc writes
 nothing. A height outside 0.5–10 mm says `A text height is 0.5 to 10 mm.` and is not written.
 
@@ -309,7 +309,7 @@ Typed: `styles {"catalogue":"wire"}`, `setstyle {"catalogue":"wire","id":"panel"
 ## Project defaults on the pages of Settings
 
 Every default is on one page of Settings, beside the project's own values of the same subject
-([Projects](projects.md#project-info-and-project-settings)). Its line shows the value and where it comes from: **Built-in**,
+([Projects](projects.md#the-pages-of-settings)). Its line shows the value and where it comes from: **Built-in**,
 **Standard** or **This project**. A click on that opens Standard at the default, level by level; **Put back** takes the project's own value away.
 
 Turning off **Leading - on tags** rewrites every device and cable tag in one undoable step. Case

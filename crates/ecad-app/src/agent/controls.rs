@@ -55,7 +55,7 @@ pub const GO_ON: &str = "Let it go on";
 pub const STOP: &str = "Stop";
 pub const DISCONNECT: &str = "Disconnect";
 pub const OPEN_PANEL: &str = "Open the Agent panel";
-pub const SETTINGS: &str = "Agent access settings";
+pub const SETTINGS: &str = "Agent settings";
 /// The port entry's width: five digits and its frame.
 const PORT_WIDTH: f32 = 72.0;
 

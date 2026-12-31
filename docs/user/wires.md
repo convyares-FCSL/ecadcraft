@@ -156,7 +156,7 @@ comes back when the wire goes.
 - **Corners**: **No crossings** turns the wires inside each other; **Keep order** keeps the first wire on the left or on top, and the wires
   cross at the turn. **F** changes over while you draw, for the corners from there on.
 - **Potential**: a line for each wire ticked, with the colour and size its potential brings beside it. ECAD goes by the kind of each
-  potential and the order of the list in **Settings ▸ Potentials**, never by its name. Where one fits it is filled in. Where several
+  potential and the order of the list in **Wiring ▸ Potentials**, never by its name. Where one fits it is filled in. Where several
   fit, the line says how many: pick one, and the phases after it are filled in from there, in their order. Where the project has none, take
   **Add a new one…** and type its name: it is added with the wires, in the same step of undo. **None**, or a line you leave open, draws
   that wire without one. Control wires take the potential of what they meet.

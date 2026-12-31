@@ -23,7 +23,7 @@ The **Manage** tab lists every location and what is in its enclosure, in three p
   (`Placed`, `To place`, `Placed, no size`). **Search** finds any text in the rows; the buttons beside it, such as **Rails 2** and
   **To place 3**, leave only those rows. It has the room the other two leave; fold **Detail** to see more of it.
 
-A list with more rows than fit has a page bar, or scrolls, as [Long lists](projects.md#project-info-and-project-settings) says for every list.
+A list with more rows than fit has a page bar, or scrolls, as [Long lists](projects.md#the-pages-of-settings) says for every list.
 
 The ribbon has a group for each of the three, and a button acts on what is picked in its own list:
 

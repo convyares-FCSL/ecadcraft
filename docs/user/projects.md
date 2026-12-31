@@ -255,7 +255,7 @@ A **network drive** (a Windows share) can be used, but is not proved yet with tw
 elsewhere. What ECAD does when the drive goes away and comes back is in [Saving](saving.md), "When the file cannot be
 written".
 
-## Project info and project settings
+## The pages of Settings
 
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.

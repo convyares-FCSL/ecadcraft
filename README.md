@@ -62,7 +62,7 @@ and how: [What ECAD is for](docs/design/product.md).
   light, dark and full dark [themes](docs/user/drawing.md#themes). The guides are in the app, under Help.
 - [Saving](docs/user/saving.md) is automatic: there is no Save button, and a [recovery journal](docs/user/recovery.md) keeps the last changes through a crash.
   The compact file keeps the whole [history](docs/user/history.md), with undo, branches and merge.
-- The interface is in English, with [French and German](docs/user/projects.md#project-info-and-project-settings) as drafts no native speaker has checked.
+- The interface is in English, with [French and German](docs/user/projects.md#the-pages-of-settings) as drafts no native speaker has checked.
 - An AI agent can read a project and, when you allow it, draw in it. Its changes carry its name and can be undone as one
   session ([agent access](docs/user/agent-access.md)).
 

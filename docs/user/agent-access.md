@@ -140,7 +140,7 @@ state beside it, and one line under it says what it may do and since when (`Agen
 since 14:02`). It has the same three sections, which fold, in every state and at every width:
 
 - **Status**: the **Agent access** switch and **An agent may**: Read only or Change the drawing, one beside
-  the other. **Dismiss** for a finished session. **Agent access settings** opens the Settings page, where
+  the other. **Dismiss** for a finished session. **Agent settings** opens the Settings page, where
   what listens and the port are. With several agents connected, the panel shows the one in control; when it leaves, the panel shows another one still connected.
 - **Now**: **Take back control** or **Let it go on**, and **Stop** (it disconnects the agent), under one line, such as `Changing · #57 Wire W12`, `Waiting for you to finish WIRE`,
   `Idle since 14:05` or `claude-code finished at 14:20 · 12 changes`. With no agent connected it
