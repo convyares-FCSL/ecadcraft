@@ -322,9 +322,17 @@ pub(crate) fn check_limits(v: &Value) -> Result<(), FileError> {
 pub fn definition_hash(d: &m::Definition) -> Result<m::ContentHash, FileError> {
     let mut rec = records::Definition::from(d);
     rec.origin = None;
-    let v = serde_json::to_value(&rec).map_err(|e| FileError::json(&e))?;
-    let bytes = crate::canonical::canonical(&v)?;
-    Ok(m::ContentHash(chain::content_hash(&bytes)))
+    content_hash(&rec)
+}
+
+/// The content hash of `value`: SHA-256 over its canonical form ([`crate::canonical`]), so the order of its fields and how it is
+/// stored don't count.
+///
+/// # Errors
+/// A number without canonical form, or a type that JSON cannot say.
+pub fn content_hash<T: serde::Serialize>(value: &T) -> Result<m::ContentHash, FileError> {
+    let v = serde_json::to_value(value).map_err(|e| FileError::json(&e))?;
+    Ok(m::ContentHash(chain::content_hash(&crate::canonical::canonical(&v)?)))
 }
 
 #[cfg(test)]
