@@ -1,4 +1,4 @@
-//! User fields on the demo: named in Settings ▸ User fields, filled in on an object's panel and in its list, and a
+//! User fields on the demo: named in Settings ▸ Your own fields, filled in on an object's panel and in its list, and a
 //! column of the BOM once it is ticked.
 
 use serde_json::json;
@@ -14,7 +14,7 @@ use ecad_model::UserFieldNo as No;
 
 /// Name `field` in Settings.
 fn name(h: &mut H, field: &str, words: &str) {
-    h.state_mut().open_settings(Section::UserFields);
+    h.state_mut().open_settings(Section::Fields);
     h.run_steps(4);
     type_into(h, &format!("{}.{field}", user_fields::NAME), words);
     h.state_mut().close_settings();

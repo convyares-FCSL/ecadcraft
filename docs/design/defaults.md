@@ -26,7 +26,7 @@ worked out, not set.
 ## One entry per default, values in TOML
 
 - **The registry** (`ecad-model/src/registry/`) is the mechanism: an `Entry` has a stable key
-  (`text.tag.height`, never renamed once released), words for the Standards screen, a kind with its
+  (`text.tag.height`, never renamed once released), words for the Standard page, a kind with its
   range (length, number, choice, switch, text, parsed text, style), the levels that may override it,
   and where the project level is stored.
 - **Each crate declares the entries it knows**, with their built-in values in its own data set:

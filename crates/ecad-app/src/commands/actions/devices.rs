@@ -141,11 +141,11 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("linkdevices", "the Device panel's Linked devices, Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     // The inspector's Location and Function rows, and
-    // Settings ▸ Project info's Functions and locations card.
+    // Settings ▸ Project's Functions and locations card.
     ("setlocation", "Inspector ▸ Device: Location rows"),
     ("conflicts", "The prompt strip's conflict list: Move and Leave"),
     ("setfunction", "Inspector ▸ Device: Function row"),
-    ("designations", "Settings ▸ Project info: Functions and locations"),
+    ("designations", "Settings ▸ Project: Functions and locations"),
     ("designationadd", "Devices ▸ Structure: Add, and an entry's menu"),
     ("designationedit", "Devices ▸ Structure: a tag or description cell"),
     ("designationmerge", "Devices ▸ Structure: Merge into"),

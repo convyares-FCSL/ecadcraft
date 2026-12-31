@@ -220,7 +220,7 @@ impl Field {
         }
     }
 
-    /// Its words on the Standards screen and in `defaults`.
+    /// Its words on the Standard page and in `defaults`.
     pub fn label(self) -> &'static str {
         match self {
             Field::Prefix => "Tag prefix",

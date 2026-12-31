@@ -68,7 +68,7 @@ it does not change that time; changing something in it does.
   is in. The star and the picture stay. An open project is closed for it and opens again. ECAD refuses a name that is taken, a project
   that is open in another window, and one with work that is not in its file yet: open that one first. The
   [daily copies](recovery.md#daily-copies) made under the old name are not offered for the new one.
-- **Project properties** opens the project at **Settings ▸ Project info**: its title, number, customer and the rest.
+- **Project properties** opens the project at **Settings ▸ Project**: its title, number, customer and the rest.
 - **Use as template** starts a new project from it ([Use as template](#use-as-template)).
 - **A right-click** on a row has these too.
 - **The star** keeps a project at the top. Fifty projects are listed; when there are more, the oldest without a star goes.
@@ -141,7 +141,7 @@ and **Settings**.
 
 | Item | Does |
 | --- | --- |
-| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Projects and copies**. **Starts from**: an empty project, a sample, or a project of yours used [as template](#use-as-template). **Standard**, for an empty one: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). **Drawings in** is the language printed on the pages ([Drawing language](pages.md#drawing-language)): English, German or French, or the one that comes with the other project's standard, the sample or the template. It has nothing to do with the language ECAD is shown in. **Project number**, and under **More** the customer, site, company, drawing number and **Drawn by**, go into the title block; each can be left blank and typed later in **Settings ▸ Project info**, and **Drawn by** is of the first revision, in Release ▸ Revisions. An open project is closed first, as **Close project** does |
+| **New project** | Asks a **Name** and a **Folder**, then makes the project and its file there, *name*`.ecadproj`, on **Create** or Enter in the name. Left as the dialog offers it, the project gets its file at the first change ([Saving](saving.md#a-new-project)). A name that is taken gets a number (`Panel 2.ecadproj`); the folder offered is the one in **Settings ▸ Folders and copies**. **Starts from**: an empty project, a sample, or a project of yours used [as template](#use-as-template). **Standard**, for an empty one: the built-in IEC, or a copy of another project's standard (pick its `.ecadproj` file; the copy is the new project's first change, and brings the company's incoming supply with it: [Wires](wires.md), "The potentials table"). **Drawings in** is the language printed on the pages ([Drawing language](pages.md#drawing-language)): English, German or French, or the one that comes with the other project's standard, the sample or the template. It has nothing to do with the language ECAD is shown in. **Project number**, and under **More** the customer, site, company, drawing number and **Drawn by**, go into the title block; each can be left blank and typed later in **Settings ▸ Project**, and **Drawn by** is of the first revision, in Release ▸ Revisions. An open project is closed first, as **Close project** does |
 | **Open project…** | Shows the system's Open dialog; the open project stays open until you choose a file, and is then closed first. **Cancel** keeps it. The file is read in the background: Home says **Opening** and its name until it is open, and the window stays responsive |
 | **Save As…** | Shows the system's Save dialog (it can make a new folder and asks before replacing a file) and makes the new file while you go on drawing. The bottom bar says **Copying to** and the name, then **Saved as** and the name; from then on you are in the new file. What you draw while it copies goes into the new file; the old one stays as it was when you chose Save As. See [Saving](saving.md), "A copy" |
 | **Use as template** | Asks for a new project that starts from the open one ([Use as template](#use-as-template)) |
@@ -168,7 +168,7 @@ missing, and a name with another ending is refused in words. In its **Open proje
 open it, or type another folder (ending in `\` or `/`) to list that one.
 `~/` and `~\` mean your home folder (on Windows your user profile). New projects go in
 **ECADCraft in your Documents folder** on every system, and the first project made there creates it.
-**Settings ▸ Projects and copies ▸ New projects** sets another folder, for this computer. While that one is not there, for
+**Settings ▸ Folders and copies ▸ New projects** sets another folder, for this computer. While that one is not there, for
 example with its drive away, New project asks for a folder. No other missing folder is created: saving into one fails with a message and
 writes nothing. On Windows, names Windows reserves (`CON`, `NUL`, `COM1`…) and drive-relative
 paths such as `C:demo` are refused.
@@ -262,72 +262,67 @@ written".
 The **File** menu has one entry for each place: **Settings** holds the project's facts and settings, and
 the revisions are in **Release ▸ Revisions** and in History.
 
-- **Settings ▸ Everyday**: the few settings changed in the first week. The project's title, number, customer, company, standard
-  and paper size; the digits, case and leading `-` of its tags; what a wire number counts, which wires get a label, and whether wires
-  are numbered as they are drawn; and for this computer the folder for new projects, the language and the theme. Each is the same
-  setting as on its own page below: **OK** writes the project's, a default and this computer's apply at once.
-- **Settings ▸ Project info**: project title, project number, drawing number, customer, site, company and status, the
-  default function and location, and other properties. At the top is a picture of the title block of the page shown
-  ([Title blocks](pages.md#title-blocks)). It also holds the project's list of functions and locations
-  ([Locations](locations.md)). **Save** and **Cancel** at the foot.
-- **Topic pages**: each holds what an engineer looks for under its word, the project's own rows first (**OK** writes
-  what changed as one step, **Cancel** writes nothing; both stay at the foot) and then the topic's **Defaults**, each
-  with its value, where it comes from (built-in, standard, project) and **Reset**. A default applies on its own, as in
-  Standards; a choice is picked and a switch flipped, any other value is typed and set with **Apply** or Enter (a long
-  list of fields is typed in Standards). **Where it comes from** opens Standards at that default's chain: Standards
-  keeps every default in one place. A default that one of the project's own rows sets is not among the topic's **Defaults** as
-  well; to go back to the standard's value for it, use **Reset** in Standards.
-  - **Sheet and frame:** the sheet size and grid (see [Pages](pages.md)), the cover and how pages print;
-  - **Page types** and **Text styles** ([Styles](styles.md));
-  - **Tags and numbering:** digits, upper case or as typed, the leading `-`, each symbol's prefix
-    ([Devices](devices.md#tag-settings)), **Provisional tags until Finalise** ([Devices](devices.md#provisional-tags))
-    and the page number step;
-  - **References and contacts:** the reference style, where contact tables go, and reference arrows;
-  - **Wires and cables:** colour spelling, label height, which wires get a label, and wire numbers per net or per wire
-    ([Wires](wires.md#wire-settings));
-  - **Terminals and connectors:** the project's strip defaults: what each accessory and terminal type is bought as
-    (Manufacturer, Manufacturer Part No, Supplier, Supplier Part No, Description; a strip's own field wins), the jumper bar length and
-    markers per card for a strip without its own ([Terminal strips](terminal-strips.md#accessories)); each box
-    writes when you leave it, Esc puts it back; then its defaults;
-  - **Parts list**, **PLC** and **Panel, power and ratings:** their defaults;
-  - **Revisions:** the revision scheme, the pending-change marker, the revision columns and how printed dates read
-    ([Releases](releases.md)).
-- **File ▸ Settings**, the gear in the title bar and the standard's name in the bottom bar open Settings itself. Settings is a floating panel
-  over the workspace, the same size and frame as Home, with the workspace dimmed behind it; Esc (in a text box, the
-  first Esc leaves the box) or **Back to Draw** leaves it, with the workspace, page and selection as they were. Its list has **Everyday**, and under
-  **Advanced**, which folds, five folding groups,
-  each heading with its count of pages: **Project** (Project info, Standards, [User fields](properties.md#user-fields), Agent access), **Drawing** (Sheet and
-  frame, Page types, Text styles, Tags and numbering, References and contacts), **Content** (Wires and cables,
-  Terminals and connectors, Parts list, PLC, Panel, power and ratings), **Release** (Revisions, Checks:
-  [required fields](checks.md#required-fields)) and **This computer** (Appearance, Projects and copies, Shortcuts). Only the open page's
-  group is unfolded; a heading clicked unfolds it, or folds it. By keyboard: Up and Down move between the rows shown,
-  Right or Enter unfolds a heading and Right again goes to its first page, Enter opens a page, Left goes back to the
-  heading and folds it, then goes on to Advanced.
-- **Search settings**, at the top of the list, finds every setting by its words, whichever part of the list is open: the pages, the
-  project's own rows, the tables of Standards and every default. A click, or Enter for the first, opens its page; a default is ready to type in.
-- The symbol sources are in Library ▸ Symbols and the potentials in Wiring ▸ Potentials. In Project
-  info, **People and approval** is folded until it is clicked: nothing in it works yet.
-- Settings opens at **Everyday** the first time and then where you left it, with Advanced folded or not as it was, also after ECAD
-  is started again. **Settings ▸ Appearance ▸ Settings opens** can make it open at Everyday every time (`ui.settingsopens
-  everyday|last` in the Text panel's Commands tab does the same; kept for this computer). With no project open, Everyday shows this
-  computer's settings, and Settings opens there if the page used last is one of the project.
-- **Settings ▸ Shortcuts** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
+**File ▸ Settings**, the gear in the title bar and the standard's name in the bottom bar open Settings: a floating panel over the
+workspace, the same size and frame as Home, with the workspace dimmed behind it. Esc (in a text box, the first Esc leaves the box) or
+**Back to Draw** leaves it, with the workspace, page and selection as they were. It opens at the page you left, also after ECAD is
+started again: at **Project** the first time, and at **Look** when no project is open and that page is one of the project.
+
+Its list has two halves, and each setting is on one page:
+
+| This project, saved in its file | What it holds |
+| --- | --- |
+| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties, the logo, a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the list of functions and locations ([Locations](locations.md)) |
+| **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults ([Styles](styles.md)) |
+| **Sheets** | Frame, paper, columns and rows, references and contact tables, page types and the cover ([Pages](pages.md)) |
+| **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
+| **Wires and cables** | Colours, labels and numbers, and what cables print ([Wires](wires.md#wire-settings)) |
+| **Terminals and connectors** | What strips, their pages and connectors take unless one sets its own ([Terminal strips](terminal-strips.md#accessories)) |
+| **PLC** | Slots, channels and addresses ([PLC](plc.md)) |
+| **Panel and power** | Enclosures, heat, the current a wire may carry and volt drop ([Power](power.md)) |
+| **Lists and release** | Revisions and dates, the parts list, report tables and what a print starts with ([Releases](releases.md)) |
+| **Checks** | Which checks run, and the [required fields](checks.md#required-fields) |
+| **Your own fields** | The names of the [user fields](properties.md#user-fields) |
+
+| This computer, yours in every project | What it holds |
+| --- | --- |
+| **Look** | Language, themes, long lists and auto-collapse |
+| **Drawing** | Join in line, the question after a cable, connection points, tool cards and the grid |
+| **Folders and copies** | Where projects, their daily copies and the 3D link are kept |
+| **Agent** | What an agent may do ([Agent access](agent-access.md)) |
+| **Keys** | Every key, and how to change it |
+
+By keyboard: Up and Down move through the list, Enter opens a page.
+
+- **A line** has a setting's name and what it changes at the left, its value beside that, and where the value comes from: **Built-in**,
+  **Standard** or **This project**. A default is written as you change it: a choice when it is picked, a switch when it is flipped, a
+  typed value when you leave its box or press Enter (Esc puts it back). Each is one step to undo. **Put back** takes the project's
+  own value away; a click on where it comes from opens Standard at that default.
+- **The project's own values** (the paper, columns and rows, the look of references, tags and texts, wire colours, the revision scheme and the details on
+  **Project**) wait for **OK** or **Save** at the foot, which writes what changed; **Cancel** writes nothing.
+- **Fine measures** are at the foot of a page, folded under **More** and **Sizes**. A table of styles opens from its line
+  ([Styles](styles.md#style-catalogues)).
+- **Search settings**, at the top of the list, finds a setting by its name, what it changes or its key. A click, or Enter for the first, opens its page
+  at that line; a default is ready to type in.
+- What is set where it is used is not in the list: the watermark, the print date and which clouds print are in **Publish**, and the potentials and
+  wire types in **Wiring**. The symbol sources are in **Library ▸ Symbols**.
+- On **Project**, **People and approval** is folded until it is clicked: nothing in it works yet.
+- **Settings ▸ Keys** lists every key, grouped: name, its key caps, and **Change**, **Add** (a second key) and
   **Reset**; a key that cannot change says **Fixed**. **Restore this page's defaults**, above the list, gives every key its default again, and
   **Undo** beside it takes that back until you change a key or close ECAD. The changes are kept for this computer in `keys.json` in the settings
   folder, which you can edit too.
-- **Settings ▸ Projects and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
+- **Settings ▸ Folders and copies** has the number of days a project's [daily copies](recovery.md#daily-copies) are kept
   and their folder, the folder for new projects and [the folder for the 3D link](panel-3d.md#the-folder-for-the-3d-link), for this computer.
-- **Settings ▸ Appearance ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
+- **Settings ▸ Look ▸ Lists ▸ Long lists** (`ui.longlists pages|scroll`, kept for this computer): **Pages** (the
   default) shows as many rows as fit with a page bar under them (`‹ 1 2 3 ›`, "Page 2 of 5"); PgUp and PgDn turn a
   page while the pointer is over the list, the arrows still move the selection a row at a time, and a selection or search
   that lands on another page turns to it, as does a row you go to from elsewhere. **Scroll** shows one scrolling column. It applies to every list; printed pages
   are not affected.
-- **Settings ▸ Standards**: pick a default and the right side shows it as Properties does: its name, what it
+- **Settings ▸ Standard**: pick a default and the right side shows it as Properties does: its name, what it
   is, and where its value comes from, level by level.
-- **Settings ▸ Appearance ▸ Placing symbols** has **Join in line** and **Longest wire joined in line**: how far a symbol you place looks
-  for free connection points to be wired to ([Wires](wires.md)). **Ask about a cable as it is drawn** there turns the questions of
+- **Settings ▸ Drawing** has **Join in line** and **Up to**: how far a symbol you place looks
+  for free connection points to be wired to ([Wires](wires.md)). **Ask after a cable is drawn** there turns the questions of
   the tool card on a new cable on and off ([Cables](cables.md#make-a-cable-with-a-slash)).
-- **Settings ▸ Appearance ▸ Interface language** picks the language of the whole interface: Auto (this
+- **Settings ▸ Look ▸ Interface language** picks the language of the whole interface: Auto (this
   computer's language when ECAD has it, else English), English, Français or Deutsch. It changes at once, with
   no restart, and the project is not touched: what it prints follows its own
   [drawing language](pages.md#drawing-language). `ui.language auto|en|fr|de` in the Text panel's Commands tab does

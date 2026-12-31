@@ -180,7 +180,7 @@ fn look_check_wire_types() {
         h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::LIGHT);
         h.run_steps(8);
         let _ = shot(&h, &deltas, &out.join(format!("light-{w}.png")));
-        h.state_mut().open_standards(None);
+        h.state_mut().open_standard(None);
         h.run_steps(8);
         let _ = shot(&h, &deltas, &out.join(format!("standards-{w}.png")));
     }

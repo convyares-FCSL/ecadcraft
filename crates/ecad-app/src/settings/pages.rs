@@ -1,4 +1,4 @@
-//! Settings ▸ Page types: the page type table and the selected type's right panel.
+//! Settings ▸ Sheets ▸ Page types: the page type table and the selected type's right panel.
 //!
 //! Every control writes one `setstyle {catalogue: "page", …}`: one transaction, one `u`. Read only
 //! (a revision open, writes off, an agent writing) disables every control.
@@ -31,8 +31,6 @@ const ZONES_W: f32 = 48.0;
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const TABLE: &str = "ecad.settings.pages.table";
 pub const ADD: &str = "ecad.settings.pages.add";
-/// The header line.
-pub(crate) const ABOUT: &str = "Each page type brings its own sheet. New page asks which type.";
 /// Under the table.
 pub(crate) const LIBRARY_NOTE: &str = "Frames and title blocks are made in Library ▸ Title blocks.";
 /// Under Position in the right panel.
@@ -266,7 +264,7 @@ enum Do {
     Reset(StyleRef),
 }
 
-/// Settings ▸ Page types: the type table and its right panel.
+/// Settings ▸ Sheets ▸ Page types: the type table and its right panel.
 pub fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(crate::settings::project::NO_PROJECT));

@@ -63,7 +63,8 @@ that form lives in the feature's `interact` module and commits through the JSON 
 | --- | --- |
 | A command's definition: `Request`, `Reply` | `ecad-electrical/src/commands/request.rs` |
 | The `Generic` trait, `Cx`, `Outcome`, `Pages`, `Access`, `Io`, `State` | `ecad-electrical/src/commands/run.rs` |
-| Reading parameters, the refusal wording, the schema and the parameters text (`parse`, `schema`, `help`) | `ecad-electrical/src/commands/input.rs` |
+| Reading parameters, the refusal wording and the parameters text (`parse`, `help`) | `ecad-electrical/src/commands/parameters.rs`, by the path `commands::input` |
+| The kinds a parameter can have (`Point`, `Bounded`, `Said`, `nullable`) and the schema | `ecad-electrical/src/commands/input.rs` |
 | A feature's generic commands | `ecad-electrical/src/<feature>/commands.rs` or `commands/`, beside the rules they call; `simulate` in `ecad-simulation/src/command.rs` |
 | The runner (`Entry`, `run`) | `ecad-engine/src/generic.rs` |
 | The registry: `GENERIC`, `specs`, `typed_commands`, `help_of`, `schema_of`, `reply_schema_of`; `call` | `ecad-engine/src/commands/mod.rs` |

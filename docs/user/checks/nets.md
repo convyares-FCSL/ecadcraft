@@ -379,7 +379,7 @@ prefix, no colour and no supply.
 
 **To put it right.** **Finalise** in the row opens **Finalise numbering**.
 
-**Settings.** **Provisional tags until Finalise**, in **Settings ▸ Tags and numbering**.
+**Settings.** **Provisional tags**, in **Settings ▸ Text and tags**.
 
 ## Wires of several colours drawn in one (too many dashes on the page)
 
@@ -397,7 +397,7 @@ such lines: 25 000.
 
 **To put it right.** Spread the page's circuits over two pages, or draw the wire type in one colour.
 
-**Settings.** **Line colour** of a wire type, in **Settings ▸ Standards**.
+**Settings.** **Line colour** of a wire type, in **Wiring ▸ Wire types**.
 
 ## Wire type not found; drawn without one
 
@@ -413,7 +413,7 @@ still set to it: a row for each. Or 24V names it, with 40 wires: one row.
 
 **To put it right.** Pick another type for the wire or the potential, or put the type back.
 
-**Settings.** None of its own. The types are in **Settings ▸ Standards**.
+**Settings.** None of its own. The types are in **Wiring ▸ Wire types**.
 
 ## Wire smaller than the minimum size of its potential
 
@@ -460,7 +460,7 @@ part's sizes were typed wrong, correct them.
 **Settings.** **Wire sizes it takes** of a terminal's part, in the strip's Properties or in **Settings**; of a ferrule, `wiresize`
 ([Styles](../styles.md)).
 
-## Wire length not set (set an allowance in Standards)
+## Wire length not set (set an allowance in its wire type)
 
 **What it means.** The BOM lists a wire by the metre, and wires with no length typed are not in its metres: too little
 is ordered.
@@ -472,7 +472,7 @@ wire with no length) is not set. One row for each type.
 out, and types with no manufacturer part number.
 
 **Fine.** The type's allowance is 1.5 m, and ten wires of it with no length: 10 × 1.5 = 15 m in the BOM. **Not fine.**
-No allowance: `Wire length not set for Blue 1.0 (set an allowance in Standards)`, and 0 m.
+No allowance: `Wire length not set for Blue 1.0 (set an allowance in its wire type)`, and 0 m.
 
 **To put it right.** The row opens the wire types. Set the allowance, or leave the type out of the BOM.
 

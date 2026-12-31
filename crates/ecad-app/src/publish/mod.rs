@@ -124,7 +124,7 @@ pub enum GroupBy {
     None,
     #[default]
     Folder,
-    /// The page type (Settings ▸ Page types).
+    /// The page type (Settings ▸ Sheets ▸ Page types).
     Type,
 }
 
@@ -1095,9 +1095,6 @@ impl App {
                                 worded = field.show(ui).lost_focus();
                             }
                         }
-                        kv(ui, tr!("commands.tools.numbering"), &mut |ui| {
-                            ui.label(egui::RichText::new(tr!("publish.book")).color(c32(s.text_2)));
-                        });
                     },
                 );
                 if set {

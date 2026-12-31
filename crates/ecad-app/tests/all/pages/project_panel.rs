@@ -124,26 +124,19 @@ pub(crate) fn project_menu(h: &mut Harness<'static, App>, label: &str) {
     brought(h, ecad_app::shell::title_bar::FILE_MENU, label);
 }
 
-/// Settings opened from the File menu, at `section`: its group's heading unfolds it first when it is folded.
+/// Settings opened from the File menu, at `section`.
 pub(crate) fn settings_at(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
-    use crate::common::ById;
     project_menu(h, ecad_app::shell::SETTINGS);
-    if section.group().is_some() && h.query_by_id(ecad_app::settings::Group::Project.name()).is_none() {
-        click(h, ecad_app::settings::ADVANCED);
-    }
-    if h.query_by_id(section.name()).is_none() {
-        click(h, section.group().expect("a page under Advanced").name());
-    }
     click(h, section.name());
 }
 
-/// Settings ▸ Project info.
+/// Settings ▸ Project.
 pub(crate) fn project_info(h: &mut Harness<'static, App>) {
     settings_at(h, ecad_app::settings::Section::Project);
     h.run_steps(2);
 }
 
-/// Settings at topic page `section`, with the project's own rows (the project settings copy) filled.
+/// Settings at page `section`, with the project's own rows (the project settings copy) filled.
 pub(crate) fn project_settings(h: &mut Harness<'static, App>, section: ecad_app::settings::Section) {
     settings_at(h, section);
     h.run_steps(2);
@@ -897,7 +890,7 @@ fn the_project_menu_screenshot() {
     h.run_steps(3);
     take(&h, &deltas, "project-menu.png");
     // One entry each: Settings holds Project info and the project's settings; History (the Rev pill) and
-    // Settings ▸ Versions and backups the revisions.
+    // Release ▸ Revisions has the revisions.
     for gone in ["Project info", "Project settings", "Revisions"] {
         assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }

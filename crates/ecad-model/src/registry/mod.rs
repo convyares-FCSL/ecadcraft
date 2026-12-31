@@ -35,9 +35,9 @@ pub struct Entry {
     /// Stable key, also the stored property key: `"text.tag.height"`. Lower case, dot-separated,
     /// first part the area (`text`, `wire`, `print`, `symbol`). Never renamed once released.
     pub key: &'static str,
-    /// Words for the Standards screen and `defaults`: `"Tag height"`.
+    /// Words for the Standard page and `defaults`: `"Tag height"`.
     pub label: &'static str,
-    /// Group heading on the Standards screen: `"Text"`, `"Wire labels"`…
+    /// Group heading on the Standard page: `"Text"`, `"Wire labels"`…
     pub group: &'static str,
     pub kind: Kind,
     /// Its built-in value, read from the data files on first use ([`Entry::builtin`]):

@@ -105,11 +105,11 @@ fn auto_follows_the_computer_between_the_defaults_while_ecad_runs() {
 /// The stable id of a theme's picture in Settings is this and the theme's word; its two buttons add `.light` and `.dark`.
 const THEMES: &str = "ecad.settings.themes.";
 
-/// Settings ▸ Appearance open in a window `width` wide.
+/// Settings ▸ Look open in a window `width` wide.
 fn in_settings(width: f32, deltas: Option<crate::canvas::mouse::Deltas>) -> Harness<'static, App> {
     let mut h = common::built(Opts::new().size(width, 1080.0).clipped().deltas(deltas).app(new_app()));
     h.run_steps(3);
-    h.state_mut().open_settings(ecad_app::settings::Section::Display);
+    h.state_mut().open_settings(ecad_app::settings::Section::Look);
     h.run_steps(4);
     h
 }
@@ -133,7 +133,7 @@ fn settings_shows_every_theme_and_a_click_on_its_picture_only_tries_it() {
             assert!(h.query_by_id(&format!("{THEMES}{}{end}", theme.word())).is_some(), "{theme:?}{end}");
         }
         let [picture, light] = ["", ".light"].map(|end| h.get_by_id(&format!("{THEMES}{}{end}", theme.word())).rect());
-        let next = h.get_by_label("Placing symbols").rect();
+        let next = h.get_by_label("Lists").rect();
         assert!(picture.bottom() < light.top() && light.bottom() < next.top(), "the buttons of {theme:?} are under its picture, on the card");
     }
     assert_eq!(use_now(&h), Some("dark"));

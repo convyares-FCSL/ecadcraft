@@ -6,7 +6,7 @@ use super::place_from_list_on_the_demo::{contacts, empty_page, named};
 use crate::canvas::mouse::{Deltas, doc, head, shot};
 use crate::common::ById;
 use crate::plc::counts_on_the_demo::H;
-use ecad_app::settings::{Section, topic};
+use ecad_app::settings::{Section, lines, page};
 use ecad_app::shell::cards::Card;
 use ecad_electrical::references::devices::parse::rows_listed;
 use ecad_model::objects::devices::TableRows;
@@ -69,14 +69,13 @@ fn the_symbol_card_chooses_which_contacts_the_table_lists() {
 fn the_projects_choice_is_with_where_the_tables_go() {
     let deltas: Deltas = std::sync::Arc::default();
     let (_t, mut h) = crate::plc::counts_on_the_demo::demo(deltas.clone());
-    let value = format!("{}.print.contact_table_rows", topic::VALUE);
-    h.state_mut().open_settings(Section::References);
-    h.run_steps(4);
-    assert!(h.query_by_id(&value).is_some());
+    // It is the line under the one that says where they go.
+    let of_sheets: Vec<_> = lines::of(Section::Sheets).collect();
+    let at = of_sheets.iter().position(|l| l.holds("print.contact_table_rows")).unwrap();
+    assert_eq!(of_sheets[at - 1].own, Some(lines::Own::ContactTable));
+    crate::common::open_setting(&mut h, "print.contact_table_rows");
+    assert!(h.query_by_id(&format!("{}.print.contact_table_rows", page::VALUE)).is_some());
     if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS").map(std::path::PathBuf::from) {
         shot(&h, &deltas, &dir.join("contact-rows-settings.png"));
     }
-    h.state_mut().open_settings(Section::Sheet);
-    h.run_steps(4);
-    assert!(h.query_by_id(&value).is_none(), "in one place only");
 }

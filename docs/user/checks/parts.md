@@ -129,7 +129,7 @@ terminal strip, whose terminals have their part by their type.
 
 **Fine.** -K01 with a Manufacturer Part No. **Not fine.** -K01 with none: the row names it.
 
-**To put it right.** **Type its part…** opens the object where its part is typed. For a gland, **Go to Standards** opens the gland types: the
+**To put it right.** **Type its part…** opens the object where its part is typed. For a gland, **Open in Settings** opens the gland types: the
 part is the type's. If it is not bought on this job, clear **Include in BOM**.
 
 **Settings.** None of its own.

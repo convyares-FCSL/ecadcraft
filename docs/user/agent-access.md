@@ -27,7 +27,7 @@ that opened read-only (for example, one open in another window). With writes off
 `save` is refused and nothing is recorded.
 
 **Live**: the ECAD window decides, in the Agent panel (click the agent icon) or in **Settings ▸
-Agent access** (**File ▸ Settings**). Both have the same controls, and they work in
+Agent** (**File ▸ Settings**). Both have the same controls, and they work in
 every state, with or without an agent connected:
 
 - **Agent access**: a switch. Off (the default) is one click: nothing listens and no agent can
@@ -68,7 +68,7 @@ While an agent changes the project it has **control** and you look on. The title
 - With several agents, one has control at a time; the others can read. An agent whose project another one has changed is told
   once to read it again.
 
-You can give the key another shortcut in **Settings ▸ Shortcuts**.
+You can give the key another shortcut in **Settings ▸ Keys**.
 
 ## While you work
 

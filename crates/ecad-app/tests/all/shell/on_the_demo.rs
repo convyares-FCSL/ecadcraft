@@ -527,16 +527,12 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     words(&mut h, "");
     assert!(has(&mut h, "DRAFT"), "emptied, it has its own word again");
 
-    use ecad_app::settings::{Section, topic};
-    h.state_mut().open_settings(Section::Sheet);
-    h.run_steps(4);
-    let row = |h: &H, key: &str| crate::common::ById::query_by_id(h, &format!("{}.{key}", topic::VALUE)).is_some();
-    assert!(row(&h, "print.current_clouds"), "Sheet and frame shows its other defaults");
-    h.state_mut().open_settings(Section::Standards);
+    // What Publish asks for stands nowhere in Settings.
+    h.state_mut().open_standard(None);
     h.run_steps(4);
     for key in ["print.draft", "print.draft_text", "print.date"] {
-        assert!(!row(&h, key) && !topic::entries(Section::Sheet).any(|e| e.key == key), "{key} is not on Sheet and frame");
-        assert_eq!(h.state().settings.standards.defaults.key_of(key), None, "{key} is not in Standards");
+        assert!(ecad_app::settings::lines::place(key).is_none(), "{key} is on no page");
+        assert_eq!(h.state().settings.standards.defaults.key_of(key), None, "{key} is not in the full list");
     }
 }
 

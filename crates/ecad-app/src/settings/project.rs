@@ -1,4 +1,4 @@
-//! Settings ▸ Project info and Settings ▸ Text styles: the Project info copy laid out as cards, and the text
+//! Settings ▸ Project and Settings ▸ Text and tags: the Project info copy laid out as cards, and the text
 //! styles table. Their copy is the app's `project_props`, filled from `projectprops {}` when the
 //! section is shown; Save (OK) writes the changed fields as before (one transaction per line) and
 //! closes Settings, Cancel writes nothing.
@@ -64,7 +64,7 @@ fn grey(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(ecad_widgets::color(ecad_widgets::SHELL.text_2))
 }
 
-/// Settings ▸ Project info.
+/// Settings ▸ Project.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
         ecad_widgets::prim::read_value(ui, crate::text::label(NO_PROJECT));
@@ -231,7 +231,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     tr!("settings.project.defaults_for_this_project"),
                     |_| {},
                     |ui| {
-                        row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheet_and_frame"))));
+                        row(ui, tr!("inspector.page.sheet"), |ui| ui.label(grey(tr!("settings.project.set_in_sheets"))));
                     },
                 );
             });

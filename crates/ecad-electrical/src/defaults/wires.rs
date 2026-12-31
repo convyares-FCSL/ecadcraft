@@ -72,7 +72,7 @@ pub fn set_spacing(doc: &ecad_model::Document) -> f64 {
 /// The label rule words, as registered.
 const LABEL_RULES: &[&str] = <ecad_model::connectivity::wiring::LabelRule as ecad_model::Word>::WORDS;
 
-/// The keys of the wire-label settings (the Standards screen's Wire labels group): how labels
+/// The keys of the wire-label settings (the Standard page's Wire labels group): how labels
 /// write colours, which wires get one and the shortest labelled wire. A wire's Properties lists
 /// them with its own values.
 pub fn wire_label_keys() -> [&'static str; 11] {

@@ -16,7 +16,7 @@ From the left:
   [Agent access](agent-access.md#who-has-control)); the agent icon, whose colour and mark say the state of agent access; click it (or F10) to open or
   close the Agent panel ([Agent access](agent-access.md)). Then the sun or moon, which switches between
   your default light and dark [themes](drawing.md#themes), **Settings**, and **?**,
-  whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Shortcuts), **What's new** and
+  whose menu has **Help (F1)** (the guides), **Keyboard shortcuts** (Settings ▸ Keys), **What's new** and
   **About ECAD** (both on Home), **Report a problem…** ([Quick start](quick-start.md#reporting-a-problem)) and the build (`v0.3.3 · build 1a2b3c4d5`).
 - On Windows and Linux the top bar is the window's own title bar: minimize, maximize and close are at its right end, dragging its free part
   moves the window, and a double click there maximizes or restores it. The window is resized from any side or corner. A tiling desktop on
@@ -61,7 +61,7 @@ header; its header or its "…" menu closes it. **View ▸ Panels** turns panels
 other column or anywhere over the page; double-click the grip to send it home. Where each card sits is
 remembered. Drag the inner edge of a side's cards to make them wider or narrower. See [The panels](panels.md).
 
-- **Auto-collapse** (on by default, Settings ▸ Appearance): opening a card folds the other cards in the same
+- **Auto-collapse** (on by default, Settings ▸ Look): opening a card folds the other cards in the same
   column, whichever cards you put there. A card floating over the page folds nothing.
 - **Pin** (the pin in a card's header, or its "…" menu): a pinned card stays open when another opens. The
   panels at the right start closed, showing their headers, except the pinned ones.
@@ -119,7 +119,7 @@ The project's checks are on Release ▸ **Checks**; the bottom bar's checks coun
 - **The toggles** left of the view: **Grid**, **Snap**, **Ortho** and **Points** (every connection point's ring),
   lit while on, as in View ▸ Display; and **Join in line**, which wires a symbol you place to the free points it faces
   ([Wires](wires.md)).
-- **The view** at the right: the standard (opens Settings ▸ Standards), the sheet size, the
+- **The view** at the right: the standard (opens Settings ▸ Standard), the sheet size, the
   [theme](drawing.md#themes) (Auto, Light, Dark or Full dark), **Fit**, zoom out, the zoom % (click it to type a zoom) and zoom in.
 - **Moving it:** drag the grip at its left up or down: it docks at the bottom or under the ribbon, or stays
   where you leave it; Esc during the drag puts it back, and a double-click sends it to the bottom. From the

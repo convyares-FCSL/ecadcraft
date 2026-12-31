@@ -16,6 +16,7 @@ use std::io::{Cursor, Write as _};
 use zip::write::SimpleFileOptions;
 
 use crate::error::CmdError;
+pub use crate::lists::sheet::{Sheet, Value};
 
 /// The most Excel takes: rows of a sheet, characters of a cell, characters of a sheet's name.
 const MAX_ROWS: usize = 1_048_576;
@@ -31,22 +32,6 @@ const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
 /// The cell formats of [`styles`]: a heading, and text that stays text when it is edited.
 const HEADING: usize = 1;
 const TEXT: usize = 2;
-
-/// A cell.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Value {
-    Text(String),
-    /// A number and its unit; no unit is empty.
-    Number(f64, &'static str),
-}
-
-/// A list.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Sheet {
-    pub name: String,
-    pub headings: Vec<String>,
-    pub rows: Vec<Vec<Value>>,
-}
 
 /// The workbook of `sheets`, in their order.
 ///

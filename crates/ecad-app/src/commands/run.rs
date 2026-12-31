@@ -615,7 +615,7 @@ impl App {
                     r.invalidate();
                 }
             }
-            A::OpenStandards(word) => self.open_standards_at(word),
+            A::OpenStandards(word) => self.open_catalogue(word),
             A::RatingFix(f) => self.rating_fix(f),
             A::CoreFix(f, k) => self.core_fix(f, k),
             A::CableFix(f, k) => self.cable_fix(f, k),

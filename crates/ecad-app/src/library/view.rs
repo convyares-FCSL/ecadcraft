@@ -205,7 +205,7 @@ impl App {
                 }
                 details::Act::Standards(key) => {
                     let k = self.library.builder.as_ref().map(|b| b.draft.key.trim().to_string()).unwrap_or_default();
-                    self.open_standards(Some(&format!("symbol.{k}.{key}")));
+                    self.open_standard(Some(&format!("symbol.{k}.{key}")));
                 }
             }
         }

@@ -15,7 +15,7 @@ impl App {
             // Project info, or Sheet and frame for the project's settings.
             let section = match popout {
                 crate::settings::sheets::Popout::Info => settings::Section::Project,
-                crate::settings::sheets::Popout::Settings => settings::Section::Sheet,
+                crate::settings::sheets::Popout::Settings => settings::Section::Sheets,
             };
             self.open_settings(section);
         }

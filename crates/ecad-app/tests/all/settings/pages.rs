@@ -1,17 +1,16 @@
-//! In the app, Settings ▸ Pages and sheets writes
+//! In the app, Settings ▸ Sheets writes
 //! one `setstyle` per control and lists the six types; the page well's + adds a typed page after
 //! the open one, Esc writes nothing, and Panel layout asks the location.
 //!
 //! Page settings in the app, headless (egui_kittest) at 1920 × 1080.
 //! New page from the page well on page 101 has Schematic chosen and adds 102 right after it; Esc writes
-//! nothing; Panel layout asks the location and adds a location's page once; Settings ▸ Pages and sheets writes one `setstyle` per control,
+//! nothing; Panel layout asks the location and adds a location's page once; Settings ▸ Sheets writes one `setstyle` per control,
 //! and read-only disables every control; the Book's Renumber pages and a folder's Start number are named.
 
 use crate::common::{self, ById, key, run};
 use crate::pages::new_page_on_the_demo::{create, pick};
 use crate::pages::project_panel::{active, build, click, doc, head, new_app, ok};
 use ecad_app::pages::new_page;
-use ecad_app::settings::Section;
 use ecad_app::settings::pages;
 use ecad_app::shell::app::App;
 use ecad_electrical::styles::page as ptype;
@@ -25,7 +24,7 @@ use serde_json::json;
 fn pages_and_sheets_lists_the_types_and_each_control_writes_one_setstyle() {
     let mut h = build(new_app(), None);
     h.set_size(eframe::egui::vec2(1920.0, 1080.0));
-    h.state_mut().open_settings(Section::PageTypes);
+    h.state_mut().open_page_types();
     h.run_steps(4);
     for id in ["front", "schematic", "network", "singleline", "panel", "report", "plain"] {
         assert!(h.query_by_id(&format!("ecad.settings.pages.row.{id}")).is_some(), "{id}");
@@ -88,7 +87,7 @@ fn new_page_from_the_page_well_adds_a_typed_page_after_the_open_one() {
 }
 
 /// A pump station project's cover, with screenshots (when `$ECAD_TESTER_SHOTS` is set) of the cover, the cover with
-/// its notes in the table editor, and Settings ▸ Pages and sheets with Panel layout selected.
+/// its notes in the table editor, and Settings ▸ Sheets with Panel layout selected.
 #[test]
 fn the_cover_and_its_page_tab_with_screenshots() {
     use crate::pages::project_panel::{Deltas, take};
@@ -202,8 +201,8 @@ fn the_cover_and_its_page_tab_with_screenshots() {
     click(&mut h, "ecad.page.block.structure_tags");
     assert_eq!(head(&mut h), before + 3);
     ok(&mut h, "u");
-    // Settings ▸ Pages and sheets with Panel layout selected.
-    h.state_mut().open_settings(Section::PageTypes);
+    // Settings ▸ Sheets with Panel layout selected.
+    h.state_mut().open_page_types();
     h.run_steps(6);
     take(&h, &deltas, "054-pages-and-sheets.png");
 }
@@ -305,12 +304,12 @@ fn panel_layout_in_new_page_adds_a_locations_page_once() {
     assert_eq!(shown, (ecad_app::shell::Workspace::Draw, false, Some(page)), "opened in Draw");
 }
 
-/// Each control of Settings ▸ Pages and sheets writes one `setstyle`: the Zones toggle
+/// Each control of Settings ▸ Sheets writes one `setstyle`: the Zones toggle
 /// and the Position segment of Schematic; the Pages count reads the types index.
 #[test]
 fn each_page_settings_control_writes_one_setstyle() {
     let mut h = shell();
-    h.state_mut().open_settings(Section::PageTypes);
+    h.state_mut().open_page_types();
     h.run_steps(4);
     assert!(has(&h, "ecad.settings.pages.table"));
     // Every element name of the page types table; the missing ones are reported together at the end.
@@ -345,7 +344,7 @@ fn read_only_disables_every_page_settings_control() {
     run(&mut h, "revision", json!({"description": "first", "drawn": "T"}));
     run(&mut h, "issuerevision", json!({}));
     run(&mut h, "openrevision", json!({"rev": "1"}));
-    h.state_mut().open_settings(Section::PageTypes);
+    h.state_mut().open_page_types();
     h.run_steps(4);
     for col in ["sheet", "zones", "titleblock"] {
         assert!(disabled(&h, &format!("ecad.settings.pages.{col}.schematic")), "{col} disabled while read only");

@@ -285,7 +285,7 @@ impl Layer {
         }
     }
 
-    /// The badge the Standards screen shows.
+    /// The badge the Standard page shows.
     pub fn badge(self) -> &'static str {
         match self {
             Layer::Builtin => "Built in",

@@ -484,7 +484,7 @@ fn child_samples() {
     assert!(wire(&mut h, 200.0).unwrap_err().contains("This is a sample"));
     h.state_mut().step_page(true);
     h.run_steps(3);
-    h.state_mut().open_settings(Section::Projects);
+    h.state_mut().open_settings(Section::Folders);
     h.run_steps(3);
     h.state_mut().shell.settings_open = false;
     h.run_steps(3);

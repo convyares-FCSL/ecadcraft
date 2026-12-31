@@ -104,3 +104,22 @@ fn a_variable_that_comes_while_the_program_runs_is_used_without_a_break() {
     assert_eq!((plc.value("GVL.start"), session.latest().left_out.len()), (Some(Value::Bool(true)), 0));
     assert_eq!(plc.connected_to().len(), 1);
 }
+
+#[test]
+fn a_round_under_way_does_not_speak_for_the_plan_that_comes_after_it() {
+    let time = FakeTime::new();
+    let plc = plc(&time);
+    let session = session(&plc, &time, Sending::Everything);
+    assert!(time.at_rest());
+    plc.hold();
+    assert!(time.let_go() && plc.is_holding());
+    session.pause();
+    let level_read = vec![Channel::new("GVL.level", ValueType::Int)];
+    session.resume(Plan::new(Vec::new(), level_read, TIMING, Sending::Everything).unwrap());
+    assert_eq!(session.latest().standing, Standing::Connecting);
+    plc.release();
+    assert!(time.at_rest());
+    let latest = session.latest();
+    let names: Vec<&str> = latest.values.iter().map(|given| given.name.as_str()).collect();
+    assert_eq!((latest.standing, latest.rounds, names), (Standing::Working, 1, vec!["GVL.level"]));
+}

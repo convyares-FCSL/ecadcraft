@@ -457,7 +457,7 @@ fn child_pictures_of_the_ticks() {
         h.get_by_id(&ecad_app::inspector::section_name("page-texts")).click();
         take(&mut h, "page");
         h.state_mut().settings.inspector.folded = Default::default();
-        for (section, name) in [(ecad_app::settings::Section::TextStyles, "settings"), (ecad_app::settings::Section::References, "contacts")] {
+        for (section, name) in [(ecad_app::settings::Section::Text, "settings"), (ecad_app::settings::Section::Sheets, "contacts")] {
             crate::pages::project_panel::project_settings(&mut h, section);
             take(&mut h, name);
             h.state_mut().close_settings();

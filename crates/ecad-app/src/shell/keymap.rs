@@ -2,7 +2,7 @@
 //!
 //! A **binding** is a stable id (`search`, `workspace.3`, `tool.wire`) with one or more **chords** (a key with
 //! Ctrl, Shift and Alt as needed). [`TABLE`] lists every binding the shell reads, with its default chords; the
-//! keys, the key caps in menus and Settings ▸ Shortcuts all read it, so a key is named once. A person's changes
+//! keys, the key caps in menus and Settings ▸ Keys all read it, so a key is named once. A person's changes
 //! are kept as a program setting for this computer, in `keys.json` of the settings folder:
 //!
 //! ```json
