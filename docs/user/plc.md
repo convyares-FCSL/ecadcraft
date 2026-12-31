@@ -448,7 +448,7 @@ marked. No value is read or written here: for that see [Your own PLC program](si
 2. **Connect** matches the names that are clear: a channel with no variable, or with one the program does not have, gets the one that is like its
    description. All channels of the project are looked at, drawn or not. A line says how many, and which: **Undo** takes all of them back in one step, and
    **Show** goes to them one after the other.
-3. The line over the panels says how the names stand: `Connected: 124 names`, `3 of 9 channels are not in the PLC`. The 9 are the channels that have a
+3. The line over the panels says how the names stand: `Connected`, `124 names`, `3 of 9 channels are not in the PLC`. The 9 are the channels that have a
    variable. It also counts variables of the wrong type, as a digital channel takes `BOOL` or `BIT` and an analogue one a number, and those that are a constant.
 4. Such a name is orange in the list. Point at it to read why. **Match names** in the line goes to the next one and opens its list.
 5. Click a **PLC variable**, or the arrow beside it. The free variables that fit come first, the likeliest on top. Those that another channel has are grey,

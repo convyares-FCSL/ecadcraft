@@ -94,7 +94,7 @@ impl Rig {
 
     /// Waits until the names of the PLC are there and looked up. Both are done on threads of their own.
     fn connected(&mut self) {
-        let is_told = |rig: &Rig| rig.says("Connected: ") && (rig.says("in the PLC.") || rig.says("No channel has a PLC variable yet."));
+        let is_told = |rig: &Rig| rig.says(" names \u{b7} ") && (rig.says("in the PLC.") || rig.says("No channel has a PLC variable yet."));
         for _ in 0..500 {
             if is_told(self) {
                 return self.s.wait(4);
@@ -127,7 +127,7 @@ fn one_connection_is_shared_by_the_plc_workspace_and_simulation() {
     assert!(rig.s.h.query_by_id(ALLOW).is_none() && rig.s.h.query_by_id(GO_LIVE).is_none() && !rig.says("Switch the real I/O off"));
     rig.close();
     rig.connect_here();
-    assert!(rig.s.h.state().is_plc_connected() && rig.says("Connected: 13 names"));
+    assert!(rig.s.h.state().is_plc_connected() && rig.says("13 names"));
     assert!(rig.ribbon_button("Disconnect").is_some() && rig.ribbon_button("Connect").is_none());
     assert!(rig.plc.written().is_empty() && rig.plc.read_count() == 0, "no value goes over");
 
@@ -135,19 +135,19 @@ fn one_connection_is_shared_by_the_plc_workspace_and_simulation() {
         rig.workspace(workspace);
         assert!(rig.s.h.state().is_plc_connected(), "{workspace:?}");
     }
-    assert!(rig.says("PLC connected, not live"));
+    assert!(rig.says("Not live, so no values go over"));
     rig.run(PlcLinkRun::Disconnect);
     rig.workspace(Workspace::Plc);
-    assert!(rig.ribbon_button("Connect").is_some() && !rig.says("Connected: "));
+    assert!(rig.ribbon_button("Connect").is_some() && !rig.says("13 names"));
     // And the other way round.
     rig.workspace(Workspace::Simulation);
     rig.run(PlcLinkRun::Connect);
     rig.workspace(Workspace::Plc);
     rig.connected();
-    assert!(rig.says("Connected: 13 names"));
+    assert!(rig.says("13 names"));
     rig.ribbon("Disconnect");
     rig.workspace(Workspace::Simulation);
-    assert!(!rig.s.h.state().is_plc_connected() && rig.says("PLC not connected"));
+    assert!(!rig.s.h.state().is_plc_connected() && rig.says("Not connected"));
 }
 
 #[test]
@@ -217,9 +217,7 @@ fn a_name_the_plc_does_not_have_is_marked_in_words_and_is_no_check() {
     rig.connected();
     // Q0.1 "Alarm" has no name that is clearly its own, so it stays as it is.
     assert_eq!(head(&mut rig.s.h), before);
-    assert!(
-        rig.says("Connected: 15 names") && rig.says("1 of 11 channels is not in the PLC.") && rig.says("1 channel has a variable of the wrong type.")
-    );
+    assert!(rig.says("15 names") && rig.says("1 of 11 channels is not in the PLC.") && rig.says("1 channel has a variable of the wrong type."));
     let (says, field) = rig.listed("Q0.1");
     assert!(says.contains("The PLC has no such variable."), "{says}");
     rig.s.hover(field);
@@ -285,7 +283,7 @@ fn live_ends_with_the_simulation_and_no_name_changes_while_it_lasts() {
     assert_eq!(head(&mut rig.s.h), before);
     rig.workspace(Workspace::Plc);
     assert!(!rig.s.h.state().is_plc_live() && !rig.s.h.state().is_simulating() && rig.s.h.state().is_plc_connected());
-    assert!(rig.says("Connected: 13 names") && rig.says("The last values stay."));
+    assert!(rig.says("13 names") && rig.says("The last values stay"));
     let (_, field) = rig.listed("Q0.1");
     rig.click_at(field);
     rig.s.wait(8);
@@ -295,7 +293,7 @@ fn live_ends_with_the_simulation_and_no_name_changes_while_it_lasts() {
     rig.ribbon("Disconnect");
     rig.settles("GVL_IO.diMotorBreakerOn", Value::Bool(false));
     rig.s.wait(2);
-    assert!(rig.says("Its inputs are 0 again."));
+    assert!(rig.says("Its inputs are 0 again"));
 }
 
 #[test]

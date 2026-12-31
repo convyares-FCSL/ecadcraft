@@ -26,7 +26,7 @@ fn the_pump_of_the_demo_starts_holds_and_stops_by_clicks_on_the_page() {
     assert!(!s.h.state().is_simulating(), "entering starts nothing");
     s.h.get_by_label("Run").click();
     s.wait(1);
-    s.h.get_by_label("Fed with 400/230 V 3~ 50 Hz: the drawing does not say it");
+    s.h.get_by_label("Fed with 400/230 V 3~ 50 Hz");
     s.press_ribbon(SimulationRun::AllOn);
 
     s.click(START);
@@ -74,8 +74,7 @@ fn the_pump_of_the_demo_starts_holds_and_stops_by_clicks_on_the_page() {
     let power = page_named(&mut s, "Motor starter");
     s.act("-Q11", Act::Trip);
     s.wait(1);
-    // In the line, and said to a screen reader.
-    assert!(s.h.get_all_by_label("-Q11  tripped by hand").next().is_some());
+    assert!(s.h.get_all_by_label("Tripped").next().is_some() && s.h.query_all_by_label_contains("tripped by hand").next().is_some());
     s.h.get_by_label("Go to").click();
     s.wait(1);
     assert_eq!(active(&mut s.h), Some(power));
@@ -142,20 +141,20 @@ fn a_right_click_near_an_edge_opens_the_list_and_does_nothing() {
 }
 
 #[test]
-fn the_line_says_how_fast_it_really_goes_while_the_computer_cannot_keep_up() {
+fn the_tile_says_how_fast_it_really_goes_while_the_computer_cannot_keep_up() {
     let mut s = Stage::new(Theme::DARK);
     s.enter();
     s.run_fed();
     s.lag(WHOLE);
-    let says = |s: &Stage, words: &str| s.h.query_all_by_label_contains(words).count() > 0;
-    assert!(!says(&s, "keep up"));
+    let says = |s: &Stage, words: &str| s.count(words) > 0;
+    assert!(!says(&s, "Can't keep up"));
     // Five milliseconds of each hundred.
     s.lag(Duration::ZERO);
-    assert!(says(&s, "×0.05 of ×1: this computer can't keep up"));
+    assert!(says(&s, "×0.05 of ×1"));
     s.lag(WHOLE);
-    assert!(!says(&s, "keep up"), "it is back");
+    assert!(!says(&s, "Can't keep up"), "it is back");
     s.lag(Duration::ZERO);
     s.press_ribbon(SimulationRun::Pause);
     s.h.run_steps(2);
-    assert!(!says(&s, "keep up"), "a paused one does not lag");
+    assert!(!says(&s, "Can't keep up"), "a paused one does not lag");
 }

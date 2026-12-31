@@ -3,10 +3,11 @@
 //! # Semantics
 //! - A person picks how long it is from a list, types it, or turns the wheel over the lines. It is kept for the project
 //!   ([`super::lists::View::graph_time`]).
-//! - **All** is from the start of the trial to now, and grows with it. There is nothing before it, so a drag does nothing then.
-//! - It runs along with now until a drag or the wheel moves it back. Then it stands, and the graph says how far it is behind.
-//! - The wheel keeps the time under the pointer in its place, as far as the trial goes: it shows nothing before the start, and nothing more
-//!   after now than there was.
+//! - **All** is from the start of the trial to now, and grows with it. A drag makes the time it showed one that stays as long.
+//! - It runs along with now until a drag moves it back. Then it stands, and the graph says how far it is behind.
+//! - While the circuit runs and the graph runs along, the wheel changes how much is shown and stays at now.
+//! - Else the wheel keeps the time under the pointer in its place, as far as the trial goes: it shows nothing before the start, and nothing
+//!   more after now than there was. That can move it back too.
 
 use ecad_engine::simulation::graph::point_ms;
 use ecad_text_macros::tr;
@@ -227,14 +228,17 @@ impl Time {
 
     /// Moves it back by `ms` from `ends`, or on where that is less than 0.
     pub(super) fn drag(&mut self, ms: f64, ends: [f64; 2], now: f64) {
-        match self.shown {
-            TimeShown::All => {}
-            TimeShown::Ms(span) => self.stand((ends[1] - ms).max(span), ends[1], now),
-        }
+        let span = match self.shown {
+            TimeShown::All => (ends[1] - ends[0]).clamp(*TIMES.start(), *TIMES.end()),
+            TimeShown::Ms(span) => span,
+        };
+        self.shown = TimeShown::Ms(span);
+        self.stand((ends[1] - ms).max(span), ends[1], now);
     }
 
-    /// Shows `times` as much time as in `ends`, with `at` in its place, or now where that is still to come. Whether that is another time.
-    pub(super) fn turn(&mut self, times: f64, at: f64, [from, to]: [f64; 2], now: f64) -> bool {
+    /// Shows `times` as much time as in `ends`. Where it runs along with a circuit that runs (`is_running`) it goes on to, else `at` stays in its
+    /// place, or now where that is still to come. Whether that is another time.
+    pub(super) fn turn(&mut self, times: f64, at: f64, [from, to]: [f64; 2], now: f64, is_running: bool) -> bool {
         // Of all there is no more to see.
         if self.shown == TimeShown::All && times >= 1.0 {
             return false;
@@ -243,6 +247,10 @@ impl Time {
         let most = MOST_BY_WHEEL.max(now).max(to).min(*TIMES.end());
         let span = (was * times).clamp(*TIMES.start(), most);
         self.shown = TimeShown::Ms(span);
+        if is_running && self.back_to.is_none() {
+            self.go_to_now();
+            return true;
+        }
         let at = at.min(now);
         self.stand(at + (to - at) * span / was, to, now);
         true
@@ -287,14 +295,14 @@ mod tests {
                         let ends = time.ends(now, WIDE);
                         let at = (ends[0] + part * (ends[1] - ends[0])).min(now);
                         let part = (at - ends[0]) / (ends[1] - ends[0]);
-                        assert!(time.turn(times, at, ends, now));
+                        assert!(time.turn(times, at, ends, now, false));
                         let [from, to] = time.ends(now, WIDE);
                         assert!((from + part * (to - from) - at).abs() < 1e-3, "{now} {shown:?} {part} {times}: {from} {to}");
                     }
                     // Longer it shows no more after now than it did, and at last all.
                     for _ in 0..80 {
                         let ends = time.ends(now, WIDE);
-                        time.turn(1.25, ends[0], ends, now);
+                        time.turn(1.25, ends[0], ends, now, false);
                         let [from, to] = time.ends(now, WIDE);
                         // Running along it ends within a point after now.
                         let point = point_ms(to - from, WIDE) as f64;
@@ -304,6 +312,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn while_it_runs_the_wheel_stays_at_now_until_it_was_moved_back() {
+        for shown in [TimeShown::All, TimeShown::Ms(12_000.0), TimeShown::Ms(300_000.0)] {
+            let mut time = Time::new(shown);
+            let mut now = 60_000.0;
+            for times in [0.5, 0.8, 1.5, 0.3, 4.0] {
+                let ends = time.ends(now, WIDE);
+                assert!(time.turn(times, ends[0], ends, now, true));
+                now += 40.0;
+                let [from, to] = time.ends(now, WIDE);
+                assert!(to >= now && (to - now <= point_ms(to - from, WIDE) as f64 || from == 0.0), "{shown:?} {times}: {from} {to}");
+                assert_eq!(time.behind(now), None);
+            }
+        }
+        let mut time = Time::default();
+        let ends = time.ends(60_000.0, WIDE);
+        time.drag(20_000.0, ends, 60_000.0);
+        let ends = time.ends(60_000.0, WIDE);
+        assert!(time.turn(0.5, ends[0], ends, 60_000.0, true));
+        assert_eq!(time.ends(61_000.0, WIDE)[0], ends[0], "moved back it keeps its place");
     }
 
     #[test]
@@ -331,7 +361,12 @@ mod tests {
         assert_eq!(time.ends(0.0, WIDE), [0.0, 1_000.0]);
         let [from, to] = time.ends(3_750_000.0, WIDE);
         assert!(from == 0.0 && (3_750_000.0..3_754_000.0).contains(&to), "{to}");
+        // What it showed is all there is, and it does not grow any more.
         time.drag(20_000.0, [from, to], 3_750_000.0);
-        assert_eq!(time.behind(3_750_000.0), None);
+        assert_eq!((time.shown, time.behind(3_750_000.0)), (TimeShown::Ms(to), None));
+        assert!(time.ends(3_800_000.0, WIDE)[0] > 0.0);
+        let ends = time.ends(3_800_000.0, WIDE);
+        time.drag(20_000.0, ends, 3_800_000.0);
+        assert!(time.behind(3_800_000.0).is_some());
     }
 }

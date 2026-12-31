@@ -512,7 +512,7 @@ impl App {
         did
     }
 
-    /// The wheel over the lines: the time shown is shorter or longer, round the pointer.
+    /// The wheel over the lines: the time shown is shorter or longer, at now or round the pointer.
     fn wheel_on_graph(&mut self, ui: &egui::Ui, plot: Rect, across: &Across) {
         let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|at| plot.contains(*at) && ui.clip_rect().contains(*at)) else { return };
         let turned = ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta).y);
@@ -521,7 +521,7 @@ impl App {
         }
         let now = self.graph_now().unwrap_or(across.to);
         let times = NOTCH.powf(f64::from(turned / NOTCH_PX));
-        if self.simulation.graph.time.turn(times, across.ms(at.x), [across.from, across.to], now) {
+        if self.simulation.graph.time.turn(times, across.ms(at.x), [across.from, across.to], now, self.simulation.now.is_running) {
             self.simulation.graph.failed = None;
             self.keep_graph_time();
         }
@@ -532,6 +532,7 @@ impl App {
         let now = self.graphed(|t| t.record().now_ms()).unwrap_or(0);
         if mouse.dragged_ms != 0.0 {
             self.simulation.graph.time.drag(mouse.dragged_ms, [across.from, across.to], now as f64);
+            self.keep_graph_time();
         }
         if mouse.is_double {
             let graph = &mut self.simulation.graph;

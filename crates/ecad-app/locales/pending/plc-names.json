@@ -1,10 +1,6 @@
 {
   "en": {
     "plc.network.cable": "Network cable",
-    "simulation.plc.lists.connected": {
-      "one": "Connected: {n} name",
-      "other": "Connected: {n} names"
-    },
     "simulation.plc.lists.missing": {
       "one": "{n} of {of} channels is not in the PLC.",
       "other": "{n} of {of} channels are not in the PLC."
@@ -30,10 +26,6 @@
   },
   "fr": {
     "plc.network.cable": "Câble réseau",
-    "simulation.plc.lists.connected": {
-      "one": "Connecté : {n} nom",
-      "other": "Connecté : {n} noms"
-    },
     "simulation.plc.lists.missing": {
       "one": "{n} voie sur {of} n'est pas dans l'automate.",
       "other": "{n} voies sur {of} ne sont pas dans l'automate."
@@ -59,10 +51,6 @@
   },
   "de": {
     "plc.network.cable": "Netzwerkkabel",
-    "simulation.plc.lists.connected": {
-      "one": "Verbunden: {n} Name",
-      "other": "Verbunden: {n} Namen"
-    },
     "simulation.plc.lists.missing": {
       "one": "{n} von {of} Kanälen ist nicht in der SPS.",
       "other": "{n} von {of} Kanälen sind nicht in der SPS."
