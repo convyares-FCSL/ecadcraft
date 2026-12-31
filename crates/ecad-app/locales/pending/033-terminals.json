@@ -29,7 +29,7 @@
     "terminal_strips.menu.jumper_bar_on_the_picked": "Barrette de pontage sur les bornes choisies",
     "terminal_strips.menu.go_to_its_plan": "Aller à son plan de bornier",
     "terminal_strips.menu.go_to_its_panel": "Aller à sa place dans l'armoire",
-    "terminal_strips.edit.no_plan_page": "Aucune page ne montre encore son plan de bornier.",
+    "terminal_strips.edit.no_plan_page": "Aucun folio ne montre encore son plan de bornier.",
     "terminal_strips.edit.pick_an_accessory_first": "Choisissez d'abord un accessoire dans le tableau.",
     "terminal_strips.edit.pick_accessories_of_one_kind": "Des accessoires de types différents sont choisis. Choisissez ceux d'un même type ou d'un même emplacement.",
     "terminal_strips.edit.no_terminal_after_it": "Aucune borne ne la suit.",

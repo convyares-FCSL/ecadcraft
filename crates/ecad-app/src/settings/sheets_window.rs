@@ -194,7 +194,7 @@ impl App {
                     let params = ecad_engine::references::commands::cables::CablegotoParams { reference: r };
                     let _ = self.call::<ecad_engine::references::commands::cables::Cablegoto>(params);
                 }
-                // Reports ▸ Terminal blocks on this strip.
+                // Terminals ▸ Strips on this strip.
                 Button::ShowPlan(c) => self.show_plan(Some(c)),
                 Button::ShowCores(k) => self.show_cores(k),
                 // A device reference's Go to.

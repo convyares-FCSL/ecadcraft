@@ -5,11 +5,14 @@
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
-use ecad_model::GridLabels;
-use ecad_model::document::sheet::{Margins, PRESETS, SheetSpec, margins_text, parse_frame_sheet, parse_margins};
-use ecad_widgets::tokens::space;
+use ecad_drawing_style::catalogues::frame::PAGE_SHEET;
+use ecad_model::LengthUnit;
+use ecad_model::document::sheet::{Margins, SheetSpec, margins_text, parse_frame_sheet, parse_margins};
+use ecad_widgets::prim::{self, Tone};
+use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
 
+use crate::settings::sheet_edit::SheetEdit;
 use crate::settings::standards_list::{box_stored, box_text};
 use crate::title_blocks::Editor;
 use crate::title_blocks::inspector::length;
@@ -18,6 +21,9 @@ use crate::title_blocks::inspector::length;
 const PREVIEW_H: f32 = 120.0;
 const PREVIEW_PX: f32 = 0.6;
 
+/// The column of the names of its rows.
+const NAMES: f32 = size::LABEL_COLUMN;
+
 /// The frame's field of its lines' colour.
 const LINE_COLOUR: &str = "line_colour";
 
@@ -25,10 +31,6 @@ const LINE_COLOUR: &str = "line_colour";
 pub(crate) const SHEET: &str = "library.tb.frame.sheet";
 pub(crate) const MARGINS: [&str; 4] =
     ["library.tb.frame.margin.left", "library.tb.frame.margin.right", "library.tb.frame.margin.bottom", "library.tb.frame.margin.top"];
-pub(crate) const COLUMNS: &str = "library.tb.frame.columns";
-pub(crate) const ROWS: &str = "library.tb.frame.rows";
-pub(crate) const COLUMN_LABELS: &str = "library.tb.frame.column_labels";
-pub(crate) const ROW_LABELS: &str = "library.tb.frame.row_labels";
 pub(crate) const LABELS_ALL: &str = "library.tb.frame.labels_all";
 pub(crate) const CENTRE_MARKS: &str = "library.tb.frame.centre_marks";
 pub(crate) const BORDER: &str = "library.tb.frame.border";
@@ -41,7 +43,8 @@ pub(crate) const APPLY: &str = "library.tb.frame.apply";
 pub struct FrameEdit {
     /// `page`: each page's own sheet.
     pub own: bool,
-    pub spec: SheetSpec,
+    /// Its own sheet, as it is typed.
+    pub sheet: SheetEdit,
     pub margins: Margins,
     pub labels: bool,
     pub centre: bool,
@@ -52,12 +55,12 @@ pub struct FrameEdit {
 
 impl FrameEdit {
     /// The popover's values from the draft's fields.
-    pub fn of(fields: &BTreeMap<String, String>) -> FrameEdit {
+    pub fn of(fields: &BTreeMap<String, String>, unit: LengthUnit) -> FrameEdit {
         let f = |k: &str| fields.get(k).map(String::as_str).unwrap_or_default();
         let spec = parse_frame_sheet(f("sheet"));
         FrameEdit {
             own: spec.is_none(),
-            spec: spec.unwrap_or_default(),
+            sheet: SheetEdit::of(&spec.unwrap_or_default(), unit),
             margins: parse_margins(f("margins")).unwrap_or_default(),
             labels: ecad_model::naming::words::flag(f("grid_labels")) != Some(false),
             centre: ecad_model::naming::words::flag(f("centre_marks")) != Some(false),
@@ -67,10 +70,18 @@ impl FrameEdit {
         }
     }
 
-    /// The draft's fields with these values.
-    pub fn apply(&self, fields: &mut BTreeMap<String, String>) {
+    /// The sheet: the project's (`None`), or its own.
+    ///
+    /// # Errors
+    /// Why what is typed cannot be one.
+    pub fn spec(&self) -> Result<Option<SheetSpec>, crate::AppError> {
+        if self.own { Ok(None) } else { self.sheet.sheet().map(Some) }
+    }
+
+    /// The draft's fields with these values, on the sheet `spec`.
+    pub fn apply(&self, spec: Option<SheetSpec>, fields: &mut BTreeMap<String, String>) {
         let n = |v: f64| if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v}") };
-        fields.insert("sheet".into(), if self.own { "page".into() } else { self.spec.text() });
+        fields.insert("sheet".into(), spec.map_or_else(|| PAGE_SHEET.into(), |s| s.text()));
         fields.insert("margins".into(), margins_text(&self.margins));
         fields.insert("grid_labels".into(), ecad_model::naming::words::flag_word(self.labels).into());
         fields.insert("centre_marks".into(), ecad_model::naming::words::flag_word(self.centre).into());
@@ -84,15 +95,6 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-/// Numbers or letters, named `name` (words) with the stable id `id`.
-fn labels(ui: &mut egui::Ui, v: &mut GridLabels, name: &str, id: &str) {
-    let mut i = usize::from(*v == GridLabels::Letters);
-    let r = ecad_widgets::prim::segmented(ui, &mut i, &["1 2 3", "A B C"]);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, name));
-    ecad_widgets::prim::author_id(&r, id);
-    *v = if i == 1 { GridLabels::Letters } else { GridLabels::Numbers };
-}
-
 /// Draw the popover under `button`; Apply writes into the draft.
 pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     let Some(edit) = ed.frame.as_mut() else { return };
@@ -102,46 +104,26 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
     let mut close = false;
     let read_only = ed.draft.as_ref().is_none_or(|d| d.builtin);
     let unit = ed.unit;
+    let spec = edit.spec();
     egui::Area::new(egui::Id::unique("library.tb.frame.popover")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).inner_margin(space::M).show(ui, |ui| {
             ui.set_width(380.0);
             ui.label(RichText::new(tr!("settings.pages.frame")).strong());
             ui.add_enabled_ui(!read_only, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr!("inspector.page.sheet")).small().color(c32(s.text_2)));
-                    let mut i = if edit.own {
-                        0
-                    } else {
-                        PRESETS.iter().position(|p| p.1 == edit.spec.width && p.2 == edit.spec.height).map_or(PRESETS.len() + 1, |i| i + 1)
-                    };
-                    let names: Vec<String> = PRESETS.iter().map(|p| crate::settings::sheets::size_words(p.0)).collect();
-                    let sizes = names.iter().map(String::as_str);
-                    let choices: Vec<&str> = [tr!("title_blocks.frame_popover.page_s_own")].into_iter().chain(sizes).chain(["W × H"]).collect();
-                    ecad_widgets::control::Select::new(&mut i, &choices, tr!("inspector.page.sheet")).author_id(SHEET).show(ui);
-                    edit.own = i == 0;
-                    if let Some(p) = PRESETS.get(i.wrapping_sub(1)).filter(|p| (p.1, p.2) != (edit.spec.width, edit.spec.height))
-                        && let Some(spec) = SheetSpec::preset(p.0)
-                    {
-                        edit.spec = spec;
+                crate::settings::page::named_row(ui, tr!("inspector.page.sheet"), NAMES, |ui| {
+                    let words = [tr!("title_blocks.new.the_projects"), tr!("settings.frames.own_sheet")];
+                    let mut own = usize::from(!edit.own);
+                    if prim::Segmented::new(&mut own, &words).name(SHEET).show(ui).clicked.is_some() {
+                        edit.own = own == 0;
                     }
                 });
-                if !edit.own {
-                    ui.horizontal(|ui| {
-                        ecad_widgets::control::number_drag(
-                            ui,
-                            length(&mut edit.spec.width, unit, ecad_model::document::sheet::MIN_WIDTH_MM..=ecad_model::document::sheet::MAX_WIDTH_MM),
-                        );
-                        ui.label("×");
-                        ecad_widgets::control::number_drag(
-                            ui,
-                            length(
-                                &mut edit.spec.height,
-                                unit,
-                                ecad_model::document::sheet::MIN_HEIGHT_MM..=ecad_model::document::sheet::MAX_HEIGHT_MM,
-                            ),
-                        );
-                        grey(ui, if edit.spec.is_portrait() { tr!("settings.sheets.portrait") } else { tr!("settings.sheets.landscape") });
-                    });
+                if edit.own {
+                    grey(ui, tr!("title_blocks.frame_popover.zones_follow_each_page_s_sheet"));
+                } else {
+                    edit.sheet.show(ui, NAMES);
+                    if let Err(why) = &spec {
+                        prim::note(ui, &why.to_string(), Tone::Error);
+                    }
                 }
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr!("title_blocks.frame_popover.margins")).small().color(c32(s.text_2)));
@@ -158,32 +140,6 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
                         ecad_widgets::prim::author_id(&r, id);
                     }
                 });
-                if !edit.own {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr!("settings.pages.zones")).small().color(c32(s.text_2)));
-                        let c = ecad_widgets::control::number_drag(
-                            ui,
-                            egui::DragValue::new(&mut edit.spec.columns).range(1..=ecad_model::document::sheet::MAX_GRID),
-                        );
-                        c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("reports.detail.columns")));
-                        ecad_widgets::prim::author_id(&c, COLUMNS);
-                        ui.label("×");
-                        let r = ecad_widgets::control::number_drag(
-                            ui,
-                            egui::DragValue::new(&mut edit.spec.rows).range(1..=ecad_model::document::sheet::MAX_GRID),
-                        );
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
-                        ecad_widgets::prim::author_id(&r, ROWS);
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr!("reports.detail.columns")).small().color(c32(s.text_2)));
-                        labels(ui, &mut edit.spec.column_labels, tr!("reports.detail.columns"), COLUMN_LABELS);
-                        ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
-                        labels(ui, &mut edit.spec.row_labels, tr!("inspector.layout_tab.rows"), ROW_LABELS);
-                    });
-                } else {
-                    grey(ui, tr!("title_blocks.frame_popover.zones_follow_each_page_s_sheet"));
-                }
                 ui.horizontal(|ui| {
                     let a = ecad_widgets::prim::Checkbox::new(&mut edit.labels, tr!("title_blocks.frame_popover.labels_on_all_sides")).show(ui);
                     ecad_widgets::prim::author_id(&a, LABELS_ALL);
@@ -212,20 +168,20 @@ pub(crate) fn show(ctx: &egui::Context, ed: &mut Editor) {
             });
             // The preview: the whole sheet with the block in place.
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), PREVIEW_H), egui::Sense::hover());
-            preview(ui, r, edit, ed.draft.as_ref().map(|d| d.now.layout.size));
+            preview(ui, r, edit, spec.as_ref().ok().copied().flatten(), ed.draft.as_ref().map(|d| d.now.layout.size));
             ui.horizontal(|ui| {
-                let a = ui.add_enabled(!read_only, egui::Button::new(tr!("settings.standards.apply")));
+                let a = ui.add_enabled(!read_only && spec.is_ok(), egui::Button::new(tr!("settings.standards.apply")));
                 ecad_widgets::prim::author_id(&a, APPLY);
                 apply = a.clicked();
                 close = ui.button(tr!("developer.debugger.close")).clicked();
             });
         });
     });
-    if apply {
+    if let Some(spec) = spec.ok().filter(|_| apply) {
         let e = edit.clone();
         if let Some(d) = ed.draft.as_mut() {
             let mut fields = d.now.fields.clone();
-            e.apply(&mut fields);
+            e.apply(spec, &mut fields);
             if fields != d.now.fields {
                 d.step();
                 d.now.fields = fields;
@@ -243,8 +199,8 @@ fn grey(ui: &mut egui::Ui, t: &str) {
 }
 
 /// A thumbnail of the sheet: paper, frame, zones, the block at the bottom-right.
-fn preview(ui: &egui::Ui, r: Rect, e: &FrameEdit, block: Option<(f64, f64)>) {
-    let spec = if e.own { SheetSpec::default() } else { e.spec };
+fn preview(ui: &egui::Ui, r: Rect, e: &FrameEdit, own: Option<SheetSpec>, block: Option<(f64, f64)>) {
+    let spec = own.unwrap_or_default();
     let (w, h) = (f64::from(spec.width), f64::from(spec.height));
     let k = (f64::from(r.width()) / w).min(f64::from(r.height()) / h) as f32;
     let paper = Rect::from_center_size(r.center(), vec2(w as f32 * k, h as f32 * k));

@@ -92,9 +92,14 @@ pub fn rows(doc: &Document, registry: &ecad_model::registry::data::Registry, loo
     out
 }
 
-/// Frame style `id`'s name as the frame catalogue shows it (its ID when no set declares the
-/// catalogue).
+/// Frame style `id`'s name as the screens have it: a built-in one by its paper and grid, else as the frame catalogue has it (its
+/// ID when no set declares the catalogue).
 fn frame_name(doc: &Document, registry: &ecad_model::registry::data::Registry, id: &ecad_model::StyleRef) -> String {
+    if id.is_builtin() {
+        let sheet = ecad_model::document::sheet::frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+        let size = sheet.preset_name().map_or_else(|| sheet.size_name(), str::to_string);
+        return format!("{size}, {} \u{d7} {}", sheet.columns, sheet.rows);
+    }
     registry.catalogue(ecad_model::StyleCatalogue::Frame).map_or_else(|| id.text(), |c| ecad_model::registry::styles::name(doc, c, id))
 }
 

@@ -138,7 +138,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("poles", "the Checks screen: the buttons on a protective device with no poles marked"),
     ("subpart", "the device inspector's Part of and Name there fields set the same relation"),
     ("partset", "the device inspector's part fields run it with the manufacturer and part number together"),
-    ("linkdevices", "the Device panel's Linked devices, Link to"),
+    ("linkdevices", "the Device panel's Linked devices, Linked as and Link to"),
     ("unlinkdevices", "the Device panel's Linked devices, the cross on a row"),
     // The inspector's Location and Function rows, and
     // Settings ▸ Project's Functions and locations card.

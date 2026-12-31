@@ -46,7 +46,7 @@ pub(crate) fn in_parts_list(h: &mut H, pn: &str) {
     h.state_mut().show_project_tab(ecad_app::shell::ListsView::Reports);
     h.run_steps(8);
     let r = h.state_mut().dialogs.reports.as_mut().unwrap();
-    let at = r.shown_table().rows.iter().position(|r| r.iter().any(|c| c.text == pn)).unwrap_or_else(|| panic!("a row of {pn}"));
+    let at = r.table().rows.iter().position(|r| r.iter().any(|c| c.text == pn)).unwrap_or_else(|| panic!("a row of {pn}"));
     r.list.parts.table.selection.set([at]);
     h.run_steps(6);
 }

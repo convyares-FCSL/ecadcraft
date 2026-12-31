@@ -222,18 +222,18 @@ pub enum Action {
     ChoosePart(ecad_model::DeviceId),
     /// Checks' **Show in Settings**: Settings ▸ Project.
     ShowDesignations,
-    /// Checks' **Show**: Reports, BOM, Only ?.
+    /// Checks' **Show**: the parts list, the rows marked `?` alone.
     ShowReports,
     /// Checks' or the Symbol library's **Update from library**: `starterupdate`.
     UpdateStarters,
-    /// Open the Reports window.
+    /// Show the parts list.
     Reports,
     /// Open Print Book, scoped to this folder when given.
     PrintBook(Option<FolderId>),
     /// The Release dialog for the pending revision.
     Release,
     /// Terminal strip Checks fixes: **Offer n**, **Renumber -X01**, **Set cores…**, **Next free core**,
-    /// **Show** (Reports ▸ Cables, Only ?).
+    /// **Show** (Wiring ▸ Cables).
     OfferDrawn(ecad_model::DeviceId),
     RenumberStrip(ecad_model::DeviceId),
     SetCores(ecad_model::CableId),

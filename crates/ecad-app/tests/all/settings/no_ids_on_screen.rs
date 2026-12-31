@@ -72,7 +72,7 @@ fn the_id_test_tells_ids_from_words() {
 fn no_accessible_name_on_the_demo_looks_like_an_id() {
     let tmp = tempfile::Builder::new().prefix("ecad-no-id-names-").tempdir().unwrap();
     let dir = tmp.path().to_path_buf();
-    use ecad_app::reports::panel::Tab;
+    use ecad_app::shell::ListsView;
     use ecad_app::shell::tool_strip::GROUPS;
     let path = demo_file(&dir);
     let mut h = harness_with(None);
@@ -109,12 +109,10 @@ fn no_accessible_name_on_the_demo_looks_like_an_id() {
         seen.push(("settings", ids_on_screen(&h)));
     }
     h.state_mut().shell.settings_open = false;
-    h.state_mut().reports_view();
-    h.run_steps(4);
-    for tab in [Tab::Bom, Tab::TerminalBlocks, Tab::Cables, Tab::Wires] {
-        h.state_mut().dialogs.reports.as_mut().unwrap().tab = tab;
-        h.run_steps(4);
-        seen.push(("reports", ids_on_screen(&h)));
+    for list in [ListsView::Reports, ListsView::TerminalBlocks, ListsView::Cables, ListsView::Wires] {
+        h.state_mut().show_list(list);
+        h.run_steps(6);
+        seen.push(("a list", ids_on_screen(&h)));
     }
     h.state_mut().open_title_blocks(None);
     h.run_steps(4);

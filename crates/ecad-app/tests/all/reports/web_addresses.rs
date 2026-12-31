@@ -101,7 +101,7 @@ fn the_lists_show_the_addresses_once_their_columns_are_ticked() {
     // The BOM's columns are the project's.
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
-    let headers = |h: &H| h.state().dialogs.reports.as_ref().unwrap().shown_table().headers;
+    let headers = |h: &H| h.state().dialogs.reports.as_ref().unwrap().table().headers.clone();
     assert!(!headers(&h).contains(&"Datasheet"));
     h.get_by_id(ecad_app::reports::panel::COLUMNS).click();
     h.run_steps(3);

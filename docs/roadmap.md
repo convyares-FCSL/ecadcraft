@@ -443,8 +443,8 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 | REP-35 W | **Release ▸ Revisions** shows your own revision columns and lets you add, name and take them out there; **Add to project** makes the revision page. A column of your own belongs to your standard, so every new project has it | Built | Owner |
 | REP-36 W | Labels for the printer are made in one place, **Release ▸ Labels**, from any list | Built | Owner |
 | REP-42 | Rows of a report that say the same joined into one, by a choice in the report's setup | The choice is stored with the report; nothing sets it yet and no rows are joined | Design |
-| UI-80 | Nothing an engineer needs is reached only by a typed command: what a fuse supplies, the wire sizes a ferrule takes, a device and its auxiliary block, and a page of chosen rails or areas each have their place on screen | The four can only be typed | Writing UI-45 |
-| REP-43 | The lists have one home, their workspace: the old Reports window goes, and what only it has moves there | A window nobody can open but by a typed command; it draws the same lists a second time | Writing UI-45 |
+| UI-80 W | Nothing an engineer needs is reached only by a typed command: what a fuse supplies, the wire sizes a ferrule takes, a device and its auxiliary block, and a page of chosen rails or areas each have their place on screen | Built | Writing UI-45 |
+| REP-43 W | The lists have one home, their workspace: the old Reports window goes, and what only it has moves there | Built | Writing UI-45 |
 | UI-49 W | The File menu: no **Import a list**, which stands on the lists; **Print** leads to Publish and **Release** to Revisions | Built | Owner |
 
 **The project**
@@ -595,6 +595,8 @@ its behaviour settled together.
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-38 | **Every symbol gone through with the owner,** on review sheets, group by group (contacts, coils, protection, switches and buttons, signals, sensors, power, terminals, connectors, PLC, references): one A3 page each, each symbol at its printed size with its name, group, points and labels, its front, its kind and its defaults. What is agreed is marked in the library, so a later change to it shows | Checked by those who drew them | Owner |
 | SET-19 | **Every default value gone through with the owner:** what it is, what it changes and what it should be, group by group, first for ISO. The result goes into the library. (SET-12 decides which settings a person sees; this decides what each one is) | Each was set as its part of the app was built | Owner |
+| SET-21 | The names of the defaults that stand several to a line on the pages of Settings, and in the full list on **Standard**, read in French and German | About ninety have no message yet, so they show in English: `Snap step`, `Enclosure ambient (°C)`, `Wire label form`. A test should list a default's name with no message | Review |
+| UI-82 | French and German words that are still cut, and the space bar's key cap | In Properties the headings **Articles (nomenclature)** and **Bemessungswerte** give way to the summary beside them, and in the purchase list **Vérifications** and **Prüfungen** are cut by the column's button. The key cap of the space bar says `Space` in every language | Review |
 
 ## Release 0.5.1: parts and their data
 

@@ -12,8 +12,15 @@ use crate::common::ById;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
+/// Pick `words` of **Linked as**.
+pub(crate) fn link_as(h: &mut H, words: &str) {
+    h.get_by_id(inspector::LINK_AS).scroll_to_me();
+    h.run_steps(4);
+    crate::pages::new_page_on_the_demo::pick(h, inspector::LINK_AS, words);
+}
+
 /// The device tagged `tag` selected by its main symbol, with the Device card's Linked devices open.
-fn select(h: &mut H, tag: &str) {
+pub(crate) fn select(h: &mut H, tag: &str) {
     let d = doc(h);
     let rep = ecad_electrical::symbols::reps::head(&d, d.components_tagged(tag)[0]).unwrap();
     h.state_mut().goto_symbols(&[rep]).unwrap();
@@ -78,4 +85,22 @@ fn a_link_is_made_shown_on_both_devices_followed_and_taken_off() {
     h.run_steps(4);
     assert!(doc(&mut h).device_links().is_empty());
     assert_eq!(row(&h), None);
+}
+
+#[test]
+fn a_device_is_linked_as_the_auxiliary_block_of_another() {
+    let (_tmp, mut h, _) = demo("device-links-as");
+    h.set_size(vec2(1920.0, 1600.0));
+    select(&mut h, "-K01");
+    link_as(&mut h, "Auxiliary block");
+    h.get_by_id(LINK_TO).focus();
+    h.run_steps(1);
+    h.get_by_id(LINK_TO).type_text("-G01");
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let kinds: Vec<_> = d.device_links().values().map(|l| l.kind).collect();
+    assert_eq!(kinds, [ecad_model::LinkKind::AuxiliaryBlock]);
+    assert!(row(&h).is_some_and(|r| r.contains("auxiliary block")), "{:?}", row(&h));
 }

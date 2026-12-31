@@ -56,7 +56,7 @@ fn a_device_s_field_is_named_filled_in_and_listed() {
     h.state_mut().panel_action(ecad_app::pages::project_panel::Action::Reports);
     h.run_steps(4);
     let column = |h: &H| {
-        let t = h.state().dialogs.reports.as_ref().unwrap().shown_table();
+        let t = h.state().dialogs.reports.as_ref().unwrap().table().clone();
         let at = (0..t.headers.len()).find(|i| t.heading(*i) == "Row")?;
         Some(t.rows.iter().filter(|r| r[at].text == "Row 3").count())
     };

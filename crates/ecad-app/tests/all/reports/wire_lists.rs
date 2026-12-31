@@ -4,8 +4,6 @@
 use crate::common::run;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_app::shell::Workspace;
-use ecad_app::shell::state::Companion;
 use ecad_electrical::pages::generated::{Laid, sheets_of};
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::{Group, wire_types};
@@ -158,24 +156,6 @@ fn a_wire_type_with_no_allowance_has_no_estimate() {
     let o = reports(&d);
     let types = wire_types::rows(&d, o.wires());
     assert!(types.iter().any(|r| r.manufacturer_part_no == "WIRE-0") && types.iter().all(|r| r.estimate.is_none()), "{types:?}");
-}
-
-#[test]
-fn the_reports_window_shows_the_wire_types() {
-    use ecad_app::reports::panel::Tab;
-    let (_tmp, mut h, _) = demo("wire-types-window");
-    h.state_mut().set_workspace(Workspace::Draw);
-    h.state_mut().shell.state.companion = Some(Companion::default());
-    h.state_mut().reports_view();
-    h.run_steps(4);
-    let r = h.state_mut().dialogs.reports.as_mut().expect("the window");
-    (r.tab, r.by_type) = (Tab::Wires, true);
-    h.run_steps(3);
-    let d = doc(&mut h);
-    let o = reports(&d);
-    let table = h.state().dialogs.reports.as_ref().unwrap().table().clone();
-    assert_eq!(table, o.wire_type_table(&wire_types::rows(&d, o.wires())));
-    assert!(!table.rows.is_empty());
 }
 
 fn text(v: &Value) -> &str {

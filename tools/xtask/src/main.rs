@@ -312,7 +312,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
-        the Reports window; default folder docs/images
+        the parts list; default folder docs/images
   guide-pictures [--out <folder>]
         retake the pictures of the user guides, each cut to what its words are about, from the demo and from
         a new project; opens no window; default folder docs/images/guides
