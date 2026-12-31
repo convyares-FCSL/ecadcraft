@@ -186,6 +186,7 @@ impl ReportModels {
             cable,
             is_core,
             as_core,
+            user: cond.user.clone(),
             busbar,
             page,
             go: mid,

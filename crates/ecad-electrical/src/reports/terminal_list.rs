@@ -113,6 +113,8 @@ impl ReportColumn for TerminalColumn {
             T::Supplier => FieldId::PartSupplier.label(),
             T::SupplierPartNo => FieldId::PartOrderCode.label(),
             T::Page => "Page",
+            // Shown only with a name of its own, which heads it.
+            T::User(_) => self.word(),
         }
     }
     fn field(self) -> Option<FieldId> {
@@ -124,7 +126,7 @@ impl ReportColumn for TerminalColumn {
             T::ManufacturerPartNo => FieldId::ManufacturerPartNo,
             T::Supplier => FieldId::PartSupplier,
             T::SupplierPartNo => FieldId::PartOrderCode,
-            _ => return None,
+            _ => return self.user_field(),
         })
     }
     fn key(self) -> Cow<'static, str> {
@@ -170,6 +172,7 @@ impl ListRows for TerminalColumn {
             T::Supplier => opt(r.part[2].as_ref()),
             T::SupplierPartNo => opt(r.part[3].as_ref()),
             T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.settings().reference_style())).unwrap_or_default()),
+            T::User(n) => super::kept::user_cell(n, &b.user),
             _ => Cell::default(),
         }
     }
@@ -227,6 +230,7 @@ impl ListRows for TerminalColumn {
             T::Strip | T::Location | T::Bridges | T::State | T::Rating => 26.0,
             T::TerminalType | T::Manufacturer | T::Supplier | T::SupplierPartNo => 40.0,
             T::ManufacturerPartNo => 56.0,
+            T::User(_) => super::kept::USER_W,
         })
     }
 }

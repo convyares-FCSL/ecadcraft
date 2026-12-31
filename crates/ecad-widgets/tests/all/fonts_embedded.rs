@@ -34,7 +34,7 @@ fn the_readme_hashes_match_the_committed_files() {
         assert_eq!(&sha256(bytes), hash, "{file}: SHA-256");
     }
     let total: usize = FACES.iter().map(|f| f.bytes.len()).sum();
-    assert_eq!(total, 821_140, "the README's measured size");
+    assert_eq!(total, 932_912, "the README's measured size");
 }
 
 #[test]

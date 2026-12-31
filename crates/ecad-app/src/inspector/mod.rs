@@ -791,7 +791,7 @@ fn pin_description_row(
 /// What the inspector asks the app for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InspectorAction {
-    /// Open Settings ▸ Standards at this key.
+    /// Open Settings ▸ Standard at this key.
     Standards(&'static str),
     /// Run this `setdefault` (or a wire's `wiretype`) line, or say why it could not be written (the row's
     /// key, for its refusal).
@@ -822,7 +822,7 @@ pub enum InspectorAction {
     PageType(PageId, ecad_model::StyleRef),
     /// Move this page last into this folder; `None`: into none.
     PageFolder(PageId, Option<ecad_model::FolderId>),
-    /// Open Settings ▸ Page types at this type.
+    /// Open Settings ▸ Sheets ▸ Page types at this type.
     PageTypes(ecad_model::StyleRef),
     /// Show this symbol of a reference arrow in the Library.
     ArrowSymbol(crate::library::browser::Tile),
@@ -929,7 +929,7 @@ fn origin(ui: &mut egui::Ui, row: &Row, writable: bool, out: &mut Vec<InspectorA
     }
 }
 
-/// A value as the inspector shows it: a show word in words, else as the Standards table.
+/// A value as the inspector shows it: a show word in words, else as the table on Standard.
 fn shown(doc: &ecad_model::Document, e: &Entry, r: &ecad_model::registry::Resolved<'_>) -> String {
     if e.key.ends_with(".show") {
         use ecad_model::look::Shown;
@@ -1121,7 +1121,11 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         _ => None,
     };
     let at_symbol = |e: &Entry| ecad_model::look::ShownText::AT_SYMBOL.iter().any(|t| ecad_drawing_style::text::shown_entry(*t).key == e.key);
-    let named = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
+    let of = match what {
+        What::Device(c, _) => doc.devices().get(&c).map(|d| ecad_model::objects::user::object_of(&d.device_type)),
+        _ => None,
+    };
+    let named = ecad_electrical::user_fields::named(doc, of.unwrap_or(ecad_model::objects::fields::Object::Device));
     let rows = entries
         .into_iter()
         // A text the symbol cannot have (the place of its coil, at a coil) has no row.
@@ -1548,7 +1552,7 @@ impl App {
     /// Act on what the inspector asked for.
     pub fn inspector_action(&mut self, a: InspectorAction) {
         match a {
-            InspectorAction::Standards(key) => self.open_standards(Some(key)),
+            InspectorAction::Standards(key) => self.open_standard(Some(key)),
             InspectorAction::Run(key, line) => {
                 let r = match line {
                     Ok(line) => self.run_line(&line),
@@ -1569,7 +1573,7 @@ impl App {
             InspectorAction::PageType(page, to) => self.ask_page_type(page, to),
             InspectorAction::PageFolder(page, folder) => self.set_page_folder(page, folder),
             InspectorAction::PageTypes(id) => {
-                self.open_settings(crate::settings::Section::PageTypes);
+                self.open_page_types();
                 self.settings.pages.selected = Some(id);
             }
             InspectorAction::RunLine(line) => {

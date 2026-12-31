@@ -18,6 +18,7 @@ It uses `ecad-canvas` without its view, and it has no UI.
 - `from_3d/`, `underlay/`, `import/`: Update from 3D, the exchange folder and a DXF as a background, and reading files of other programs.
 - `sketch.rs`: the page's drawing tools on a symbol or a title block being drawn.
 - `recents/`, `samples.rs`, `copies.rs`: what Home shows of a project without opening it, the sample projects, and the daily copies of a file.
+- `problem_report.rs`: the pictures and the project file that go along with a report of a problem, in a folder of their own.
 - `agent/`: the write gate and bridge for agents (shared by the window and `ecad-mcp`).
 - `background.rs`, `warm.rs`: work off the UI thread and the kept views' first builds.
 - `export/`: Print Book (PDF), printing, and pages as DXF, through `craft-pdf` and `craft-dxf`.

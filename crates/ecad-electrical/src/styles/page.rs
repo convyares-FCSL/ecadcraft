@@ -301,6 +301,37 @@ pub fn types_with_frame(doc: &Document, frame: &StyleRef) -> Vec<ecad_model::reg
     ordered(doc).into_iter().filter(|r| named(&r.id)).collect()
 }
 
+/// How many pages take their frame and their sheet from the project.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Follow {
+    /// Pages with the project's frame, and pages whose frame is their own or their type's.
+    pub frame: usize,
+    pub own_frame: usize,
+    /// Pages on the project's sheet: neither their frame, they themselves nor their type have one.
+    pub sheet: usize,
+}
+
+/// How many pages of `doc` follow the project's frame and its sheet.
+pub fn pages_following(doc: &Document) -> Follow {
+    let mut out = Follow::default();
+    for (id, page) in doc.pages() {
+        let own = page.display.get(msheet::FRAME_STYLE_KEY).and_then(|v| StyleRef::parse(v)).is_some_and(|f| msheet::frame_exists(doc, &f));
+        *(if own || msheet::page_type_frame(doc, *id).is_some() { &mut out.own_frame } else { &mut out.frame }) += 1;
+        let reads = |s: Option<SheetSpec>| s.is_some_and(|s| s.check().is_ok());
+        if msheet::frame_sheet(doc, *id).is_none() && !reads(page.sheet) && !reads(msheet::page_type_sheet(doc, *id)) {
+            out.sheet += 1;
+        }
+    }
+    out
+}
+
+/// Whether the project, and whether its standard, gives its pages frame style `frame`.
+pub fn frame_choosers(doc: &Document, frame: &StyleRef) -> [bool; 2] {
+    let names =
+        |p: Option<&ecad_model::Properties>| p.and_then(|p| p.get(msheet::FRAME_STYLE_KEY)).and_then(|v| StyleRef::parse(v)).as_ref() == Some(frame);
+    [names(Some(doc.display())), names(doc.standard().map(|s| &s.values))]
+}
+
 /// The ops that move the page types, and the pages with a title block of their own, from frame style `from` to `to`.
 pub(crate) fn move_frame(doc: &Document, from: &StyleRef, to: &StyleRef) -> Vec<ecad_model::Op> {
     use ecad_model::Op;

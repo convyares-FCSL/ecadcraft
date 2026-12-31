@@ -1,4 +1,4 @@
-//! A cable's part over its cable type's, field by field, on the demo (docs/user/cables.md, "Part"): a blank field
+//! A cable's part over its cable type's, field by field, on the demo (docs/user/cables.md, "Cable types"): a blank field
 //! takes the type's; a cable with a part number of its own takes the type's supplier, order code and description only
 //! when it is the type's. The cable's panel and the command answers say which fields are inherited; the stored
 //! record keeps only the cable's own.

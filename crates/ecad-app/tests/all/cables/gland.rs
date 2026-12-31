@@ -256,7 +256,7 @@ fn a_gland_type_in_use_is_deleted_only_with_another_in_its_place() {
     assert_eq!(cables::gland(&doc(&mut h), k, Side::To), Some(("M25".into(), Source::Here)));
 }
 
-/// By hand: the gland types in Settings ▸ Standards, then a cable's ends in Properties.
+/// By hand: the gland types in Settings ▸ Standard, then a cable's ends in Properties.
 #[test]
 fn an_ends_gland_is_picked_and_its_shield_ticked_in_properties() {
     let deltas = Deltas::default();
@@ -272,12 +272,12 @@ fn an_ends_gland_is_picked_and_its_shield_ticked_in_properties() {
         "Brass M20",
         json!({"size": "M20", "diameter_from": "7", "diameter_to": "12.5", "manufacturer": "Gland Works", "manufacturer_part_no": "GW-20", "supplier": "Cable Shop", "supplier_part_no": "CS-20", "description": "Cable gland M20, brass"}),
     );
-    h.state_mut().open_standards_at(StyleCatalogue::Gland);
+    h.state_mut().open_catalogue(StyleCatalogue::Gland);
     h.run_steps(6);
     h.state_mut().settings.standards.style_focus = Some(18);
     h.run_steps(6);
     shot(&h, &deltas, "gland-types.png");
-    h.state_mut().open_standards_at(StyleCatalogue::Cable);
+    h.state_mut().open_catalogue(StyleCatalogue::Cable);
     h.run_steps(4);
     h.state_mut().settings.standards.style_focus = Some(1);
     h.run_steps(6);

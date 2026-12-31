@@ -1,4 +1,4 @@
-//! A connector drawn with one half (docs/user/connectors.md, "One half"): pins of a socket or a plug placed on a
+//! A connector drawn with one half (docs/user/connectors.md, "Place a connector"): pins of a socket or a plug placed on a
 //! wire between two coils on the demo project. A half is drawing: the circuit runs on through the pin, so the wire
 //! list has a wire on each side of it, and the coils stay on one net.
 

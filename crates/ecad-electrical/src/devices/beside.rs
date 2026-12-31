@@ -170,8 +170,7 @@ pub(crate) fn lines(
 
 /// Whether user field `text` is shown, of a text that is one.
 fn user_shown(small: &SmallLines, text: ShownText) -> Option<bool> {
-    let n = text.user_field()?;
-    UserFieldNo::ALL.iter().copied().zip(small.user).find(|(x, _)| *x == n).map(|(_, on)| on)
+    text.user_no().map(|n| small.user[n.index()])
 }
 
 /// How far the block of texts of symbol `rep` of device `c` stands off it, in drawing units: its own, else the project's.

@@ -94,7 +94,7 @@ its supply gives 24 V, 24V (24 V DC)`, `-K1's coil is rated 24 V AC and is on a 
 
 **To put it right.** Correct the device's rating or the wire's potential. For a motor, look at its connection too (star or delta), draw a DC motor with **Motor, DC**, or the supply in **Wiring ▸ Potentials**.
 
-**Settings.** **Supply voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Standards ▸ Defaults ▸ Rating**. A coil made for both AC and DC is typed as the one it is on.
+**Settings.** **Supply voltage tolerance (%)**, 5 unless changed, in **Settings ▸ Panel and power ▸ Current and volt drop**. A coil made for both AC and DC is typed as the one it is on.
 
 ## Wire or cable rated below its protective device
 
@@ -196,7 +196,7 @@ in a panel typed at 40 °C whose devices give off 416 W, with 11.88 W/K lost at 
 
 **To put it right.** Use a wire type with a higher maximum temperature, cool the place (a fan, a larger enclosure), or correct the temperature typed.
 
-**Settings.** **Panel temperature (°C)** and **Field ambient (°C)** in **Defaults ▸ Rating**, the **Panel temperature (°C)** of a
+**Settings.** **Panel temperature (°C)** and **Field ambient (°C)** in **Settings ▸ Panel and power ▸ Current and volt drop**, the **Panel temperature (°C)** of a
 location box and the **Ambient** of a cable.
 
 ## Current drawn above the protective device's rating
@@ -259,7 +259,7 @@ checks has no row.
 
 **To put it right.** Use the larger size the row names, shorten the run, or feed the load at a higher voltage.
 
-**Settings.** **Volt-drop limit (%)**, 5 unless changed, in **Defaults ▸ Rating**, or the limit of the cable itself.
+**Settings.** **Volt-drop limit (%)**, 5 unless changed, in **Settings ▸ Panel and power ▸ Current and volt drop**, or the limit of the cable itself.
 
 ## Volt drop from the supply to the load over its limit
 
@@ -292,7 +292,7 @@ most, 4.0 %`.
 **To put it right.** Start with the wire or cable the row names: use a larger size, or shorten the run. Otherwise feed the load at a
 higher voltage, or from a supply nearer to it.
 
-**Settings.** **Volt-drop limit from supply to load (%)**, 5 unless changed, in **Defaults ▸ Rating**.
+**Settings.** **Volt-drop limit from supply to load (%)**, 5 unless changed, in **Settings ▸ Panel and power ▸ Current and volt drop**.
 
 ## Panel wires with no bundling factor
 
@@ -310,7 +310,7 @@ worked out at × 1.00.
 **To put it right.** Set **Bundling** once for the project, and type it on the wires that differ. For wires that do run alone type
 `1`.
 
-**Settings.** **Bundling** in **Defaults ▸ Rating**: a factor from 0.30 to 1.00, or a number of circuits (`3 bunched`) that the rating
+**Settings.** **Bundling** in **Settings ▸ Panel and power ▸ Current and volt drop**: a factor from 0.30 to 1.00, or a number of circuits (`3 bunched`) that the rating
 table has a factor for.
 
 ## Protected by names no device
@@ -460,7 +460,7 @@ A wire whose type lacks what its amps rest on is in a row of its own, one for ea
 **To put it right.** Give the size its amps and the wire type what they are for ([Wire types](../styles.md#wire-types)), choose a rating
 table that has the size, or rate the wire by hand.
 
-**Settings.** The wire types, in **Wiring ▸ Wire types**, and the rating table, in **Settings ▸ Standards**.
+**Settings.** The wire types, in **Wiring ▸ Wire types**, and **Settings ▸ Panel and power ▸ Rating tables**.
 
 ## No rating table value for this subject
 
@@ -481,8 +481,8 @@ circuits does need the table.
 **To put it right.** Add the row, from a source you are licensed to use: ECAD ships no values. Or rate by the datasheet; **Use
 Datasheet** does it where the type has a rated current.
 
-**Settings.** **Rating table**, **Installation method**, **Field cable basis** and **Panel wire basis** in **Defaults ▸
-Rating** ([Rating tables](../circuits.md#rating-tables)).
+**Settings.** **Rating table**, **Installation method**, **Field cable basis** and **Panel wire basis** in **Settings ▸ Panel and power ▸ Current and volt drop**
+([Rating tables](../circuits.md#rating-tables)).
 
 ## Rating table rows not read
 
@@ -495,9 +495,9 @@ Rating** ([Rating tables](../circuits.md#rating-tables)).
 **Fine.** `capacity,E,pvc,3,1.5,20`. **Not fine.** A line with a word where the amps belong: `Rating table 'My table': 1 row not read`
 and which line.
 
-**To put it right.** Correct the line in **Settings ▸ Standards ▸ Rating tables**.
+**To put it right.** Correct the line in **Settings ▸ Panel and power ▸ Rating tables**.
 
-**Settings.** **Rating table** in **Defaults ▸ Rating**.
+**Settings.** **Rating table** in **Settings ▸ Panel and power ▸ Current and volt drop**.
 
 ## Rating table values out of order
 
@@ -516,7 +516,7 @@ and which line.
 
 **To put it right.** Check both values against your source and correct the wrong one.
 
-**Settings.** **Rating table** in **Defaults ▸ Rating**.
+**Settings.** **Rating table** in **Settings ▸ Panel and power ▸ Current and volt drop**.
 
 ## Cables with no cable type (values assumed)
 
@@ -531,7 +531,7 @@ and which line.
 
 **To put it right.** Choose the cable's type.
 
-**Settings.** The cable types, in **Settings ▸ Standards**.
+**Settings.** **Settings ▸ Wires and cables ▸ Cable types**.
 
 ## Cables with no known current and no device (no volt drop)
 
@@ -566,7 +566,7 @@ with no volt drop, no length: 3`.
 
 **To put it right.** Fill in what the row names; a wire's resistance is in the size of its [wire type](../styles.md#wire-types). If you do not check the volt drop of panel wires, ignore the row.
 
-**Settings.** **Rating table** in **Defaults ▸ Rating**.
+**Settings.** **Rating table** in **Settings ▸ Panel and power ▸ Current and volt drop**.
 
 ## Cable rated below its supply's voltage
 
@@ -634,4 +634,4 @@ project's.
 
 **To put it right.** Type the temperature in the box's Properties, or clear it.
 
-**Settings.** **Panel temperature (°C)** in **Defaults ▸ Rating**.
+**Settings.** **Panel temperature (°C)** in **Settings ▸ Panel and power ▸ Current and volt drop**.

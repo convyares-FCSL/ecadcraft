@@ -29,7 +29,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Ok(Invocation::Version) => {
-            println!("ecad-mcp {}", env!("CARGO_PKG_VERSION"));
+            println!("ecad-mcp {}", env!("ECAD_VERSION"));
             return ExitCode::SUCCESS;
         }
         Err(e) => {
@@ -48,6 +48,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let settings = ecad_mcp::user_settings();
+    // What the person set in the window counts beside the roots, here and at every call.
+    if let Some(p) = &project
+        && let whole = ecad_engine::normalize(p).unwrap_or_else(|_| p.clone())
+        && let Err(e) = ecad_engine::agent::access::load(&settings).folders.check(std::path::Path::new(&whole))
+    {
+        eprintln!("ecad-mcp: {e}");
+        return ExitCode::from(2);
+    }
     if let Some(p) = &project {
         let checked =
             file_access::confine(roots.as_ref(), || if options.write || create { file_access::check_write(p) } else { file_access::check_read(p) });
@@ -88,7 +97,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)).and_then(|()| server.set_roots(roots.clone())) {
+        if let Err(e) = server
+            .set_exchange_folder(std::path::Path::new(&read_root))
+            .and_then(|()| server.set_roots(roots.clone()))
+            .and_then(|()| server.use_settings(settings))
+        {
             eprintln!("ecad-mcp: {e}");
             return ExitCode::FAILURE;
         }
@@ -113,7 +126,11 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if let Err(e) = server.set_exchange_folder(std::path::Path::new(&read_root)).and_then(|()| server.set_roots(roots.clone())) {
+    if let Err(e) = server
+        .set_exchange_folder(std::path::Path::new(&read_root))
+        .and_then(|()| server.set_roots(roots.clone()))
+        .and_then(|()| server.use_settings(settings))
+    {
         eprintln!("ecad-mcp: {e}");
         return ExitCode::FAILURE;
     }

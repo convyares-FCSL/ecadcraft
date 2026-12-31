@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::About;
-use super::shown::Place;
+use super::about::Place;
 
 /// The things a row counts.
 #[derive(Debug, Clone, Default)]

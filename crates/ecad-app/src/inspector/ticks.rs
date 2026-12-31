@@ -1,5 +1,5 @@
 //! The texts of a symbol or a page, each with its tick, where that is set, and Reset where it is set here. The Symbol and
-//! Page cards draw the same rows; the project's are on Settings ▸ Text styles, with the same defaults.
+//! Page cards draw the same rows; the project's are on Settings ▸ Text and tags, with the same defaults.
 
 use super::{Cx, Inspector, InspectorAction, Row, setdefault_line};
 use crate::inspector::widgets as w;
@@ -45,7 +45,7 @@ pub(crate) fn user_name(named: &[(UserFieldNo, String)], n: UserFieldNo) -> Stri
 
 /// The user field the default `key` shows, of one that shows a user field.
 pub(crate) fn user_field(key: &str) -> Option<UserFieldNo> {
-    UserFieldNo::ALL.iter().copied().find(|n| ecad_drawing_style::text::shown_entry(ShownText::of_user_field(*n)).key == key)
+    UserFieldNo::ALL.iter().copied().find(|n| n.show_key() == key)
 }
 
 impl Inspector {
@@ -61,7 +61,7 @@ impl Inspector {
         let Some(row) = self.row_of(ecad_drawing_style::text::shown_entry(text).key) else { return };
         ui.horizontal(|ui| {
             ui.set_min_height(w::FIELD_H);
-            let label = if text.user_field().is_some() { row.label.as_str() } else { name(text) };
+            let label = if text.user_no().is_some() { row.label.as_str() } else { name(text) };
             let mut on = row.on;
             let set = row.here.filter(|_| writable);
             let r = ui.add_enabled_ui(set.is_some(), |ui| prim::Checkbox::new(&mut on, label).show(ui)).inner;
@@ -122,15 +122,6 @@ impl Inspector {
         if let Some(e) = self.errors.get(key) {
             ui.label(w::rich(ui, e, ui_type::SMALL, ecad_widgets::color(ecad_widgets::SHELL.error)));
         }
-    }
-}
-
-/// The place of the default `key` among the texts beside a symbol; `None` for any other.
-pub(crate) fn rank(key: &str) -> Option<usize> {
-    match key {
-        k if k == TAG_FORM.key => Some(1),
-        k if k == OFFSET.key => Some(2 * ShownText::AT_SYMBOL.len()),
-        k => ShownText::AT_SYMBOL.iter().position(|t| ecad_drawing_style::text::shown_entry(*t).key == k).map(|i| 2 * i),
     }
 }
 

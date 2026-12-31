@@ -1,0 +1,77 @@
+{
+  "en": {
+    "settings.line.texts.what": "The font of the drawings, and for each kind of text whether it is shown, its height and weight, and how it prints.",
+    "settings.line.letter_words.what": "What each letter in front of a tag number stands for, and the next tag it gives.",
+    "settings.line.symbol_letters": "The letter of each symbol",
+    "settings.part.tags": "How tags are written",
+    "settings.texts.pick_font": "Pick a font",
+    "settings.texts.height_mm": "Height, mm",
+    "settings.texts.as_it_prints": "As it prints",
+    "settings.texts.tag_strip": "Tag of a strip terminal",
+    "settings.texts.tag_plc": "Tag of a PLC channel",
+    "settings.letters.letter": "Letter",
+    "settings.letters.next": "Next tag",
+    "settings.letters.add": "Add a letter of your own: what it stands for",
+    "settings.letters.remove": "Take {letter} off",
+    "settings.letters.in_use": {
+      "one": "{letter} is in {n} tag. The tag stays as it is, and the letter loses its description.",
+      "other": "{letter} is in {n} tags. The tags stay as they are, and the letter loses its description."
+    },
+    "settings.letters.used": "In use",
+    "settings.letters.relay": "Contactor or relay",
+    "settings.letters.switch": "Push button or switch",
+    "settings.letters.load": "Heater, valve or other load",
+    "settings.letters.lamp": "Signal lamp",
+    "settings.letters.terminal": "Terminal or connector"
+  },
+  "fr": {
+    "settings.line.texts.what": "La police des dessins et, pour chaque sorte de texte, son affichage, sa hauteur, sa graisse et son aspect imprimé.",
+    "settings.line.letter_words.what": "Ce que désigne chaque lettre devant un numéro de repère, et le prochain repère qu'elle donne.",
+    "settings.line.symbol_letters": "La lettre de chaque symbole",
+    "settings.part.tags": "Écriture des repères",
+    "settings.texts.pick_font": "Choisir une police",
+    "settings.texts.height_mm": "Hauteur, mm",
+    "settings.texts.as_it_prints": "À l'impression",
+    "settings.texts.tag_strip": "Repère d'une borne de bornier",
+    "settings.texts.tag_plc": "Repère d'une voie d'API",
+    "settings.letters.letter": "Lettre",
+    "settings.letters.next": "Prochain repère",
+    "settings.letters.add": "Ajouter une lettre à vous : ce qu'elle désigne",
+    "settings.letters.remove": "Retirer {letter}",
+    "settings.letters.in_use": {
+      "one": "{letter} est dans {n} repère. Le repère reste tel quel, et la lettre perd sa description.",
+      "other": "{letter} est dans {n} repères. Les repères restent tels quels, et la lettre perd sa description."
+    },
+    "settings.letters.used": "Utilisée",
+    "settings.letters.relay": "Contacteur ou relais",
+    "settings.letters.switch": "Bouton-poussoir ou commutateur",
+    "settings.letters.load": "Résistance chauffante, électrovanne ou autre charge",
+    "settings.letters.lamp": "Voyant",
+    "settings.letters.terminal": "Borne ou connecteur"
+  },
+  "de": {
+    "settings.line.texts.what": "Die Schrift der Zeichnungen und für jede Textart, ob sie gezeigt wird, ihre Höhe und Stärke und wie sie gedruckt aussieht.",
+    "settings.line.letter_words.what": "Wofür jeder Buchstabe vor einer Kennzeichennummer steht, und das nächste Kennzeichen, das er gibt.",
+    "settings.line.symbol_letters": "Der Buchstabe jedes Symbols",
+    "settings.part.tags": "Schreibweise der Kennzeichen",
+    "settings.texts.pick_font": "Schrift wählen",
+    "settings.texts.height_mm": "Höhe, mm",
+    "settings.texts.as_it_prints": "Im Druck",
+    "settings.texts.tag_strip": "Kennzeichen einer Reihenklemme",
+    "settings.texts.tag_plc": "Kennzeichen eines SPS-Kanals",
+    "settings.letters.letter": "Buchstabe",
+    "settings.letters.next": "Nächstes Kennzeichen",
+    "settings.letters.add": "Eigenen Buchstaben hinzufügen: wofür er steht",
+    "settings.letters.remove": "{letter} entfernen",
+    "settings.letters.in_use": {
+      "one": "{letter} steht in {n} Kennzeichen. Das Kennzeichen bleibt, wie es ist, der Buchstabe verliert seine Beschreibung.",
+      "other": "{letter} steht in {n} Kennzeichen. Die Kennzeichen bleiben, wie sie sind, der Buchstabe verliert seine Beschreibung."
+    },
+    "settings.letters.used": "Verwendet",
+    "settings.letters.relay": "Schütz oder Relais",
+    "settings.letters.switch": "Taster oder Schalter",
+    "settings.letters.load": "Heizung, Ventil oder anderer Verbraucher",
+    "settings.letters.lamp": "Meldeleuchte",
+    "settings.letters.terminal": "Klemme oder Steckverbinder"
+  }
+}

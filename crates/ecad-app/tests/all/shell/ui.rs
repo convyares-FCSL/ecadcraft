@@ -245,17 +245,32 @@ fn nothing_from_the_old_panels_is_lost() {
     // The Project panel header: file actions and popouts in the project menu.
     // (Settings is also the title bar's gear: the menu brings one more of it.)
     let publish = ecad_app::shell::Workspace::Release.label();
-    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE_AS, title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
+    let entries = [title_bar::NEW, title_bar::OPEN, title_bar::SAVE_AS, "Use as template", title_bar::CLOSE, publish, ecad_app::shell::SETTINGS];
     let before: Vec<usize> = entries.iter().map(|l| h.query_all_by_label(l).count()).collect();
     click(&mut h, title_bar::FILE_MENU);
     for (label, n) in entries.iter().zip(before) {
         assert_eq!(h.query_all_by_label(label).count(), n + 1, "project menu: {label}");
     }
-    // One entry each: Settings holds Project info, the project's settings and Standards, Publish the revisions.
-    for gone in ["Project info", "Project settings", "Revisions", "Standards"] {
+    // One entry each: Settings holds Project info, the project's settings and Standards; a list is imported on the lists.
+    for gone in ["Project info", "Project settings", "Revisions", "Standards", "Import a list…"] {
         assert!(h.query_by_label(gone).is_none(), "project menu: no {gone}");
     }
-    h.key_press(Key::Escape);
+    // Print leads to Publish and Release to the revisions.
+    use ecad_app::shell::{Tab, Workspace};
+    for (label, tab) in [("Print…", Tab::Publish), (publish, Tab::Revisions)] {
+        h.state_mut().set_workspace(Workspace::Devices);
+        h.run_steps(3);
+        if h.query_by_label("Print…").is_none() {
+            click(&mut h, title_bar::FILE_MENU);
+        }
+        // The workspace tile has the name Release too: the menu's entry is the one under the title bar's File.
+        let entry = h.query_all_by_label(label).min_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
+        entry.click();
+        h.run_steps(4);
+        assert_eq!((h.state().shell.state.workspace, h.state().shell.state.tab()), (Workspace::Release, tab), "File ▸ {label}");
+        assert!(h.state().dialogs.print.is_none(), "no window opens");
+    }
+    h.state_mut().set_workspace(Workspace::Draw);
     h.run_steps(2);
     // The page tools, the panels and the inspector's tabs (the strip opens the panels; Checks is
     // the inspector's tab).

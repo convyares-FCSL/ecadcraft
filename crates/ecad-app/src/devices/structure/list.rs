@@ -8,6 +8,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use ecad_electrical::locations::commands::designations::DesignationRow;
 use ecad_electrical::locations::designations::{Aspect, Entry};
+use ecad_model::objects::fields::Object;
+use ecad_model::{UserFieldNo, Word as _};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::table::{Cell, Column, ColumnId, Holds, Landing, MenuItem, TableSource, Width, Words};
 
@@ -70,7 +72,15 @@ pub(super) struct List {
     pub(super) housing: HashMap<EntryId, Housing>,
     pub(super) writable: bool,
     aspect: Aspect,
+    /// The names of a location's user fields, which head their columns.
+    names: crate::reports::report::Names,
     checks: crate::checks::column::RowChecks,
+}
+
+/// What row `r` says in user field `n`.
+pub(super) fn user_text(r: &DesignationRow, n: UserFieldNo) -> String {
+    let number = n.index() + 1;
+    r.user_fields.iter().find(|f| usize::from(f.number) == number).and_then(|f| f.value.clone()).unwrap_or_default()
 }
 
 impl crate::checks::column::Checked for List {
@@ -98,6 +108,7 @@ impl List {
             housing: HashMap::new(),
             writable: false,
             aspect,
+            names: Default::default(),
             checks: Default::default(),
         }
     }
@@ -106,6 +117,12 @@ impl List {
     pub(super) fn fill(&mut self, rows: &[DesignationRow], housing: HashMap<EntryId, Housing>) {
         self.rows = rows.to_vec();
         self.housing = housing;
+        // Every row has each field with a name.
+        let of = |f: &ecad_electrical::user_fields::UserField| {
+            let n = UserFieldNo::ALL.get(usize::from(f.number).checked_sub(1)?)?;
+            Some((n.field(Object::Designation)?, f.name.clone()?))
+        };
+        self.names = rows.first().into_iter().flat_map(|r| &r.user_fields).filter_map(of).collect();
         self.ids = rows.iter().map(|r| ecad_model::hex_id(&r.key).unwrap_or_default()).collect();
         self.at = self.ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         self.nested = rows.iter().any(|r| r.depth > 0);
@@ -144,6 +161,9 @@ impl List {
         // Its column is there once a location has an enclosure.
         if !self.housing.is_empty() {
             self.cols.push(read(ENCLOSURE, en!("inspector.panel_page.enclosure"), Width::Initial(130.0)));
+        }
+        if self.aspect == Aspect::Location {
+            self.cols.extend(crate::reports::report::user_columns(Object::Designation, &self.names, true));
         }
         self.cols.push(read(USED, en!("settings.style_catalogues.used_by"), Width::Remainder));
         self.cols.push(crate::checks::column::column());
@@ -398,7 +418,7 @@ impl TableSource for List {
             USED if r.default => Cell::Badge(tr!("devices.structure.default").into(), ecad_widgets::prim::Tone::Neutral),
             USED if r.unused => Cell::Badge(tr!("cables.list.not_used").into(), ecad_widgets::prim::Tone::Warning),
             USED => Cell::Read { text: self.used(i), go: false },
-            _ => Cell::Empty,
+            _ => crate::reports::report::user_cell(col, self.writable, |n| user_text(r, n)).unwrap_or(Cell::Empty),
         }
     }
     /// Its full designation, then what the row shows.
@@ -425,10 +445,12 @@ impl TableSource for List {
             _ => None,
         }
     }
-    /// An entry matches by its full designation or its description, and stays for one under it that does.
+    /// An entry matches by its full designation, its description or its user fields, and stays for one under it that does.
     fn matches(&self, k: EntryId, query: &str) -> Option<bool> {
         let holds = |r: &DesignationRow| {
-            r.designation.to_lowercase().contains(query) || r.description.as_ref().is_some_and(|d| d.to_lowercase().contains(query))
+            r.designation.to_lowercase().contains(query)
+                || r.description.as_ref().is_some_and(|d| d.to_lowercase().contains(query))
+                || r.user_fields.iter().filter(|f| f.name.is_some()).filter_map(|f| f.value.as_ref()).any(|v| v.to_lowercase().contains(query))
         };
         self.index(k).map(|i| self.branch(i).iter().any(holds))
     }

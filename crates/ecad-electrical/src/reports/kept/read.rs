@@ -43,6 +43,7 @@ pub(crate) fn device(doc: &Document, c: DeviceId, cache: &mut BoxCache) -> Optio
         location,
         function: locations::resolve_function(doc, c),
         user: comp.user.clone(),
+        fields_of: ecad_model::objects::user::object_of(&comp.device_type),
         goto,
     };
     // A connector has one BOM row per half, kept apart; a part of its own (both halves under one number) and

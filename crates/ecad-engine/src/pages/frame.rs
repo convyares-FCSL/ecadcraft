@@ -226,6 +226,13 @@ impl FrameInput {
         FrameInput(self.0.on_sheet(doc, page, &LOOK, sheet))
     }
 
+    /// [`frames::FrameInput::in_frame`].
+    pub(crate) fn in_frame(
+        self, doc: &Document, id: &ecad_model::StyleRef, draw: ecad_model::look::FrameDraw, sheet: ecad_model::document::sheet::SheetSpec,
+    ) -> FrameInput {
+        FrameInput(self.0.in_frame(doc, id, draw, sheet, &LOOK))
+    }
+
     /// [`frames::FrameInput::as_of`].
     pub fn as_of(self, doc: &Document, page: PageId, when: frames::AsOf) -> FrameInput {
         FrameInput(self.0.as_of(doc, page, when))

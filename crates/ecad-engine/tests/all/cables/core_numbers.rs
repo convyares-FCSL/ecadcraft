@@ -1,4 +1,4 @@
-//! docs/user/wires.md, "Cable cores": whether a cable's core has a wire number is a setting of the project.
+//! docs/user/wires.md, "Wire numbers": whether a cable's core has a wire number is a setting of the project.
 
 use ecad_model::WireId;
 use serde_json::{Value, json};

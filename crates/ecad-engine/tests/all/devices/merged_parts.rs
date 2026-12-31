@@ -1,4 +1,4 @@
-//! What a merge does with the parts of the device merged away (docs/user/devices.md, "Change a tag").
+//! What a merge does with the parts of the device merged away (docs/user/devices.md, "When two devices become one").
 
 use ecad_model::DeviceId;
 use serde_json::{Value, json};

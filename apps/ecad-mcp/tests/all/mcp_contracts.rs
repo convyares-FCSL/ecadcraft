@@ -717,6 +717,18 @@ fn stdio_usage_errors_exit_with_a_message() {
     assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--write"));
 }
 
+/// Which build it is: the version and the commit the app's About shows.
+#[test]
+fn stdio_the_binary_says_which_build_it_is() {
+    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--version").output().unwrap();
+    assert!(out.status.success());
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(said.trim(), format!("ecad-mcp {}", ecad_app::shell::title_bar::VERSION));
+    let about = ecad_app::shell::title_bar::build_line();
+    let commit = said.trim().strip_suffix(')').and_then(|s| s.rsplit_once(" (")).map(|(_, commit)| commit);
+    assert_eq!(commit, about.rsplit_once("build ").map(|(_, commit)| commit), "{said} and {about}");
+}
+
 /// The server refuses to start without both automation roots, and refuses a project outside them (AGENTS.md
 /// rule 18): with writes, outside the write root.
 #[test]

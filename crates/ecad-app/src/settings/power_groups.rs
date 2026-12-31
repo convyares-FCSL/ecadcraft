@@ -1,4 +1,4 @@
-//! Settings ▸ Panel, power and ratings: the project's diversity groups, loads that are not all on at once. One line per
+//! Settings ▸ Panel and power: the project's diversity groups, loads that are not all on at once. One line per
 //! group (its name, how many of its loads are on at once, how many loads it has) and a blank line to add one.
 //!
 //! An entry writes when it is left with its text changed (Enter, Tab or a click elsewhere): one `powergroup`, one step to
@@ -102,58 +102,48 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     let s = ecad_widgets::SHELL;
     let small = |text: &str, ink| egui::RichText::new(text).small().color(ecad_widgets::color(ink));
     let mut todo: Option<(String, Result<PowergroupParams, AppError>)> = None;
-    crate::settings::card(
-        ui,
-        tr!("heat.groups"),
-        |ui| {
-            ui.label(small(tr!("heat.groups_note"), s.text_3));
-        },
-        |ui| {
-            egui::Grid::new("ecad.power_groups").num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
-                for heading in [tr!("reports.panel.group"), tr!("heat.group_on"), tr!("shell.ribbon.loads"), ""] {
-                    ui.label(small(heading, s.text_2));
+    ui.scope(|ui| {
+        egui::Grid::new("ecad.power_groups").num_columns(4).spacing([space::M, space::S]).show(ui, |ui| {
+            for heading in [tr!("reports.panel.group"), tr!("heat.group_on"), tr!("shell.ribbon.loads"), ""] {
+                ui.label(small(heading, s.text_2));
+            }
+            ui.end_row();
+            for (k, g) in groups.iter().map(Some).chain([None]).enumerate() {
+                let (key, stored) = g.map(|g| (g.name.clone(), g.on.clone())).unwrap_or_default();
+                let e = view.edits.entry(key.clone()).or_insert_with(|| (key.clone(), stored.clone()));
+                let hint = if g.is_none() { tr!("heat.add_a_group") } else { "" };
+                let entry = |ui: &mut egui::Ui, text: &mut String, name: &str, hint: &str, id: &str, width: f32| {
+                    let r = ui
+                        .add_enabled_ui(on, |ui| TextEntry::new(text, name).placeholder(hint).author_id(&format!("{id}.{k}")).width(width).show(ui))
+                        .inner;
+                    r.lost_focus()
+                };
+                let mut left = entry(ui, &mut e.0, tr!("reports.panel.group"), hint, NAME, NAME_W);
+                left |= entry(ui, &mut e.1, tr!("heat.group_on"), tr!("heat.on_how"), ON, ON_W);
+                // Escape left the entry: its text is as stored again.
+                if left && ecad_widgets::keys::take_escape(ui.ctx()) {
+                    view.edits.remove(&key);
+                } else if left && let Some(call) = asked(g, &e.0, &e.1) {
+                    todo = Some((key.clone(), call));
+                }
+                if let Some(g) = g {
+                    ui.label(small(&g.loads.to_string(), s.text));
+                    let r = ui.add_enabled_ui(on, |ui| icon_button(ui, Icon::Close, tr!("heat.remove_group"))).inner;
+                    author_id(&r, &format!("{REMOVE}.{k}"));
+                    if r.clicked() {
+                        todo = Some((key, Ok(PowergroupParams { remove: Some(g.name.clone()), ..PowergroupParams::default() })));
+                    }
                 }
                 ui.end_row();
-                for (k, g) in groups.iter().map(Some).chain([None]).enumerate() {
-                    let (key, stored) = g.map(|g| (g.name.clone(), g.on.clone())).unwrap_or_default();
-                    let e = view.edits.entry(key.clone()).or_insert_with(|| (key.clone(), stored.clone()));
-                    let hint = if g.is_none() { tr!("heat.add_a_group") } else { "" };
-                    let entry = |ui: &mut egui::Ui, text: &mut String, name: &str, hint: &str, id: &str, width: f32| {
-                        let r = ui
-                            .add_enabled_ui(on, |ui| {
-                                TextEntry::new(text, name).placeholder(hint).author_id(&format!("{id}.{k}")).width(width).show(ui)
-                            })
-                            .inner;
-                        r.lost_focus()
-                    };
-                    let mut left = entry(ui, &mut e.0, tr!("reports.panel.group"), hint, NAME, NAME_W);
-                    left |= entry(ui, &mut e.1, tr!("heat.group_on"), tr!("heat.on_how"), ON, ON_W);
-                    // Escape left the entry: its text is as stored again.
-                    if left && ecad_widgets::keys::take_escape(ui.ctx()) {
-                        view.edits.remove(&key);
-                    } else if left && let Some(call) = asked(g, &e.0, &e.1) {
-                        todo = Some((key.clone(), call));
-                    }
-                    if let Some(g) = g {
-                        ui.label(small(&g.loads.to_string(), s.text));
-                        let r = ui.add_enabled_ui(on, |ui| icon_button(ui, Icon::Close, tr!("heat.remove_group"))).inner;
-                        author_id(&r, &format!("{REMOVE}.{k}"));
-                        if r.clicked() {
-                            todo = Some((key, Ok(PowergroupParams { remove: Some(g.name.clone()), ..PowergroupParams::default() })));
-                        }
-                    }
-                    ui.end_row();
-                }
-            });
-            if let Some(why) = &view.error {
-                ui.label(small(why, s.error));
             }
-            if !on {
-                ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
-            }
-        },
-    );
-    ui.add_space(space::XL);
+        });
+        if let Some(why) = &view.error {
+            ui.label(small(why, s.error));
+        }
+        if !on {
+            ui.label(egui::RichText::new(tr!("inspector.checks_tab.the_project_is_read_only")).small().weak());
+        }
+    });
     let Some((key, call)) = todo else { return };
     let refusal = match call {
         Ok(call) => t.run_typed::<Powergroup>(&call),

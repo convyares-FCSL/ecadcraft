@@ -1,4 +1,4 @@
-//! A cable or a wire named in a command by its printed tag or number (docs/user/devices.md, "Naming a device or a pin in
+//! A cable or a wire named in a command by its printed tag or number (docs/user/scripts.md, "Naming a device or a pin in
 //! a command").
 
 use crate::common::H;

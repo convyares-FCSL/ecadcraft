@@ -354,8 +354,8 @@ says **not in the drawing**: the test does not run until you take that step off 
 name.
 
 - **JSON** has the test as text. Change it and press **Use this text**. What is wrong is said with the number of its step, and until it is
-  right the test stays as it was. What the project knows a device by stands there as `id`: change the name, and the device with that name is meant. An agent runs the same text with `simulate`.
-  A test can say what comes in (`"setup": { "supply": "230 V 1~ 50 Hz" }`): the page is then fed with that.
+  right the test stays as it was. What the project knows a device by stands there as `id`: change the name, and the device with that name is meant. A test can say what comes in, and the
+  page is then fed with that. [Commands and scripts](scripts.md#simulation) has how that is written, and how an agent runs the text.
 - **Result:** when each step was done, what was found where one failed, and what else went wrong meanwhile.
 - **Load…** puts the test of a file beside those you have. A file from another project knows none of the devices here: it asks once whether to **Find by tag**.
 - **Save…** writes the test as a file, with what it needs of the Settings, so that it does the same for someone else. Under **Result**, **Save result…** writes what came of it.

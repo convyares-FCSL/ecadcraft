@@ -10,7 +10,7 @@
 //!   right of it, so the two sides follow as you move through the book. A page button's
 //!   right-click opens the page wheel, as a page row in Book does.
 //! - The quick toggles: Grid, Snap, Ortho and Points, lit while on (as View ▸ Display), and Join in line.
-//! - The view: standard (its name; opens Settings ▸ Standards) · sheet size · sheet
+//! - The view: standard (its name; opens Settings ▸ Standard) · sheet size · sheet
 //!   colour, then Fit, zoom out, zoom % (a click types over it; Enter zooms there), zoom in. − and + go
 //!   to the next of the zoom steps (`ZOOM_STEPS`) from wherever the zoom is.
 //!
@@ -69,7 +69,7 @@ pub(crate) fn read_out(ctx: &egui::Context, words: &str) {
 
 /// The issued revision open read-only (its words are its name), beside Back to current.
 pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
-/// The standard: opens Settings ▸ Standards.
+/// The standard: opens Settings ▸ Standard.
 pub const STANDARD: &str = "Standard: IEC (built in)";
 pub(crate) const SHEET_SIZE: &str = "Sheet size";
 pub(crate) const FIT: &str = "Fit the sheet";
@@ -714,7 +714,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     page_well(t, ui, well);
 
     if standards {
-        t.open_standards(None);
+        t.open_standard(None);
     }
     if let Some(choice) = pick {
         t.shell.state.theme = choice;

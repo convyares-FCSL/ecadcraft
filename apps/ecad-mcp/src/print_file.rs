@@ -7,6 +7,7 @@
 //! Excluded: reports, DXF and every other file, which stay data in the reply.
 
 use ecad_canvas::file_access;
+use ecad_engine::agent::folders::{self, Folders};
 use ecad_engine::agent::{ErrorKind, Refused, policy};
 use ecad_engine::reports::commands::PrintbookReply;
 use serde_json::{Value, json};
@@ -54,9 +55,11 @@ impl State {
         if !self.write || (bridged && !self.writes()) {
             return Err(Refused::new(ErrorKind::ReadOnly, policy::Refusal::WritesOff.to_string()));
         }
-        let roots = self.roots.clone();
+        // The folders this server was started with, and those the person set: a file lies in both.
+        let (roots, set) = (self.roots.clone(), self.folders());
+        let set: Vec<&Folders> = set.iter().collect();
         // Known before the book is drawn; checked again, with the names of any further files, when it is written.
-        file_access::confine(roots.as_ref(), || file_access::check_write(path))
+        folders::confined(&set, roots.as_ref(), || file_access::check_write(path))
             .map_err(|e| Refused::new(ErrorKind::NotAllowed, format!("Refused: {e}. Nothing was written.")))?;
         if let Some(p) = params.as_object_mut() {
             p.remove("path");
@@ -65,7 +68,7 @@ impl State {
         let mut answer = self.call("engine.execute", json!({"command": PRINTBOOK, "params": params}))?;
         let unread = |e: serde_json::Error| Refused::new(ErrorKind::Failed, format!("The PDF could not be read back ({e}). Nothing was written."));
         let mut done: PrintbookReply = serde_json::from_value(answer.clone()).map_err(unread)?;
-        file_access::confine(roots.as_ref(), || done.write_to(path, replace)).map_err(Refused::from)?;
+        folders::confined(&set, roots.as_ref(), || done.write_to(path, replace)).map_err(Refused::from)?;
         answer["files"] = json!(done.files);
         answer["message"] = json!(done.message);
         Ok(answer)

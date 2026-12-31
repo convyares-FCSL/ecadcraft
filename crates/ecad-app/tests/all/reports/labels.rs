@@ -1,18 +1,18 @@
-//! Report ▸ Labels on the demo project: one label for each end of a wire and core, one for each terminal, strip and device,
+//! Release ▸ Labels on the demo project: one label for each end of a wire and core, one for each terminal, strip and device,
 //! in the order they are used in, and a file for each kind ticked (docs/user/labels.md).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_app::reports::labels as dialog;
-use ecad_app::shell::ListsView;
+use ecad_app::shell::{Tab, Workspace};
 use ecad_electrical::reports::labels::LabelKind;
 use ecad_model::Word as _;
 use serde_json::{Value, json};
 
-use crate::canvas::mouse::{Deltas, button, shot};
-use crate::common::{get_by_key, has_key, run_undrawn as run};
+use crate::canvas::mouse::Deltas;
+use crate::common::{get_by_key, has_key, run_undrawn as run, save_both};
 use crate::pages::project_panel::head;
-use crate::shell::on_the_demo::{H, demo};
+use crate::shell::on_the_demo::{H, demo, ribbon};
 
 fn rows(v: &Value) -> Vec<Value> {
     v["rows"].as_array().cloned().unwrap_or_else(|| panic!("{v}"))
@@ -135,32 +135,33 @@ fn terminals_and_tags_read_as_the_project_shows_them() {
     assert_eq!(labels(&mut h, "devices"), devices);
 }
 
-/// The dialog writes a file for each kind ticked with a line for each label, and changes nothing in the project.
+/// Release ▸ Labels writes a file for each kind ticked with a line for each label, and changes nothing in the project.
 #[test]
-fn the_dialog_writes_a_file_for_each_kind_ticked() {
+fn a_file_is_written_for_each_kind_ticked() {
     let deltas = Deltas::default();
     let (tmp, mut h) = super::orders::demo_drawn(&deltas);
-    h.state_mut().show_project_tab(ListsView::Wires);
-    h.run_steps(8);
     let before = head(&mut h);
-    button(&mut h, "Labels");
+    // The button of PLC's cards leads to it.
+    h.state_mut().set_workspace(Workspace::Plc);
+    h.state_mut().shell.state.set_tab(Tab::Cards);
+    h.run_steps(4);
+    ribbon(&mut h, "Labels");
+    assert_eq!((h.state().shell.state.workspace, h.state().shell.state.tab()), (Workspace::Release, Tab::Labels));
     h.run_steps(6);
-    if let Some(dir) = std::env::var_os("ECAD_TESTER_SHOTS") {
-        shot(&h, &deltas, &std::path::Path::new(&dir).join("labels.png"));
-    }
+    save_both(&mut h, &deltas, "labels");
     let tick = |k: LabelKind| format!("{}.{}", dialog::TICK, k.word());
     for k in [LabelKind::Cables, LabelKind::Terminals, LabelKind::TerminalStrips, LabelKind::CableCores] {
         get_by_key(&h, &tick(k)).click();
         h.run_steps(3);
     }
     let out = tmp.path().join("for the printer");
-    let d = h.state_mut().dialogs.labels.as_mut().unwrap();
+    let d = h.state_mut().shell.labels.as_mut().unwrap();
     d.folder = out.to_string_lossy().into_owned();
     d.qty = "2".into();
     h.run_steps(3);
     get_by_key(&h, dialog::EXPORT).click();
     h.run_steps(4);
-    let note = h.state().dialogs.labels.as_ref().unwrap().note.clone();
+    let note = h.state().shell.labels.as_ref().unwrap().note.clone();
     assert!(matches!(&note, Some(dialog::Note::Wrote(_))), "{note:?}");
     let read = |end: &str| {
         let f = std::fs::read_dir(&out).unwrap().map(|f| f.unwrap().path()).find(|f| f.to_string_lossy().ends_with(end)).unwrap();
@@ -179,8 +180,29 @@ fn the_dialog_writes_a_file_for_each_kind_ticked() {
         assert!(line.starts_with(&format!("{tag},")), "the tag as it prints: {line}");
     }
 
-    get_by_key(&h, dialog::CLOSE).click();
+    // What is chosen stays while the project is open, and the ribbon's Export writes the same.
+    std::fs::remove_dir_all(&out).unwrap();
+    h.state_mut().set_workspace(Workspace::Devices);
     h.run_steps(3);
     assert!(!has_key(&h, dialog::EXPORT));
+    h.state_mut().set_workspace(Workspace::Release);
+    h.state_mut().shell.state.set_tab(Tab::Labels);
+    h.run_steps(4);
+    ribbon(&mut h, "Export");
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 2);
     assert_eq!(head(&mut h), before, "nothing is recorded");
+}
+
+/// Labels are made in one place: no list has a button of its own for them.
+#[test]
+fn no_list_has_a_labels_button() {
+    use ecad_app::commands::ribbon::{PageType, groups};
+    for w in Workspace::ALL {
+        // PLC's is the way to Release ▸ Labels.
+        for tab in w.tabs().iter().filter(|_| w != Workspace::Plc) {
+            let has = groups(w, *tab, PageType::default()).iter().flat_map(|g| g.buttons.iter()).any(|b| b.label == "Labels");
+            assert!(!has, "{w:?} {tab:?}");
+        }
+    }
+    assert!(Workspace::Release.tabs().contains(&Tab::Labels));
 }

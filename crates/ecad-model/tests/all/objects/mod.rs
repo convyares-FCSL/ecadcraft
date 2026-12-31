@@ -17,4 +17,5 @@ pub(crate) mod styles;
 pub(crate) mod symbol_definition;
 pub(crate) mod title_blocks;
 pub(crate) mod underlay;
+pub(crate) mod user_fields;
 pub(crate) mod wires;

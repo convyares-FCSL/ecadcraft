@@ -509,6 +509,39 @@ fn a_plain_page_gets_no_checks_numbering_or_references() {
     h.check();
 }
 
+/// On a page with Checks and references off, the rows about the drawing go, and those about the project's own records stay: an
+/// address typed twice, a style that is not there.
+#[test]
+fn a_plain_page_keeps_the_rows_about_the_projects_records() {
+    let mut h = H::numbered(5426);
+    let plain = page(&mut h, json!({"type": "plain"}));
+    let gone = format!("#{:032x}", 0xdead);
+    h.run("wire", json!({"points": [[0, 0], [60, 0]]})).unwrap();
+    h.run("place", json!({"symbol": "plccpu", "at": [50, 400]})).unwrap();
+    let slot: DeviceId = id(&h.run("place", json!({"symbol": "plcdi", "at": [100, 400]})).unwrap(), "device");
+    h.run("plcchannel", json!({"slot": slot.hex(), "channel": 3, "address": "I0.1"})).unwrap();
+    inject(
+        &mut h,
+        vec![ecad_model::Op::SetProperty {
+            object: ecad_model::ObjectRef::Device(slot),
+            key: "text.tag.style".into(),
+            before: None,
+            after: Some(gone),
+        }],
+    );
+    let kinds = |h: &mut H| -> std::collections::BTreeSet<String> {
+        let d = h.doc();
+        ecad_engine::checks::all(&d, 0.01).into_iter().filter(|c| c.page == Some(plain)).map(|c| format!("{:?}", c.kind)).collect()
+    };
+    let off = kinds(&mut h);
+    h.run("setstyle", json!({"catalogue": "page", "id": "plain", "fields": {"checks": "on"}})).unwrap();
+    let on = kinds(&mut h);
+    let records = ["AddressTwice", "NoPart", "StyleUnknown"].map(String::from);
+    assert_eq!(off, records.into());
+    let drawing: Vec<&String> = on.difference(&off).collect();
+    assert_eq!((drawing, on.is_superset(&off)), (["LooseWire", "TextOver", "Unconnected"].map(String::from).iter().collect(), true));
+}
+
 /// The cover's table editor rows hide, reorder and relabel the generated legend, as one bounded
 /// project property; a stale key is dropped.
 #[test]

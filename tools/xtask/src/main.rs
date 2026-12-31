@@ -12,7 +12,7 @@
 //!   `ecad-store` reach no OS (file system, environment, processes, network, clock). The crate
 //!   rules: `anyhow` only in Programs, xtask and ecad-bench, `tokio` and the OPC UA library only in `ecad-opcua`, `rayon` only where
 //!   the work is. Every workspace member has a README with the standard sections. Each family of
-//!   rules is a module: [`mod@layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
+//!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
 //!   (see [`mod@licences`]).
@@ -52,7 +52,9 @@ use ui_style::*;
 
 mod bench_gate;
 mod clean;
+mod defaults_guards;
 mod drawn_text;
+mod electrical_layers;
 mod ending_guards;
 mod engine_guards;
 mod errors;
@@ -231,7 +233,9 @@ fn layers() -> Result<(), String> {
     v.extend(types_guards::violations(&meta)?);
     v.extend(views_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
+    v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
+    v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
     v.extend(unsafe_guards::violations(&ecad_root()?)?);
@@ -453,6 +457,31 @@ fn git_lines(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).filter(|l| !l.is_empty()).collect())
 }
 
+/// What the name of a program that made room for its next build ends with.
+const ASIDE: &str = ".aside";
+
+/// Make room for the next build of the running `program`: rename its file, and the one in `deps` beside it that cargo links it
+/// from, which Windows allows while it runs. Files renamed so by runs that have ended are deleted; the next build makes the
+/// program again.
+///
+/// # Errors
+/// A file is there and cannot be renamed.
+fn step_aside(program: &Path) -> std::io::Result<()> {
+    let (Some(folder), Some(name)) = (program.parent(), program.file_name().and_then(|n| n.to_str())) else { return Ok(()) };
+    for (folder, name) in [(folder.to_path_buf(), name.to_string()), (folder.join("deps"), name.replace('-', "_"))] {
+        let ours = |n: &str| n.starts_with(&name) && n.ends_with(ASIDE);
+        for old in std::fs::read_dir(&folder).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(ours)) {
+            // One that still runs stays.
+            let _ = std::fs::remove_file(old.path());
+        }
+        match std::fs::rename(folder.join(&name), folder.join(format!("{name}.{}{ASIDE}", std::process::id()))) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// `cargo xtask test-changed [--base <ref>] [--with-dependents] [--dry-run] [-- <test arguments>]`:
 /// runs `cargo test --all-features` for [`crates_to_test`] of the files changed since the merge
 /// base with `<ref>` (default: the branch's upstream, `@{upstream}`, so what was not pushed yet;
@@ -506,6 +535,11 @@ fn test_changed(args: &[String]) -> Result<(), String> {
     }
     if dry_run {
         return Ok(());
+    }
+    // Windows lets no program that runs be replaced, and cargo may build this one again for its own tests.
+    if cfg!(windows) && crates.iter().any(|c| c == env!("CARGO_PKG_NAME")) {
+        let program = std::env::current_exe().map_err(|e| format!("test-changed: this program's own file is not known: {e}"))?;
+        step_aside(&program).map_err(|e| format!("test-changed: {} cannot be renamed: {e}", program.display()))?;
     }
     let mut cmd = Command::new(env!("CARGO"));
     cmd.args(["test", "--all-features"]).current_dir(&root);
@@ -761,6 +795,57 @@ mod tests {
             let changed: Vec<String> = changed.iter().map(|s| s.to_string()).collect();
             assert_eq!(crates_to_test(&graph(), "c:/r/", &changed, false).unwrap(), *want, "{changed:?}");
         }
+    }
+
+    /// A program that runs makes room for its next build, and what an ended run left is deleted.
+    #[test]
+    fn a_running_program_makes_room_for_its_next_build() {
+        let tmp = tempfile::Builder::new().prefix("ecad-xtask-aside-").tempdir().unwrap();
+        let name = format!("ecad-made-up{}", std::env::consts::EXE_SUFFIX);
+        let (program, deps) = (tmp.path().join(&name), tmp.path().join("deps"));
+        let twin = deps.join(name.replace('-', "_"));
+        std::fs::create_dir_all(&deps).unwrap();
+        std::fs::copy(std::env::current_exe().unwrap(), &twin).unwrap();
+        std::fs::hard_link(&twin, &program).unwrap();
+        std::fs::write(tmp.path().join(format!("{name}.1{ASIDE}")), "left").unwrap();
+        // This test's own program, which waits as the child.
+        let mut start = Command::new(&program);
+        start.args(["--exact", "tests::child_waits_for_its_input_to_end", "--ignored", "--nocapture"]).env("ECAD_TEST_CHILD", "1");
+        start.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
+        let mut child = loop {
+            match start.spawn() {
+                // A child another test starts meanwhile holds the copy open for writing until it runs its own program.
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::yield_now(),
+                started => break started.unwrap(),
+            }
+        };
+        let mut said = std::io::BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        while !line.contains("waits") {
+            line.clear();
+            assert!(std::io::BufRead::read_line(&mut said, &mut line).unwrap() > 0, "the child runs");
+        }
+        step_aside(&program).unwrap();
+        for file in [&program, &twin] {
+            assert!(!file.exists(), "{}", file.display());
+            std::fs::write(file, "the next build").unwrap();
+        }
+        assert!(!tmp.path().join(format!("{name}.1{ASIDE}")).exists(), "an ended run's is deleted");
+        assert!(child.try_wait().unwrap().is_none(), "it still runs");
+        drop(child.stdin.take());
+        std::io::copy(&mut said, &mut std::io::sink()).unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+
+    #[test]
+    #[ignore = "run by a_running_program_makes_room_for_its_next_build in a child process"]
+    fn child_waits_for_its_input_to_end() {
+        if std::env::var_os("ECAD_TEST_CHILD").is_none() {
+            return;
+        }
+        use std::io::Write as _;
+        writeln!(std::io::stdout(), "\nwaits").unwrap();
+        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).unwrap();
     }
 
     /// `test-changed` on the real workspace graph.

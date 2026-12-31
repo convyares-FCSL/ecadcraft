@@ -237,16 +237,11 @@ pub(crate) trait ListRows: ListColumn + ReportColumn {
     }
 }
 
-/// Whether a page has column `c`: a user field is shown by the name the project gives it, and not at all while it has none.
-fn is_shown<C: ListRows>(c: C, names: &BTreeMap<FieldId, String>) -> bool {
-    c.field().is_none_or(|f| f.user_no().is_none() || names.contains_key(&f))
-}
-
 /// The columns of `lists` a page has, by their place in the report, each with its width on A3 in millimetres; `None` takes
 /// what the others leave.
 pub(crate) fn own_widths(doc: &Document, lists: &Lists) -> Vec<(usize, Option<f64>)> {
     fn of<C: ListRows>(c: &Choices<C>, names: &BTreeMap<FieldId, String>) -> Vec<(usize, Option<f64>)> {
-        c.columns.iter().enumerate().filter(|(_, c)| is_shown(c.field, names)).map(|(i, c)| (i, c.field.width())).collect()
+        c.columns.iter().enumerate().filter(|(_, c)| crate::user_fields::has_column(c.field, names)).map(|(i, c)| (i, c.field.width())).collect()
     }
     let names = &crate::required_fields::renamed(doc);
     match lists {
@@ -375,9 +370,13 @@ impl ListRows for WireColumn {
             WireColumn::Core => 14.0,
             WireColumn::Ferrule => 44.0,
             WireColumn::Page => 22.0,
+            WireColumn::User(_) => USER_W,
         })
     }
 }
+
+/// The width of a user field's column on A3, in millimetres.
+pub(crate) const USER_W: f64 = 30.0;
 
 /// What a filter line of no field is of.
 pub const ANY_COLUMN: &str = "Any column";
@@ -598,7 +597,7 @@ impl ReportModels {
             let rank = |headings, sorts| RowRank { headings, sorts, at: 0 };
             ha.0.cmp(&hb.0).then_with(|| order::rows(rank(&ha.1, sa), rank(&hb.1, sb), &descending))
         });
-        let shown = || choices.columns.iter().filter(|c| is_shown(c.field, &self.field_names));
+        let shown = || choices.columns.iter().filter(|c| crate::user_fields::has_column(c.field, &self.field_names));
         let columns: Vec<C> = shown().map(|c| c.field).collect();
         let mut headings: Vec<(usize, Cell)> = Vec::new();
         let mut last = None;

@@ -103,6 +103,7 @@
   "A point goes on the {grid} mm grid.": "library.draft.a_point_goes_on_the_grid",
   "A promoted drawing keeps its shapes and points; add slots and details here.": "library.builder.a_promoted_drawing_keeps_its_shapes",
   "A provisional tag can't be fixed; give it a number first.": "devices.panel.a_provisional_tag_can_t_be",
+  "A rating table": "settings.choice.rating.wire_basis.table",
   "A readable summary of the project: pages, devices, cables, counts, file": "developer.a_readable_summary_of_the_project",
   "A standard needs a name.": "settings.standards.a_standard_needs_a_name",
   "A tag prefix": "library.details.a_tag_prefix",

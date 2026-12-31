@@ -114,7 +114,7 @@ pub struct SessionStatus {
     pub in_control: bool,
     /// The person took back control: agents' writes are refused until they let the agent go on.
     pub taken_back: bool,
-    /// `Read and change`, `Read only`, or why writes are off.
+    /// `Change the drawing`, `Read only`, or why writes are off.
     pub writes: Option<String>,
     /// Other connected agents (reading only).
     pub others: usize,

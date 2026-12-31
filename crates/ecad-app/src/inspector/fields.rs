@@ -76,7 +76,7 @@ fn below(ui: &mut egui::Ui, row: &Row) {
 }
 
 /// Words under a field, in line with it however many lines they take.
-fn under(ui: &mut egui::Ui, words: &str) {
+pub(crate) fn under(ui: &mut egui::Ui, words: &str) {
     ui.horizontal_top(|ui| {
         ui.add_space(w::LABEL_W);
         ui.vertical(|ui| ui.label(w::rich(ui, words, ui_type::SMALL, w::text_2())));

@@ -32,6 +32,7 @@ use ecad_widgets::table::{
 use serde_json::json;
 
 use crate::commands::ribbon::{RowRun, TerminalsPart, TerminalsRun};
+use crate::reports::report::{Names, user_cell, user_columns, user_field};
 use crate::workspace::ListAction;
 
 /// A row: its strip and its place in the strip's plan.
@@ -77,9 +78,10 @@ pub(crate) const SUPPLIER_PART: ColumnId = ColumnId(27);
 /// The columns, in the order a terminal is wired: what clamp 1 goes to and its wire (right-aligned towards the terminal), the
 /// terminal with the sizes it takes and its jumper bars, clamp 2's wire and what it goes to (left-aligned away from it), then what the
 /// terminal is. Each strip is a group of rows (grouped by [`STRIP`], which is not a column).
-pub fn columns() -> Vec<Column> {
-    use ecad_model::objects::fields::FieldId;
-    vec![
+/// The user fields of a terminal that have a name in `names` are ticked where they are wanted.
+pub fn columns(names: &Names) -> Vec<Column> {
+    use ecad_model::objects::fields::{FieldId, Object};
+    let mut cols = vec![
         // Each side of the strip the same: what it goes to, its cable and core, its wire. Neither side is
         // assumed to be wires or a cable.
         Column::read(PLACE.0, en!("cables.detail.page"), Width::Initial(80.0)),
@@ -112,7 +114,11 @@ pub fn columns() -> Vec<Column> {
         Column::read(SUPPLIER_PART.0, FieldId::StripOrderCode.label(), Width::Initial(130.0)).off_until_ticked(),
         crate::checks::column::column(),
         Column::read(REST.0, "", Width::Remainder).holds(ecad_widgets::table::Holds::Page),
-    ]
+    ];
+    // Before the checks and the room left.
+    let at = cols.len().saturating_sub(2);
+    cols.splice(at..at, user_columns(Object::TerminalBlock, names, true));
+    cols
 }
 
 /// A jumper bar on a plan row.
@@ -192,7 +198,7 @@ impl crate::checks::column::Checked for TerminalStripPlanSource {
 impl Default for TerminalStripPlanSource {
     fn default() -> Self {
         Self {
-            cols: columns(),
+            cols: columns(&Names::new()),
             keys: Vec::new(),
             rows: HashMap::new(),
             by_strip: BTreeMap::new(),
@@ -425,8 +431,15 @@ impl TerminalStripPlanSource {
             } else {
                 (tr!("terminal_strips.plan.new_sheet_here"), PositionEdit::NewSheet)
             };
-            let params =
-                StrippositionParams { strip: k.0, edit, at: Some(WordsParam::List(vec![row.label.clone()])), to: None, level: None, ty: None };
+            let params = StrippositionParams {
+                strip: k.0,
+                edit,
+                at: Some(WordsParam::List(vec![row.label.clone()])),
+                to: None,
+                level: None,
+                ty: None,
+                user: None,
+            };
             out.extend(ecad_engine::commands::line::<Stripposition>(&params).ok().map(|l| (words.to_string(), ListAction::Run(l))));
         }
         out
@@ -692,7 +705,7 @@ impl TableSource for TerminalStripPlanSource {
             }
             OUT_TARGET => Cell::read(side(row.side(2), |c| c.target.clone())),
             PLACE => Cell::Read { text: place.clone(), go: row.go.is_some() },
-            _ => Cell::Empty,
+            _ => user_cell(col, self.writable, |n| ecad_electrical::user_fields::text(&row.user, n)).unwrap_or(Cell::Empty),
         }
     }
 
@@ -854,7 +867,15 @@ pub(crate) fn number_line(strip: DeviceId, at: Vec<String>, first: &str) -> Opti
 /// The line that makes the terminals `at` of strip `strip` terminals of type `word`.
 pub(crate) fn type_line(strip: DeviceId, at: Vec<String>, word: &str) -> Option<String> {
     let ty = Some(Said(tt::by_word(word)?));
-    let params = StrippositionParams { strip, edit: PositionEdit::Type, at: Some(WordsParam::List(at)), to: None, level: None, ty };
+    let params = StrippositionParams { strip, edit: PositionEdit::Type, at: Some(WordsParam::List(at)), to: None, level: None, ty, user: None };
+    ecad_engine::commands::line::<Stripposition>(&params).ok()
+}
+
+/// The line that sets the user field `key` (`user.1`) of the terminals `at` of strip `strip` to `value`; empty clears it.
+pub(crate) fn user_line(strip: DeviceId, at: Vec<String>, key: &str, value: &str) -> Option<String> {
+    let number = key.strip_prefix(ecad_electrical::user_fields::PREFIX)?.to_string();
+    let user = Some([(number, Some(value.trim().to_string()).filter(|v| !v.is_empty()))].into());
+    let params = StrippositionParams { strip, edit: PositionEdit::Fields, at: Some(WordsParam::List(at)), to: None, level: None, ty: None, user };
     ecad_engine::commands::line::<Stripposition>(&params).ok()
 }
 
@@ -876,6 +897,7 @@ pub fn edit_line(c: DeviceId, row: &BlockRow, col: ColumnId, value: &str) -> Opt
             let value = if v.is_empty() { serde_json::Value::Null } else { json!(v) };
             Some(format!("setprop {}", json!({"device": strip, "key": format!("rating.{}", row.label), "value": value})))
         }
+        _ if let Some(n) = user_field(col) => user_line(c, vec![row.label.clone()], ecad_electrical::user_fields::key(n), v),
         _ => None,
     }
 }
@@ -992,7 +1014,7 @@ impl TerminalStripPlanView {
         let order: Vec<DeviceId> = shown.iter().map(|s| s.component).collect();
         if self.built != Some(key) {
             let checks = std::mem::take(&mut self.source.checks);
-            self.source = TerminalStripPlanSource { checks, ..TerminalStripPlanSource::default() };
+            self.source = TerminalStripPlanSource { checks, cols: columns(o.field_names()), ..TerminalStripPlanSource::default() };
             for s in &shown {
                 self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
@@ -1010,6 +1032,11 @@ impl TerminalStripPlanView {
             return;
         }
         self.read = o.build_id;
+        let cols = columns(o.field_names());
+        if cols != self.source.cols {
+            self.source.cols = cols;
+            self.table.update(&self.source, Changed::All);
+        }
         let picked = self.picked_items();
         let mut touched = Vec::new();
         let now: BTreeSet<DeviceId> = order.iter().copied().collect();
@@ -1061,6 +1088,9 @@ impl TerminalStripPlanView {
         let line = match col {
             POSITION if several.len() > 1 => number_line(key.0, several, value),
             TYPE if several.len() > 1 => type_line(key.0, several, value),
+            _ if let Some(n) = user_field(col).filter(|_| several.len() > 1) => {
+                user_line(key.0, several, ecad_electrical::user_fields::key(n), value)
+            }
             _ => edit_line(key.0, row, col, value),
         };
         line.map(ListAction::Run)
@@ -1075,7 +1105,7 @@ impl TerminalStripPlanView {
         let to = to.label.clone();
         let at = if self.table.selection.contains(key) { self.picked_labels(key.0) } else { vec![row.label.clone()] };
         let at = Some(WordsParam::List(at));
-        let params = StrippositionParams { strip: key.0, edit: PositionEdit::Move, at, to: Some(to.clone()), level: None, ty: None };
+        let params = StrippositionParams { strip: key.0, edit: PositionEdit::Move, at, to: Some(to.clone()), level: None, ty: None, user: None };
         self.pending = Some((key, POSITION));
         self.pick = Some((key.0, to));
         ecad_engine::commands::line::<Stripposition>(&params).ok()

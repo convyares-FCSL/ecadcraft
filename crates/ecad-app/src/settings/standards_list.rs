@@ -1,4 +1,4 @@
-//! Settings ▸ Standards as column sets on the shared table: every default of the
+//! Settings ▸ Standard as column sets on the shared table: every default of the
 //! registry with its value and an origin badge, but for those Publish sets ([`entries`]). The style catalogues (text styles
 //! among them, one row per style, not per kind) are [`crate::settings::style_catalogues`].
 //!
@@ -73,7 +73,7 @@ pub(crate) fn millimetres_text(mm: f64, unit: LengthUnit) -> String {
 /// # Errors
 /// A length outside the range `e` may have, which is said in the project's unit.
 pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<String, CmdError> {
-    let Kind::Length { min, max } = e.kind else { return Ok(typed.to_string()) };
+    let Kind::Length { min, max } = e.kind else { return Ok(box_stored(e.key, typed)) };
     let (mm, unit) = typed_millimetres(typed, if in_millimetres(e) { LengthUnit::Millimetre } else { unit });
     match mm.and_then(|x| in_range(x, &(min..=max))) {
         Some(x) => Ok(x.to_string()),
@@ -101,6 +101,46 @@ pub(crate) fn in_range(mm: f64, range: &std::ops::RangeInclusive<f64>) -> Option
     (range.start() - NEAR..=range.end() + NEAR).contains(&mm).then(|| mm.clamp(*range.start(), *range.end()))
 }
 
+/// A word that is stored for a value that is left empty, and what a person reads in its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Blank {
+    stored: &'static str,
+    pub(crate) words: &'static str,
+}
+
+/// The stored word that the default or the style field `key` has for an empty value. A box shows it empty, with the words as
+/// its hint, and is left empty to store it.
+pub(crate) fn blank_of(key: &str) -> Option<Blank> {
+    match key {
+        "rating.bundling"
+        | "wiring.number_pattern"
+        | "wiring.label_copy_colour"
+        | "wiring.incoming_supply"
+        | "wiring.incoming_protected_at"
+        | "terminal_block.level.separator"
+        | "front.cover.heading"
+        | "colour"
+        | "line_colour"
+        | "fill" => Some(Blank { stored: "none", words: tr!("cables.editor.none") }),
+        "tags.sub.separator" => Some(Blank { stored: "space", words: tr!("settings.blank.space") }),
+        _ => None,
+    }
+}
+
+/// What a box shows of the value of `key`: nothing for its word of an empty value.
+pub(crate) fn box_text(key: &str, stored: &str) -> String {
+    let blank = blank_of(key).is_some_and(|b| b.stored.eq_ignore_ascii_case(stored));
+    if blank { String::new() } else { stored.to_string() }
+}
+
+/// What is stored for `typed` in the box of `key`: [`box_text`] the other way round.
+pub(crate) fn box_stored(key: &str, typed: &str) -> String {
+    match blank_of(key) {
+        Some(b) if typed.trim().is_empty() => b.stored.to_string(),
+        _ => typed.to_string(),
+    }
+}
+
 /// A value as shown: a length with its unit, the project's (`unit`).
 pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit: LengthUnit) -> String {
     match r.value {
@@ -112,9 +152,10 @@ pub(crate) fn value_text(e: &Entry, r: &ecad_model::registry::Resolved<'_>, unit
 }
 
 /// The word of a choice or a switch as a person reads it, in the language shown: `Shown` for a text's `yes`.
-pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
+pub fn choice_shown(e: &Entry, word: &str) -> &'static str {
     use ecad_model::Word as _;
     use ecad_model::look::{PlaceSide, ShowAs};
+    use ecad_model::objects::aid::BoxShows;
     let known = if e.key.starts_with("text.") && e.key.contains(".show") {
         ShowAs::parse(word).map(|s| crate::text::label(s.label()))
     } else if e.key == ecad_electrical::defaults::print::TAG_FORM.key {
@@ -122,10 +163,24 @@ pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
             ecad_electrical::defaults::print::TagForm::Tag => tr!("cables.editor.tag"),
             ecad_electrical::defaults::print::TagForm::Full => tr!("inspector.texts.full_tag"),
         })
+    } else if e.key == ecad_electrical::language::LANGUAGE.key {
+        // A language is said in its own words, as in the choice of the interface's.
+        use ecad_electrical::language::Language;
+        Language::parse(word).map(|l| match l {
+            Language::English => tr!("languages.english"),
+            Language::German => tr!("languages.deutsch"),
+            Language::French => tr!("languages.fran_ais"),
+        })
     } else if e.key == ecad_drawing_style::defaults::text::PLACE_SIDE.key {
         PlaceSide::parse(word).map(|p| match p {
             PlaceSide::Under => tr!("settings.choice.under_the_description"),
             PlaceSide::Across => tr!("settings.choice.opposite_the_tag"),
+        })
+    } else if e.key == ecad_electrical::defaults::print::BOX_SHOWS.key {
+        BoxShows::parse(word).map(|b| match b {
+            BoxShows::Tag => tr!("cables.editor.tag"),
+            BoxShows::Description => tr!("cables.editor.description"),
+            BoxShows::Both => tr!("settings.choice.tag_and_description"),
         })
     } else {
         None
@@ -134,7 +189,19 @@ pub(crate) fn choice_shown(e: &Entry, word: &str) -> &'static str {
         ecad_model::registry::Kind::Choice(words) => words.iter().copied().find(|w| *w == word),
         _ => ecad_model::naming::words::flag(word).map(ecad_model::naming::words::flag_word),
     };
-    known.or_else(|| word().map(crate::text::label)).unwrap_or_default()
+    // A word has a message where its default gives it a meaning of its own, else one for every default that has it, else the
+    // catalog has it as a sentence starts.
+    let message = |w: &'static str| {
+        let own = crate::text::known(&format!("settings.choice.{}.{w}", e.key));
+        let shared = || crate::text::known(&format!("settings.choice.word.{w}"));
+        let starts = || {
+            let mut letters = w.chars();
+            let first = letters.next()?.to_uppercase();
+            crate::text::id_of(&first.chain(letters).collect::<String>()).map(crate::text::by_id)
+        };
+        own.or_else(shared).or_else(starts).unwrap_or_else(|| crate::text::label(w))
+    };
+    known.or_else(|| word().map(message)).unwrap_or_default()
 }
 
 /// A value as the person reads it: [`value_text`], with a choice's or a switch's word (stored as
@@ -143,9 +210,10 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => choice_shown(e, value).to_string(),
         _ if is_connector_type(e) => crate::text::label(value).to_string(),
-        // An empty list's word.
-        ecad_model::registry::Kind::Parsed { .. } if value == "none" => crate::text::label(value).to_string(),
-        _ => value.to_string(),
+        _ => match blank_of(e.key) {
+            Some(b) if b.stored == value => b.words.to_string(),
+            _ => value.to_string(),
+        },
     }
 }
 
@@ -196,7 +264,7 @@ pub(crate) fn type_named(doc: &Document, e: &Entry, value: &str) -> Option<Strin
 
 /// The table's widths under which the Key column, then the Group column too, are left out, so the others keep the room
 /// they need.
-pub(crate) const NARROW: f32 = 640.0;
+pub(crate) const NARROW: f32 = 780.0;
 pub(crate) const NARROWER: f32 = 480.0;
 /// The Setting column's first width when the table is that narrow.
 const SETTING_NARROW_W: f32 = 150.0;
@@ -211,12 +279,6 @@ pub struct DefaultsSource {
     pub(crate) narrow: usize,
     keys: Vec<u16>,
     rows: Vec<Row>,
-    /// The project's length unit, which the values are in.
-    pub(crate) unit: LengthUnit,
-    /// The project's saved connector types.
-    pub(crate) connector_types: Vec<crate::settings::connector_types::OwnType>,
-    /// The names the project gave a device's user fields.
-    pub(crate) user_fields: Vec<(ecad_model::UserFieldNo, String)>,
 }
 
 impl Default for DefaultsSource {
@@ -242,9 +304,6 @@ impl Default for DefaultsSource {
             narrow: 0,
             keys: Vec::new(),
             rows: Vec::new(),
-            unit: LengthUnit::default(),
-            connector_types: Vec::new(),
-            user_fields: Vec::new(),
         }
     }
 }
@@ -252,18 +311,12 @@ impl Default for DefaultsSource {
 impl DefaultsSource {
     /// Every row from `doc` (first show, new project).
     pub fn build(&mut self, doc: &Document) {
-        self.unit = doc.settings().length_unit;
-        self.connector_types = crate::settings::connector_types::read(doc);
-        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         self.rows = entries().map(|e| row(doc, e)).collect();
         self.keys = (0..self.rows.len()).filter_map(|i| u16::try_from(i).ok()).collect();
     }
 
     /// Resolve every entry again and return the rows whose value or source changed.
     pub fn patch(&mut self, doc: &Document) -> Changed<u16> {
-        self.unit = doc.settings().length_unit;
-        self.connector_types = crate::settings::connector_types::read(doc);
-        self.user_fields = ecad_electrical::user_fields::named(doc, ecad_model::objects::fields::Object::Device);
         let mut touched = Vec::new();
         for (i, e) in entries().enumerate() {
             let fresh = row(doc, e);

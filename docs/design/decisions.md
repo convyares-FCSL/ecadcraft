@@ -33,6 +33,11 @@ command ids use the same words.
   and its fields, the text kinds), `ecad-electrical` what they mean electrically (location, function, revisions,
   what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
   and text fitting). The order is model → store → file → electrical → simulation → plc-link → drawing-style.
+- What a project draws and starts with (symbols, style catalogues, defaults, the types of terminals, connectors and PLC slots, the
+  languages) and the words findings are said in are to be a crate of their own, `ecad-library`, between `ecad-file` and
+  `ecad-electrical`: a library file has to be read, checked and shown without knowing what a wire or a report is. It is not there yet.
+  Until it is, those files are the first two of the six layers inside `ecad-electrical`
+  ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later layer.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
   page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
@@ -91,6 +96,8 @@ command ids use the same words.
 
 As in [`layout.md`](layout.md), and:
 
+- A feature has one folder in `ecad-electrical`, and may have one of the same name in `ecad-library` once that crate is there: the
+  folders there carry the names of the features they come from, so `plc/` is in both.
 - `terminal_strips/` (not `strips/`) holds jumper bars too.
 - `reports/` (not `outputs/`) holds report models and the BOM.
 - Ratings are read by the model (`ecad-model`'s `objects/devices/reading.rs`): one reader for every group over one
@@ -293,6 +300,8 @@ As in [`layout.md`](layout.md), and:
   and session commands, and `save` writes only to the project's own file.
 - One agent writes at a time. Every agent edit is recorded with the agent as author; over the live bridge an
   agent undoes only its own steps. Undo session is a run of ordinary undos recorded as the person's.
+- The person can list the folders an agent may use, on Settings ▸ Agent and nowhere else. It is held where files are opened, for every
+  command, and beside every other limit: the narrower counts ([why](agent.md#the-folders-an-agent-may-use)).
 - Agents connect over MCP only: the app has no built-in chat yet.
 
 ## 18. User interface

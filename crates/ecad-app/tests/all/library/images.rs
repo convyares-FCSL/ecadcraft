@@ -445,7 +445,8 @@ fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
         let _ = shot(&h, &deltas, &out.join("logo-settings.png"));
     }
 
-    click(&mut h, "Cancel");
+    h.state_mut().close_settings();
+    h.run_steps(2);
 
     // A second one, into the logo box of a title block of the project's own.
     let customer = tmp.path().join("Customer.png");

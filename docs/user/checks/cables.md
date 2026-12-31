@@ -270,7 +270,7 @@ mm.`
 
 **To put it right.** **Set gland** in the row: pick one, or **No gland at this end**. Or add the gland type you buy.
 
-**Settings.** **Settings ▸ Standards ▸ Gland types**; **Outer diameter**, **Shield** and **Armoured** of the cable type.
+**Settings.** **Settings ▸ Wires and cables ▸ Gland types**; **Outer diameter**, **Shield** and **Armoured** of the cable type.
 
 ## Gland that does not suit its cable
 
@@ -290,7 +290,7 @@ too thick for gland M20 at the To end, which takes 13 mm or less.`
 
 **To put it right.** **Set gland** in the row, and pick another or let the rule choose.
 
-**Settings.** **Settings ▸ Standards ▸ Gland types**.
+**Settings.** **Settings ▸ Wires and cables ▸ Gland types**.
 
 ## Cable value ECAD does not read
 

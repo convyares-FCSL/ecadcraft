@@ -163,8 +163,8 @@ fn tile_height(words: f32, marks: usize) -> f32 {
 }
 
 /// Lay `content` out between an arrow at each end, `height` high; the arrows page along it when it is
-/// wider than the view. Both strips over a table use it, so their arrows and first tiles line up.
-fn paged(ui: &mut Ui, id: Id, height: f32, arrows: Arrows<'_>, content: impl FnOnce(&mut Ui)) {
+/// wider than the view. Every strip uses it, so their arrows and first tiles line up.
+pub fn paged(ui: &mut Ui, id: Id, height: f32, arrows: Arrows<'_>, content: impl FnOnce(&mut Ui)) {
     let side = crate::tokens::size::ICON_BUTTON;
     let ask_id = id.with("ask");
     let ask: Option<f32> = ui.data_mut(|d| d.remove_temp(ask_id));

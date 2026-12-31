@@ -1631,3 +1631,29 @@ fn text_keys_are_refused_by_the_property_commands() {
     // A key that only starts alike is not one of them.
     refused(&mut f.h, "setprop", json!({"device": f.k1.hex(), "key": "textile", "value": "cotton"}), "no property \"textile\"");
 }
+
+/// docs/user/styles.md, "Text styles": the sample in Settings is the text as it prints, with the height and the font typed
+/// and not written yet. **Bold** ticked is drawn in another face, heavier and a little wider.
+#[test]
+fn a_sample_is_drawn_from_what_is_typed() {
+    use ecad_engine::styles::draw::{TextSample, sample_picture};
+    use ecad_model::objects::styles::text::Weight;
+    let mut h = H::new(SEED);
+    let d = h.doc();
+    let picture = |s: &TextSample| sample_picture(&d, s, &ecad_model::palette::sheet::PAPER, 8.0, 1000).expect("a sample");
+    let small = TextSample { kind: TextKind::Tag, words: "-K1".into(), height: 2.5, weight: Weight::Regular, font: "Barlow Semi Condensed".into() };
+    let ink = |p: &ecad_engine::pages::preview::PreviewImage| p.rgba.chunks(4).filter(|c| c[0] < 128).count();
+    let was = picture(&small);
+    assert!(ink(&was) > 0, "it has a text on it");
+    let large = picture(&TextSample { height: 5.0, ..small.clone() });
+    assert!(large.width > was.width && large.height > was.height);
+    // The sheet font's text is its SemiBold; its Regular face, named as the font, is thinner.
+    let thin = picture(&TextSample { font: "Barlow Semi Condensed Regular".into(), ..small.clone() });
+    assert!(ink(&thin) < ink(&was), "the font typed draws it");
+    let bold = picture(&TextSample { weight: Weight::Bold, ..small.clone() });
+    assert!(ink(&bold) > ink(&was) && bold.height == was.height, "bold is heavier and as high");
+    // Nothing runs over the edge of the paper.
+    let row = was.width as usize * 4;
+    let edge = |p: &ecad_engine::pages::preview::PreviewImage| p.rgba[..row].iter().chain(&p.rgba[p.rgba.len() - row..]).all(|c| *c > 200);
+    assert!(edge(&was) && edge(&bold));
+}

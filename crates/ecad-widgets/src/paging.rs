@@ -288,6 +288,61 @@ pub fn rows<R>(
     }
 }
 
+/// Like [`list`], for rows that are not all of one height, in `height` px of room: `heights` has the height of each, and a page
+/// takes the rows that fit in it whole. `draw(ui, row)` takes the height its row has now, which may be another while it is typed.
+pub fn uneven(ui: &mut Ui, id: Id, heights: &[f32], height: f32, jump: Option<usize>, mut draw: impl FnMut(&mut Ui, usize)) -> Pager {
+    let ctx = ui.ctx().clone();
+    let count = heights.len();
+    if LongLists::shown(&ctx) == LongLists::Scroll {
+        egui::ScrollArea::vertical().id_salt(id).max_height(height).auto_shrink([false, true]).show(ui, |ui| {
+            for row in 0..count {
+                let r = ui.scope(|ui| draw(ui, row)).response;
+                if jump == Some(row) {
+                    r.scroll_to_me(Some(egui::Align::Center));
+                }
+            }
+        });
+        return Pager::new(count, count, 0);
+    }
+    let firsts = first_rows(heights, height);
+    let page = jump.map_or_else(|| page(&ctx, id), |row| firsts.partition_point(|f| *f <= row).saturating_sub(1));
+    let mut pager = Pager { per: firsts.get(1).copied().unwrap_or(count).max(1), pages: firsts.len(), page: page.min(firsts.len() - 1) };
+    let over = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+    pager.page = pager.page.saturating_add_signed(page_keys(ui, over, false)).min(pager.pages - 1);
+    set_page(&ctx, id, pager.page);
+    let first = firsts.get(pager.page).copied().unwrap_or(0);
+    let top = ui.cursor().top();
+    for row in first..firsts.get(pager.page + 1).copied().unwrap_or(count) {
+        draw(ui, row);
+    }
+    if pager.pages > 1 {
+        // The page bar stands in one place, however few rows the last page has.
+        ui.add_space((top + height - size::ROW_TABLE - ui.cursor().top()).max(0.0));
+        if let Some(p) = bar(ui, id, pager) {
+            pager.page = p;
+        }
+    }
+    pager
+}
+
+/// The first row of each page of rows `heights` high in `height` px, with the page bar's row where there is more than one.
+fn first_rows(heights: &[f32], height: f32) -> Vec<usize> {
+    let mut firsts = vec![0];
+    // Half a pixel is rounding, not a row cut off.
+    if heights.iter().sum::<f32>() <= height + 0.5 {
+        return firsts;
+    }
+    let mut used = 0.0;
+    for (row, h) in heights.iter().enumerate() {
+        if used > 0.0 && used + h > height - size::ROW_TABLE + 0.5 {
+            firsts.push(row);
+            used = 0.0;
+        }
+        used += h;
+    }
+    firsts
+}
+
 /// What [`rows`] drew: where the list stands, what the closure returned, and the rectangle the rows are in.
 pub struct Shown<R> {
     pub pager: Pager,
@@ -335,5 +390,15 @@ mod tests {
     fn an_empty_list_is_one_empty_page() {
         let p = Pager::new(0, 10, 0);
         assert_eq!((p.pages, p.rows(0)), (1, 0..0));
+    }
+
+    /// Rows of several heights: a page takes those that fit in it whole, and each row is on one page.
+    #[test]
+    fn rows_of_several_heights_fill_their_pages() {
+        let bar = size::ROW_TABLE;
+        assert_eq!(first_rows(&[30.0, 40.0, 30.0], 100.0), [0], "all fit: no page bar");
+        assert_eq!(first_rows(&[30.0, 40.0, 30.0, 30.0], 70.0 + bar), [0, 2]);
+        assert_eq!(first_rows(&[30.0, 500.0, 30.0], 60.0 + bar), [0, 1, 2], "one higher than the page has its own");
+        assert_eq!(first_rows(&[], 60.0), [0]);
     }
 }

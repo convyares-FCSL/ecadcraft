@@ -1,14 +1,19 @@
-//! The search in Settings' list: a word finds the pages, the project's own rows, the tables of Standards and every default,
-//! whichever part of the list is open. A default opens on its topic page with its value ready to type in, or in Standards where no topic has it.
+//! The search in Settings' list: a word finds the pages, their lines by name and by what they change, the tables of styles and
+//! types, every default, every check, every field that can be required and every key. What is found opens at its line, a default with
+//! its value ready to type in, or on Standard where no page has it.
 
+use ecad_model::objects::checks::CheckKind;
+use ecad_model::objects::fields::FieldId;
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
-use crate::settings::{Section, standards, standards_list, topic};
+use crate::settings::lines::{self, LINES, Line, Own};
+use crate::settings::{Section, standards_list};
 use crate::shell::app::App;
 use crate::shell::bar;
+use crate::shell::keymap;
 
 /// The search box's stable id, and a result's, followed by its place in the list.
 pub const BOX: &str = "settings.search";
@@ -19,69 +24,109 @@ const FOUND: &str = "settings.search.found";
 /// A result's height: what it is over where it is.
 const ROW_H: f32 = 42.0;
 
-/// What a search found.
+/// A row of a page that is not made of lines, which the search goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Found {
-    /// The setting's words, or the page's.
-    pub label: &'static str,
-    /// The page it is on.
-    pub section: Section,
-    /// The default it is, by its registry key.
-    pub key: Option<&'static str>,
-    /// The table of Standards it is.
-    pub table: Option<ecad_model::StyleCatalogue>,
+pub enum Row {
+    /// A check, by its switch.
+    Check(CheckKind),
+    /// A field that can be required, by its switch.
+    Field(FieldId),
+    /// A key, by the word of what it does.
+    Key(&'static str),
 }
 
-/// The rows of the pages that are no default, by their words.
-fn own_rows() -> Vec<(&'static str, Section)> {
-    let mut rows: Vec<(&'static str, Section)> =
-        crate::settings::project::DETAILS.iter().map(|k| (crate::settings::project::detail_label(k), Section::Project)).collect();
-    rows.extend([
-        (tr!("title_blocks.canvas.logo"), Section::Project),
-        (tr!("settings.project.function"), Section::Project),
-        (tr!("settings.project.location"), Section::Project),
-        (tr!("settings.project.other_properties"), Section::Project),
-        (tr!("settings.everyday.paper"), Section::Sheet),
-        (tr!("cables.list.size"), Section::Sheet),
-        (tr!("reports.detail.columns"), Section::Sheet),
-        (tr!("inspector.layout_tab.rows"), Section::Sheet),
-        (tr!("settings.sheets.page_step"), Section::Tags),
-        (tr!("settings.sheets.digits"), Section::Tags),
-        (tr!("settings.sheets.case"), Section::Tags),
-        (tr!("settings.sheets.leading_on_tags"), Section::Tags),
-        (tr!("settings.sheets.prefixes"), Section::Tags),
-        (tr!("settings.sheets.type_letters"), Section::Tags),
-        (tr!("settings.sheets.provisional_tags_until_finalise"), Section::Tags),
-        (tr!("settings.sheets.references_caption"), Section::References),
-        (tr!("settings.sheets.contact_tables"), Section::References),
-        (tr!("settings.sheets.colours"), Section::Wires),
-        (tr!("settings.sheets.label_height"), Section::Wires),
-        (tr!("settings.sheets.labels"), Section::Wires),
-        (tr!("settings.sheets.shortest_wire"), Section::Wires),
-        (tr!("settings.sheets.wire_numbers"), Section::Wires),
-        (tr!("heat.groups"), Section::Panel),
-        (tr!("settings.sheets.pending_changes"), Section::Revisions),
-        (tr!("settings.sheets.page_columns"), Section::Revisions),
-        (tr!("settings.appearance.interface_language"), Section::Display),
-        (tr!("settings.display.theme"), Section::Display),
-        (tr!("settings.display.default_light"), Section::Display),
-        (tr!("settings.display.default_dark"), Section::Display),
-        (tr!("settings.appearance.join_in_line_distance"), Section::Display),
-        (tr!("settings.appearance.ask_cable"), Section::Display),
-        (tr!("settings.appearance.settings_opens"), Section::Display),
-        (tr!("settings.appearance.long_lists"), Section::Display),
-        (tr!("settings.appearance.auto_collapse"), Section::Display),
-        (tr!("commands.tools.developer"), Section::Display),
-        (tr!("shell.home.new_projects"), Section::Projects),
-        (tr!("settings.projects.daily_copies"), Section::Projects),
-        (tr!("settings.projects.days_kept"), Section::Projects),
-    ]);
+/// What a search found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The setting's words, or the page's.
+    pub label: String,
+    /// The page it is on.
+    pub section: Section,
+    /// The line it is, or is in.
+    pub line: Option<&'static Line>,
+    /// The default it is, by its registry key.
+    pub key: Option<&'static str>,
+    /// The table of styles or types it is.
+    pub table: Option<ecad_model::StyleCatalogue>,
+    /// The row it is, on Checks and on Keys.
+    pub row: Option<Row>,
+}
+
+impl Found {
+    fn on(section: Section, label: impl Into<String>) -> Found {
+        Found { label: label.into(), section, line: None, key: None, table: None, row: None }
+    }
+}
+
+/// The rows of the pages that are not made of lines, by their words.
+fn own_rows() -> Vec<Found> {
+    let mut rows: Vec<Found> =
+        crate::settings::project::DETAILS.iter().map(|k| Found::on(Section::Project, crate::settings::project::detail_label(k))).collect();
+    rows.extend(
+        [
+            (Section::Project, tr!("title_blocks.canvas.logo")),
+            (Section::Project, tr!("settings.project.function")),
+            (Section::Project, tr!("settings.project.location")),
+            (Section::Project, tr!("settings.project.other_properties")),
+            (Section::Look, tr!("settings.appearance.interface_language")),
+            (Section::Look, tr!("settings.look.use_now")),
+            (Section::Look, tr!("settings.look.themes")),
+            (Section::Look, tr!("settings.appearance.long_lists")),
+            (Section::Look, tr!("settings.appearance.auto_collapse")),
+            (Section::Drawing, tr!("settings.line.up_to")),
+            (Section::Drawing, tr!("settings.line.ask_cable")),
+            (Section::Folders, tr!("shell.home.new_projects")),
+            (Section::Folders, tr!("settings.projects.daily_copies")),
+            (Section::Folders, tr!("settings.projects.days_kept")),
+            (Section::Folders, tr!("panels.update_3d.link")),
+        ]
+        .map(|(section, label)| Found::on(section, label)),
+    );
     // Each theme is found by its name.
-    rows.extend(ecad_widgets::Theme::all().map(|theme| (crate::shell::theme::name(theme), Section::Display)));
+    rows.extend(ecad_widgets::Theme::all().map(|theme| Found::on(Section::Look, crate::shell::theme::name(theme))));
     rows
 }
 
-/// What has every word of `query` in its words, its page's or its key: the pages, then the rows whose own words have them,
+/// The checks, the fields that can be required and the keys, each with the words it is found by. A key is found by what is
+/// pressed too.
+fn table_rows() -> impl Iterator<Item = (Found, String)> {
+    let row = |section, label: String, row, more: String| {
+        let words = format!("{label} {more}");
+        (Found { row: Some(row), ..Found::on(section, label) }, words)
+    };
+    let checks = CheckKind::ALL.into_iter().map(move |k| row(Section::Checks, crate::checks::kind_words(k), Row::Check(k), k.name().into()));
+    let fields = FieldId::ALL.into_iter().filter(|f| f.user_no().is_none()).map(move |f| {
+        let words = format!("{} {}", tr!("settings.checks.required_fields"), f.word());
+        row(Section::Checks, crate::settings::checks::field_words(f), Row::Field(f), words)
+    });
+    let keys = keymap::TABLE.iter().map(move |e| {
+        let chords: Vec<String> = keymap::with(|k| k.chords(e.id)).iter().map(|c| c.words()).collect();
+        row(Section::Keys, e.name(), Row::Key(e.id), chords.join(" "))
+    });
+    checks.chain(fields).chain(keys)
+}
+
+/// The default a line is, where it holds one and nothing else.
+fn only_default(line: &Line) -> Option<&'static str> {
+    match line.keys {
+        [key] if line.own.is_none() => Some(key),
+        _ => None,
+    }
+}
+
+/// A line, with every word it is found by: its name, what it changes, and the name and key of the one default it is.
+fn of_line(line: &'static Line) -> (Found, String) {
+    let key = only_default(line);
+    let table = match line.own {
+        Some(Own::Catalogue(word)) => Some(word),
+        _ => None,
+    };
+    let default = key.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).map_or("", |e| crate::text::label(e.label));
+    let words = format!("{} {} {default} {}", line.name(), line.what(), key.unwrap_or_default());
+    (Found { line: Some(line), key, table, ..Found::on(line.section, line.name()) }, words)
+}
+
+/// What has every word of `query` in its words, its page's or its key: the pages, then the rows whose own name has them,
 /// then the rest.
 pub fn find(query: &str) -> Vec<Found> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -92,45 +137,50 @@ pub fn find(query: &str) -> Vec<Found> {
         let text = text.to_lowercase();
         words.iter().all(|w| text.contains(w))
     };
-    let mut found: Vec<Found> = std::iter::once(Section::Everyday)
-        .chain(Section::ALL)
-        .filter(|s| has(s.label()) || has(s.about()))
-        .map(|s| Found { label: s.label(), section: s, key: None, table: None })
-        .collect();
-    let defaults = standards_list::entries().map(|e| Found {
-        label: crate::text::label(e.label),
-        section: topic::topic_of(e).unwrap_or(Section::Standards),
-        key: Some(e.key),
-        table: None,
+    let mut found: Vec<Found> = Section::ALL.into_iter().filter(|s| has(s.label()) || has(s.about())).map(|s| Found::on(s, s.label())).collect();
+    // A default beside others in its line, or that no page sets, by its own name.
+    let defaults = standards_list::entries().filter_map(|e| {
+        let line = lines::place(e.key);
+        let label = crate::text::label(e.label);
+        let f = Found { line, key: Some(e.key), ..Found::on(line.map_or(Section::Standard, |l| l.section), label) };
+        line.and_then(only_default).is_none().then(|| (f, format!("{label} {}", e.key)))
     });
     // Wire types are found too, and open in their own tab.
-    let tables = standards::CATALOGUES.iter().map(|(w, ..)| *w).chain([ecad_model::StyleCatalogue::Wire]).filter_map(|w| {
-        let c = ecad_drawing_style::REGISTRY.catalogue(w)?;
-        Some(Found { label: crate::text::label(c.plural), section: Section::Standards, key: None, table: Some(w) })
+    let wire = ecad_model::StyleCatalogue::Wire;
+    let wires =
+        ecad_drawing_style::REGISTRY.catalogue(wire).map(|c| Found { table: Some(wire), ..Found::on(Section::Wires, crate::text::label(c.plural)) });
+    let rows = own_rows().into_iter().chain(wires).map(|f| {
+        let words = f.label.clone();
+        (f, words)
     });
-    let rows = own_rows().into_iter().map(|(label, section)| Found { label, section, key: None, table: None });
     let (first, rest): (Vec<Found>, Vec<Found>) = rows
-        .chain(tables)
+        .chain(LINES.iter().map(of_line))
         .chain(defaults)
-        .filter(|f| has(&format!("{} {} {}", f.label, f.section.label(), f.key.unwrap_or_default())))
-        .partition(|f| has(f.label));
+        .chain(table_rows())
+        .filter(|(f, words)| has(&format!("{words} {}", f.section.label())))
+        .map(|(f, _)| f)
+        .partition(|f| has(&f.label));
     found.extend(first);
     found.extend(rest);
     found
 }
 
 impl App {
-    /// Open the page `found` is on, at its row where it is a default.
+    /// Open what was found where it is set: a table unfolded, a line in view, a default ready to type in.
     pub fn open_found(&mut self, found: Found) {
-        if let Some(table) = found.table {
-            return self.open_standards_at(table);
-        }
-        match found.key {
-            Some(key) if found.section == Section::Standards => self.open_standards(Some(key)),
-            key => {
-                self.open_settings(found.section);
-                self.settings.topic.go = key;
+        match found {
+            Found { row: Some(Row::Key(id)), .. } => {
+                self.open_settings(Section::Keys);
+                self.settings.key_row = Some(id);
             }
+            Found { row: Some(row), .. } => {
+                self.open_settings(Section::Checks);
+                self.settings.checks.go_to(row);
+            }
+            Found { table: Some(table), .. } => self.open_catalogue(table),
+            Found { key: Some(key), .. } => self.open_setting(key),
+            Found { line: Some(line), .. } => self.open_line(line, None),
+            Found { section, .. } => self.open_settings(section),
         }
     }
 }
@@ -176,10 +226,10 @@ pub(crate) fn results(t: &App, ui: &mut egui::Ui, rect: Rect) -> Option<Found> {
                 let g = ui.painter().layout_job(job);
                 ui.painter().galley(pos2(r.left() + space::L, y - g.size().y / 2.0), g, ecad_widgets::color(ink));
             };
-            line(f.label, ui_type::BODY, s.text, r.top() + ROW_H * 0.32);
+            line(&f.label, ui_type::BODY, s.text, r.top() + ROW_H * 0.32);
             line(page, ui_type::SMALL, s.text_3, r.top() + ROW_H * 0.72);
-            if resp.on_hover_text(f.label).clicked() {
-                chosen = Some(*f);
+            if resp.on_hover_text(&f.label).clicked() {
+                chosen = Some(f.clone());
             }
         });
     });

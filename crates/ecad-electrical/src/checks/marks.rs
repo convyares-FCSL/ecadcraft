@@ -7,7 +7,7 @@
 //! - A row whose wires and points are all on pages with checks and references off was not looked at: [`RowMarks::looked_at`].
 //! - Only open checks count: one that is ignored or turned off marks nothing.
 //!
-//! **Update map.** [`Marks`] follows the kept list of checks: a change takes again the checks under the keys it changed.
+//! **Update map.** The kept list of checks hands [`Marks`] what changed ([`super::kept`]): the checks now under the keys it changed.
 //! [`RowMarks`] follows [`Marks`]: a change reads again the rows whose own parts it reached, and counts again those with a check
 //! that came or went; of a check that counts over the project, those it counts now and did not, or the other way. Every row is read when a list is first shown, or when the checks were all worked out again.
 
@@ -17,9 +17,9 @@ use std::sync::Arc;
 use ecad_model::{DeviceId, Document, PageId, Subject};
 
 use super::counted::Counted;
-use super::kept::{Checks, Reached};
+use super::key::Key;
 use super::shown::{Place, parts, places};
-use super::{About, Key, Kind, Severity};
+use super::{About, Check, Kind, Severity};
 
 /// How many changes a list may be behind before all its rows are read again.
 const CHANGES_KEPT: usize = 32;
@@ -83,21 +83,26 @@ struct Changed {
 }
 
 impl Marks {
-    /// Follow the kept list `checks`: what `reached` says changed since the last call, or all of it.
-    pub fn follow(&mut self, doc: &Document, checks: &Checks, reached: Option<&Reached>) {
-        let Some(reached) = reached else {
-            *self = Marks { revision: self.revision + 1, off: checks.off().clone(), ..Marks::default() };
-            for key in checks.keys() {
-                self.take(doc, checks, key, &mut BTreeSet::new());
-            }
-            return;
-        };
-        if reached.is_empty() {
-            return;
+    /// Nothing marked yet, on a list whose pages with checks and references off are `off`; the changes are counted on from `self`.
+    pub(super) fn emptied(&self, off: BTreeSet<PageId>) -> Self {
+        Marks { revision: self.revision + 1, off, ..Marks::default() }
+    }
+
+    /// Take the open checks of a list new to it: those under each key.
+    pub(super) fn take_all<'a, C: Iterator<Item = &'a Check>>(&mut self, doc: &Document, list: impl Iterator<Item = (Key, C)>) {
+        for (key, open) in list {
+            self.take(doc, key, open, &mut BTreeSet::new());
         }
-        let mut changed = Changed { parts: reached.places().collect(), checks: BTreeSet::new(), panel: reached.panel };
-        for key in &reached.keys {
-            self.take(doc, checks, *key, &mut changed.checks);
+    }
+
+    /// Take what changed in the list: the open checks now under each key that has others, the objects `parts` whose parts may be
+    /// others, and whether what stands in the enclosures may be other (`panel`).
+    pub(super) fn take_changed<'a, C: Iterator<Item = &'a Check>>(
+        &mut self, doc: &Document, list: impl Iterator<Item = (Key, C)>, parts: BTreeSet<Place>, panel: bool,
+    ) {
+        let mut changed = Changed { parts, checks: BTreeSet::new(), panel };
+        for (key, open) in list {
+            self.take(doc, key, open, &mut changed.checks);
         }
         self.revision += 1;
         self.changes.push_back((self.revision, changed));
@@ -106,11 +111,11 @@ impl Marks {
         }
     }
 
-    /// Take the open checks under `key` again; the objects with another check for it go to `changed`.
-    fn take(&mut self, doc: &Document, checks: &Checks, key: Key, changed: &mut BTreeSet<Place>) {
+    /// Take `open`, the open checks now under `key`; the objects with another check for it go to `changed`.
+    fn take<'a>(&mut self, doc: &Document, key: Key, open: impl Iterator<Item = &'a Check>, changed: &mut BTreeSet<Place>) {
         let mut was = self.of.remove(&key).unwrap_or_default();
         let mut now = BTreeMap::new();
-        for (i, c) in checks.open_under(key).enumerate() {
+        for (i, c) in open.enumerate() {
             let nth = c.said.counted().map_or(Nth::Row(i), |_| Nth::Counts(c.kind, c.said.unsaid().into()));
             let counted = c.said.counted().cloned().unwrap_or_default();
             now.insert(nth, Taken { severity: Some(c.severity()), about: places(doc, c).into_iter().collect(), counted });

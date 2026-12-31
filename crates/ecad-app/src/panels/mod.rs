@@ -31,7 +31,7 @@ use ecad_widgets::tokens::{size, space};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::commands::ribbon::{DetailPart, Run};
-use crate::reports::report::{DASH, Names, user_columns, user_field};
+use crate::reports::report::{DASH, Names, user_cell, user_columns};
 use crate::shell::app::App;
 use crate::workspace::panels::Stack;
 use manage::ManageList;
@@ -175,8 +175,7 @@ impl TableSource for Enclosures {
                 heat => meter(heat.map(|(value, _)| value)),
             },
             PAGE => r.page.as_ref().map_or_else(dash, |(_, n)| Cell::Read { text: n.clone(), go: true }),
-            _ if let Some(n) = user_field(col) => Cell::Text(ecad_electrical::user_fields::text(&r.user, n)),
-            _ => Cell::Empty,
+            _ => user_cell(col, false, |n| ecad_electrical::user_fields::text(&r.user, n)).unwrap_or(Cell::Empty),
         }
     }
     fn tip(&self, k: usize, col: ColumnId) -> Option<String> {

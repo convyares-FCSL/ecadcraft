@@ -148,3 +148,65 @@ fn dates_go_through_chrono() {
     }
     assert_eq!(date_of_ms(u64::MAX), None);
 }
+
+fn standard() -> ecad_model::Standard {
+    use ecad_model::objects::styles::{BasedOn, Standard, StandardHeader, StyleName};
+    let header = StandardHeader { id: ecad_model::StandardId(1), name: StyleName::new("House").unwrap(), based_on: BasedOn::default(), origin: None };
+    Standard { header, values: Default::default(), styles: Default::default(), fields: Default::default(), checks: Default::default() }
+}
+
+/// A column of a person's own is added, renamed and taken out in the standard's list, and in the project's when it has one.
+#[test]
+fn an_own_column_is_added_renamed_and_taken_out() {
+    use ecad_model::registry::Level;
+    let mut doc = Document::default();
+    let put = |doc: &mut Document, lists: Vec<(Level, String)>| {
+        doc.edit_parts(|parts| {
+            for (level, text) in lists {
+                match level {
+                    Level::Standard => parts.standard.as_mut().unwrap().values.insert(COLUMNS_KEY.into(), text),
+                    _ => parts.display.insert(COLUMNS_KEY.into(), text),
+                };
+            }
+        });
+    };
+    let headers = |doc: &Document| columns(doc).into_iter().map(|c| c.header).collect::<Vec<_>>();
+    let field = |doc: &Document, header: &str| columns(doc).into_iter().find(|c| c.header == header).unwrap().field;
+    let first = headers(&doc);
+    let levels = |l: &[(Level, String)]| l.iter().map(|x| x.0).collect::<Vec<_>>();
+
+    // With no standard it is the project's.
+    let made = edit_columns(&doc, ColumnEdit::Add("Site ref.")).unwrap();
+    assert_eq!(levels(&made), [Level::Project]);
+    put(&mut doc, made);
+    assert_eq!(headers(&doc).last().unwrap(), "Site ref.");
+    assert_eq!(field(&doc, "Site ref."), "site_ref");
+    // The built-in columns keep their widths.
+    assert_eq!(columns(&doc)[..first.len()], columns(&Document::default())[..]);
+
+    // With one it is the standard's, and the project's list has it too.
+    doc.edit_parts(|parts| parts.standard = Some(standard()));
+    let made = edit_columns(&doc, ColumnEdit::Add("Auftrag-Nr. für")).unwrap();
+    assert_eq!(levels(&made), [Level::Standard, Level::Project]);
+    put(&mut doc, made);
+    let order = field(&doc, "Auftrag-Nr. für");
+    let made = edit_columns(&doc, ColumnEdit::Rename { field: &order, header: "Order" }).unwrap();
+    put(&mut doc, made);
+    assert_eq!((headers(&doc).last().unwrap().as_str(), field(&doc, "Order")), ("Order", order.clone()));
+    let made = edit_columns(&doc, ColumnEdit::TakeOut(&order)).unwrap();
+    put(&mut doc, made);
+    assert!(!headers(&doc).contains(&"Order".to_string()));
+    doc.edit_parts(|parts| parts.display.remove(COLUMNS_KEY));
+    assert_eq!(headers(&doc), first, "the standard's list is as it was");
+
+    for bad in ["", "a, b", "x@3", "Rev", "description", "a name that is much too long"] {
+        assert!(edit_columns(&doc, ColumnEdit::Add(bad)).is_err(), "{bad}");
+    }
+    assert!(edit_columns(&doc, ColumnEdit::TakeOut("rev")).is_err());
+    for n in first.len()..10 {
+        let made = edit_columns(&doc, ColumnEdit::Add(&format!("\u{e9} {}", "\u{e9}".repeat(n)))).unwrap();
+        put(&mut doc, made);
+    }
+    assert_eq!(columns(&doc).len(), 10);
+    assert!(edit_columns(&doc, ColumnEdit::Add("One more")).is_err());
+}

@@ -4,7 +4,7 @@
 //!
 //! Only English, French and German are offered, the languages ECAD is translated into.
 //!
-//! This module holds no UI: the choice is drawn in Settings ▸ Appearance and set by `ui.language`.
+//! This module holds no UI: the choice is drawn in Settings ▸ Look and set by `ui.language`.
 
 use ecad_canvas::view::i18n::Preference;
 use ecad_text_macros::tr;

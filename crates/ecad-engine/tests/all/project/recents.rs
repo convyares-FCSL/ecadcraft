@@ -176,6 +176,36 @@ fn projects_with_no_file_and_work_kept_are_named_and_let_go_of() {
     assert_eq!(std::fs::read(kept).unwrap(), work);
 }
 
+/// The project changed last is the newest, whichever journal the disk took last: a busy disk takes a change seconds after it was
+/// made.
+#[test]
+fn the_newest_project_with_no_file_is_the_one_changed_last() {
+    let settings = tmp_dir("home newest");
+    let titles = ["First", "Second", "Last"];
+    for (seed, title) in (627..).zip(titles) {
+        let (mut h, ..) = small_project(seed);
+        h.cfg(|p| {
+            p.storage.persistence = Persistence::File;
+            p.display.view_settings = ecad_engine::cables::views::Settings::at(settings.clone());
+        });
+        h.run("projectprops", json!({"title": title})).unwrap();
+        drop(h);
+        // The next change is made at a later time.
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    let named = || without_file(&settings).into_iter().map(|u| u.title).collect::<Vec<_>>();
+    // Written in the opposite order.
+    for u in without_file(&settings) {
+        let back = titles.iter().position(|t| *t == u.title).unwrap() as u64;
+        let at = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_900_000_000 - back);
+        std::fs::File::options().write(true).open(&u.journal).unwrap().set_modified(at).unwrap();
+    }
+    assert_eq!(named(), ["Last", "Second", "First"]);
+    let newest = without_file(&settings)[0].journal.clone();
+    let (found, said) = ecad_engine::project::journal::untitled_journals(&settings);
+    assert_eq!(found[0].path(), newest, "the one the start opens: {said:?}");
+}
+
 #[test]
 fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
     let dir = tmp_dir("home beside");
@@ -198,4 +228,38 @@ fn looks_go_on_beside_the_window_one_at_a_time_for_each_file() {
         counted = looks.take().without_file;
     }
     assert_eq!(counted, Some(Vec::new()));
+}
+
+#[test]
+fn a_project_is_renamed_only_when_nothing_is_replaced_and_no_work_is_left_behind() {
+    use ecad_engine::recents::rename::{RenameError as E, rename};
+    let dir = tmp_dir("rename");
+    let file = dir.join("Panel A.ecadproj");
+    std::fs::write(&file, b"a").unwrap();
+    std::fs::write(dir.join("Panel B.ecadproj"), b"b").unwrap();
+    for (name, refused) in [("", "Name"), ("CON", "Name"), ("a/b", "Character"), ("a\\b", "Character"), ("what?", "Character"), ("Panel B", "Taken")]
+    {
+        let e = rename(&file, name).unwrap_err();
+        assert!(format!("{e:?}").starts_with(refused), "{name}: {e:?}");
+    }
+    let held = ecad_store::WriterLock::try_acquire(&file, "another window").unwrap();
+    assert!(matches!(rename(&file, "New"), Err(E::Open)));
+    drop(held);
+    let journal = ecad_file::journal::beside(&file);
+    std::fs::write(&journal, b"work").unwrap();
+    assert!(matches!(rename(&file, "New"), Err(E::WorkKept)));
+    std::fs::remove_file(&journal).unwrap();
+    assert_eq!(rename(&file, "Panel A").unwrap(), file, "the name it has");
+    // A dot is part of the name, and so is the letter case.
+    let mut at = file;
+    for name in ["Panel 1.2", "PANEL 1.2"] {
+        at = rename(&at, name).unwrap();
+        assert_eq!(at, dir.join(format!("{name}.ecadproj")));
+        assert_eq!(std::fs::read(&at).unwrap(), b"a");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, ["PANEL 1.2.ecadproj", "Panel B.ecadproj"]);
+    assert_eq!(std::fs::read(dir.join("Panel B.ecadproj")).unwrap(), b"b");
+    assert!(matches!(rename(&dir.join("Away.ecadproj"), "New"), Err(E::Gone)));
 }

@@ -16,6 +16,8 @@
 //! Excludes: locations (`crate::locations`), the reference rule's poles and texts
 //! (`crate::references::devices`), and anything stored. This module only reads.
 
+use super::project::{PROJECT_SYMBOLS, newest};
+use ecad_model::DefinitionId;
 use ecad_model::naming::numbering::{Order, Places};
 use ecad_model::{DeviceId, Document, Pt, Representation, RepresentationId, Subject};
 
@@ -270,4 +272,13 @@ pub fn goto_place_in(places: &mut Places<'_>, c: DeviceId) -> Option<(ecad_model
 /// anchor. A pin-only half has none.
 pub fn half_anchor(doc: &Document, c: DeviceId, side: Side) -> Option<RepresentationId> {
     of_device(doc, c, View::Schematic, |r| rep_type(doc, r) == PartRole::Half && crate::connectors::rep_side(doc, r) == Some(side)).into_iter().next()
+}
+
+/// Whether placed copy `rep` shows an older version than its lineage's newest.
+pub fn update_available(doc: &Document, rep: ecad_model::RepresentationId) -> Option<(DefinitionId, u64, u64)> {
+    let r = doc.representations().get(&rep)?;
+    let (d, _) = crate::devices::tags::rep_definition(doc, r)?;
+    let o = d.origin.as_ref().filter(|o| o.library == PROJECT_SYMBOLS)?;
+    let n = newest(doc, o.definition)?;
+    (n.seq > o.library_seq).then_some((n.id, o.library_seq, n.seq))
 }

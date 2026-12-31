@@ -5,6 +5,7 @@
 //! - [`view_model`]: the visible order (filter → group → sort), patched in place.
 //! - [`selection`], [`tint`], [`edit`]: multi-select, the change tint, inline edit.
 //! - [`cells`]: drawing a cell; [`export`]: CSV.
+//! - [`read`]: the same look for a table in a page of text.
 //!
 //! The table draws and reports [`TableEvent`]s; it never runs a command. Its owner turns a commit
 //! into the same command the page runs (`ecad-app`'s `lists`), and reports changes back through
@@ -22,6 +23,7 @@ mod columns;
 pub(crate) mod edit;
 pub mod export;
 mod layout;
+pub mod read;
 pub(crate) mod selection;
 pub(crate) mod source;
 pub mod strip;
@@ -197,6 +199,8 @@ pub struct Table<K: Ord> {
     dropped_into: Option<(K, String)>,
     /// The item last picked in the menu of a group's heading, until [`Table::take_heading_menu`] takes it.
     heading_menu: Option<(String, usize)>,
+    /// The item last picked in the menu of a column's title, until [`Table::take_column_menu`] takes it.
+    column_menu: Option<(ColumnId, usize)>,
     /// The row whose menu the keyboard opened, and whether it is still to be opened.
     key_menu: Option<(K, bool)>,
     /// The rows picked are to be copied at the next frame.
@@ -265,6 +269,7 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
             dropped: None,
             dropped_into: None,
             heading_menu: None,
+            column_menu: None,
             key_menu: None,
             copying: false,
         }
@@ -279,6 +284,12 @@ impl<K: Copy + Ord + std::hash::Hash + std::fmt::Debug> Table<K> {
     /// [`TableSource::heading_menu`].
     pub fn take_heading_menu(&mut self) -> Option<(String, usize)> {
         self.heading_menu.take()
+    }
+
+    /// The item picked in the menu of a column's title since this was last asked: the column, and the item's place in its
+    /// [`TableSource::column_menu`].
+    pub fn take_column_menu(&mut self) -> Option<(ColumnId, usize)> {
+        self.column_menu.take()
     }
 
     /// The row dropped on a group's heading since the last call, and the group, where [`TableSource::drop_into`] allows it.
@@ -887,11 +898,16 @@ fn menu_items(ui: &mut Ui, items: &[MenuItem]) -> (Vec<Id>, Option<usize>) {
 
 /// The menu of group `label`'s heading, while a right-click has it open: the item picked.
 fn group_menu<S: TableSource>(resp: &Response, src: &S, label: &str) -> Option<usize> {
-    if resp.secondary_clicked() && src.heading_menu(label).is_empty() {
+    title_menu(resp, &src.heading_menu(label))
+}
+
+/// The menu `items` of a heading, while a right-click has it open: the item picked. With none it does not open.
+fn title_menu(resp: &Response, items: &[MenuItem]) -> Option<usize> {
+    if items.is_empty() {
         return None;
     }
     let shown = egui::Popup::context_menu(resp).show(|ui| {
-        let (_, picked) = menu_items(ui, &src.heading_menu(label));
+        let (_, picked) = menu_items(ui, items);
         if picked.is_some() {
             ui.close();
         }

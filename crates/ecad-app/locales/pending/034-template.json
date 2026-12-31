@@ -1,0 +1,38 @@
+{
+  "en": {
+    "shell.home.use_as_template": "Use as template",
+    "shell.home.use_as_template_how": "a new project from this one",
+    "shell.home.choose_template": "Choose the project to use as template.",
+    "shell.home.start_empty": "An empty project",
+    "shell.home.start_sample": "Sample: {name}",
+    "shell.home.start_template": "A project of yours, as template",
+    "shell.home.template": "Template",
+    "shell.home.template_keeps": "Kept: pages, title blocks, devices, wires, cables, PLC, panels, tests, settings, company, cover notes.",
+    "shell.home.template_empties": "Starts empty: title, numbers, customer, site, status, order qty, revisions, history and the values of your own fields.",
+    "shell.home.language_of_template": "As the template"
+  },
+  "fr": {
+    "shell.home.use_as_template": "Utiliser comme modèle",
+    "shell.home.use_as_template_how": "un nouveau projet à partir de celui-ci",
+    "shell.home.choose_template": "Choisissez le projet à utiliser comme modèle.",
+    "shell.home.start_empty": "Un projet vide",
+    "shell.home.start_sample": "Exemple : {name}",
+    "shell.home.start_template": "Un de vos projets, comme modèle",
+    "shell.home.template": "Modèle",
+    "shell.home.template_keeps": "Gardé : pages, cartouches, appareils, fils, câbles, API, implantation de l'armoire, tests de simulation, réglages, société et notes de la page de garde.",
+    "shell.home.template_empties": "Vide au départ : titre, numéros, client, site, statut, qté à commander, révisions, historique et valeurs de vos propres champs.",
+    "shell.home.language_of_template": "Comme le modèle"
+  },
+  "de": {
+    "shell.home.use_as_template": "Als Vorlage verwenden",
+    "shell.home.use_as_template_how": "ein neues Projekt aus diesem",
+    "shell.home.choose_template": "Wählen Sie das Projekt, das als Vorlage dient.",
+    "shell.home.start_empty": "Ein leeres Projekt",
+    "shell.home.start_sample": "Beispiel: {name}",
+    "shell.home.start_template": "Ein eigenes Projekt als Vorlage",
+    "shell.home.template": "Vorlage",
+    "shell.home.template_keeps": "Bleibt: Seiten, Schriftfelder, Betriebsmittel, Drähte, Kabel, SPS, Schaltschrankaufbau, Simulationstests, Einstellungen, Firma und Deckblattnotizen.",
+    "shell.home.template_empties": "Beginnt leer: Titel, Nummern, Kunde, Standort, Status, Bestellmengen, Revisionen, Verlauf und die Werte Ihrer eigenen Felder.",
+    "shell.home.language_of_template": "Wie in der Vorlage"
+  }
+}

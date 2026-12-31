@@ -1,5 +1,5 @@
 //! The window's colours: one set of names, one set of values for each theme ([`THEMES`]).
-//! A further theme is one more [`Shell`] in that list. The person picks among them in Settings ▸ Appearance.
+//! A further theme is one more [`Shell`] in that list. The person picks among them in Settings ▸ Look.
 
 use ecad_model::palette::sheet;
 
@@ -12,8 +12,8 @@ pub struct Shell {
     pub word: &'static str,
     /// Its name on screen, in English ("Full dark").
     pub name: &'static str,
-    /// Whether it is a dark theme. Read this, never a comparison of colours: it says which of the two defaults in
-    /// Settings the theme can be, and which value of a hue, a wire or a core shows on it.
+    /// Whether it is a dark theme. Read this, never a comparison of colours: it says which value of a hue, a wire or a core
+    /// shows on it.
     pub dark: bool,
     /// The sheet a page is drawn on: its paper, with the inks and markers that go on it. On screen only; a print and a
     /// PDF are always [`sheet::PAPER`].

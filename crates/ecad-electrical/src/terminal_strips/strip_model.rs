@@ -128,6 +128,8 @@ pub struct BlockRow {
     pub part: Option<Box<PartLine>>,
     /// Whether a terminal plan goes on to a new sheet at it: on a position's first row, never on the strip's first.
     pub new_sheet: bool,
+    /// Its position's values of a terminal's user fields.
+    pub user: ecad_model::UserValues,
 }
 
 impl BlockRow {
@@ -206,6 +208,7 @@ impl BlockRow {
             go: None,
             part: None,
             new_sheet: false,
+            user: ecad_model::UserValues::new(),
         }
     }
 }
@@ -1092,11 +1095,14 @@ pub(crate) fn strip_data(doc: &Document, c: DeviceId, o: &ReportModels, cx: &Pag
     }
     // Each row's position index, and the positions a new sheet starts at.
     let sheets_at: BTreeSet<&str> = typed.blocks().filter(|(_, b)| b.new_sheet).map(|(_, b)| b.label.as_str()).collect();
+    let user_of: BTreeMap<&str, &ecad_model::UserValues> =
+        typed.blocks().filter(|(_, b)| !b.user.is_empty()).map(|(_, b)| (b.label.as_str(), &b.user)).collect();
     let item_of: BTreeMap<&str, StripItemId> = typed.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
     let mut last: Option<String> = None;
     let mut n = 0usize;
     for r in &mut rows {
         r.item = item_of.get(r.label.as_str()).copied();
+        r.user = user_of.get(r.label.as_str()).map(|u| (*u).clone()).unwrap_or_default();
         if last.as_ref().is_some_and(|l| *l != r.label) {
             n += 1;
             r.new_sheet = sheets_at.contains(r.label.as_str());

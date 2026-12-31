@@ -298,7 +298,7 @@ impl Reply for TitleblocksReply {}
 /// project keys every frame in use reads.
 pub(crate) fn titleblocks_reply(doc: &Document, text: &FrameText) -> TitleblocksReply {
     let title_blocks = ecad_model::registry::styles::rows(doc, &crate::catalogues::frame::CATALOGUE).iter().map(|r| row_of(doc, r, text)).collect();
-    // The project keys every frame in use reads (Settings ▸ Project info).
+    // The project keys every frame in use reads (Settings ▸ Project).
     let mut keys = BTreeSet::new();
     let mut seen = BTreeSet::new();
     for page in doc.page_order() {

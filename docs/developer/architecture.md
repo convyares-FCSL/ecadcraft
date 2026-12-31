@@ -2,7 +2,7 @@
 
 How ECAD is put together: the crates and the layers they sit in, what each layer may use, the document model
 every crate shares, and how a change reaches the document as a transaction. The words are the glossary's
-([`../reference/glossary.md`](../reference/glossary.md)). The binding decisions on names, crates and layers are in
+([`../reference/glossary.md`](../reference/glossary.md)), and their names in code are in [`names.md`](names.md). The binding decisions on names, crates and layers are in
 [`../design/decisions.md`](../design/decisions.md); the source tree of each crate is in
 [`../design/layout.md`](../design/layout.md).
 

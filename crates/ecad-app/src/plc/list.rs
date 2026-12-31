@@ -287,9 +287,10 @@ pub const WRITES_OFF: &str = "Writes are off.";
 /// every slot (`all`) keeps the same columns plus Tag and Safe. Address, Tag, Description, Safe and
 /// Pins are set here. The test pulse is hidden until it is ticked, but for a slot with a safety channel
 /// ([`IoSource::set_scope`]).
-pub fn columns(all: bool) -> Vec<Column> {
+/// The slot's user fields that have a name in `names` stand among every slot's channels, ticked where they are wanted.
+pub fn columns(all: bool, names: &crate::reports::report::Names) -> Vec<Column> {
     if all {
-        return vec![
+        let mut cols = vec![
             Column::read(SLOT.0, en!("plc.list.slot"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
             Column::read(NODE.0, en!("shell.ribbon.node"), Width::Initial(56.0)).stays().groupable().holds(Holds::Item),
             Column::read(SLOT_NUMBER.0, en!("plc.slot"), Width::Initial(40.0)).stays().holds(Holds::Item),
@@ -307,8 +308,11 @@ pub fn columns(all: bool) -> Vec<Column> {
             crate::checks::column::column(),
             Column::read(PLACE.0, en!("library.browser.place"), Width::Remainder).holds(Holds::Page),
         ];
+        let at = cols.len().saturating_sub(2);
+        cols.splice(at..at, crate::reports::report::user_columns(ecad_model::objects::fields::Object::Plc, names, false));
+        return crate::reports::report::named_columns(cols, &FIELDS, names);
     }
-    vec![
+    let cols = vec![
         Column::read(CHANNEL.0, en!("plc.list.ch"), Width::Initial(32.0)).stays().holds(Holds::Item),
         Column::set(ADDRESS.0, en!("plc.detail.address"), Width::Initial(80.0)).stays().holds(Holds::Item),
         Column::set(PLC_VARIABLE.0, en!("plc.plc_variable"), Width::Initial(140.0)),
@@ -326,7 +330,8 @@ pub fn columns(all: bool) -> Vec<Column> {
         Column::read(DRIVES.0, en!("plc.detail.drives"), Width::Initial(120.0)),
         crate::checks::column::column(),
         Column::read(PAGE.0, en!("cables.detail.page"), Width::Remainder).holds(Holds::Page),
-    ]
+    ];
+    crate::reports::report::named_columns(cols, &FIELDS, names)
 }
 
 /// The channel columns that show a field, for its display name (Settings ▸ Checks).
@@ -381,7 +386,7 @@ impl crate::checks::column::Checked for IoSource {
 impl Default for IoSource {
     fn default() -> Self {
         Self {
-            cols: columns(true),
+            cols: columns(true, &Default::default()),
             colours: Colours::default(),
             pulses: Default::default(),
             names: Default::default(),
@@ -472,13 +477,13 @@ impl IoSource {
     /// Show one slot's rows (`Some`) or every slot's.
     fn set_scope(&mut self, only: Option<DeviceId>) {
         self.only = only;
-        self.cols = crate::reports::report::named_columns(self.columns_of(only), &FIELDS, &self.names);
+        self.cols = self.columns_of(only);
         self.offer_pulses();
     }
 
     /// The columns for one slot's rows or every slot's. While a PLC is connected the variable is picked from its names, with an arrow beside it.
     fn columns_of(&self, only: Option<DeviceId>) -> Vec<Column> {
-        let mut cols = columns(only.is_none());
+        let mut cols = columns(only.is_none(), &self.names);
         if self.plc.is_some()
             && let Some(at) = cols.iter().position(|c| c.id == PLC_VARIABLE)
         {
@@ -631,7 +636,7 @@ impl TableSource for IoSource {
             TARGETS => Cell::read(iolist::targets_words(r)),
             WIRE => Cell::read(iolist::wires_words(r)),
             PLACE => Cell::Read { text: r.place.clone().unwrap_or_default(), go: r.page.is_some() },
-            _ => Cell::Empty,
+            _ => crate::reports::report::user_cell(col, false, |n| ecad_electrical::user_fields::text(&r.user, n)).unwrap_or(Cell::Empty),
         }
     }
 

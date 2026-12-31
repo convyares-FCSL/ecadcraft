@@ -42,8 +42,8 @@ pub(crate) const SET_LOCATION: &str = "Set location";
 pub(crate) const SET_FUNCTION: &str = "Set function";
 pub(crate) const SHOW_IN_SETTINGS: &str = "Show in Settings";
 pub const SHOW: &str = "Show";
-/// A style row's fix opens Settings ▸ Standards.
-pub(crate) const GO_TO_STANDARDS: &str = "Go to Standards";
+/// A style row's fix opens Settings ▸ Standard.
+pub(crate) const GO_TO_STANDARDS: &str = "Open in Settings";
 /// A title block row's fixes.
 pub(crate) const EDIT_BLOCK: &str = "Edit block";
 pub(crate) const CLEAR_PAGE_SHEET: &str = "Clear the page's sheet";

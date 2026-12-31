@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use crate::common::{H, close_all, small_project, tmp_dir};
 use crate::images::pictures::logo;
 use ecad_canvas::Session;
+use ecad_engine::cables::views::Settings;
 use ecad_engine::samples::{self, LIST, REFUSAL, Sample};
+use ecad_engine::template::start_from;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::Document;
 use serde_json::json;
@@ -58,6 +60,23 @@ fn the_list_names_the_samples_whose_files_are_in_its_folder() {
     assert_eq!(samples::list(&dir), Ok(vec![]), "no list is no samples");
 }
 
+/// The samples given with ECAD. One that no longer opens is written again: the demo with
+/// `cargo xtask demo samples/demo.ecadproj --force`.
+#[test]
+fn every_sample_given_with_ecad_opens_whole() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let named = serde_json::from_slice::<serde_json::Value>(&std::fs::read(folder.join(LIST)).unwrap()).unwrap();
+    let all = samples::list(&folder).unwrap();
+    assert!(!all.is_empty() && all.len() == named["samples"].as_array().unwrap().len(), "every file listed is there");
+    for sample in all {
+        let mut s = Session::empty();
+        let (project, said) = samples::open(&sample.path.display().to_string(), 93).unwrap().attach(&mut s).unwrap();
+        let mut h = held(s, project);
+        assert!(h.p(|p| p.storage.open_plain), "{}: {said}", sample.name);
+        close_all(&mut h.s);
+    }
+}
+
 #[test]
 fn a_sample_looked_round_in_is_the_same_file_and_takes_no_change() {
     let (dir, path, doc) = folder("sample open", 612);
@@ -98,7 +117,7 @@ fn each_project_made_from_a_sample_is_one_of_its_own() {
     let mut ids = vec![sample];
     for (name, seed) in [("Mine", 1), ("Yours", 2)] {
         let mut s = Session::empty();
-        let project = samples::start_from(&mut s, &path.display().to_string(), name, seed).unwrap();
+        let project = start_from(&mut s, &path.display().to_string(), name, seed, &Settings::none()).unwrap();
         let mut h = held(s, project);
         assert_eq!(h.p(|p| (p.name.clone(), p.path.clone())), (name.to_string(), None));
         let made = h.doc();
@@ -137,7 +156,7 @@ fn every_sample_of_the_program_opens_and_makes_a_project() {
         let path = sample.path.display().to_string();
         let mut s = Session::empty();
         samples::open(&path, 1).unwrap_or_else(|e| panic!("{path}: {e}")).attach(&mut s).unwrap();
-        samples::start_from(&mut Session::empty(), &path, "Mine", 2).unwrap_or_else(|e| panic!("{path}: {e}"));
+        start_from(&mut Session::empty(), &path, "Mine", 2, &Settings::none()).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert!(!sample.about.is_empty(), "{path}: say what it holds");
     }
 }

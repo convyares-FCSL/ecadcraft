@@ -55,3 +55,12 @@ centre_marks = "yes"
 block = "bottom_full"
 
 [styles.frame.sheet]
+
+[styles.frame.sheet_a4]
+sheet = "A4"
+
+[styles.frame.sheet_a3]
+sheet = "A3"
+
+[styles.frame.sheet_a2]
+sheet = "A2"

@@ -202,7 +202,7 @@ impl DataSet {
 }
 
 /// Every crate's data sets together: the whole registry, as the `defaults` and `style` commands,
-/// the Standards screen and Checks see it. The crate that knows every set builds it; code that
+/// the Standard page and Checks see it. The crate that knows every set builds it; code that
 /// needs one entry or catalogue it declares names that directly.
 #[derive(Debug)]
 pub struct Registry {

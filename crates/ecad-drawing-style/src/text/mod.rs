@@ -91,11 +91,7 @@ pub fn shown_entry(text: ecad_model::look::ShownText) -> &'static Entry {
         S::ManufacturerPartNo => &d::PART_NUMBER_SHOW,
         S::DeviceLocation => &d::DEVICE_LOCATION_SHOW,
         S::Function => &d::FUNCTION_SHOW,
-        S::User1 => &d::USER_1_SHOW,
-        S::User2 => &d::USER_2_SHOW,
-        S::User3 => &d::USER_3_SHOW,
-        S::User4 => &d::USER_4_SHOW,
-        S::User5 => &d::USER_5_SHOW,
+        S::User(n) => &d::USER_SHOW[n.index()],
         S::PointLabel => &d::POINT_LABEL_SHOW,
         S::ContinuationName => &d::CONTINUATION_NAME_SHOW,
         S::LocationLabel => &d::LOCATION_SHOW,
@@ -308,18 +304,31 @@ pub(crate) fn text_shown(doc: &Document, target: TextTarget, kind: TextKind) -> 
 /// project; for a symbol on the dotted line the first two); with none, a contact with a coil to point to, a symbol on the dotted line and one that is not the `first` of
 /// its run show none, and any other symbol the built-in.
 pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> SmallLines {
+    use ecad_model::{UserFieldNo as No, Word as _};
     let starts_with_none = target.set != TextSet::Full || (target.run != RunRule::None && !first);
     let said = |entry: &'static Entry| {
         let r = ecad_model::registry::resolve(doc, entry, target.scope());
         (!starts_with_none || (r.from != ecad_model::registry::Source::Builtin && holds(target, &r))).then_some(r)
     };
     let flag = |entry| said(entry).is_some_and(|r| r.flag());
+    // A connector's and a PLC slot's fields are not a device's: the project says in their rules whether they print, and a page
+    // or an object over that, as for a device.
+    let own = target.component.and_then(|c| doc.devices().get(&c)).map(|d| ecad_model::objects::user::object_of(&d.device_type));
+    let own = own.filter(|o| *o != ecad_model::objects::fields::Object::Device);
+    let user = |(entry, n): (&'static Entry, No)| {
+        use ecad_model::registry::Source;
+        let Some(field) = own.and_then(|o| n.field(o)) else { return flag(entry) };
+        match said(entry).filter(|r| !matches!(r.from, Source::Builtin | Source::Standard | Source::Project)) {
+            Some(r) => r.flag(),
+            None => !starts_with_none && ecad_model::objects::fields::prints(doc.standard().map(|s| &s.fields), &doc.settings().fields, field).0,
+        }
+    };
     SmallLines {
         manufacturer: flag(&d::MANUFACTURER_SHOW),
         part_number: flag(&d::PART_NUMBER_SHOW),
         location: place_shown(doc, target, first, &d::DEVICE_LOCATION_SHOW),
         function: place_shown(doc, target, first, &d::FUNCTION_SHOW),
-        user: [&d::USER_1_SHOW, &d::USER_2_SHOW, &d::USER_3_SHOW, &d::USER_4_SHOW, &d::USER_5_SHOW].map(flag),
+        user: std::array::from_fn(|i| user((&d::USER_SHOW[i], No::ALL[i]))),
     }
 }
 

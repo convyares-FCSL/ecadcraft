@@ -46,6 +46,7 @@ pub mod heat_facts;
 pub mod holes;
 pub mod labels;
 pub mod layout;
+pub mod names;
 pub mod notes;
 pub mod part_view;
 pub mod patch;

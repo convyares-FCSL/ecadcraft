@@ -1,0 +1,38 @@
+{
+  "en": {
+    "settings.user_fields.choices": "Its values",
+    "settings.user_fields.choices_example": "Values; with; semicolons",
+    "settings.user_fields.do_not_fit": "{n} do not fit",
+    "settings.user_fields.kind": "Kind",
+    "settings.user_fields.kind_list": "One of a list",
+    "settings.user_fields.kind_standard": "As the standard",
+    "settings.user_fields.not_in_the_list": "Not in the list: {values}",
+    "settings.user_fields.plc": "PLC nodes and slots",
+    "settings.user_fields.prints": "Prints",
+    "settings.user_fields.what_kind_and_prints_do": "The kind decides what an entry offers. A value that does not fit is kept and pointed out. A field that prints stands beside the symbol of a device, a connector or a PLC slot, on a location's box, and in the ready-made list of the others. A page's prints where a title block has it."
+  },
+  "de": {
+    "settings.user_fields.choices": "Seine Werte",
+    "settings.user_fields.choices_example": "Werte; mit; Semikolon",
+    "settings.user_fields.do_not_fit": "{n} passen nicht",
+    "settings.user_fields.kind": "Art",
+    "settings.user_fields.kind_list": "Aus einer Liste",
+    "settings.user_fields.kind_standard": "Wie im Standard",
+    "settings.user_fields.not_in_the_list": "Nicht in der Liste: {values}",
+    "settings.user_fields.plc": "SPS-Knoten und Steckplätze",
+    "settings.user_fields.prints": "Wird gedruckt",
+    "settings.user_fields.what_kind_and_prints_do": "Die Art bestimmt, was ein Eingabefeld anbietet. Ein Wert, der nicht passt, bleibt erhalten und wird gemeldet. Ein Feld, das gedruckt wird, steht neben dem Symbol eines Geräts, eines Steckverbinders oder eines SPS-Steckplatzes, am Rahmen eines Einbauorts und bei den übrigen in der fertigen Liste. Das Feld einer Seite wird gedruckt, wo ein Schriftfeld es enthält."
+  },
+  "fr": {
+    "settings.user_fields.choices": "Ses valeurs",
+    "settings.user_fields.choices_example": "Valeurs ; avec ; points-virgules",
+    "settings.user_fields.do_not_fit": "{n} ne conviennent pas",
+    "settings.user_fields.kind": "Type",
+    "settings.user_fields.kind_list": "Dans une liste",
+    "settings.user_fields.kind_standard": "Comme le standard",
+    "settings.user_fields.not_in_the_list": "Absent de la liste : {values}",
+    "settings.user_fields.plc": "Nœuds et emplacements d'automate",
+    "settings.user_fields.prints": "Imprimé",
+    "settings.user_fields.what_kind_and_prints_do": "Le type décide de ce que propose la saisie. Une valeur qui ne convient pas est conservée et signalée. Un champ imprimé figure à côté du symbole d'un appareil, d'un connecteur ou d'un emplacement d'automate, sur le cadre d'une localisation, et pour les autres dans la liste toute prête. Celui d'une page s'imprime là où un cartouche le contient."
+  }
+}

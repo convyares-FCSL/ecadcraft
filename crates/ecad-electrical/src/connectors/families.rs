@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use crate::CmdError;
 use crate::checks::{Fill, Sentence};
-use crate::connectors::{MAX_PINS, PIN_KEYS};
+use crate::connectors::pins::{MAX_PINS, PIN_KEYS};
 use crate::symbols::{Side, Starter, StarterKey};
 
 const FILE: &str = include_str!("../../defaults/connector_families.toml");
@@ -246,7 +246,7 @@ mod tests {
             assert_eq!(f.pins.is_empty(), f.one_piece.is_some(), "{}: one piece, or its usual pin counts", f.word);
             for l in &f.names {
                 assert!(f.pins.contains(&l.len()), "{}: names for {} pins", f.word, l.len());
-                crate::connectors::check_list(l).unwrap();
+                crate::connectors::pins::check_list(l).unwrap();
             }
         }
     }

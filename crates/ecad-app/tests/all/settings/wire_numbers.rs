@@ -22,15 +22,12 @@ fn wire_numbers_one_per_wire_from_project_settings_in_one_transaction() {
     let per_net = numbers(&doc(&mut h));
     assert!(per_net.len() == 2 && per_net[0].is_some() && per_net[0] == per_net[1], "{per_net:?}");
 
-    crate::pages::project_panel::project_settings(&mut h, ecad_app::settings::Section::Wires);
+    crate::common::open_own(&mut h, ecad_app::settings::lines::Own::NumberBy);
     h.get_by_id("ecad.projectsettings.number_by.conductor").scroll_to_me();
     h.run_steps(3);
     assert!(h.query_by_id("ecad.projectsettings.number_by.net").is_some());
-    crate::pages::project_panel::click(&mut h, "ecad.projectsettings.number_by.conductor");
-    let line = h.state().dialogs.project_props.as_ref().unwrap().line().unwrap().unwrap();
-    assert_eq!(line, r#"wiresettings {"number_by":"conductor"}"#);
     let before = head(&mut h);
-    crate::pages::project_panel::click(&mut h, "ecad.projectprops.ok");
+    crate::pages::project_panel::click(&mut h, "ecad.projectsettings.number_by.conductor");
     assert_eq!(head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
     assert_eq!(d.settings().wiring.number_by, ecad_model::connectivity::wiring::NumberBy::Conductor);
