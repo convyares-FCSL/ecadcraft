@@ -11,6 +11,7 @@ use ecad_simulation::model::{Figures, Hand, Kind, Names, Part, Point, Thing, Unk
 use ecad_simulation::names::Named;
 use ecad_simulation::read::{Assumed, Is, Read, read_given};
 use ecad_simulation::run::{Act, Open, Run, State, Why};
+use ecad_simulation::script::{Outcome, Runner, Script};
 use ecad_simulation::setup::Setup;
 
 use super::reader::{At, Board, line_kind, plc::card};
@@ -51,6 +52,11 @@ impl Tried {
     pub(super) fn act(&mut self, act: impl Fn(Part) -> Act, on: DeviceId) {
         self.run.act(act(self.part(on))).unwrap();
         self.run.advance(100);
+    }
+
+    /// What comes of `script`, from the beginning.
+    pub(super) fn runs(&self, script: Script) -> Outcome {
+        Runner::new(&self.read.circuit, &Setup::default(), script, &Named::of(&self.doc, &self.read)).unwrap().run_to_end()
     }
 
     /// Presses a button and lets it go.

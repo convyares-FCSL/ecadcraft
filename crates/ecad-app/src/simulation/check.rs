@@ -102,7 +102,7 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
     if w.to_ms.is_some() {
         return None;
     }
-    match (w.cause, w.thing) {
+    match (&w.cause, w.thing) {
         (Cause::Cut, Thing::Wire(wire)) => return Some(Help::Mend(Act::MendWire(wire))),
         (Cause::Fault(_), thing) => return Some(Help::Mend(Act::Mend(thing))),
         (_, Thing::Mains(mains)) => return (!t.run().has_mains(mains)).then_some(Help::Mend(Act::GiveBack(Source::Mains(mains)))),
@@ -127,7 +127,9 @@ fn help(t: &Trial, w: &Wrong) -> Option<Help> {
         | State::At { .. }
         | State::WaitsForReset
         | State::WaitsForFeedback
-        | State::WaitsForChannel => t.run().why_off(part).map(|_| Help::Why(w.thing)),
+        | State::WaitsForChannel
+        // Its row says why itself.
+        | State::InFault => t.run().why_off(part).map(|_| Help::Why(w.thing)),
     }
 }
 

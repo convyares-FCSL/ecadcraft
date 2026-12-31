@@ -14,6 +14,7 @@
 //! - **Which way round** a device is to be connected is told for those that have a polarity only ([`Circuit::polarised`]), by the rule
 //!   Checks has for one that is reversed.
 //! - **Potentials** ([`potentials`]): the mains, and a potential drawn again fed from where it is made.
+//! - **Test pulses** ([`pulses`]): the points, channels and safety potentials that give one or expect one.
 //! - **What a person gives** of a device ([`GivenKind`]) comes before what the drawing says ([`read_given`]): it goes in where the device is
 //!   made, so that nothing after it knows the difference.
 //! - **What stands in the way** is told ([`Read::behind`]): each device that nothing is known of, with what is dead only because of it.
@@ -35,6 +36,7 @@ mod leads;
 mod past;
 mod phases;
 mod potentials;
+mod pulses;
 pub mod steps;
 mod table;
 
@@ -402,6 +404,7 @@ pub fn read_given(doc: &Document, assumed: &Assumed, kinds: &[GivenKind]) -> Rea
     let mut names = Joins::default();
     let potentials::Found { by_potential, unfed, mut supposed, mut doubts, turned, one_phase } =
         potentials::read(&source, &mut circuit, &found.inside, assumed.incoming, &mut points, &mut names);
+    circuit.pulses = pulses::read(&source, &circuit, &found.inside, &by_potential);
     let made =
         Made { inside: joins.0.iter().copied().collect(), arrows: arrows.0.iter().copied().collect(), names: names.0.iter().copied().collect() };
     circuit.joins = joins.0.into_iter().chain(arrows.0).chain(names.0).collect::<BTreeSet<_>>().into_iter().collect();

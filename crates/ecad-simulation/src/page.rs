@@ -658,7 +658,8 @@ impl Stood {
                 | State::At { .. }
                 | State::WaitsForReset
                 | State::WaitsForFeedback
-                | State::WaitsForChannel => {}
+                | State::WaitsForChannel
+                | State::InFault => {}
             }
         }
         Some(Symbol {
@@ -693,6 +694,7 @@ fn text(run: &Run, part: Part, state: State) -> Option<String> {
         State::WaitsForReset => Some("waits for its reset".into()),
         State::WaitsForFeedback => Some("waits for its feedback loop".into()),
         State::WaitsForChannel => Some("waits for both channels".into()),
+        State::InFault => Some("in fault".into()),
         State::Unknown | State::Joined | State::Off | State::On | State::Tripped | State::PulledIn | State::Lit | State::Working | State::Broken => {
             None
         }

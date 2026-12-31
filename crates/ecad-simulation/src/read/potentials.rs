@@ -29,6 +29,7 @@
 //! - **DC −** is a line like the others, with its voltage below that of the return. A contact leads from no positive line to a negative one.
 //! - **A control or a safety potential** is a line that is fed from where it comes: from a supply, or through what leads to it. It is never a
 //!   mains, whatever supply is typed for it and wherever it ends, and never gets the one assumed for a trial. With nothing that feeds it, it is told.
+//!   But a safety potential that names a test pulse stands for an output that is not drawn: with a supply typed it comes in.
 //! - **A signal** feeds nothing: its nets are read as nets with no potential, and none is joined to another by its name.
 //! - **A line with a supply typed is no mains when something drawn leads to it** ([`Potentials::led_to`]): a contact, a breaker, an output
 //!   of a PLC or a device nothing is known of, from a line that a supply makes, from the incoming supply, or from another line of its own. It
@@ -45,6 +46,7 @@
 //! - **A mains named only behind its main switch** or a breaker comes in ahead of that, where the drawing begins
 //!   ([`Potentials::front`]). What is ahead has no name of its own. Of a switch, which has no supply side stored, that is what
 //!   is at its first end, and at its second when it is drawn before the name. The potential drawn again elsewhere is then fed from behind the switch.
+//!   So is one named only behind a contact ([`front`]).
 //! - **A line that nothing feeds** has no supply typed, and nothing that makes one leads to it. It is told, and nothing is assumed.
 //!   One that another of these leads to, through a breaker, is dead because of that one and is not told beside it.
 //! - **A supply assumed for a trial** ([`super::Assumed`]) is that of the potentials that follow the incoming supply, whatever is
@@ -52,6 +54,7 @@
 //!   of the table, with the returns that no supply of the drawing makes.
 
 mod fed_side;
+mod front;
 mod incoming_lines;
 mod led;
 
@@ -72,6 +75,7 @@ use super::steps::{Step, count};
 use super::{Doubt, Is, Joins, Place, Source, Supposed, TakenFor, Where};
 use ecad_electrical::circuits::{incoming, trace};
 use fed_side::{FedSides, Pole};
+use front::Contacts;
 use led::LedTo;
 
 /// What the potentials of a drawing are in its circuit.
@@ -141,6 +145,8 @@ struct Potentials<'s, 'd> {
     ahead: BTreeMap<NetKey, BTreeSet<NetKey>>,
     /// Of those pairs, behind and ahead, the ones that go from the load side of a device, or from its second end where it stores no sides.
     sided: BTreeSet<(NetKey, NetKey)>,
+    /// What lies at the other side of the contacts on each net.
+    contacts: Contacts,
     /// The nets on each device nothing is known of, or a part of one, but for returns and earths.
     unknown: Vec<BTreeSet<NetKey>>,
     unknown_parts: Vec<Part>,
@@ -169,7 +175,8 @@ fn is_line(p: &PotentialDef) -> bool {
 fn can_come_in(p: &PotentialDef) -> bool {
     match p.kind {
         Some(PotentialKind::Phase | PotentialKind::DcPlus | PotentialKind::DcMinus | PotentialKind::Custom) | None => true,
-        Some(PotentialKind::Control | PotentialKind::Safety) => false,
+        Some(PotentialKind::Safety) => p.test_pulse.is_some() && p.supply.is_some(),
+        Some(PotentialKind::Control) => false,
         Some(PotentialKind::Neutral | PotentialKind::Dc0V | PotentialKind::Earth | PotentialKind::Pen | PotentialKind::Signal) => false,
     }
 }
@@ -300,6 +307,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
             leads: Leads::default(),
             ahead: BTreeMap::new(),
             sided: BTreeSet::new(),
+            contacts: Contacts::default(),
             unknown: Vec::new(),
             unknown_parts: gaps.iter().map(|gap| gap.part).collect(),
             unknown_at: BTreeMap::new(),
@@ -322,6 +330,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
         let points = |c: DeviceId| doc.connection_points_of(c).map(|(t, _)| t);
         out.on_feeder = feeders.iter().map(|c| (*c, points(*c).filter_map(net_of).collect())).collect();
         out.drawn_from.clone_from(&loads);
+        out.contacts = Contacts::of(circuit, net_at);
         out.sides = out.fed_sides(&poles, &contacts, loads);
         out.entries.borrow_mut().clear();
         let gives = |t: &ConnectionPointId| out.role(*t) == Some(PointRole::Output) || out.outputs.contains(t);
@@ -460,7 +469,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
     fn comes_in_by(&self, p: &PotentialDef) -> bool {
         let Some(c) = self.way_in_of(p) else { return false };
         let doc = &self.source.doc;
-        let front = |n: &NetKey| self.front(*n).into_iter().any(|t| doc.connection_points().get(&t).and_then(|x| x.device()) == Some(c));
+        let front = |n: &NetKey| self.fronts(p, *n).into_iter().any(|t| doc.connection_points().get(&t).and_then(|x| x.device()) == Some(c));
         self.nets_of(p).iter().any(|n| self.on_feeder.get(&c).is_some_and(|on| on.contains(n)) || front(n))
     }
 
@@ -533,7 +542,9 @@ impl<'s, 'd> Potentials<'s, 'd> {
             Some(_) => self.comes_in_by(p) && !is_made(),
             None => p.follows_incoming || !is_made(),
         };
-        can_come_in(p) && self.supply_of(p).is_some() && (self.assumed_for.contains(&p.id) || own())
+        // A safety relay on it gives it its voltage.
+        let has_own = || p.kind == Some(PotentialKind::Safety) && self.nets_of(p).iter().any(|n| self.apart.contains(n));
+        can_come_in(p) && !has_own() && self.supply_of(p).is_some() && (self.assumed_for.contains(&p.id) || own())
     }
 
     /// What potential `p` is known to belong to.
@@ -593,49 +604,6 @@ impl<'s, 'd> Potentials<'s, 'd> {
         self.entry(n).and_then(|t| self.source.drawn_at(t)).map_or((usize::MAX, 0, 0), |(place, ..)| place)
     }
 
-    /// Where the mains that is named on net `n` comes in ahead of the switches and breakers that `n` is behind. None when nothing
-    /// is drawn there for it to come in at, and when that has a name or a supply of its own. Of several places nothing says which it is, so it
-    /// comes in at them all: then none of the switches between them takes anything away, and that is told ([`super::past`]).
-    fn front(&self, n: NetKey) -> Vec<ConnectionPointId> {
-        let doc = &self.source.doc;
-        let nameless = |m: &NetKey| {
-            let net = doc.connectivity().net(*m);
-            !self.made.contains(m) && net.is_some_and(|net| self.source.table.is_nameless(net))
-        };
-        if self.made.contains(&n) {
-            return Vec::new();
-        }
-        let behind = self.place(n);
-        let mut found: BTreeMap<NetKey, ConnectionPointId> = BTreeMap::new();
-        let mut came_from: BTreeMap<NetKey, NetKey> = BTreeMap::new();
-        // Each net with whether every device on the way was gone through from behind.
-        let mut open = vec![(n, true)];
-        while let Some((at, known)) = open.pop() {
-            if at != n
-                && let Some((place, t)) = self.comes_in_at(at)
-                && (known || place < behind)
-            {
-                found.insert(at, t);
-            }
-            count(Step::Front, self.ahead.get(&at).map_or(0, BTreeSet::len));
-            for m in self.ahead.get(&at).into_iter().flatten().filter(|m| **m != n && nameless(m)) {
-                if let std::collections::btree_map::Entry::Vacant(e) = came_from.entry(*m) {
-                    e.insert(at);
-                    open.push((*m, known && self.sided.contains(&(at, *m))));
-                }
-            }
-        }
-        // Between two switches it does not come in: only ahead of them all.
-        for start in found.keys().copied().collect::<Vec<_>>() {
-            let mut at = start;
-            while let Some(m) = came_from.get(&at) {
-                found.remove(m);
-                at = *m;
-            }
-        }
-        found.into_values().collect()
-    }
-
     /// Join each net fed by the name of its potential to where that is made. The lines that nothing feeds.
     fn join(&self, mains: &BTreeMap<PotentialId, Point>, joins: &mut Joins) -> Vec<PotentialId> {
         let entry = |n: NetKey| self.source.at(self.entry(n)?);
@@ -646,12 +614,11 @@ impl<'s, 'd> Potentials<'s, 'd> {
         for p in self.table() {
             let heads = self.heads(&self.can_be_fed(self.nets_of(p)));
             let point = mains.get(&p.id).copied();
-            if let (Some(point), Some(first)) = (point, heads.first().copied())
-                && !self.front(first).is_empty()
-            {
+            let first = heads.first().filter(|n| !self.front(**n).is_empty()).or_else(|| heads.iter().find(|n| self.is_behind_a_contact(p, **n)));
+            if let (Some(point), Some(first)) = (point, first.copied()) {
                 // The others are the same potential drawn again: fed from behind the switch, but for one with a way in of its own.
                 for n in &heads {
-                    let fronts: Vec<Point> = self.front(*n).into_iter().filter_map(|t| self.source.at(t)).collect();
+                    let fronts: Vec<Point> = self.fronts(p, *n).into_iter().filter_map(|t| self.source.at(t)).collect();
                     if fronts.is_empty() {
                         joins.chain(entry(first).into_iter().chain(entry(*n)));
                     }
@@ -778,6 +745,7 @@ impl<'s, 'd> Potentials<'s, 'd> {
             if is_there || self.led.contains(&p.id) || self.fed_by(p).is_some() {
                 out.extend(told.get(&p.id).into_iter().flatten());
             }
+            out.extend(self.behind_a_contact(p).filter(|_| mains.contains_key(&p.id)));
             if !is_there || nets.len() < 2 {
                 continue;
             }

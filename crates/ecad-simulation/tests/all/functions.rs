@@ -29,7 +29,7 @@ fn state(t: &Tried, part: Part) -> State {
 
 fn says(t: &Tried, part: Part) -> Vec<What> {
     use ecad_simulation::run::About;
-    t.run.notices().iter().filter(|n| n.about == About::Device(part)).map(|n| n.what).collect()
+    t.run.notices().iter().filter(|n| n.about == About::Device(part)).map(|n| n.what.clone()).collect()
 }
 
 #[test]

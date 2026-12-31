@@ -206,6 +206,7 @@ fn plant(cells: usize, mut dice: Option<&mut Dice>) -> Drawing {
                         &[(&any(dice, &ends), &any(dice, &ends), NO), ("L2", &any(dice, &["M"]), NC)],
                     );
                 }
+                4 => super::pulses::loose_relay(&mut d, i, [&fused, "0V"], &any(dice, &ends)),
                 _ => {}
             }
         }
