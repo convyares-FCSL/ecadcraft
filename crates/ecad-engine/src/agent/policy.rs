@@ -48,6 +48,8 @@ impl Offered {
 /// its entry ([`is_read_command`]).
 pub(crate) const READ_COMMANDS: &[&str] = &[
     "ecadinspect",
+    // The libraries of this computer: what is read is not the project's, and nothing is recorded.
+    "libraryfiles",
     // Navigation between the project's pages: opens or shows a page, records nothing.
     "openpage",
     // Cable references: going to the other end opens or shows its page and selects

@@ -19,6 +19,7 @@ mod from_3d;
 mod history;
 mod images;
 mod interact;
+mod libraries;
 mod lists;
 mod locations;
 mod numbering;
