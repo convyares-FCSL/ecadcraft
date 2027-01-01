@@ -32,7 +32,8 @@ pub struct PlaceContact {
     pub device: DeviceId,
     /// Its numbers, as the list writes them: `21/22`.
     pub contact: String,
-    pub symbol: ecad_electrical::symbols::StarterKey,
+    /// The symbol that draws it; none while the person has to say what the timer does, which a click asks.
+    pub symbol: Option<ecad_electrical::symbols::StarterKey>,
     /// `Place -K01: NC contact 21/22`.
     pub words: String,
 }
@@ -63,6 +64,11 @@ fn undrawn(doc: &Document, c: DeviceId, rep: Option<RepresentationId>) -> Vec<Re
     ecad_electrical::devices::next_symbol::undrawn(doc, c)
         .into_iter()
         .map(|u| {
+            let contact = u.labels.join("/");
+            if page && matches!(u.symbol, Err(ecad_electrical::devices::next_symbol::NoSymbol::NoFunction(_))) {
+                let words = tr!("devices.place.choose_what_the_timer_does", tag = tag.clone(), contact = contact.clone());
+                return Ok(PlaceContact { device: c, contact, symbol: None, words });
+            }
             let n = u.symbol.map_err(CannotPlace::Contact)?;
             let ecad_electrical::devices::next_symbol::What::Starter(symbol) = n.what else {
                 return Err(CannotPlace::Contact(ecad_electrical::devices::next_symbol::NoSymbol::Kind));
@@ -71,7 +77,7 @@ fn undrawn(doc: &Document, c: DeviceId, rep: Option<RepresentationId>) -> Vec<Re
                 return Err(CannotPlace::Page);
             }
             let words = tr!("devices.place.place_what", tag = tag.clone(), what = crate::devices::place::words(&n));
-            Ok(PlaceContact { device: c, contact: u.labels.join("/"), symbol, words })
+            Ok(PlaceContact { device: c, contact, symbol: Some(symbol), words })
         })
         .collect()
 }
@@ -122,7 +128,14 @@ pub(crate) fn rows(
             .take(crate::inspector::details::MAX_ROWS)
         {
             let shown = crate::text::label(row.kind.upper());
-            let kind = if row.power { tr!("references.drawn.main_kind", kind = shown.to_string()) } else { shown.to_string() };
+            let delayed = tr!("references.drawn.delayed_kind", kind = shown.to_string());
+            let kind = if row.delayed {
+                delayed
+            } else if row.power {
+                tr!("references.drawn.main_kind", kind = shown.to_string())
+            } else {
+                shown.to_string()
+            };
             let (what, place) = match row.state {
                 ecad_electrical::references::devices::table::State::Drawn => (kind, row.place.clone()),
                 ecad_electrical::references::devices::table::State::Spare => {

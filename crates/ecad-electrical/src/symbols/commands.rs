@@ -707,6 +707,21 @@ pub fn impact(doc: &Document, defs: &[DefinitionId], new: &Definition) -> Vec<Ro
         .collect()
 }
 
+/// The ops drawing each symbol of `reps`, now of the definition beside it, with definition `new_id` (`new`) where it stands.
+///
+/// # Errors
+/// As [`update_ops`].
+pub(crate) fn drawn_with(
+    doc: &Document, ids: &mut IdAllocator, reps: &[(DefinitionId, RepresentationId)], new_id: DefinitionId, new: &Definition,
+) -> Result<Vec<Op>, CmdError> {
+    let one = |(from, rep): &(DefinitionId, RepresentationId)| {
+        let item = *doc.representations().get(rep)?.items.first()?;
+        row(doc, item, *rep, *from, doc.definitions().get(from)?, new)
+    };
+    let rows: Vec<Row> = reps.iter().filter_map(one).collect();
+    update_ops(doc, ids, &rows.iter().collect::<Vec<_>>(), new_id, new)
+}
+
 /// The ops moving the copies of `rows` to definition `new_id` (`new`). The
 /// component's own definition follows when it was the copy's old version.
 pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition) -> Result<Vec<Op>, CmdError> {

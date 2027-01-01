@@ -178,8 +178,13 @@ fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
     use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, ContactTable, OperatorKind, PoleKind, TableRows};
     let before = Device { device_type: DeviceType::Switching(OperatorKind::Coil.empty()), ..Device::default() };
     let mut k = OperatorKind::Coil.empty();
-    k.contacts =
-        ContactSet::new(vec![ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true }]);
+    k.contacts = ContactSet::new(vec![ContactEntry {
+        poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()),
+        kind: PoleKind::No,
+        power: true,
+        delayed: false,
+    }]);
+    assert!(!serde_json::to_string(&k.contacts).unwrap().contains("delayed"), "a contact that is not delayed says nothing of it");
     k.contact_table = Some(ContactTable::Below);
     k.contact_table_rows = Some(TableRows::Used);
     let after = Device { device_type: DeviceType::Switching(k), ..before.clone() };
@@ -191,6 +196,18 @@ fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
         &["switching", "contacts", "count", "power", "contact_table", "below", "contact_table_rows", "used"],
         "contact_table",
     );
+}
+
+/// A contact that its list says is delayed.
+#[test]
+fn a_delayed_contact_is_shown_raw_and_readable() {
+    use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, OperatorKind, PoleKind};
+    let before = Device { device_type: DeviceType::Switching(OperatorKind::Coil.empty()), ..Device::default() };
+    let mut k = OperatorKind::Coil.empty();
+    let poles = ContactPoles::Changeover(["15", "16", "18"].map(|l| ecad_model::objects::devices::contacts::ContactLabel::new(l).unwrap()));
+    k.contacts = ContactSet::new(vec![ContactEntry { poles, kind: PoleKind::Co, power: false, delayed: true }]);
+    let after = Device { device_type: DeviceType::Switching(k), ..before.clone() };
+    shown_raw_and_readable("delayed-contacts", 85, before, after, &["switching", "contacts", "changeover", "15", "delayed", "true"], "delayed");
 }
 
 /// A protective device's typed rating and its note show in the readable

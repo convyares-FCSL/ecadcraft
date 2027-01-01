@@ -32,7 +32,7 @@ fn a_coil(name: &str, offer: &str) -> (tempfile::TempDir, H) {
 }
 
 /// The row of the contact with these pins (`41–42`).
-fn row<'a>(h: &'a H, pins: &str) -> egui_kittest::Node<'a> {
+pub(super) fn row<'a>(h: &'a H, pins: &str) -> egui_kittest::Node<'a> {
     let is = |n: &egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with(&format!("{pins} ")));
     h.query_all_by_role(eframe::egui::accesskit::Role::Button).find(is).unwrap_or_else(|| panic!("no row {pins}"))
 }

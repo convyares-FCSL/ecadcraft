@@ -61,6 +61,8 @@ pub enum Build {
     Record(Plan),
     /// A key kept on the connection points of a device.
     Points(PlanPoints),
+    /// What the timer of a device does, or its time ([`crate::devices::commands::timer::typed`]): its symbols follow.
+    Timer,
 }
 
 /// One row of [`PROP_RULES`].
@@ -161,7 +163,7 @@ pub fn rule_for(doc: &Document, object: ObjectRef, key: &str) -> &'static PropRu
 pub(crate) fn plan_record(doc: &Document, object: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
     match rule_for(doc, object, key).build {
         Build::Record(plan) => plan(doc, object, key, typed),
-        Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) | Build::Points(_) => {
+        Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) | Build::Points(_) | Build::Timer => {
             Err(CmdError::input("that property is set through its own rule"))
         }
     }
@@ -312,7 +314,9 @@ pub fn value(
         // A device's tag is a device property too: merging into the device that holds it reads it
         // here ([`plan_device`]).
         Build::Tag => device_value,
-        Build::Aspect | Build::Record(_) | Build::Points(_) => return Err(CmdError::input("that property is set through its own rule")),
+        Build::Aspect | Build::Record(_) | Build::Points(_) | Build::Timer => {
+            return Err(CmdError::input("that property is set through its own rule"));
+        }
     };
     check(doc, registry, object, key, value)
 }
@@ -383,7 +387,7 @@ fn plan_wires(doc: &Document, wires: &[WireId], key: &str, typed: Option<&str>) 
 /// # Errors
 /// [`ONE_TAG_PER_DEVICE`], [`CmdError::NotFound`], or the first rule that refuses.
 pub(crate) fn plan_many(
-    doc: &Document, registry: &ecad_model::registry::data::Registry, cs: &[DeviceOrHalf], key: &str, typed: Option<&str>,
+    doc: &Document, ids: &mut IdAllocator, registry: &ecad_model::registry::data::Registry, cs: &[DeviceOrHalf], key: &str, typed: Option<&str>,
 ) -> Result<Vec<Op>, CmdError> {
     if key == TAG_KEY {
         return Err(CmdError::refused(ONE_TAG_PER_DEVICE));
@@ -413,6 +417,13 @@ pub(crate) fn plan_many(
             }
             Build::Points(plan) => {
                 ops.extend(plan(doc, *c, &key, typed)?);
+                continue;
+            }
+            Build::Timer => {
+                // A symbol one device needs is there for the next.
+                let new = crate::devices::commands::timer::typed(doc, ids, *c, &key, typed)?;
+                apply_all(planned.to_mut(), &new)?;
+                ops.extend(new);
                 continue;
             }
             Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) => {}
@@ -1133,7 +1144,7 @@ impl Generic for Setprop {
         }
         // Several devices at once (the Properties panel): one transaction for all.
         if let Some(cs) = p.devices {
-            let ops = plan_many(cx.doc, cx.registry, &cs.0, &key, typed.as_deref())?;
+            let ops = plan_many(cx.doc, cx.ids, cx.registry, &cs.0, &key, typed.as_deref())?;
             // A line of terminals changes several points of each device.
             let by_points: std::collections::BTreeSet<_> = ops.iter().filter_map(point_owner).collect();
             let n = if by_points.is_empty() { ops.len() } else { by_points.len() };
@@ -1191,6 +1202,16 @@ impl Generic for Setprop {
                 let changed = !ops.is_empty();
                 let answer = move |doc: &Document| terminals_answer(doc, c, &key, typed.as_deref(), changed);
                 Ok(Outcome::edit_then("Set property", ops, answer).echo_message())
+            }
+            Build::Timer => {
+                let c = component(object).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
+                let ops = crate::devices::commands::timer::typed(doc, cx.ids, c, &key, typed.as_deref())?;
+                let changed = !ops.is_empty();
+                let answer = move |doc: &Document| {
+                    let value = crate::devices::timers::value(doc, c, &key);
+                    SetpropReply::Value(ValueChanged { changed, value, device: changed.then_some(c), message: None })
+                };
+                Ok(Outcome::edit_then("Set property", ops, answer))
             }
         }
     }

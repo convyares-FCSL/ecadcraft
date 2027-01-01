@@ -111,7 +111,7 @@ fn groups() {
 /// Each starter's kind: make and break contacts, connector halves, and fixed devices.
 #[test]
 fn kinds() {
-    for k in ["co", "swco"] {
+    for k in ["co", "swco", "co_on_delay", "co_off_delay"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
     for k in ["power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"] {
@@ -130,7 +130,7 @@ fn kinds() {
             continue;
         }
         let contacts = ["floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc", "pressureno", "pressurenc", "flowno", "flownc"];
-        let timed = ["no_on_delay", "nc_on_delay", "no_off_delay", "nc_off_delay", "no_pulse"];
+        let timed = ["no_on_delay", "nc_on_delay", "no_off_delay", "nc_off_delay", "no_pulse", "co_on_delay", "co_off_delay"];
         if !["co", "swco", "power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"]
             .iter()
             .chain(&contacts)

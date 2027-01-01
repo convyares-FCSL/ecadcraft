@@ -137,6 +137,14 @@ poles first, then the auxiliary contacts, each with the place where it is drawn.
 Type it in **Contacts offered** (Device properties): `3P+1NO+1NC`, or with the labels, `13/14 NO, 21/22 NC`. A change-over contact is `CO`: `1CO`, or
 `11/12/14 CO` (common, NC side, NO side).
 
+**A delayed contact** of a timer has `delayed` after it: `17/18 NO delayed`, `1NO+1CO delayed`. A counted one is numbered 7-8 (NO), 5-6 (NC) or 5-6-8 (change-over)
+after its place in the list. The numbers alone never say it: `17/18 NO` is a plain contact.
+
+- **Whether it is on-delay or off-delay** is not in the list: it is the timer's, at **Timer function** in Device properties, or as its coil's symbol says.
+- **Placed from the list,** it is drawn with the symbol for that. While nothing says what the timer does, you are asked which symbol, and the device keeps the
+  answer.
+- **In the contact table** it has the sign of its delay. Two lines with no arc are a delay that nothing has said the kind of yet.
+
 - **Poles nobody has drawn** are grey rows with `—`. A contact beyond the offer is a red row, and Checks lists **More contacts than the part offers**.
   Text that does not read is refused, with how to write it.
 - **A contact joining the device** takes the next offered one of its kind, with its numbers. Blocks marked alike keep them: an emergency stop offered

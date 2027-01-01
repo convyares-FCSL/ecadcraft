@@ -55,6 +55,7 @@ pub(crate) static RULES: &[PropRule] = &[
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::CONTACTS_KEY,
         build: Build::Record(contacts_value),
     },
+    PropRule { what: "timer", claims: crate::devices::timers::is_key, build: Build::Timer },
     PropRule {
         what: "contact table",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::MIRROR_KEY,

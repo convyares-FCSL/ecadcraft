@@ -27,6 +27,7 @@ pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+pub mod delayed;
 pub mod graphics;
 pub mod groups;
 pub mod lock;
@@ -365,6 +366,8 @@ ecad_model::word_enum! {
         NoOffDelay,
         NcOffDelay,
         NoPulse,
+        CoOnDelay,
+        CoOffDelay,
     }
 }
 
@@ -416,6 +419,8 @@ impl StarterKey {
             | K::NoOffDelay
             | K::NcOffDelay
             | K::NoPulse
+            | K::CoOnDelay
+            | K::CoOffDelay
             | K::No
             | K::Nc
             | K::Co
@@ -649,6 +654,8 @@ impl StarterKey {
             | K::NoOffDelay
             | K::NcOffDelay
             | K::NoPulse
+            | K::CoOnDelay
+            | K::CoOffDelay
             | K::Socket2
             | K::Socket3
             | K::Socket4

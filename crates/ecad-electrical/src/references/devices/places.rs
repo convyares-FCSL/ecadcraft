@@ -18,6 +18,11 @@ impl<'a> Places<'a> {
         Places { doc, pages: BTreeMap::new(), beside: Default::default() }
     }
 
+    /// The document it reads.
+    pub(super) fn doc(&self) -> &'a Document {
+        self.doc
+    }
+
     fn page(&mut self, page: PageId) -> &(ecad_model::document::sheet::Grid, String, bool) {
         let doc = self.doc;
         self.pages.entry(page).or_insert_with(|| {

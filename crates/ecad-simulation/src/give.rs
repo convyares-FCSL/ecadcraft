@@ -5,6 +5,8 @@
 //! - **A symbol** says all of it, for every device drawn with it: its placed copies are updated in the same step.
 //! - **A device and a part** say a kind and figures. Their points and contacts are those of the symbol, so a form with some is refused.
 //! - A figure that the type of the device has a field for is typed there, and nowhere else.
+//! - When that changes what a timer does, its delayed contacts and its coil are drawn anew in the same step
+//!   ([`ecad_electrical::devices::commands::timer::redrawn`]).
 //! - One that does not fit its symbol is stored and told in [`GivekindReply::wrong`]: the device is grey until the two fit.
 //!
 //! Excluded: kinds for a trial alone, which stay in its setup.
@@ -212,7 +214,10 @@ fn of_device(cx: &mut Cx<'_>, id: DeviceId, on_part: bool, kind: Option<GivenFor
     let form = GivenKind::of_stored(&Of::Device(name.as_str().into()), &whole, &|key| key.to_string());
     let wrong = form.map(|form| form.wrong().iter().map(|w| w.sentence().to_string()).collect()).unwrap_or_default();
     let reply = GivekindReply { of: name.clone(), is: is.map(|is| is.word().to_string()), wrong, ..GivekindReply::default() };
-    let ops = vec![Op::ModifyDevice { id, before: old.clone(), after: new }];
+    // Its delayed contacts are drawn for what its timer does now.
+    let drawn = ecad_electrical::devices::commands::timer::redrawn(cx.doc, cx.ids, id, &new)?;
+    let mut ops = vec![Op::ModifyDevice { id, before: old.clone(), after: new }];
+    ops.extend(drawn);
     Ok(Outcome::edit_then(format!("Give {name} a kind"), ops, move |_| reply))
 }
 

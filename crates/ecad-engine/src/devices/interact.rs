@@ -361,7 +361,7 @@ impl Place {
             match self.join {
                 Some(c) => {
                     let labels = match self.picked() {
-                        Some(pin) => ecad_electrical::devices::next_symbol::contact(doc, c, pin)?.labels,
+                        Some(pin) => ecad_electrical::devices::next_symbol::contact_as(doc, c, pin, sym.key)?.labels,
                         None => labels_joining(doc, c, sym)?,
                     };
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -609,6 +609,26 @@ impl Place {
                             .map_err(other)?;
                             if let ecad_electrical::devices::next_symbol::What::Starter(key) = n.what {
                                 self.symbol = Some(symbols::catalogue::starter(key));
+                                self.project = None;
+                                self.join = Some(c);
+                                self.contact = Some((c, pin));
+                                self.go_to_point(s);
+                                return Ok(Step::Continue);
+                            }
+                        }
+                        // With the symbol to draw it as, where more than one could (`17/18 no_on_delay`).
+                        if let (Some(c), Some((pin, key))) = (device, t.trim().rsplit_once(' '))
+                            && let Some(symbol) = symbols::catalogue::by_key(key)
+                            && let Some(pin) =
+                                read(s, |p, _| Ok(ecad_electrical::devices::next_symbol::listed(p.ledger.document(), c, pin))).ok().flatten()
+                        {
+                            let n = read(s, |p, _| {
+                                ecad_electrical::devices::next_symbol::contact_as(p.ledger.document(), c, &pin, symbol.key)
+                                    .map_err(ProjectError::from)
+                            })
+                            .map_err(other)?;
+                            if n.what == ecad_electrical::devices::next_symbol::What::Starter(symbol.key) {
+                                self.symbol = Some(symbol);
                                 self.project = None;
                                 self.join = Some(c);
                                 self.contact = Some((c, pin));

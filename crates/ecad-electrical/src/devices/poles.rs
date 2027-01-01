@@ -189,7 +189,7 @@ pub(crate) struct Stated {
     pub(crate) points: Vec<Option<ConnectionPointId>>,
     pub(crate) kind: PoleKind,
     pub(crate) power: bool,
-    moves: WayMoves,
+    pub(crate) moves: WayMoves,
     /// It starts where the electronics are fed.
     is_electronic: bool,
 }

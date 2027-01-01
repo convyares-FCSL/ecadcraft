@@ -54,6 +54,9 @@ contacts (`3P+1NO+1NC`). Rows the part offers that nobody drew are **spare**; po
 **over**, and the Checks tab reports them (*More contacts than the part offers*): a warning, never a refusal.
 Fewer drawn than offered is normal.
 
+A contact the list calls **delayed** is a sort of its own: the next plain contact never takes it. One drawn delayed where the list only says `1NO` takes that row, as
+the list may simply not say it. The row has the sign of its delay beside the contact's own, in the same place on every row.
+
 Under its head, the table's title starts `print.contact_table_gap` below the lowest connection point, and nothing on the page moves it.
 Where the table goes is set on the device (`mirrormove`, or its Properties), else by the project's default.
 It can be switched off while the texts under contacts stay.

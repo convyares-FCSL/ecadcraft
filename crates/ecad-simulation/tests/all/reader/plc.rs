@@ -193,7 +193,7 @@ fn what_is_not_known_is_said_with_what_follows_and_where_to_say_it() {
         (Volts, ["rated voltage", "works at any voltage", "Type the voltage"]),
         (Amps, ["current it draws", "too low", "its power"]),
         (Output, ["what voltage it gives", "gives none", "output voltage"]),
-        (Time, ["Its time", "1 s", "Type its time"]),
+        (Time, ["Its time", "1 s", "Type it at Timer time"]),
         (Signal, ["what its signal carries", "no value is given", "Pt100"]),
         (Points, ["which of its points", "gives nothing", "+ and -"]),
     ] {

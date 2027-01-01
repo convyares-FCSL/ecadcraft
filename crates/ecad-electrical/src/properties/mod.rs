@@ -827,6 +827,7 @@ fn rating_rows(doc: &Document, c: DeviceId, rows: &mut Vec<Row>) {
         rows.push(r);
     }
     serves_rows(&d.device_type, rows);
+    rows.extend(crate::devices::timers::rows(doc, c));
 }
 
 /// What a fuse supplies, as typed: one row, or one for each output of a bank (`1: Supplies`).
@@ -957,7 +958,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
                     devices::table::State::Spare => " (spare)",
                     devices::table::State::Over => " (beyond the part)",
                 };
-                format!("{} {} {}{state}", r.label_pair(), r.kind.upper(), r.place)
+                format!("{} {} {}{state}", r.label_pair(), r.kind_words(), r.place)
             })
             .collect();
         let text = if text.is_empty() { "none drawn".into() } else { text.join("; ") };

@@ -301,7 +301,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                     ecad_electrical::devices::placing::Target::Contact(c, vec![pin.trim().to_string()])
                 }
                 ecad_electrical::devices::placing::Target::Join(c) => {
-                    let n = ecad_electrical::devices::next_symbol::contact(doc, c, pin)?;
+                    let n = ecad_electrical::devices::next_symbol::contact_as(doc, c, pin, starter.key)?;
                     if n.key() != starter.key.to_string() {
                         return Err(CmdError::refused(format!(
                             "{} contact {pin} is drawn by `{}`, not `{}`: leave `symbol` out.",
@@ -352,9 +352,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             _ => None,
         };
         // A joined contact takes its part's next free offered labels.
-        let offer_slot = match (&target, starter.kind) {
-            (ecad_electrical::devices::placing::Target::Join(c), ecad_electrical::symbols::Kind::Contact { make }) => {
-                ecad_electrical::references::devices::table::offer_labels(doc, *c, make, &ecad_electrical::devices::placing::labels_of(doc, *c))
+        let sort = ecad_electrical::symbols::delayed::Sort::of(starter);
+        let offer_slot = match (&target, sort) {
+            (ecad_electrical::devices::placing::Target::Join(c), Some(sort)) => {
+                ecad_electrical::references::devices::table::offer_labels(doc, *c, sort, &ecad_electrical::devices::placing::labels_of(doc, *c))
                     .is_some()
             }
             (ecad_electrical::devices::placing::Target::Contact(..), _) => true,
@@ -427,9 +428,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
         let doc = p.ledger.document();
-        if let (true, ecad_electrical::symbols::Kind::Contact { make }) = (plan.joined, starter.kind) {
+        if let (true, Some(sort)) = (plan.joined, sort) {
             let labels: Vec<String> = plan.connection_points.iter().map(|(_, l, _)| l.clone()).collect();
-            if let Some(line) = ecad_electrical::references::devices::table::over_line(doc, plan.component, &labels, make) {
+            if let Some(line) = ecad_electrical::references::devices::table::over_line(doc, plan.component, &labels, sort) {
                 pg.echo(line);
             }
         }

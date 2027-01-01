@@ -62,9 +62,11 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
         return Err(CmdError::refused(format!("{who} is a connector; place a connector half or pin on it, or Enter for a new device.")));
     }
     match s.kind {
-        Kind::Contact { make } => {
-            // The part's next free offered contact of this kind.
-            if let Some(labels) = crate::references::devices::table::offer_labels(doc, c, make, &used) {
+        Kind::Contact { .. } | Kind::ChangeOver => {
+            use crate::references::devices::table::offer_labels;
+            use crate::symbols::delayed::Sort;
+            // The part's next free offered contact of this sort.
+            if let Some(labels) = Sort::of(s).and_then(|sort| offer_labels(doc, c, sort, &used)) {
                 return Ok(labels);
             }
             // The digit rule lives in the catalogue (a device's outputs are not contacts).
@@ -82,8 +84,6 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             "A {} is drawn on a cable's cores, never on a device: use Cable mark (`cablemark`).",
             s.name.to_lowercase()
         ))),
-        // The label rule lives in the catalogue.
-        Kind::ChangeOver => symbols::rules::contact_labels(doc, c, s, &used, extra, &who),
         // A connector half joins by its own rules, through `place`.
         Kind::ConnectorHalf { .. } => Err(CmdError::refused(format!(
             "A {} joins a connector only: place it with Place ▸ Connector, or name a connector.",
@@ -300,6 +300,7 @@ pub(crate) fn plan_place_of(
             let mut shared = Vec::new();
             let mut cps = BTreeMap::new();
             ops.extend(first.iter().cloned());
+            let timer = crate::devices::timers::set_by_symbol(doc, c, s.key, &labels, &mut ops);
             // A channel drawn past a protector's last one is one more channel.
             if s.key.protector_channels().is_some()
                 && let Some(p) = symbols::rules::protector(doc, c)
@@ -383,7 +384,11 @@ pub(crate) fn plan_place_of(
             let t = tag_words(doc, c);
             Ok(Placed {
                 ops,
-                label: if additional { format!("Add main symbol to {t}") } else { format!("Add symbol to {t}") },
+                label: match timer {
+                    Some(does) => format!("Add symbol to {t}, its timer {}", crate::devices::timers::words(does)),
+                    None if additional => format!("Add main symbol to {t}"),
+                    None => format!("Add symbol to {t}"),
+                },
                 component: c,
                 representation,
                 item,
@@ -413,17 +418,15 @@ pub fn takes_offer(s: &Starter) -> bool {
 /// An unreadable offer.
 pub fn first_labels(s: &Starter, text: &str) -> Result<Option<Vec<String>>, CmdError> {
     use ecad_model::objects::devices::PoleKind;
-    let contact = |kind| vec![(kind, false)];
-    let poles = match s.kind {
-        Kind::Contact { make: true } => contact(PoleKind::No),
-        Kind::Contact { make: false } => contact(PoleKind::Nc),
-        Kind::ChangeOver => contact(PoleKind::Co),
+    let contact = symbols::delayed::contact_of(s);
+    let poles: Vec<(PoleKind, bool)> = match s.kind {
+        Kind::Contact { .. } | Kind::ChangeOver => contact.iter().map(|(kind, _)| (*kind, false)).collect(),
         // A pole set (an SSR output) takes the points the offer names for its poles.
         Kind::Fixed { exclusive: false } if !s.poles.is_empty() => s.poles.to_vec(),
         _ => return Ok(None),
     };
     let offered = crate::references::devices::parse::parse_offer(text)?;
-    Ok(crate::references::devices::table::pick_poles(&offered, &poles, |_| false))
+    Ok(crate::references::devices::table::pick_poles(&offered, &poles, contact.is_some_and(|(_, delayed)| delayed), |_| false))
 }
 
 /// The contacts a new device offers, given with its first symbol (`place {contacts}`), in `plan`: set on the device

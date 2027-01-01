@@ -39,7 +39,7 @@ language has a second word for a part's field.
 | Link | The web address of the company's own place for a part, such as SharePoint | Web link, URL |
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
-| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
+| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO`, `17/18 NO delayed` | |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; pcs |
 | Kit | The name of the parts bought together as one kit | |
 | For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
@@ -1121,7 +1121,7 @@ What a field above holds, where that is more than one word or number.
 | What a device is a part of | `PartOf` | `device`, `name` |
 | Linked symbols | `SymbolLink` | `symbols` |
 | A network port a cable's end is at | `CablePort` | `device`, `port` |
-| A contact | `ContactEntry` | `poles`, `kind`, `power` (a main contact) |
+| A contact | `ContactEntry` | `poles`, `kind`, `power` (a main contact), `delayed` (it moves after the time of its timer) |
 | Where a contact table was moved to | `ContactTable::at` | `dx`, `dy` |
 | A rated voltage | `RatedVoltage` | `volts`, `current` (AC or DC) |
 | A range of current | `CurrentRange` | `low`, `high` |

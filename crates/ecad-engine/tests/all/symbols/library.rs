@@ -478,6 +478,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     const COIL: [(&str, f64, f64); 2] = [("A1", 0.0, 5.0), ("A2", 0.0, -5.0)];
     const LATE_NO: [(&str, f64, f64); 2] = [("17", 0.0, 5.0), ("18", 0.0, -5.0)];
     const LATE_NC: [(&str, f64, f64); 2] = [("15", 0.0, 5.0), ("16", 0.0, -5.0)];
+    const LATE_CO: [(&str, f64, f64); 3] = [("15", 0.0, 5.0), ("16", 5.0, -5.0), ("18", 0.0, -5.0)];
     let co = [("11", 0.0, 5.0), ("12", 5.0, -5.0), ("14", 0.0, -5.0)];
     let rcd = [("1", 0.0, 10.0), ("2", 0.0, -10.0), ("N1", 5.0, 10.0), ("N2", 5.0, -10.0)];
     let mut v = vec![
@@ -805,6 +806,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("no_off_delay", "K", "off-delay", &LATE_NO, Some((3.0, 10.0)), &[], S6),
         sym("nc_off_delay", "K", "off-delay", &LATE_NC, Some((5.0, 10.0)), &[], S6),
         sym("no_pulse", "K", "pulse", &LATE_NO, Some((2.0, 10.0)), &[], S6),
+        sym("co_on_delay", "K", "on-delay", &LATE_CO, Some((5.0, 10.0)), &[], S6),
+        sym("co_off_delay", "K", "off-delay", &LATE_CO, Some((5.0, 10.0)), &[], S6),
     ]);
     // Stage 2.
     v.extend([
@@ -1012,7 +1015,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 107, "the test table");
+    assert_eq!(cat.len(), 109, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));

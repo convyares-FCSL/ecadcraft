@@ -16,3 +16,4 @@ pub mod point_wires;
 pub mod sub_part;
 pub mod symbol_links;
 pub mod test_pulse;
+pub mod timer;

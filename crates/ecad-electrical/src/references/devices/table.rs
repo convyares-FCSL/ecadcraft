@@ -1,6 +1,9 @@
 //! The contact mirror table: rows, their states, the parts drawn, the table box and its placement.
 
+use crate::symbols::delayed::Sort;
 use ecad_model::look::Look;
+use ecad_model::objects::behaviour::TimerFunction;
+use ecad_model::objects::devices::contacts::DELAYED;
 use ecad_model::objects::devices::{PoleKind, TableRows};
 use ecad_model::{DeviceId, Document, Form, LengthUnit, PageId, Pt, RepresentationId, Subject};
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +52,10 @@ pub struct Row {
     pub labels: Vec<String>,
     pub kind: PoleKind,
     pub power: bool,
+    /// It moves after the time of its timer.
+    pub delayed: bool,
+    /// The delay it is shown with: its symbol's, else what its timer does. `None` for one that is not delayed, or while nothing says it.
+    pub delay: Option<TimerFunction>,
     pub state: State,
     /// The contact that draws it.
     pub rep: Option<RepresentationId>,
@@ -64,6 +71,12 @@ impl Row {
     /// `13/14`.
     pub(crate) fn label_pair(&self) -> String {
         self.labels.join("/")
+    }
+
+    /// `NO`, or `NO delayed`.
+    pub(crate) fn kind_words(&self) -> String {
+        let kind = self.kind.upper();
+        if self.delayed { format!("{kind} {DELAYED}") } else { kind.to_string() }
     }
 
     /// `power` or `aux`.
@@ -91,13 +104,15 @@ fn is_side(p: &DrawnPole, o: &OfferedPole) -> bool {
 }
 
 /// The pole of `offer` that each drawn pole of `dev` is: first the one with its labels, then the change-over contact it
-/// is a side of ([`is_side`]), then the next of its kind in order. `None`: drawn beyond the offer. O(drawn poles ×
+/// is a side of ([`is_side`]), then the next of its sort in order, then for a delayed one the next of its kind that the list does not call
+/// delayed. `None`: drawn beyond the offer. O(drawn poles ×
 /// offered poles), the offer at most [`ecad_model::objects::devices::contacts::MAX_POLES`].
 fn matched(dev: &Device, offer: &[OfferedPole]) -> Vec<Option<usize>> {
     let mut of: Vec<Option<usize>> = vec![None; dev.poles.len()];
     let mut free = vec![true; offer.len()];
     let same = |p: &DrawnPole, o: &OfferedPole| o.kind == p.kind && o.power == p.power;
-    let rules: [&dyn Fn(&DrawnPole, &OfferedPole) -> bool; 3] = [&|p, o| same(p, o) && p.labels == o.labels, &is_side, &same];
+    let rules: [&dyn Fn(&DrawnPole, &OfferedPole) -> bool; 4] =
+        [&|p, o| same(p, o) && p.labels == o.labels, &is_side, &|p, o| same(p, o) && p.delayed == o.delayed, &|p, o| same(p, o) && p.delayed];
     for rule in rules {
         for (i, o) in offer.iter().enumerate() {
             if let Some(free) = free.get_mut(i).filter(|f| **f)
@@ -120,6 +135,8 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
         labels: p.labels.clone(),
         kind: p.kind,
         power: p.power,
+        delayed: p.delayed,
+        delay: p.drawn_for,
         state,
         rep: Some(p.rep),
         page: Some(p.page),
@@ -145,6 +162,8 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
                     labels: o.labels.clone(),
                     kind: o.kind,
                     power: o.power,
+                    delayed: o.delayed,
+                    delay: None,
                     state: State::Spare,
                     rep: None,
                     page: None,
@@ -154,6 +173,10 @@ pub fn rows(places: &mut Places<'_>, dev: &Device, offer: Option<&[OfferedPole]>
                 });
             }
         }
+    }
+    if out.iter().any(|r| r.delayed && r.delay.is_none()) {
+        let does = crate::devices::timers::of(places.doc(), dev.component).does();
+        out.iter_mut().filter(|r| r.delayed && r.delay.is_none()).for_each(|r| r.delay = does);
     }
     out.sort_by(|a, b| {
         (!a.power, natural_key(&a.labels[0]), natural_key(&a.labels[1]), a.state, a.rep).cmp(&(
@@ -182,33 +205,27 @@ pub fn listed_rows(doc: &Document, places: &mut Places<'_>, dev: &Device) -> Vec
     rows
 }
 
-/// Per kind (power NO, power NC, auxiliary NO, auxiliary NC, change-over): drawn and offered. One side of a change-over
+/// Per sort (power NO, power NC, auxiliary NO, auxiliary NC, change-over, each delayed one): drawn and offered. One side of a change-over
 /// contact counts as that contact ([`matched`]).
-pub fn counts(dev: &Device, offer: &[OfferedPole]) -> BTreeMap<(bool, PoleKind), (usize, usize)> {
-    let mut m: BTreeMap<(bool, PoleKind), (usize, usize)> = BTreeMap::new();
+pub fn counts(dev: &Device, offer: &[OfferedPole]) -> BTreeMap<Sort, (usize, usize)> {
+    let mut m: BTreeMap<Sort, (usize, usize)> = BTreeMap::new();
     for (p, o) in dev.poles.iter().zip(matched(dev, offer)).filter(|(p, _)| !p.channel) {
-        let kind = o.and_then(|i| offer.get(i)).map_or(p.kind, |o| o.kind);
-        m.entry((p.power, kind)).or_default().0 += 1;
+        let own = Sort { power: p.power, kind: p.kind, delayed: p.delayed };
+        m.entry(o.and_then(|i| offer.get(i)).map_or(own, OfferedPole::sort)).or_default().0 += 1;
     }
     for o in offer {
-        m.entry((o.power, o.kind)).or_default().1 += 1;
+        m.entry(o.sort()).or_default().1 += 1;
     }
     m
 }
 
-/// `auxiliary NO`, `power NC`…
-pub fn kind_words(power: bool, kind: PoleKind) -> String {
-    format!("{} {}", if power { "power" } else { "auxiliary" }, kind.upper())
-}
-
-/// The labels the next contact of kind `make` joining `c` takes from its offer: the first offered auxiliary pole of
-/// that kind still free, its numbers as offered. Poles offered with the same numbers are blocks marked alike (an
+/// The labels the next contact of sort `sort` joining `c` takes from its offer: the first offered pole of
+/// that sort still free, its numbers as offered. Poles offered with the same numbers are blocks marked alike (an
 /// emergency stop's `1/2 NC, 1/2 NC`): the k-th of them is free while fewer than k points of `c` carry each of its
 /// labels. `used` adds labels given in the same transaction. `None` when `c` has no readable offer or no such pole
 /// is free.
-pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<String>) -> Option<Vec<String>> {
+pub fn offer_labels(doc: &Document, c: DeviceId, sort: Sort, used: &BTreeSet<String>) -> Option<Vec<String>> {
     let (_, offer) = offer_of(doc, c)?;
-    let kind = if make { PoleKind::No } else { PoleKind::Nc };
     let drawn = |l: &str| {
         let n = doc.connection_points_of(c).filter(|(_, t)| t.label.as_ref().is_some_and(|x| x == l)).count();
         if n == 0 && used.contains(l) { 1 } else { n }
@@ -216,7 +233,7 @@ pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<Str
     let mut alike: BTreeMap<&[String], usize> = BTreeMap::new();
     offer
         .iter()
-        .filter(|o| !o.power && o.kind == kind)
+        .filter(|o| o.sort() == sort)
         .find(|o| {
             let k = alike.entry(o.labels.as_slice()).or_default();
             *k += 1;
@@ -232,15 +249,15 @@ pub fn offer_labels(doc: &Document, c: DeviceId, make: bool, used: &BTreeSet<Str
 pub fn offer_pole_labels(doc: &Document, c: DeviceId, poles: &[(PoleKind, bool)], used: &BTreeSet<String>) -> Option<Vec<String>> {
     let (_, offer) = offer_of(doc, c)?;
     let drawn: BTreeSet<String> = doc.connection_points_of(c).filter_map(|(_, t)| t.label.as_ref().map(ToString::to_string)).collect();
-    pick_poles(&offer, poles, |l| drawn.contains(l) || used.contains(l))
+    pick_poles(&offer, poles, false, |l| drawn.contains(l) || used.contains(l))
 }
 
-/// For each of `poles` in order, the first pole of `offer` of that kind and power whose labels are all free (`taken`
+/// For each of `poles` in order, the first pole of `offer` of that kind and power, and as `delayed` says, whose labels are all free (`taken`
 /// false, and not picked for an earlier pole): their labels, in order. `None` when one finds none.
-pub fn pick_poles(offer: &[OfferedPole], poles: &[(PoleKind, bool)], taken: impl Fn(&str) -> bool) -> Option<Vec<String>> {
+pub fn pick_poles(offer: &[OfferedPole], poles: &[(PoleKind, bool)], delayed: bool, taken: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     let mut picked: Vec<String> = Vec::new();
     for &(kind, power) in poles {
-        let pole = offer.iter().find(|o| o.kind == kind && o.power == power && o.labels.iter().all(|l| !taken(l) && !picked.contains(l)))?;
+        let pole = offer.iter().find(|o| o.sort() == Sort { power, kind, delayed } && o.labels.iter().all(|l| !taken(l) && !picked.contains(l)))?;
         picked.extend(pole.labels.iter().cloned());
     }
     (!picked.is_empty()).then_some(picked)
@@ -252,18 +269,17 @@ pub fn offers_auxiliary(doc: &Document, c: DeviceId) -> bool {
 }
 
 /// The echo after a join that went beyond the offer, if it did.
-pub fn over_line(doc: &Document, c: DeviceId, labels: &[String], make: bool) -> Option<String> {
+pub fn over_line(doc: &Document, c: DeviceId, labels: &[String], sort: Sort) -> Option<String> {
     let (text, offer) = offer_of(doc, c)?;
     let dev = device(doc, c);
-    let kind = if make { PoleKind::No } else { PoleKind::Nc };
-    let (drawn, offered) = counts(&dev, &offer).get(&(false, kind)).copied().unwrap_or_default();
+    let (drawn, offered) = counts(&dev, &offer).get(&sort).copied().unwrap_or_default();
     (drawn > offered).then(|| {
         format!(
             "Added {} contact {} to {}; its part offers {offered} {} ({text}), now {drawn} drawn (see Checks).",
-            kind.upper(),
+            sort.kind.upper(),
             labels.join("/"),
             crate::devices::tags::tag_words(doc, c),
-            kind_words(false, kind),
+            sort.words(),
         )
     })
 }
@@ -545,6 +561,9 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
         };
         if let Some(def) = symbols.def(r.kind) {
             for (a, b) in segments(&def.graphics) {
+                push(Shape::Line(at(a.x, y + a.y), at(b.x, y + b.y)), aci, Some(i), Drawn::Plain);
+            }
+            for (a, b) in if r.delayed { crate::symbols::table_rows::delay_mark(r.kind, r.delay) } else { Vec::new() } {
                 push(Shape::Line(at(a.x, y + a.y), at(b.x, y + b.y)), aci, Some(i), Drawn::Plain);
             }
             let place_x = def.texts.iter().find(|s| s.text == SlotText::ContactPlace).map_or(12.0, |s| s.at.x);

@@ -232,7 +232,7 @@ The timers of the Symbol library say what they are: **Timer coil, on-delay** and
 it is 1 s.
 
 1. Place the coil and its contacts, all with one tag, and wire them.
-2. Right-click the coil in Simulation, choose **Change its kind…** and type the time. Press **Use**.
+2. Select the coil and type the time at **Timer time** in Device properties, under **Rating**: `5 s`, `500 ms`, `2 min`. **Change its kind…** on a right-click in Simulation has it too.
 3. Press **Run** and switch the coil on.
 
 | The coil | Its delayed contacts | Its plain NO and NC |
@@ -241,8 +241,10 @@ it is 1 s.
 | **Off-delay** | Move at once. They go back when it has been off for its time | Move with the coil, both ways |
 
 - **The coil says what the timer does,** and the contacts follow it. Draw the contacts of the same kind as the coil: an off-delay contact on an
-  on-delay coil is tried as an on-delay one.
-- **A pulse:** place the plain coil and **NO contact, pulse**. Give the coil the kind **Timer** that gives a pulse, and its time.
+  on-delay coil is tried as an on-delay one, and Checks lists it
+  ([Delayed contact that does not fit its timer](checks/devices.md#delayed-contact-that-does-not-fit-its-timer)).
+- **Change it** at **Timer function**, above the time. The delayed contacts of that timer and its coil are drawn anew with it, in one step to undo.
+- **A pulse:** place the plain coil and **NO contact, pulse**. Choose **pulse** at **Timer function**, and type its time.
   The contact closes with the coil and opens when the time is over, or before that when the coil goes off.
 - **A delayed contact on a plain coil** never moves, and **Check** says so: nothing says yet that it is a timer.
 
