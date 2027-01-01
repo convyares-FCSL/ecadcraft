@@ -465,6 +465,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Simulation",
             "Pause",
             "Images",
+            "Pixels",
+            "kB",
             "Horizontal",
             "Vertical",
             "Auto",
@@ -577,6 +579,8 @@ fn demo_data() -> Vec<String> {
         })
         .flatten()
         .collect();
+    // The pictures of the project, by the names it gave them. One word, `Logo`, would take every row about logos out of the check.
+    let pictures = d.images().values().map(|i| i.name.to_string()).filter(|n| n.contains(' '));
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
     let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
     pages
@@ -589,6 +593,7 @@ fn demo_data() -> Vec<String> {
         .chain(symbols)
         .chain(wire_types)
         .chain(fields)
+        .chain(pictures)
         .filter(|w| !w.is_empty())
         .collect()
 }

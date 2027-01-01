@@ -431,3 +431,8 @@
 {"command":"newpage","params":{"report":"Cable schedule"}}
 {"command":"newpage","params":{"generated":"revisions"}}
 {"command":"newpage","params":{"report":"Parts list"}}
+
+// The logo of the company that draws it, set as in Settings ▸ Project, with the one for a print in Black.
+{"command":"addimage","params":{"data":"$logo","name":"Logo"},"as":"logo_image"}
+{"command":"addimage","params":{"data":"$logo_black","name":"Logo in black"},"as":"logo_black_image"}
+{"command":"projectlogo","params":{"image":"$logo_image.image","black":"$logo_black_image.image"}}

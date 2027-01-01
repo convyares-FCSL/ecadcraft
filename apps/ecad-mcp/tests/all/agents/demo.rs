@@ -34,6 +34,10 @@ fn the_demo_command_list_builds_the_control_panel() {
     );
     // Every transaction after the project's creation is the demo's, as an agent.
     assert!(log.iter().skip(1).all(|t| t.author == Author::Agent(demo::AUTHOR.into())));
+    // It carries a logo, set as any project's is, with one for Black.
+    let named = |i: Option<ecad_model::ImageId>| doc.images()[&i.unwrap()].name.to_string();
+    assert_eq!([doc.settings().logo, doc.settings().logo_black].map(named), ["Logo", "Logo in black"]);
+    assert!(ecad_electrical::images::logo(&doc).is_some());
     // The devices, by tag.
     let tags: Vec<String> =
         ecad_electrical::devices::json::devices(&doc, None).into_iter().map(|c| ecad_electrical::devices::tags::tag_words(&doc, c)).collect();
@@ -327,4 +331,24 @@ fn the_demo_locations_reports_and_generated_pages() {
         kinds,
         [ecad_model::GenKind::TerminalBlocks, ecad_model::GenKind::Report, ecad_model::GenKind::Revisions, ecad_model::GenKind::Report]
     );
+}
+
+/// The demo prints the logo it was given, in colour and in Black, and none once it is taken out.
+#[test]
+fn the_demo_prints_its_logo() {
+    let (folder, mut mcp) = on_the_demo();
+    let mut prints = |logo: bool, colour: &str| {
+        let path = folder.path().join(format!("{logo}-{colour}.pdf"));
+        let print = serde_json::json!({"path": path.to_string_lossy(), "colour": colour, "scope": {"pages": "1"}});
+        mcp.with_session(|s, _| {
+            if !logo {
+                s.execute("projectlogo", &serde_json::json!({})).unwrap();
+            }
+            s.execute("printbook", &print).unwrap();
+        })
+        .unwrap();
+        let pdf = std::fs::read(path).unwrap();
+        [&b"/Subtype/Image"[..], b"/Subtype /Image"].iter().any(|w| pdf.windows(w.len()).any(|x| x == *w))
+    };
+    assert_eq!([prints(true, "colour"), prints(true, "mono"), prints(false, "colour")], [true, true, false]);
 }

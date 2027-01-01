@@ -68,6 +68,11 @@ pub(crate) fn built_demo(dir: &std::path::Path) -> String {
     let page1 = p.read(&mut t.cad.session, |p, _| p.ledger.document().page_order().first().map(|x| x.hex())).unwrap().unwrap();
     let mut vars: Map<String, Value> = Map::new();
     vars.insert("page1".into(), Value::String(page1));
+    let logos: [(&str, &[u8]); 2] = [
+        ("logo", include_bytes!("../../../../../examples/demo/logo.png")),
+        ("logo_black", include_bytes!("../../../../../examples/demo/logo-black.png")),
+    ];
+    vars.extend(logos.map(|(name, file)| (name.to_string(), Value::String(ecad_engine::export::printbook::base64(file)))));
     fn lookup(s: &str, vars: &Map<String, Value>) -> Value {
         let mut parts = s.trim_start_matches('$').split('.');
         let name = parts.next().unwrap_or_default();
