@@ -11,6 +11,7 @@ mod grey;
 mod growth;
 mod held;
 mod intake;
+mod iso_set;
 mod misread;
 mod names;
 mod opened;

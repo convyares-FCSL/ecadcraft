@@ -57,10 +57,13 @@ pub(crate) fn value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>
 
 /// The terminal blocks on a strip's rail, in rail order, each with its type: what a spare keeps its number or name and its
 /// type by ([`spare_positions`]).
-pub(crate) fn listed(
-    strip: &ecad_model::objects::devices::TerminalStrip,
-) -> Vec<(&str, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
-    strip.blocks().filter_map(|(_, b)| Some((b.label.as_str(), crate::terminal_strips::terminal_blocks::by_type_ref(b.terminal_type)?))).collect()
+pub(crate) fn listed<'a>(
+    doc: &Document, strip: &'a ecad_model::objects::devices::TerminalStrip,
+) -> Vec<(&'a str, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
+    strip
+        .blocks()
+        .filter_map(|(_, b)| Some((b.label.as_str(), crate::terminal_strips::terminal_blocks::by_type_ref(doc, b.terminal_type)?)))
+        .collect()
 }
 
 /// The spare positions offer `off` gives a strip whose drawn positions are `drawn` (label and type), per type in the
@@ -73,19 +76,19 @@ pub(crate) fn spare_positions(
 ) -> Vec<(String, &'static crate::terminal_strips::terminal_blocks::BlockType)> {
     use crate::terminal_strips::terminal_blocks as tt;
     let mut taken: BTreeSet<&str> = drawn.iter().map(|(l, _)| *l).collect();
-    let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| std::ptr::eq(*t, ty)).count();
-    let (ft, pe) = (tt::feedthrough(), tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough));
+    let of_type = |ty: &tt::BlockType| drawn.iter().filter(|(_, t)| *t == ty).count();
+    let (ft, pe) = (off.plain_type(), off.pe_type());
     let together = off.counts_together(drawn.iter().map(|(_, t)| *t));
     let mut want: Vec<(&'static tt::BlockType, usize)> = if together {
         let spare = (off.positions as usize).saturating_sub(drawn.len());
         let of_pe = (off.pe as usize).saturating_sub(of_type(pe)).min(spare);
         vec![(ft, spare - of_pe), (pe, of_pe)]
     } else {
-        tt::TYPES.iter().map(|ty| (ty, (off.of(ty) as usize).saturating_sub(of_type(ty)))).collect()
+        off.counts.iter().map(|(ty, n)| (ty, (n as usize).saturating_sub(of_type(ty)))).collect()
     };
     let mut out = Vec::with_capacity(want.iter().map(|(_, n)| n).sum());
     for (label, ty) in listed {
-        if let Some((_, left)) = want.iter_mut().find(|(t, left)| *left > 0 && std::ptr::eq(*t, *ty))
+        if let Some((_, left)) = want.iter_mut().find(|(t, left)| *left > 0 && *t == *ty)
             && taken.insert(label)
         {
             *left -= 1;
@@ -95,7 +98,7 @@ pub(crate) fn spare_positions(
     let new: Vec<u32> = (1..).filter(|n: &u32| !taken.contains(n.to_string().as_str())).take(want.iter().map(|(_, n)| n).sum()).collect();
     if together {
         let of_pe = want.get(1).map_or(0, |(_, n)| *n);
-        let last_pe = drawn.iter().filter(|(_, t)| std::ptr::eq(*t, pe)).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
+        let last_pe = drawn.iter().filter(|(_, t)| *t == pe).filter_map(|(l, _)| l.parse::<u32>().ok()).max().unwrap_or(0);
         let pe_set: BTreeSet<u32> = {
             let after = new.iter().filter(|n| last_pe > 0 && **n > last_pe);
             let mut set = BTreeSet::new();
@@ -112,6 +115,6 @@ pub(crate) fn spare_positions(
         let given = want.into_iter().flat_map(|(ty, left)| std::iter::repeat_n(ty, left));
         out.extend(new.into_iter().map(|n| n.to_string()).zip(given));
     }
-    out.sort_by_key(|(_, ty)| tt::index_of(ty));
+    out.sort_by_key(|(_, ty)| ty.place());
     out
 }

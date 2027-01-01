@@ -92,7 +92,7 @@ pub struct Shape {
     #[serde(default)]
     pub works: Works,
     #[serde(default)]
-    pub panel: PanelSide,
+    pub stands: PanelSide,
 }
 
 /// One symbol being drawn.
@@ -114,6 +114,9 @@ pub struct Draft {
     /// A device of it works one way round only: Checks reports one whose + and - are swapped.
     #[serde(default)]
     pub has_polarity: bool,
+    /// Which drawing it is made for.
+    #[serde(default)]
+    pub drawn_for: ecad_model::DrawnFor,
     /// The type and the search words of the symbol it was opened from, saved as they were.
     #[serde(default)]
     pub family: String,
@@ -130,6 +133,8 @@ pub struct Draft {
     start_part: bool,
     #[serde(default)]
     start_has_polarity: bool,
+    #[serde(default)]
+    start_drawn_for: ecad_model::DrawnFor,
     /// What is selected, as [`Drawn`] counts them.
     #[serde(skip)]
     pub selected: BTreeSet<usize>,
@@ -233,7 +238,7 @@ impl Drawn for Draft {
             repeat: was.repeat.clone(),
             contacts: was.contacts.clone(),
             works: was.works.clone(),
-            panel: was.panel.clone(),
+            stands: was.stands.clone(),
             ..Shape::default()
         };
         let (g, p) = (was.graphics.len(), was.points.len());
@@ -344,6 +349,7 @@ impl Draft {
             rating: get(ecad_model::SymbolDefault::Rating),
             part: c.defaults.join == Some(ecad_model::Join::Part),
             has_polarity: c.defaults.has_polarity,
+            drawn_for: c.drawn_for.unwrap_or_default(),
             family: get(ecad_model::SymbolDefault::Family),
             aliases: get(ecad_model::SymbolDefault::Aliases),
             shape: shape_of(c),
@@ -375,6 +381,7 @@ impl Draft {
         self.start_details = self.details();
         self.start_part = self.part;
         self.start_has_polarity = self.has_polarity;
+        self.start_drawn_for = self.drawn_for;
     }
 
     fn details(&self) -> [String; 5] {
@@ -388,6 +395,7 @@ impl Draft {
             || self.letter_words.is_some()
             || self.part != self.start_part
             || self.has_polarity != self.start_has_polarity
+            || self.drawn_for != self.start_drawn_for
     }
 
     /// The name it is shown by: its name, else "New symbol".
@@ -799,6 +807,7 @@ impl Draft {
     /// The content the commands check and save.
     pub fn content(&self) -> Content {
         let made = self.made();
+        let panel = self.shape.stands.stored(&made.points);
         Content {
             name: self.name.trim().to_string(),
             graphics: made.graphics,
@@ -810,6 +819,8 @@ impl Draft {
             behaviour: works::behaviour(&self.shape).ok().flatten(),
             states: None,
             smart: smart::stored(&self.shape),
+            panel: Some(panel),
+            drawn_for: Some(self.drawn_for),
         }
     }
 
@@ -836,6 +847,12 @@ impl Draft {
         symbol_rules::problems(&self.content(), &symbol_rules::Rules { doc, lineage, grid })
             .into_iter()
             .map(|p| Missing { item: p.item, text: p.text })
+            .chain(
+                self.shape
+                    .stands
+                    .is_half_a_size()
+                    .then(|| Missing { item: symbol_rules::ProblemItem::Other, text: tr!("library.panel.half_a_size").to_string() }),
+            )
             .chain(works::behaviour(&self.shape).err().map(|e| Missing { item: symbol_rules::ProblemItem::Other, text: e.to_string() }))
             .collect()
     }
@@ -871,7 +888,7 @@ impl Draft {
             .collect();
         let mut params = json!({
             "name": self.name.trim(), "key": self.key.trim(), "graphics": graphics, "points": points, "slots": slots,
-            "defaults": self.defaults(),
+            "defaults": self.defaults(), "panel": self.shape.stands.stored(&self.made().points), "drawn_for": self.drawn_for,
         });
         if self.shape.repeat.is_some() || self.shape.contacts.is_some() {
             params["smart"] = json!(ecad_file::records::Smart::from(&stored));
@@ -896,6 +913,7 @@ fn shape_of(c: &Content) -> Shape {
         }
         None => (shape.graphics, shape.points) = (c.graphics.clone(), c.points.clone()),
     }
+    shape.stands = c.panel.as_ref().map(PanelSide::of).unwrap_or_default();
     works::read(&mut shape, &c.behaviour.clone().unwrap_or_default(), c.smart.as_ref().and_then(|s| s.contacts));
     shape
 }

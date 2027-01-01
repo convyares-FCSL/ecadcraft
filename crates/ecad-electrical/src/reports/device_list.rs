@@ -159,8 +159,8 @@ impl ListRows for DeviceColumn {
                 let watts = device.and_then(|d| d.datasheet.power.heat_loss);
                 Cell::ok(watts.map(|w| ecad_model::geometry::units::number_text(w.0, "")).unwrap_or_default())
             }
-            DeviceColumn::Size => Cell::ok(device.and_then(|d| d.datasheet.size).map(|s| s.words()).unwrap_or_default()),
-            DeviceColumn::Mounting => device.and_then(|d| d.datasheet.mounting).map_or_else(Cell::default, |m| Cell::word(m.word())),
+            DeviceColumn::Size => Cell::ok(device.and_then(|_| x.doc.sheet_of(e.id)?.size).map(|s| s.words()).unwrap_or_default()),
+            DeviceColumn::Mounting => device.and_then(|_| x.doc.sheet_of(e.id)?.mounting).map_or_else(Cell::default, |m| Cell::word(m.word())),
             DeviceColumn::InPartsList => {
                 let left_out = device.and_then(|d| d.main.as_deref()?.on_bom) == Some(OnBom::LeftOut);
                 Cell::word(if left_out { "no" } else { "yes" })

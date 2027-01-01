@@ -130,28 +130,20 @@ impl Join {
 
     /// The positions the two offer together; none when neither offers any.
     fn offer(&self, doc: &Document, who: &str, from: &str) -> Result<Vec<ecad_model::objects::devices::TypeCount>, CmdError> {
-        let of = |c: DeviceId| strip_of(doc, c).and_then(|s| Offer::of_entries(&s.offer));
+        let of = |c: DeviceId| strip_of(doc, c).and_then(|s| Offer::of_entries(doc, &s.offer));
         let (ours, theirs) = (of(self.into), of(self.from));
         if ours.is_none() && theirs.is_none() {
             return Ok(Vec::new());
         }
         let counts = |c: DeviceId, offer: Option<Offer>| match offer {
             Some(o) => o.counts,
-            None => {
-                let mut n = [0; tt::TYPE_COUNT];
-                for p in tt::positions(doc, c) {
-                    if let Some(n) = n.get_mut(tt::index_of(p.ty)) {
-                        *n += 1;
-                    }
-                }
-                n
-            }
+            None => tt::positions(doc, c).into_iter().map(|p| p.ty).collect(),
         };
         let mut all = counts(self.into, ours);
-        for (n, more) in all.iter_mut().zip(counts(self.from, theirs)) {
-            *n = n.saturating_add(more);
+        for (t, n) in counts(self.from, theirs).iter() {
+            all.add(t, i64::from(n));
         }
-        let total = all.iter().fold(0u32, |a, n| a.saturating_add(*n));
+        let total = all.total();
         if total > MAX_POSITIONS {
             return Err(CmdError::refused(format!("{who} and {from} offer {total} positions together; a strip has at most {MAX_POSITIONS}.")));
         }
@@ -169,7 +161,7 @@ impl Join {
         &self, doc: &Document, after: &mut Device, ours: &mut TerminalStrip, theirs: &mut TerminalStrip, (from, who): (&str, &str),
     ) -> Vec<String> {
         let mut said = Vec::new();
-        for ty in tt::TYPES.iter() {
+        for ty in tt::types(doc).iter().copied() {
             let slot = Slot::Type(ty);
             let ([own, their_own], [bought, their_bought]) = self.lines(doc, &slot);
             let line = match shared(&bought, &their_bought, &own, &their_own) {
@@ -196,10 +188,10 @@ impl Join {
                     continue;
                 }
             };
-            if *ty == *tt::feedthrough() {
+            if ty == tt::feedthrough() {
                 after.main = (!line.is_blank()).then_some(line);
             } else {
-                slots::put(ours, &slot, *line);
+                slots::put(doc, ours, &slot, *line);
             }
         }
         said
@@ -217,7 +209,7 @@ impl Join {
                 Shared::Nothing => {}
                 Shared::One(line, lost) => {
                     said.extend(taken((&bought, &their_bought, lost), &slot.words(), from, who));
-                    slots::put(ours, &slot, *line);
+                    slots::put(doc, ours, &slot, *line);
                 }
                 Shared::Two if part == StripPart::JumperBar => {
                     for j in theirs.jumper_bars.values_mut() {

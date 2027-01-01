@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "overload3"
 number = 0x112
-version = 1
+version = 2
 name = "Overload relay, 3-pole"
 search = ["overload", "overload relay", "thermal overload", "olr", "motor protection", "3-pole", "protection"]
 group = "protection"
@@ -13,6 +13,9 @@ letter = "F"
 joins = "device"
 part = "head"
 device = { protection = { overload = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

@@ -23,9 +23,6 @@ use eframe::egui::{Pos2, Rect, pos2, vec2};
 use crate::shell::cards::{BarPlace, Card, CardPlaces, CardSize, Column, Drop, drop_at};
 use crate::shell::state::{ShellState, Workspace};
 
-/// The inspector's collapsed rail: the tool strip's width, its mirror image. Both grow past it when a
-/// label in the language shown needs more ([`layout_with`]).
-pub(crate) const RAIL_W: f32 = size::TOOL_STRIP;
 /// The inspector's width in Draw, and in the other workspaces.
 pub(crate) const RIGHT_W: f32 = 320.0;
 pub const RIGHT_W_WIDE: f32 = 340.0;
@@ -74,8 +71,6 @@ pub struct Slots {
     pub bodies: [Option<Rect>; Card::N],
     /// A navigation card is open: it floats over the drawing, which does not move for it.
     pub panel_floats: bool,
-    /// The symbol builder's tool strip (Library only).
-    pub tool_strip: Option<Rect>,
     pub main: Rect,
     pub companion: Option<Rect>,
     /// The review drawer under the canvas, while a review or Compare is shown.
@@ -220,14 +215,7 @@ pub(crate) fn side_width(state: &ShellState, side: Column, window: f32) -> f32 {
 
 /// The slots for `window`.
 pub fn layout(window: Rect, state: &ShellState) -> Slots {
-    layout_with(window, state, RAIL_W)
-}
-/// [`layout`] with the builder's tool strip and the rail `bar_w` wide (at least [`RAIL_W`]), so their
-/// labels fit in the language shown.
-pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
-    let bar_w = bar_w.max(RAIL_W);
     let draw = state.workspace.shows_page(state.tab());
-    let builder = state.workspace == Workspace::Library && state.builder;
     let right_w = side_width(state, Column::Right, window.width());
     let left_w = side_width(state, Column::Left, window.width());
     let inset = size::FLOAT_INSET;
@@ -245,11 +233,10 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     // The window is too narrow for the cards about what is selected: on a page they fold to their headers. Beside a table
     // the Device card keeps its column, so it stays open there.
     let mut narrow = false;
-    let strip_w = if builder { bar_w } else { 0.0 };
     // On a page the selection cards float over the canvas; a table keeps the inspector's column clear.
     let column = if beside { right_w + 2.0 * inset } else { 0.0 };
     // The left card floats over the drawing and takes no width from it.
-    let main_w = window.width() - strip_w - column;
+    let main_w = window.width() - column;
     // Collapse order: the inspector to its tabs, then the left card closes. The Text panel keeps
     // the inspector open (it is drawn over it).
     if main_w < MAIN_MIN_W {
@@ -316,15 +303,12 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
     } else {
         window.right() - column
     };
-    let tool_strip =
-        builder.then(|| Rect::from_min_max(pos2(window.left(), own_top), pos2((window.left() + strip_w).min(view_right), bottom.max(own_top))));
-    let x = tool_strip.map_or(window.left(), |s| s.right());
     let x = if swapped && beside {
         window.left() + column
     } else if table {
-        x + inset
+        window.left() + inset
     } else {
-        x
+        window.left()
     };
     // The cards: those that find things on a page only, the selection cards wherever the inspector shows. On a page each sits where it was dropped (a column or free); elsewhere at home.
     let left_col = draw.then(|| {
@@ -519,7 +503,6 @@ pub fn layout_with(window: Rect, state: &ShellState, bar_w: f32) -> Slots {
         one_row,
         bodies,
         panel_floats,
-        tool_strip,
         main,
         companion,
         handle,

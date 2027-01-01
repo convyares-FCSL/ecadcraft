@@ -7,18 +7,18 @@ use ecad_model::*;
 
 #[test]
 fn offers_read_and_refuse_with_a_way_forward() {
-    let pos = |t: &str| parse_offer(t).map(|o| (o.positions, o.pe));
+    let pos = |t: &str| parse_offer(&Document::default(), t).map(|o| (o.positions, o.pe));
     assert_eq!(pos("12"), Ok((12, 0)));
     assert_eq!(pos(" 12 + 2pe "), Ok((14, 2)), "12 feed-through and 2 PE");
     assert_eq!(pos("0+2PE"), Ok((2, 2)));
     assert_eq!(pos("12+2PE+4x3"), Ok((18, 2)), "type codes");
-    assert!(parse_offer("990+10PE").is_err(), "999 in all");
-    assert_eq!(parse_offer("12 + 2 PE").map(Offer::text), Ok("12+2PE".into()), "written as typed codes, no spaces");
-    assert!(parse_offer("12X").unwrap_err().to_string().contains("Write 12, 12+2PE or 12+4x3"));
-    assert!(parse_offer("1000").is_err());
-    assert!(parse_offer("0").is_err());
-    assert_eq!(parse_offer("2+3PE").map(Offer::text), Ok("2+3PE".into()));
-    assert!(parse_offer(&"9".repeat(10_000)).is_err());
+    assert!(parse_offer(&Document::default(), "990+10PE").is_err(), "999 in all");
+    assert_eq!(parse_offer(&Document::default(), "12 + 2 PE").map(|o| o.text()), Ok("12+2PE".into()), "written as typed codes, no spaces");
+    assert!(parse_offer(&Document::default(), "12X").unwrap_err().to_string().contains("Write 12, 12+2PE or 12+4x3"));
+    assert!(parse_offer(&Document::default(), "1000").is_err());
+    assert!(parse_offer(&Document::default(), "0").is_err());
+    assert_eq!(parse_offer(&Document::default(), "2+3PE").map(|o| o.text()), Ok("2+3PE".into()));
+    assert!(parse_offer(&Document::default(), &"9".repeat(10_000)).is_err());
 }
 
 #[test]

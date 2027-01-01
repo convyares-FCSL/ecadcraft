@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "ecpfeed"
 number = 0x118
-version = 1
+version = 2
 name = "Electronic circuit protector, feed"
 search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
 group = "protection"
@@ -15,6 +15,9 @@ needs_wire = ["L+"]
 part = "head"
 device = { protection = { electronic_protector = { channels = 0 } } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

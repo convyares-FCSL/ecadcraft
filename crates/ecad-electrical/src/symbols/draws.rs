@@ -110,7 +110,11 @@ pub fn shown(doc: &Document, r: &ecad_model::Representation) -> Option<Shown> {
     })
 }
 
-fn plan(doc: &Document, ids: &mut IdAllocator, p: DrawsParams) -> Result<(String, Vec<Op>), CmdError> {
+/// The steps that make a placed symbol draw what `p` asks for, and what they are called.
+///
+/// # Errors
+/// That is no placed symbol of a device that draws itself; it may not draw so many; a point that would go has a wire; nothing would change.
+pub fn plan(doc: &Document, ids: &mut IdAllocator, p: DrawsParams) -> Result<(String, Vec<Op>), CmdError> {
     let not_placed = || CmdError::refused("That is not a placed symbol.");
     let r = doc.representations().get(&p.copy).ok_or_else(not_placed)?;
     let item = *r.items.first().ok_or_else(not_placed)?;

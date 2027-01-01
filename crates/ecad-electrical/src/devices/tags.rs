@@ -390,12 +390,12 @@ pub(crate) fn duplicate_words(doc: &Document, t: &str, holder: DeviceId, way: &s
 pub(super) fn noun(s: &Starter) -> &'static str {
     match s.key {
         key if key.is_coil() => "coil",
-        K::Mcb1 | K::Mcb2 => "MCB",
+        K::Mcb1 | K::Mcb2 | K::Mcb1n => "MCB",
         K::Fuse => "fuse",
-        K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 => "power supply",
+        K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 | K::Ups | K::Dcdc => "power supply",
         K::Lamp => "lamp",
-        K::Motor3 | K::Motor1 | K::Motordc => "motor",
-        K::Trafo => "transformer",
+        K::Motor3 | K::Motor1 | K::Motordc | K::Motor6 | K::Fan1 | K::Fan3 => "motor",
+        K::Trafo | K::Trafoct | K::Trafo3 | K::Trafotap => "transformer",
         _ => "head symbol",
     }
 }
@@ -404,12 +404,12 @@ pub(super) fn noun(s: &Starter) -> &'static str {
 pub(super) fn noun_plural(s: &Starter) -> &'static str {
     match s.key {
         key if key.is_coil() => "coils",
-        K::Mcb1 | K::Mcb2 => "MCBs",
+        K::Mcb1 | K::Mcb2 | K::Mcb1n => "MCBs",
         K::Fuse => "fuses",
-        K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 => "power supplies",
+        K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 | K::Ups | K::Dcdc => "power supplies",
         K::Lamp => "lamps",
-        K::Motor3 | K::Motor1 | K::Motordc => "motors",
-        K::Trafo => "transformers",
+        K::Motor3 | K::Motor1 | K::Motordc | K::Motor6 | K::Fan1 | K::Fan3 => "motors",
+        K::Trafo | K::Trafoct | K::Trafo3 | K::Trafotap => "transformers",
         _ => "head symbols",
     }
 }

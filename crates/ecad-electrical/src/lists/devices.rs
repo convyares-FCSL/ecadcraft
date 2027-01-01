@@ -481,7 +481,7 @@ fn listed(t: &DeviceType) -> bool {
 fn symbols(doc: &Document) -> HashMap<String, Option<Named>> {
     let mut out: HashMap<String, Option<Named>> = HashMap::new();
     let mut names: Vec<(String, Named)> = Vec::new();
-    for s in crate::symbols::catalogue::STARTERS.iter().filter(|s| s.definition().is_ok_and(|d| listed(&d.device_type))) {
+    for s in crate::symbols::catalogue::STARTERS.iter().filter(|s| s.goes_on_a_page() && s.definition().is_ok_and(|d| listed(&d.device_type))) {
         let mut of: Vec<String> = [Language::English, Language::German, Language::French].map(|l| l.say(s.name).to_lowercase()).to_vec();
         of.push(s.key.to_string().to_lowercase());
         of.sort();

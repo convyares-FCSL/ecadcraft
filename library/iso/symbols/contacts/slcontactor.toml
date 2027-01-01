@@ -1,0 +1,29 @@
+# Contactor, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slcontactor"
+number = 0x6cf
+version = 1
+name = "Contactor, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "contactor"]
+group = "contacts"
+letter = "K"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 4] },
+  { path = [[0, 4], [0.254, 3.964], [0.487, 3.857], [0.68, 3.689], [0.819, 3.474], [0.891, 3.228], [0.891, 2.972], [0.819, 2.726], [0.68, 2.511], [0.487, 2.343], [0.254, 2.236], [0, 2.2]] },
+  { line = [0, -1, -2.3, 4.2] },
+  { line = [0, -1, 0, -10] },
+]

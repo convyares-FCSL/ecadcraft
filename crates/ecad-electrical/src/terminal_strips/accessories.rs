@@ -335,8 +335,9 @@ pub fn parse_items(text: &str, on: bool) -> Result<Vec<Acc>, CmdError> {
 pub fn positions(doc: &Document, c: DeviceId) -> Vec<String> {
     let drawn = tt::positions(doc, c);
     let mut labels: BTreeSet<String> = drawn.iter().map(|p| p.label.clone()).collect();
-    if let Some((s, o)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?))) {
-        let listed = crate::terminal_strips::strip_model::listed(s);
+    if let Some((s, o)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(doc, &s.offer)?)))
+    {
+        let listed = crate::terminal_strips::strip_model::listed(doc, s);
         let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
         labels.extend(crate::terminal_strips::strip_model::spare_positions(&o, &at, &listed).into_iter().map(|(l, _)| l));
     }

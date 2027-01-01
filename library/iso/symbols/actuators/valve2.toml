@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "valve2"
 number = 0x209
-version = 1
+version = 2
 name = "Dual solenoid valve"
 search = ["valve", "solenoid", "dual", "actuator", "double solenoid", "dual coil", "bistable valve"]
 group = "actuators"
@@ -13,6 +13,9 @@ letter = "MB"
 joins = "device"
 part = "head"
 device = { load = {} }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [

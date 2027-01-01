@@ -128,7 +128,7 @@ impl PartsView {
         let mut without = 0;
         for (id, d) in doc.devices() {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
-            let size = d.datasheet.size.map(|s| s.words()).unwrap_or_default();
+            let size = doc.sheet_of(*id).and_then(|s| s.size).map(|s| s.words()).unwrap_or_default();
             let description = d.description.as_ref().map(ToString::to_string);
             if !add(d.manufacturer().map(str::to_string), d.manufacturer_part_no().map(str::to_string), description, &tag, size) {
                 without += 1;

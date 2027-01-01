@@ -7,3 +7,4 @@ pub(crate) mod levels;
 pub(crate) mod pages;
 pub(crate) mod tool;
 pub(crate) mod type_records;
+pub(crate) mod types_edited;

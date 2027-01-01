@@ -1,0 +1,46 @@
+# Key switch, NO and NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "keynonc"
+number = 0x687
+version = 1
+name = "Key switch, NO and NC"
+search = ["key switch", "key-operated switch", "keyed selector", "lock", "selector"]
+group = "contacts"
+letter = "S"
+joins = "part"
+poles = ["no", "nc"]
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+  { key = "21", at = [10, 5] },
+  { key = "22", at = [10, -5] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [-8, 1.75, 0.95] },
+  { path = [[-8.4, 0.88], [-9.05, -1], [-9.05, -2], [-6.95, -2], [-6.95, -1], [-7.6, 0.88]] },
+  { dashed = [-6.2, 0.25, 10.8, 0.25] },
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { line = [10, 5, 10, 2] },
+  { line = [10, -5, 10, -2] },
+  { line = [10, 2, 11.5, 2] },
+  { line = [10, -2, 12, 2.75] },
+]
+
+# How it works in the simulation
+[works]
+kind = "switch"
+ways = [{ points = ["13", "14"], pole = "no" }, { points = ["21", "22"], pole = "nc" }]

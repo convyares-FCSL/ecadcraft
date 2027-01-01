@@ -319,7 +319,7 @@ pub fn device_sources(doc: &Document, c: DeviceId) -> Vec<(SourceKey, SourceType
             },
             DeviceType::TerminalStrip(_) => {
                 for p in crate::terminal_strips::terminal_blocks::positions(doc, *c) {
-                    if p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse {
+                    if p.ty.is_fuse() {
                         out.push((SourceKey { device: *c, output: Some(p.label.clone()) }, SourceType::StripFuse));
                     }
                 }

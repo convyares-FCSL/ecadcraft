@@ -24,8 +24,8 @@ pub(crate) const OUTSIDE_GAP: f64 = 2.0;
 pub(crate) const FRAME_DEPTH: f64 = HEADER_BAND + MARK_BAND + NAME_BAND;
 /// The height of a role name drawn under its pin, mm (`point_label`'s built-in).
 pub(crate) const ROLE_H: f64 = 1.5;
-/// Where a role name starts: right of its point and under the edge, below the pin label, mm.
-pub(crate) const ROLE_AT: (f64, f64) = (1.0, 6.5);
+/// How far under the edge a role name ends, in the middle under its point and below the pin label, mm.
+pub(crate) const ROLE_DEPTH: f64 = 6.5;
 
 /// The mark of cell `key`, about x 0, at the centre of the mark band: what its symbol draws but for its share of the slot's edge, which
 /// is first, and the role names. A list and the pointer show the whole symbol; on a page only the edge is the symbol's

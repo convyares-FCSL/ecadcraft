@@ -82,6 +82,12 @@ pub struct MakeParams {
     /// How it draws itself, as in `symbolnew`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
+    /// How its device stands on a panel, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<Record>,
+    /// Which drawing it is made for, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -149,6 +155,8 @@ impl Command for Makesymbol {
             states: None,
             behaviour: p.behaviour,
             smart: p.smart,
+            panel: p.panel,
+            drawn_for: p.drawn_for,
         };
         let content = fields.content()?;
         let replace = p.replace.unwrap_or(true);
@@ -197,6 +205,17 @@ pub(crate) fn project_symbol(p: &crate::Project, key: &str) -> Result<Option<(Op
     let doc = p.ledger.document();
     if let Some(v) = symbols::project::project_by_key(doc, key) {
         return Ok(Some((Some(v.id), v.def.clone())));
+    }
+    if let Some((_, by)) = symbols::taken::stands_in(doc, key) {
+        return match symbols::taken::held(doc, by.symbol) {
+            Some(v) => Ok(Some((Some(v.id), v.def.clone()))),
+            None => p
+                .display
+                .libraries
+                .symbol(by.symbol)
+                .map(|of| Ok((None, symbols::taken::copy(doc, of.library, &of.about, &of.definition)?)))
+                .transpose(),
+        };
     }
     let Some(named) = p.display.libraries.named(key) else { return Ok(None) };
     let of = named.map_err(|e| CmdError::refused(e.to_string()))?;

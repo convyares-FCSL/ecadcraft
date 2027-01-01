@@ -1,0 +1,37 @@
+# Power contacts
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "power"
+number = 0x68a
+version = 1
+name = "Power contacts"
+search = ["main contact", "contactor", "main contacts", "power pole", "l1 l2 l3", "t1 t2 t3", "1-pole", "contactor contact", "main pole", "single pole", "2-pole", "contactor contacts", "double pole", "main poles", "contactor poles", "three pole", "4-pole", "four pole", "switched neutral", "3-pole"]
+group = "contacts"
+letter = "K"
+joins = "part"
+poles = ["no power", "no power", "no power"]
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 3, numbers = "behind", spacing = 5 }
+
+# Where wires join
+terminals = [
+  { key = "L1", at = [-5, 5], more = "repeats" },
+  { key = "T1", at = [-5, -5], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 5, -5, 2], more = "repeats" },
+  { line = [-5, -5, -5, -2], more = "repeats" },
+  { line = [-5, -2, -7, 2.5], more = "repeats" },
+  { dashed = [-6, 0.25, -1, 0.25], more = "between" },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["L1", "T1"], pole = "no", power = true }, { points = ["L1-2", "T1-2"], pole = "no", power = true }, { points = ["L1-3", "T1-3"], pole = "no", power = true }, { points = ["L1-4", "T1-4"], pole = "no", power = true }]

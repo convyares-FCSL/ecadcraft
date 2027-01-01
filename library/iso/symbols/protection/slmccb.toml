@@ -1,0 +1,35 @@
+# MCCB with trip settings, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slmccb"
+number = 0x6cb
+version = 1
+name = "MCCB with trip settings, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "mccb with trip settings"]
+group = "protection"
+letter = "Q"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 8] },
+  { line = [-0.8, 7.2, 0.8, 8.8] },
+  { line = [-0.8, 8.8, 0.8, 7.2] },
+  { line = [0, 3, -2.3, 8.2] },
+  { line = [0, 3, 0, -0.5] },
+  { shape = [[-2.2, -4.5], [2.2, -4.5], [2.2, -0.5], [-2.2, -0.5]] },
+  { text = "I>", at = [0, -3.25], height = 1.556, halign = "center" },
+  { line = [0, -4.5, 0, -10] },
+  { line = [1.4, -3.8, 4, -1.2] },
+  { path = [[3, -1.3], [4, -1.2], [3.9, -2.2]] },
+]

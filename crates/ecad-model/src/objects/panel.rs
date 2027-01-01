@@ -33,7 +33,7 @@
 //! - What a 3D program last said of a footprint, a panel item or an enclosure is kept beside ECAD's own values, in its
 //!   `in_3d` ([`in_3d`]).
 //! - [`Datasheet`] holds the typed values from a device's datasheet that the drawing needs: its size, how it
-//!   mounts, its door cut-out, its depth behind a door or wall and, for a terminal strip, its pitch.
+//!   mounts, its door cut-out, its depth behind a door or wall, where its rail is and, for a terminal strip, its pitch.
 //!
 //! This module excludes how a panel layout page is drawn, what Checks says about it
 //! (ecad-electrical's `panel`), and the commands that edit it.
@@ -196,6 +196,23 @@ impl QuarterTurn {
     /// Whether width and height swap.
     pub fn is_sideways(self) -> bool {
         matches!(self, QuarterTurn::R90 | QuarterTurn::R270)
+    }
+
+    /// One step on the face in the way that is up on what is turned so.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_model::objects::panel::QuarterTurn;
+    /// assert_eq!(QuarterTurn::R0.up(), [0.0, 1.0]);
+    /// assert_eq!(QuarterTurn::R90.up(), [-1.0, 0.0]);
+    /// ```
+    pub fn up(self) -> [f64; 2] {
+        match self {
+            QuarterTurn::R0 => [0.0, 1.0],
+            QuarterTurn::R90 => [-1.0, 0.0],
+            QuarterTurn::R180 => [0.0, -1.0],
+            QuarterTurn::R270 => [1.0, 0.0],
+        }
     }
 
     /// The next quarter turn anticlockwise.
@@ -1300,7 +1317,9 @@ impl PanelItem {
 ///
 /// # Semantics
 /// `at` is the footprint's centre on `face`; `turn` turns its outline; `rail`, when set, is a rail of the
-/// same enclosure and face that the footprint sits on; `plate`, when set, a fitted plate of the same enclosure and face it
+/// same enclosure and face that the footprint sits on. Where the device or its symbol says where the rail is on it ([`Datasheet::rail_at`]),
+/// only the place along the rail is read from `at`: across it the front stands as that value has it ([`crate::Document::middle_of`]).
+/// `plate`, when set, a fitted plate of the same enclosure and face it
 /// sits on. It never has both: a device on a rail is where its rail is.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1364,6 +1383,11 @@ pub struct Datasheet {
     pub shape: Option<crate::objects::device_front::DeviceShape>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounting: Option<Mounting>,
+    /// Where the rail is on a device that stands on one: how far its centre line is above the lower edge of the front, as mounted. None is the
+    /// middle of the height. It is kept, and says nothing, while it is not less than the height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(label = "rail above the lower edge")]
+    pub rail_at: Option<Mm>,
     /// The door hole it needs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[merge(label = "cut-out")]
@@ -1382,16 +1406,31 @@ pub struct Datasheet {
     pub power: crate::objects::power::PowerValues,
 }
 
+/// Whether a rail `rail` above the lower edge of a front of `size` is behind it.
+pub(crate) fn rail_is_behind(rail: Mm, size: &DeviceSize) -> bool {
+    rail.0 > 0.0 && rail.0 < size.height.0
+}
+
 impl Datasheet {
     /// Whether nothing is set (left out of the device's record).
     pub fn is_empty(&self) -> bool {
         *self == Datasheet::default()
     }
 
+    /// How far the middle of the front is above the centre line of its rail, as the device reads. `None` while nobody said where the rail is, while
+    /// the height is not known, and where the rail would not be behind the front.
+    pub fn middle_above_rail(&self) -> Option<f64> {
+        let (rail, size) = (self.rail_at?, self.size?);
+        rail_is_behind(rail, &size).then(|| size.height.0 / 2.0 - rail.0)
+    }
+
     /// Why it is not well formed, if it is not: a size that is not a number more than 0 and at most 100 m.
     pub fn problem(&self) -> Option<String> {
         if self.size.is_some_and(|s| !s.ok()) {
             return Some("its size must be more than 0 and at most 100000 mm each way".into());
+        }
+        if self.rail_at.is_some_and(|r| !size_ok(r)) {
+            return Some("its rail must be more than 0 and at most 100000 mm above its lower edge".into());
         }
         if let Some(why) = self.shape.as_ref().and_then(|s| s.problem()) {
             return Some(why);

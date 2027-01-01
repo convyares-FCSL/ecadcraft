@@ -33,13 +33,13 @@ guide [Panel layout in 3D](../user/panel-3d.md).
 | `plate`, on an entry | The `pni-…` id of the fitted plate the thing is on, or `null`. A device on a rail names the rail alone. |
 | `devices` | `id`, `enclosure`, `location`, `tag`, `description`, `part`, `size` (width, height, depth, a terminal strip as wide as its positions times its pitch, as on the panel layout page; `null` when the device has no size or its size has no depth), `behind`, `mounting`, `cut_out`, `pitch` (a terminal strip's width per position), `shape`, `terminals`, `across`, `placement`. |
 | `shape`, of a device | `null` for a box of its size, else `"round"` (a circle as wide as the size), `{"stepped": {"nose", "shoulder"}}` (a raised middle `nose` high and as deep as the size, `shoulder` deep above and below it) or `{"custom": {"blocks": [{"at", "size", "depth"}]}}`, each block by its bottom-left corner from the front's. Before the device is turned; a length nobody typed is `null`. The depths are what stands in front of the face. |
-| `terminals` | The labels as printed on the device's front, typed or worked out from its symbols: `label`, `edge` (`top`, `bottom`, `left`, `right`), `row` (inwards from the edge) and `place` (from the left or the top), each counted from 1. Empty for a terminal strip, whose positions have their own order. |
+| `terminals` | The labels as printed on the device's front, typed or given a place by its symbols, and no others: `label`, `edge` (`top`, `bottom`, `left`, `right`), `row` (inwards from the edge) and `place` (from the left or the top), each counted from 1. Empty for a terminal strip, whose positions have their own order. |
 | `across` | `null`, but of a comb busbar on the panel: `rail`, `ends` (`"auto"`, or `{"between": {"from", "to"}}` with two devices' ids) and `edge` of those devices (`top` or `bottom`; on an upright rail their right and left). |
 | `enclosure`, on an entry | The `enc-…` id of the enclosure the run, cut-out or device is in: the file's `enclosure.id`, as a file holds one. |
 | `location` | `id` (`loc-…`) and `designation`, the full one (`+CP1+DOOR`). A device's is its own: the enclosure's or one under it. |
 | `part` | `manufacturer_part_no`, `manufacturer`, `supplier_part_no`. |
 | `shape`, of a cut-out, and `cut_out` | `{"round": diameter}` or `{"rect": [width, height]}`. |
-| `placement` | `face`, `at` (the footprint's centre), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`), `plate`. |
+| `placement` | `face`, `at` (the footprint's centre, which a device on a rail may have above or below the rail), `turn` (0, 90, 180 or 270 degrees anticlockwise), `rail` (the rail's `pni-…` id, or `null`), `plate`. |
 
 **Which devices.** Every device whose location is the enclosure's, or one under it with no enclosure of its own between,
 except those mounted `elsewhere`, in natural

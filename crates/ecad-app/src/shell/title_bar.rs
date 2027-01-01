@@ -70,7 +70,10 @@ enum HelpPick {
 /// The Undo or the Redo button: its tip names what it would undo or redo, and where. Whether it was clicked.
 fn step_button(t: &App, ui: &mut egui::Ui, rect: Rect, undo: bool, enabled: bool) -> bool {
     let (icon, name) = if undo { (Icon::Undo, tr!("shell.title_bar.undo_ctrl_z")) } else { (Icon::Redo, tr!("shell.title_bar.redo_ctrl_y")) };
-    let what = t.shell.undoing.next_words(undo);
+    // A draft in the Library has steps of its own, in a project that is read only too.
+    let of_draft = crate::shell::keys::steps_a_draft(t);
+    let enabled = enabled || of_draft;
+    let what = if of_draft { None } else { t.shell.undoing.next_words(undo) };
     let button = bar::icon_button(ui, rect, icon, name, size::ICON, enabled);
     if let Some(what) = &what {
         ui.ctx().accesskit_node_builder(button.id, |n| n.set_description(what.clone()));

@@ -1,0 +1,42 @@
+# Light barrier, receiver
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "lightreceiver"
+number = 0x6a4
+version = 1
+name = "Light barrier, receiver"
+search = ["light barrier", "through beam", "photoelectric", "beam", "optical", "sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "pnp", sensing = "light" } }
+defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5], polarity = "plus" },
+  { key = "3", at = [0, -5], polarity = "minus" },
+  { key = "4", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-5, -2.5], [10, -2.5], [10, 2.5], [-5, 2.5]] },
+  { line = [-4.2, 1.5, -1.4, 0.9] },
+  { path = [[-2.1, 1.45], [-1.4, 0.9], [-2.2, 0.75]] },
+  { line = [-4.2, 0.1, -1.4, -0.5] },
+  { path = [[-2.1, 0.05], [-1.4, -0.5], [-2.2, -0.65]] },
+  { circle = [0.6, 0, 1.1] },
+  { line = [0, 5, 0, 2.5] },
+  { line = [0, -5, 0, -2.5] },
+  { line = [5, -5, 5, -2.5] },
+  { line = [6, -1.2, 5.1, 1] },
+  { line = [6, 1.7, 6, 1] },
+  { line = [6, -1.2, 6, -1.7] },
+]

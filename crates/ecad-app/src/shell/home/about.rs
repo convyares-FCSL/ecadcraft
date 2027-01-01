@@ -93,7 +93,7 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui) {
     for (name, value) in &details {
         control::row(ui, name, |ui| words(ui, value, ui_type::BODY, s.text));
     }
-    control::row(ui, tr!("library.browser.standard"), |ui| words(ui, tr!("shell.home.standard_iec"), ui_type::BODY, s.text));
+    control::row(ui, tr!("library.browser.standard"), |ui| words(ui, tr!("shell.home.standard_iso"), ui_type::BODY, s.text));
     let folder = t.in_default_folder("");
     control::row(ui, tr!("shell.home.projects_folder"), |ui| words(ui, &folder, ui_type::BODY, s.text));
     ui.add_space(space::L);

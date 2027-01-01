@@ -24,10 +24,8 @@ use crate::pages::project_panel::{doc, head, new_app};
 
 pub(crate) type H = Harness<'static, App>;
 
-/// Save in the builder, which a symbol with several points puts below the panel's edge.
+/// Save to project, on the ribbon.
 pub(crate) fn press_save(h: &mut H) {
-    h.get_by_id(details::SAVE).scroll_to_me();
-    h.run_steps(4);
     h.get_by_id(details::SAVE).click();
 }
 
@@ -125,12 +123,12 @@ fn new_symbol_opens_an_empty_builder_whose_missing_list_names_what_it_needs() {
     h.run_steps(4);
     assert_eq!(h.state().shell_state().workspace, Workspace::Library);
     assert!(h.query_by_label(builder::EMPTY_HINT).is_some(), "the empty state's hint");
-    for t in builder::STRIP {
-        assert!(h.query_by_id(t.name).is_some(), "{}", t.name);
-    }
     let slots = h.state().shell.slots.unwrap();
+    for name in ["Select (V)", "Line (D)", "Move (M)", "Text (T)", "Point (C)", "Slot (S)", "Origin (O)"] {
+        assert!(h.query_all_by_label(name).any(|n| slots.ribbon.contains(n.rect().center())), "{name}");
+    }
     assert_eq!(slots.right.width(), 380.0, "the builder's right panel is 380 px");
-    assert!(slots.tool_strip.is_some(), "the builder has a tool strip");
+    assert_eq!(slots.main.left(), slots.ribbon.left(), "its tools are on the ribbon, and no bar stands at the left");
     assert!(slots.drawer.is_none(), "the drawer is closed while drawing");
     for item in ["name", "point", "prefix", "slot"] {
         assert!(h.query_by_id(&format!("library.details.missing.{item}")).is_some(), "Missing: {item}");
@@ -273,7 +271,7 @@ fn the_edit_tools_trim_round_line_up_and_copy_what_is_drawn() {
     assert_eq!(draft(&h).shape.graphics.last(), Some(&text("Bb", 10.0, 2.5).into()));
 }
 
-/// The builder with its Modify list open, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
+/// The builder with Modify's list open from the ribbon, for a person to look at (written only when `ECAD_TESTER_SHOTS` names a folder).
 #[test]
 fn a_picture_of_the_builders_modify_list() {
     let Some(out) = crate::pages::project_panel::shots() else { return };
@@ -282,8 +280,8 @@ fn a_picture_of_the_builders_modify_list() {
     h.state_mut().new_symbol();
     h.run_steps(4);
     draw_float(&mut h);
-    h.get_by_id("library.builder.tool.modify").hover();
-    h.run_steps(40);
+    h.get_by_label("Modify group").click();
+    h.run_steps(10);
     let _ = crate::canvas::mouse::shot(&h, &deltas, &out.join("modify-builder.png"));
 }
 

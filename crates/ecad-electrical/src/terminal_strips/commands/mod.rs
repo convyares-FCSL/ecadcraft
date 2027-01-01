@@ -17,3 +17,4 @@ mod retype;
 pub mod strip;
 pub(crate) mod swap;
 pub mod terminal_strips;
+pub mod types;

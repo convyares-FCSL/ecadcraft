@@ -1,0 +1,36 @@
+# RJ45 bulkhead, one cable
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rj45one"
+number = 0x6ae
+version = 1
+name = "RJ45 bulkhead, one cable"
+search = ["rj45", "ethernet", "profinet", "bulkhead", "connector", "network socket", "cat6"]
+group = "connectors"
+letter = "X"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+device = { connector = { family = "rj45" } }
+
+# Where wires join
+terminals = [
+  { key = "1", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-5, -5], [5, -5], [5, 5], [-5, 5]] },
+  { shape = [[-4, 3.6], [4, 3.6], [4, -1], [2.8, -1], [2.8, -2.2], [1.5, -2.2], [1.5, -3.4], [-1.5, -3.4], [-1.5, -2.2], [-2.8, -2.2], [-2.8, -1], [-4, -1]] },
+  { line = [-2.8, 3.6, -2.8, 1.9] },
+  { line = [-2, 3.6, -2, 1.9] },
+  { line = [-1.2, 3.6, -1.2, 1.9] },
+  { line = [-0.4, 3.6, -0.4, 1.9] },
+  { line = [0.4, 3.6, 0.4, 1.9] },
+  { line = [1.2, 3.6, 1.2, 1.9] },
+  { line = [2, 3.6, 2, 1.9] },
+  { line = [2.8, 3.6, 2.8, 1.9] },
+  { line = [0, -5, 0, -10] },
+]

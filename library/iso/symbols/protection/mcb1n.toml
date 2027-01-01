@@ -1,0 +1,39 @@
+# MCB, 1-pole and N
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "mcb1n"
+number = 0x68d
+version = 1
+name = "MCB, 1-pole and N"
+search = ["mcb", "breaker", "circuit breaker", "1p+n", "miniature circuit breaker"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { protection = { mcb = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 10] },
+  { key = "2", at = [0, -5] },
+  { key = "N1", at = [5, 10] },
+  { key = "N2", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 5.5] },
+  { line = [0, -5, 0, -0.5] },
+  { line = [0, -0.5, -2, 6.25] },
+  { line = [-0.75, 4.4, 0.75, 6.6] },
+  { line = [-0.75, 6.6, 0.75, 4.4] },
+  { line = [5, 10, 5, 5.5] },
+  { line = [5, -5, 5, -0.5] },
+  { line = [5, -0.5, 3, 6.25] },
+  { dashed = [-1.1, 3.2, 3.4, 3.2] },
+]

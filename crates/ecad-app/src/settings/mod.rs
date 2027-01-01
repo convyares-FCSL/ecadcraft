@@ -71,8 +71,6 @@ const HALF_H: f32 = 42.0;
 pub const TITLE: &str = "SETTINGS";
 /// Back to Draw (Esc): closes Settings.
 pub const CLOSE: &str = "Close Settings";
-/// The standard, as shown everywhere until named standards.
-pub const STANDARD: &str = "IEC (built in)";
 /// The list's width at 1920 × 1080.
 pub(crate) const LIST_W: f32 = 232.0;
 /// The title row's height.

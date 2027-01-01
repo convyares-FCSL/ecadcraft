@@ -7,6 +7,8 @@
 //!   screen that the command making it leads to, so one that is followed by another screen in its frame or the next moves there. Where the
 //!   person went there ([`App::walks`]), or wrote it by leaving Settings, it stays with the screen that was left.
 //! - Undo and Redo go back and forth over the steps just taken without a question, until something else is done.
+//! - While a symbol or a title block is drawn in the Library, the key and the button are of that draft
+//!   ([`crate::shell::keys::steps_a_draft`]), which nothing of this page is about.
 //! - The key, the button and a typed command all go through the engine's one undo, which asks [`Steps::ask`] while the person is
 //!   at it ([`App::by_hand`]). What an agent undoes, and a dialog that undoes for itself, is not asked about.
 //! - A question, and the answer that lets the steps after it go without one, lasts until something else is done
@@ -310,8 +312,27 @@ impl App {
         done
     }
 
+    /// Undo, or redo, in the draft on the screen: the symbol in the builder, else the title block.
+    fn step_draft(&mut self, undo: bool) {
+        if self.symbol_shown().is_some()
+            && let Some(b) = self.library.builder.as_mut()
+        {
+            b.step(undo);
+        } else if let Some(d) = self.library.tb.draft.as_mut() {
+            if undo {
+                d.undo()
+            } else {
+                d.redo()
+            };
+        }
+    }
+
     /// Undo, or redo, by its key or its button. A tool that takes back its own last step does that.
     pub(crate) fn press_step(&mut self, undo: bool) {
+        if crate::shell::keys::steps_a_draft(self) {
+            self.step_draft(undo);
+            return;
+        }
         let Some(action) = crate::commands::actions::find(if undo { "edit.undo" } else { "edit.redo" }) else { return };
         let is_tools_own = undo && self.cad.session.current_prompt().is_some_and(|p| p.keywords.iter().any(|k| k == "Undo"));
         self.by_hand(|t| {

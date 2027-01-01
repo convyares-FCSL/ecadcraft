@@ -7,14 +7,16 @@ use std::time::Duration;
 
 use ecad_app::commands::ribbon::{LibrariesRun, LibraryRun, Run, ShellRun};
 use ecad_app::library::browser::{LibraryTab, TILE as PAGE_TILE, Tile};
-use ecad_app::library::libraries::{COPY, LEFT_OUT, Part, TRY_AGAIN, USED};
-use ecad_app::library::search;
+use ecad_app::library::libraries::{COPY, IN_PROJECT, LEFT_OUT, Part, TRY_AGAIN, USED};
+use ecad_app::library::{in_project, search, standard_change as change};
+use ecad_app::settings::standards;
 use ecad_app::shell::symbol_library::{MENU, TILE as PANEL_TILE};
 use ecad_app::shell::{Tab, Workspace};
 use ecad_electrical::symbols::project::project_symbols;
 use ecad_engine::cables::views::Settings;
-use ecad_engine::dev::test_library::MadeUp;
+use ecad_engine::dev::test_library::{MadeUp, ON_ISO, ON_SECOND};
 use ecad_engine::libraries::{Group, Shelf, State};
+use ecad_model::LibraryGroup;
 use ecad_model::naming::prefix::SymbolId;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -242,6 +244,89 @@ fn what_cannot_be_done_yet_is_grey_and_says_why() {
     assert_eq!((d.shelf().listed().len(), d.h.state().library.libraries.picked.clone()), (1, None));
 }
 
+/// The computer with the second standard and a company's library on it, the company's picked as the standard.
+fn with_house(w: f32, high: f32) -> Desk {
+    let mut d = Desk::new(w, high);
+    d.open("north.ecadlib", &MadeUp::second_standard());
+    d.open("house.ecadlib", &MadeUp::house(ON_SECOND));
+    d
+}
+
+fn named(d: &mut Desk) -> Vec<String> {
+    doc(&mut d.h).standard_layers().map(|(_, l)| l.name.to_string()).collect()
+}
+
+/// Settings ▸ Standard, with its list open.
+fn in_settings(d: &mut Desk) {
+    d.h.state_mut().open_settings(ecad_app::settings::Section::Standard);
+    d.h.run_steps(4);
+    press_id(&mut d.h, standards::PICK);
+    d.h.run_steps(3);
+}
+
+/// "Pick the standard" in docs/user/styles.md: asked first, done in one step, and undone in one.
+#[test]
+fn a_standard_is_picked_in_settings_after_a_question() {
+    let mut d = with_house(1920.0, 1080.0);
+    let before = doc(&mut d.h);
+    in_settings(&mut d);
+    d.h.get_by_label("Example House Style").click();
+    d.h.run_steps(6);
+    assert!(d.h.query_by_id(change::DO).is_some());
+    save_both(&mut d.h, &d.deltas, "05-pick-a-standard");
+    press_id(&mut d.h, change::CANCEL);
+    assert_eq!(doc(&mut d.h), before);
+    in_settings(&mut d);
+    d.h.get_by_label("Example House Style").click();
+    d.h.run_steps(6);
+    press_id(&mut d.h, change::DO);
+    d.h.run_steps(4);
+    assert_eq!(named(&mut d), ["Example House Style", "Northern Standard", "Base"]);
+    d.h.state_mut().settings.standards.focus_key("wiring.digits");
+    d.h.run_steps(4);
+    let chain = |n: usize| format!("{}.{n}", standards::CHAIN);
+    assert!((0..3).all(|n| d.h.query_by_id(&chain(n)).is_some()), "each layer by its name");
+    save_both(&mut d.h, &d.deltas, "standard-level-by-level");
+    d.h.state_mut().cad.run("undo", json!({})).unwrap();
+    d.h.run_steps(4);
+    assert_eq!(doc(&mut d.h), before);
+}
+
+/// The switches of the nearest library, from the top: one for each group that it says something of.
+fn nearest_switches(d: &Desk) -> Vec<eframe::egui::Pos2> {
+    let all: Vec<_> = d.h.query_all_by_label("Toggle").map(|n| n.rect().center()).collect();
+    let left = all.iter().map(|c| c.x).fold(f32::INFINITY, f32::min);
+    let mut first: Vec<_> = all.into_iter().filter(|c| c.x < left + 1.0).collect();
+    first.sort_by(|a, b| a.y.total_cmp(&b.y));
+    first
+}
+
+/// "In this project" in docs/user/library.md: a group is switched after a question, and nothing that is drawn goes.
+#[test]
+fn a_group_is_turned_off_in_the_project_and_on_again() {
+    let mut d = with_house(1920.0, 1080.0);
+    d.h.state_mut().cad.run("librarystandard", json!({"library": "house"})).unwrap();
+    d.tab(Tab::Libraries);
+    press_id(&mut d.h, IN_PROJECT);
+    d.h.run_steps(4);
+    assert!(d.h.query_by_id(in_project::STANDARD).is_some());
+    let drawn = doc(&mut d.h).representations().clone();
+    let at = nearest_switches(&d)[1];
+    common::click(&mut d.h, at);
+    d.h.run_steps(6);
+    assert!(d.h.query_by_id(change::DO).is_some());
+    save_both(&mut d.h, &d.deltas, "05-turn-off");
+    press_id(&mut d.h, change::DO);
+    d.h.run_steps(4);
+    let off = |d: &mut Desk| doc(&mut d.h).standard_layers().next().unwrap().1.off.clone();
+    assert_eq!(off(&mut d).into_iter().collect::<Vec<_>>(), [LibraryGroup::Tags]);
+    assert_eq!(doc(&mut d.h).representations(), &drawn);
+    save_both(&mut d.h, &d.deltas, "04-tags-are-off");
+    d.h.state_mut().cad.run("undo", json!({})).unwrap();
+    d.h.run_steps(4);
+    assert!(off(&mut d).is_empty());
+}
+
 /// A library of 2,000 parts and 500 symbols: frames that change nothing search nothing.
 #[test]
 fn a_large_library_is_searched_once_for_what_is_typed() {
@@ -272,7 +357,7 @@ fn the_pictures_of_the_tab() {
         d.tab(Tab::Libraries);
         save_both(&mut d.h, &d.deltas, &format!("03-iso-alone-{w}"));
         let company =
-            MadeUp { id: 'c', short: "house", name: "Example House Style", version: "2.1", symbols: 4, stands_on_iso: true, ..MadeUp::default() };
+            MadeUp { id: 'c', short: "house", name: "Example House Style", version: "2.1", symbols: 4, stands_on: ON_ISO, ..MadeUp::default() };
         d.open("house.ecadlib", &company);
         save_both(&mut d.h, &d.deltas, &format!("02-company-{w}"));
         d.open("example.ecadlib", &MadeUp { symbols: 38, parts: 420, ..MadeUp::default() });
@@ -282,6 +367,18 @@ fn the_pictures_of_the_tab() {
         d.h.state_mut().library.libraries.part = Part::Used;
         d.h.run_steps(4);
         save_both(&mut d.h, &d.deltas, &format!("01-used-{w}"));
+        press_id(&mut d.h, IN_PROJECT);
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("04-iso-{w}"));
+        d.h.state_mut().cad.run("librarystandard", json!({"library": "house"})).unwrap();
+        d.h.run_steps(4);
+        let row = nearest_switches(&d)[1] - eframe::egui::vec2(300.0, 0.0);
+        common::click(&mut d.h, row);
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("04-in-this-project-{w}"));
+        d.h.state_mut().open_standard(Some("wiring.digits"));
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("00-standard-{w}"));
         d.tab(Tab::Symbols);
         d.h.state_mut().library.browser.query = "gadget".into();
         d.h.run_steps(4);

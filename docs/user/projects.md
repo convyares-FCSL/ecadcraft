@@ -114,7 +114,7 @@ These are in **File** in the title bar.
    in **Settings ▸ Project**, and **Drawn by** is in Release ▸ Revisions.
 5. Press **Create**. The project that was open is closed first.
 
-- **Standard**, for an empty project: the built-in IEC, or a copy of the standard of another project, whose file you pick. The company's incoming
+- **Standard**, for an empty project: the built-in ISO, or a copy of the standard of another project, whose file you pick. The company's incoming
   supply comes with it ([The potentials table](wires.md#the-potentials-table)).
 - **Drawings in** is the language printed on the pages: English, German or French ([Drawing language](pages.md#drawing-language)). It is not the
   language you work in.

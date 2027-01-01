@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use ecad_drawing_style::REGISTRY;
-use ecad_electrical::symbols::taken;
+use ecad_electrical::symbols::{panel_side, taken};
 use ecad_library::contents::{About, Contents, Header};
 use ecad_library::file::{ENDING, LibraryFile};
 use ecad_library::findings::{Finding, Weight};
 use ecad_library::source::{MAX_ALL, Opened};
 use ecad_library::{With, check};
 use ecad_model::naming::prefix::SymbolId;
-use ecad_model::{Definition, DefinitionId, LibraryId};
+use ecad_model::{Definition, DefinitionId, Library, LibraryGroup, LibraryId, Word as _};
 use ecad_store::{disk, limit};
 
 use super::{State, Why};
@@ -50,20 +50,28 @@ impl Group {
         self == Group::Symbols
     }
 
-    /// The group of the default value `key`.
+    /// The group of `key` of a file of values: the same as the project's copy of it counts in.
     fn of_value(key: &str) -> Group {
-        match key.split('.').next().unwrap_or_default() {
-            "tags" => Group::Tags,
-            "rating" | "power" => Group::Rules,
-            "wire" | "wiring" | "cable" | "busbar" => Group::Wires,
-            "terminal_block" | "strip" | "strippage" | "connector" => Group::Terminals,
-            "plc" => Group::Plc,
-            "page" | "front" | "continuation" | "underlay" => Group::Pages,
-            "panel" => Group::Panel,
-            "bom" => Group::Reports,
-            "revisions" | "fields" => Group::Company,
-            "symbol" => Group::Symbols,
-            _ => Group::Text,
+        let of_style = |rest: &str| ecad_model::StyleCatalogue::parse(rest.split('.').next().unwrap_or_default()).map(LibraryGroup::of_style);
+        let styled = key.strip_prefix("styles.").or_else(|| key.strip_prefix("fields."));
+        styled.map_or_else(|| LibraryGroup::of_value(key), of_style).map_or(Group::Text, Group::from)
+    }
+}
+
+impl From<LibraryGroup> for Group {
+    fn from(g: LibraryGroup) -> Group {
+        match g {
+            LibraryGroup::Symbols => Group::Symbols,
+            LibraryGroup::Tags => Group::Tags,
+            LibraryGroup::Rules => Group::Rules,
+            LibraryGroup::Wires => Group::Wires,
+            LibraryGroup::Terminals => Group::Terminals,
+            LibraryGroup::Plc => Group::Plc,
+            LibraryGroup::Pages => Group::Pages,
+            LibraryGroup::Text => Group::Text,
+            LibraryGroup::Panel => Group::Panel,
+            LibraryGroup::Reports => Group::Reports,
+            LibraryGroup::Company => Group::Company,
         }
     }
 }
@@ -122,18 +130,34 @@ impl LibrarySymbol {
     /// Whether it can be placed from a library.
     #[must_use]
     pub fn placed(&self) -> bool {
-        taken::not_placed(self.about.joins).is_none()
+        taken::not_placed(self.about.joins).or_else(|| panel_side::not_on_a_page(&self.definition)).is_none()
     }
+}
+
+/// A library as a layer of a project's standard.
+#[derive(Debug)]
+pub struct Layer {
+    pub id: LibraryId,
+    /// As a project takes it, with its copy.
+    pub library: Library,
+    /// What it holds by itself.
+    pub groups: Vec<(Group, Vec<(Holds, usize)>)>,
 }
 
 /// What was read of a library.
 #[derive(Debug)]
 pub struct Read {
     pub header: Header,
+    /// What it is as a layer; ISO with the base below it.
+    pub layers: Vec<Layer>,
     /// The library it stands on that is shown with it: the base with ISO.
     pub with: Option<Header>,
     /// The hash of its file; empty for ISO.
     pub(super) hash: String,
+    /// Where it was read from: its copy, or its file.
+    at: PathBuf,
+    /// The hashes of the opened libraries it stands on that it was checked with, the nearest first.
+    pub(super) checked_with: Vec<String>,
     /// Its groups with what each holds, those with nothing left out.
     pub groups: Vec<(Group, Vec<(Holds, usize)>)>,
     /// Its symbols, by key. None for ISO, whose symbols are built in.
@@ -194,7 +218,12 @@ fn read_iso() -> Result<Read, Why> {
     let (Some(iso), base) = (own.first(), own.get(1)) else { return Err(Why::Said("it is not in the program".into())) };
     let read: Vec<Opened> = own.iter().map(LibraryFile::read).collect();
     let all: Vec<&Contents> = read.iter().map(|o| &o.contents).collect();
+    let taken = ecad_electrical::libraries::of_program(&REGISTRY).map_err(|e| Why::Said(e.to_string()))?;
+    let layers = taken.into_iter().zip(&all).map(|((id, library), c)| Layer { id, library, groups: groups(&[*c]) }).collect();
     Ok(Read {
+        layers,
+        at: PathBuf::new(),
+        checked_with: Vec::new(),
         header: iso.header().clone(),
         with: base.map(|b| b.header().clone()),
         hash: String::new(),
@@ -207,12 +236,14 @@ fn read_iso() -> Result<Read, Why> {
     })
 }
 
-/// The library in `opened`, checked, with the built-in ones beside it.
-fn taken_apart(opened: Opened, hash: String) -> Result<Read, Why> {
+/// The library in `opened`, checked, with the built-in ones beside it and the opened ones that it stands on, `below`.
+fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> Result<Read, Why> {
     let built_in = ecad_iso::libraries().map_err(|e| Why::Said(e.to_string()))?;
-    let mut all = [opened];
+    let mut all = vec![opened];
+    // One that went away meanwhile is not there to be checked with, as one that was never opened.
+    all.extend(below.iter().filter_map(|b| LibraryFile::open(&b.at).ok()).map(|f| f.read()));
     check(&mut all, &With { registry: Some(&REGISTRY), built_in, missing: false });
-    let [Opened { contents, findings, .. }] = all;
+    let Some(Opened { contents, findings, .. }) = all.into_iter().next() else { return Err(Why::Gone) };
     if findings.refused() {
         let why = findings.kept().iter().find(|f| f.weight == Weight::Refused).map(ToString::to_string);
         return Err(Why::Said(why.unwrap_or_default()));
@@ -244,7 +275,11 @@ fn taken_apart(opened: Opened, hash: String) -> Result<Read, Why> {
             }
         }
     }
-    Ok(Read { header, with: None, hash, groups, symbols, by_id, not_placed, left_out, left_out_count })
+    // What can't be kept in a project is no layer: things are still picked from it.
+    let layer = ecad_electrical::libraries::layer(&REGISTRY, &contents).ok();
+    let layers = layer.into_iter().map(|(id, library)| Layer { id, library, groups: groups.clone() }).collect();
+    let (at, checked_with) = (at.to_path_buf(), below.iter().map(|b| b.hash.clone()).collect());
+    Ok(Read { header, layers, with: None, hash, at, checked_with, groups, symbols, by_id, not_placed, left_out, left_out_count })
 }
 
 /// How large `file` is and when it was changed.
@@ -267,7 +302,13 @@ pub(super) struct Got {
 /// Opens the library file at `path` and takes it apart. It is open no longer than that.
 fn open(path: &Path, hash: &str) -> Result<Read, Why> {
     let opened = LibraryFile::open(path).map_err(|e| Why::Said(e.to_string()))?.read();
-    taken_apart(opened, hash.to_string())
+    taken_apart(opened, hash.to_string(), path, &[])
+}
+
+/// `was` read again from where it was read, checked with the opened libraries that it stands on.
+pub(super) fn with_below(was: &Read, below: &[Arc<Read>]) -> Result<Read, Why> {
+    let opened = LibraryFile::open(&was.at).map_err(|e| Why::Said(e.to_string()))?.read();
+    taken_apart(opened, was.hash.clone(), &was.at, below)
 }
 
 fn hash_of(bytes: &[u8]) -> String {

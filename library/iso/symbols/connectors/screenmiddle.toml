@@ -1,0 +1,18 @@
+# Cable screen, middle
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "screenmiddle"
+number = 0x6b2
+version = 1
+name = "Cable screen, middle"
+search = ["screen", "shield", "screened", "shielded", "cable", "screened cable", "braid"]
+group = "connectors"
+joins = "cable"
+
+# What is drawn
+drawing = [
+  { dashed = [-4.5, -8, -4.5, 7.75] },
+  { dashed = [4.5, -8, 4.5, 7.75] },
+]

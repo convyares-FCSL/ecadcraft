@@ -123,11 +123,12 @@ impl App {
         self.cad.canvas.hover = self.cad.canvas.hover.filter(|h| !self.cad.session.left_out.contains(h));
     }
 
-    /// Fits what is selected in the part of the page no card covers. `false`: nothing is selected.
+    /// Fits what is selected in the part of the drawing shown that no card covers. `false`: nothing is selected.
     pub fn zoom_to_selection(&mut self) -> bool {
         let Some(rect) = self.shell.slots.map(|s| s.clear()) else { return false };
-        let Ok(d) = self.cad.session.doc() else { return false };
-        let picked = self.cad.session.selection();
+        let Some(cad) = self.canvas_shown() else { return false };
+        let Ok(d) = cad.session.doc() else { return false };
+        let picked = cad.session.selection();
         let b = picked.iter().filter_map(|h| d.entity(*h)).fold(Bounds2::default(), |b, e| b.union(&ecad_canvas::doc::entity_bounds(d, e, 0)));
         if b.is_empty() {
             return false;

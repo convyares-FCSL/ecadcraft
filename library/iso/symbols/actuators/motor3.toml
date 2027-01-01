@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "motor3"
 number = 0xd
-version = 1
+version = 2
 name = "Motor, 3-phase"
 search = ["motor", "three phase motor", "induction motor", "ac motor", "pump", "fan"]
 group = "actuators"
@@ -13,6 +13,9 @@ letter = "M"
 joins = "device"
 part = "head"
 device = { motor = { kind = "three_phase" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [

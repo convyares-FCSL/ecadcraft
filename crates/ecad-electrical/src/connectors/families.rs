@@ -161,9 +161,11 @@ pub fn family_of(s: &Starter) -> Option<ConnectorFamily> {
     Some(ConnectorFamily::listed(match k {
         K::Dsub9s | K::Dsub15s | K::Dsub25s | K::Dsub9p | K::Dsub15p | K::Dsub25p => "dsub",
         K::M12s4 | K::M12s5 | K::M12s8 | K::M12p4 | K::M12p5 | K::M12p8 => "m12",
-        K::Rj45 => "rj45",
-        K::Usba => "usba",
-        K::Usbb => "usbb",
+        K::Rj45 | K::Rj45one => "rj45",
+        K::Usba | K::Usbaone => "usba",
+        K::Usbb | K::Usbbone => "usbb",
+        // A socket outlet stands among them and is no connector of a cable.
+        K::Outlet | K::Sloutlet => return None,
         _ => "plain",
     }))
 }

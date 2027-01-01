@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "sel3"
 number = 0x604
-version = 1
+version = 2
 name = "Selector switch, 3-position"
 search = ["selector", "switch", "hand-off-auto", "hoa", "auto-off-manual", "1-0-2", "rotary switch", "three position"]
 group = "contacts"
@@ -14,6 +14,9 @@ joins = "part"
 poles = ["no", "no"]
 part = "contact"
 device = { switching = { operator = "manual" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
 
 # Where wires join
 terminals = [

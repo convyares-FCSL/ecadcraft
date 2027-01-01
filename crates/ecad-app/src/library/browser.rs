@@ -253,13 +253,13 @@ impl Listing {
         }
         let found = if query.trim().is_empty() { BTreeSet::new() } else { shelf.find(query).iter().map(|s| s.id).collect() };
         let iso = shelf.offers_iso_symbols();
-        for s in symbols::catalogue::STARTERS.iter().filter(|_| iso) {
+        for s in symbols::catalogue::STARTERS.iter().filter(|s| iso && !s.is_size()) {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),
                 name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
-                source: tr!("library.browser.iec_built_in").into(),
+                source: tr!("library.browser.iso_built_in").into(),
                 def: s.definition().ok().map(|d| Arc::new(d.clone())),
                 group: Some(s.group),
                 placed,
@@ -295,7 +295,7 @@ impl Listing {
     /// The tiles shown for the category, the source and the query.
     pub fn shown(&self, b: &Browser) -> Vec<&Entry> {
         let q = b.query.trim().to_lowercase();
-        let starters: Option<Vec<&'static Starter>> = (!q.is_empty()).then(|| self.letters.search(&q));
+        let starters: Option<Vec<&'static Starter>> = (!q.is_empty()).then(|| self.letters.search_library(&q));
         self.entries
             .iter()
             .filter(|e| match b.category {
@@ -572,7 +572,7 @@ pub(crate) fn show(
     y += 22.0;
     let f = bar::font(ui, ui_type::SMALL);
     for (name, n) in [
-        (tr!("library.browser.iec_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
+        (tr!("library.browser.iso_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
         (tr!("library.browser.this_project"), list.project_count().to_string()),
         (tr!("settings.later.libraries"), list.library_count().to_string()),
     ] {
@@ -768,6 +768,8 @@ fn paint_tile(ui: &egui::Ui, r: Rect, resp: &egui::Response, chosen: bool, e: &E
         Tile::Project(_) => tr!("inspector.checks_tab.project"),
         _ => e.source.as_str(),
     };
+    let drawn_for = e.def.as_ref().map(|d| d.drawn_for).filter(|d| !d.is_schematic());
+    let src = drawn_for.map_or_else(|| src.to_string(), |d| format!("{src} · {}", super::drawing_words(d)));
     p.text(
         pos2(r.left() + 10.0, (pic.bottom() + 10.0 + name_h).max(r.bottom() - 22.0)),
         Align2::LEFT_TOP,
@@ -798,7 +800,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
     ui.label(egui::RichText::new(&e.name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
     // What kind of thing it is, then where it comes from, as on every Properties panel.
     let source = match e.tile {
-        Tile::Builtin(_) => tr!("library.browser.iec_built_in"),
+        Tile::Builtin(_) => tr!("library.browser.iso_built_in"),
         Tile::Project(_) => tr!("library.browser.this_project"),
         Tile::Library(_) => e.source.as_str(),
         Tile::Draft(_) => tr!("library.browser.not_saved"),
@@ -832,6 +834,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
             kv(ui, tr!("library.browser.key"), &e.key);
         }
         if let Some(d) = &e.def {
+            if !d.drawn_for.is_schematic() {
+                kv(ui, tr!("library.details.drawn_for"), super::drawing_words(d.drawn_for));
+            }
             let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
             kv(ui, tr!("library.browser.connects_at"), &if keys.is_empty() { tr!("properties.none").to_string() } else { keys.join(", ") });
             let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();

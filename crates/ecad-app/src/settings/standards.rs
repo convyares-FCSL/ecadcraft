@@ -1,23 +1,28 @@
 //! Settings ▸ Standard: which standard the project starts from, and at the foot one table of every default
-//! with its value and an origin badge ([`crate::settings::standards_list`]), filtered by group or by
-//! "Overridden", and on the right the chosen default's chain, built-in → standard → project →
+//! with its value and the library or level it comes from ([`crate::settings::standards_list`]), filtered by group or by
+//! "Overridden", and on the right the chosen default's chain, each layer of the standard by its name, the lowest first → project →
 //! page → object, with the level in use marked. A level is listed only when it holds a value or
 //! the entry allows it. The table and the chain are read only: a default is changed at its own place, which a double-click,
 //! Enter or the button at the right opens ([`App::open_place`]). Page and object values are set in the inspector.
 //!
 //! The standard line is the **standard header** (make, rename, copy
-//! from another project, back to IEC, each saying its consequence first, inline, with no dialog).
+//! from another project, back to the picked standard, each saying its consequence first, inline, with no dialog). Which standard it is is
+//! picked there from the libraries of this computer, and what that changes is asked first ([`crate::library::standard_change`]).
 //!
 //! The tables of styles and types ([`CATALOGUES`]) stand on the page of their subject, where [`catalogue`] draws the one
 //! that is open, with the shared style detail beside it ([`crate::settings::style_catalogues`]).
 
+use ecad_electrical::libraries::says;
 use ecad_electrical::styles::commands::styles::{Standard, StandardParams};
+use ecad_engine::libraries::standard::Choice;
+use ecad_model::LibraryId;
 use ecad_model::registry::{Entry, Level, Scope, Source};
 use ecad_text_macros::tr;
-use ecad_widgets::control::TextEntry;
+use ecad_widgets::control::{Select, TextEntry};
 use ecad_widgets::table::{Changed, Table, TableEvent};
 use eframe::egui::{self, RichText};
 
+use crate::library::standard_change::Wanted;
 use crate::settings::AuthorId as _;
 use crate::settings::standards_list::{DefaultsSource, source_tone, source_word, value_text};
 use crate::settings::style_catalogues::{self as sc, CatalogueSource, DetailState};
@@ -43,7 +48,12 @@ pub const HEADER: &str = "ecad.standards.header";
 pub const MAKE: &str = "ecad.standards.header.make";
 pub const RENAME: &str = "ecad.standards.header.rename";
 pub(crate) const COPY_FROM: &str = "ecad.standards.header.copy_from";
-pub const BACK_TO_IEC: &str = "ecad.standards.header.back_to_iec";
+pub const BACK: &str = "ecad.standards.header.back";
+/// The libraries to pick the standard from, and the way to open another.
+pub const PICK: &str = "ecad.standards.pick";
+pub const OPEN_LIBRARY: &str = "ecad.standards.open_library";
+/// What resting on a level of the chain reads: this, a point and the number of the layer, or the word of the level.
+pub const CHAIN: &str = "ecad.standards.chain";
 pub const HEADER_NAME: &str = "ecad.standards.header.name";
 pub const HEADER_CONSEQUENCE: &str = "ecad.standards.header.consequence";
 pub const HEADER_CONFIRM: &str = "ecad.standards.header.confirm";
@@ -100,7 +110,7 @@ pub enum HeaderMode {
     Rename(String),
     /// Copy from project…: the file's path, and once read, what it holds (name, values, styles).
     Copy(String, Option<(String, usize, usize)>),
-    /// Back to IEC: its consequence, then the confirm.
+    /// Back to the picked standard: its consequence, then the confirm.
     Back,
 }
 
@@ -241,11 +251,20 @@ pub(crate) fn sync(t: &mut App) {
     }
 }
 
+/// A level that a default can come from.
+struct Step {
+    source: Source,
+    /// The library, where it is a layer of the standard.
+    library: Option<String>,
+    /// Its value there, as shown.
+    value: Option<String>,
+    in_use: bool,
+}
+
 /// What the detail shows of the focused entry, read in one go.
 struct Detail {
-    /// (source, value as shown) broadest first.
-    chain: Vec<(Source, Option<String>)>,
-    from: Source,
+    /// The broadest first.
+    chain: Vec<Step>,
 }
 
 fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
@@ -254,22 +273,34 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
         let doc = p.ledger.document();
         let unit = doc.settings().length_unit;
         let r = ecad_model::registry::resolve(doc, entry, Scope::project());
-        let shown = |v: ecad_model::registry::Value<'_>, from| {
-            let text = value_text(entry, &ecad_model::registry::Resolved { value: v, from }, unit);
+        let shown = |v: ecad_model::registry::Value<'_>| {
+            let text = value_text(entry, &ecad_model::registry::Resolved { value: v, from: Source::Standard }, unit);
             crate::settings::standards_list::type_named(doc, entry, &text).unwrap_or(text)
         };
-        let chain = ecad_model::registry::chain(doc, entry, Scope::project()).into_iter().map(|(s, v)| (s, v.map(|v| shown(v, s)))).collect();
-        Detail { chain, from: r.from }
+        // The standard is in use where no nearer level says it: then the nearest of its layers that has a value.
+        let of_standard = matches!(r.from, Source::Builtin | Source::Standard);
+        let layers: Vec<(String, Option<String>)> =
+            says::levels(doc, entry.key).into_iter().map(|(l, v)| (l.name.to_string(), v.and_then(|v| entry.parse_in(doc, v)).map(shown))).collect();
+        let nearest = layers.iter().rposition(|(_, v)| v.is_some());
+        let mut chain = Vec::new();
+        // The program's own, for what no layer has.
+        if nearest.is_none() {
+            chain.push(Step {
+                source: Source::Builtin,
+                library: None,
+                value: Some(shown(ecad_model::registry::default_of(doc, entry))),
+                in_use: of_standard,
+            });
+        }
+        for (at, (name, value)) in layers.into_iter().enumerate() {
+            chain.push(Step { source: Source::Standard, library: Some(name), value, in_use: of_standard && nearest == Some(at) });
+        }
+        let nearer = ecad_model::registry::chain(doc, entry, Scope::project()).into_iter();
+        let nearer = nearer.filter(|(s, _)| !matches!(s, Source::Builtin | Source::Standard));
+        chain.extend(nearer.map(|(s, v)| Step { source: s, library: None, value: v.map(shown), in_use: s == r.from }));
+        Detail { chain }
     })
     .ok()
-}
-
-/// The words of a level in the chain.
-fn level_words(s: Source) -> String {
-    match s {
-        Source::Standard => tr!("settings.standards.standard_name_2", name = crate::text::label(crate::settings::STANDARD).to_string()),
-        other => source_word(other).to_string(),
-    }
 }
 
 /// Draw the screen.
@@ -397,15 +428,15 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui) {
     ui.add_space(ecad_widgets::tokens::space::S);
     // The chain, broadest first, the level in use marked.
     egui::Grid::new("ecad.standards.chain").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
-        for (s, val) in &d.chain {
-            let used = *s == d.from;
-            let words = level_words(*s);
-            let name = format!("ecad.standards.chain.{}", s.as_str());
+        for (at, Step { source, library, value: val, in_use }) in d.chain.iter().enumerate() {
+            let used = *in_use;
+            let words = library.clone().unwrap_or_else(|| source_word(*source).to_string());
+            let name = if library.is_some() { format!("{CHAIN}.{at}") } else { format!("{CHAIN}.{}", source.as_str()) };
             let label = if used { RichText::new(&words).strong() } else { RichText::new(&words) };
             let r = ui.label(label);
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Label, true, used, &words));
             ecad_widgets::prim::author_id(&r, &name);
-            let shown = match (s, val) {
+            let shown = match (source, val) {
                 (_, Some(x)) => crate::settings::standards_list::value_shown(entry, x),
                 (Source::Standard, None) => tr!("settings.standards.no_value_of_its_own").into(),
                 (Source::Page, None) => tr!("settings.standards.set_on_a_page_in_the").into(),
@@ -414,7 +445,7 @@ fn detail_ui(t: &mut App, ui: &mut egui::Ui) {
             };
             ui.label(if val.is_some() { RichText::new(shown) } else { RichText::new(shown).weak() });
             if used {
-                ecad_widgets::prim::badge(ui, crate::text::label(IN_USE), source_tone(*s));
+                ecad_widgets::prim::badge(ui, crate::text::label(IN_USE), source_tone(*source));
             } else {
                 ui.label("");
             }
@@ -502,27 +533,20 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         p.read(&mut t.cad.session, |p, _| {
             let doc = p.ledger.document();
             let (v, n) = ecad_electrical::styles::commands::styles::standard_counts(doc);
-            (doc.company_library().map(|(_, l)| l.name.to_string()), v, n)
+            let named = |(id, l): (LibraryId, &ecad_model::Library)| (id, l.name.to_string());
+            let layers: Vec<String> = doc.standard_layers().map(|(_, l)| l.named()).collect();
+            (doc.company_library().map(|(_, l)| l.name.to_string()), v, n, doc.picked_standard().map(named), layers)
         })
         .ok()
     });
-    let Some((name, values, styles)) = read else { return };
-    let built_in = name.is_none();
+    let Some((name, values, styles, picked, layers)) = read else { return };
+    let under = picked.as_ref().map(|(_, n)| n.clone()).unwrap_or_default();
     let mut line: Option<StandardParams> = None;
     let mode = t.settings.standards.header.clone();
     let esc = crate::shell::keys::escape_pressed(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("settings.standards.standard_caption")).small().strong()).with_author_id(HEADER);
-        let words = match &name {
-            None => crate::text::label(crate::settings::STANDARD).to_string(),
-            Some(n) => {
-                tr!("settings.standards.n_based_on_iec_values_values", n = n.to_string(), values = values.to_string(), styles = styles.to_string())
-            }
-        };
-        // A label, not the read value's link: it goes nowhere.
-        let line = ecad_widgets::prim::read_value(ui, &words);
-        line.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
-        ecad_widgets::prim::author_id(&line, STANDARD_LINE);
+        pick_ui(t, ui, writable, picked.as_ref());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let h = &mut t.settings.standards.header;
             match name {
@@ -532,7 +556,11 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
                     }
                 }
                 Some(ref n) => {
-                    if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.back_to_iec"))).with_author_id(BACK_TO_IEC).clicked() {
+                    if ui
+                        .add_enabled(writable, egui::Button::new(tr!("settings.standards.back_to", name = under.clone())))
+                        .with_author_id(BACK)
+                        .clicked()
+                    {
                         *h = HeaderMode::Back;
                     }
                     if ui.add_enabled(writable, egui::Button::new(tr!("settings.standards.copy_from_project"))).with_author_id(COPY_FROM).clicked() {
@@ -545,14 +573,14 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             }
         });
     });
-    // What the built-in standard is; a standard of the project's own says what it holds in its line.
-    if built_in {
-        ui.label(
-            RichText::new(tr!("settings.standards.tags_k01_cab1_pump_connection_points"))
-                .font(bar::font(ui, ui_type::SMALL))
-                .color(ecad_widgets::color(ecad_widgets::SHELL.text_2)),
-        );
+    // What the project goes by, the nearest first, and how much its own layer says.
+    let mut stands = tr!("settings.standards.the_first_counts", layers = layers.join(" ▸ "));
+    if let Some(n) = &name {
+        let own = tr!("settings.standards.own_layer_says", name = n.clone(), values = values.to_string(), styles = styles.to_string());
+        stands = format!("{stands} {own}");
     }
+    let stands = RichText::new(&stands).font(bar::font(ui, ui_type::SMALL)).color(ecad_widgets::color(ecad_widgets::SHELL.text_2));
+    ecad_widgets::prim::author_id(&ui.label(stands), STANDARD_LINE);
     if !writable {
         if mode != HeaderMode::Idle {
             t.settings.standards.header = HeaderMode::Idle;
@@ -604,7 +632,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
                 }
             });
             if let Some((other, v, n)) = &read {
-                let current = name.clone().unwrap_or_else(|| crate::text::label(crate::settings::STANDARD).to_string());
+                let current = name.clone().unwrap_or_else(|| under.clone());
                 let words = tr!(
                     "settings.standards.replace_current_with_other_v_values",
                     current = current.to_string(),
@@ -638,11 +666,12 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             }
         }
         HeaderMode::Back => {
-            let words = tr!("settings.standards.values_values_and_styles_styles_go", values = values.to_string(), styles = styles.to_string());
+            let words =
+                tr!("settings.standards.values_and_styles_go", values = values.to_string(), styles = styles.to_string(), name = under.clone());
             let mut go = false;
             ui.horizontal(|ui| {
                 ui.label(RichText::new(words).small()).with_author_id(HEADER_CONSEQUENCE);
-                go = ui.button(tr!("settings.standards.back_to_iec")).with_author_id(HEADER_CONFIRM).clicked();
+                go = ui.button(tr!("settings.standards.back_to", name = under.clone())).with_author_id(HEADER_CONFIRM).clicked();
                 if ui.button(tr!("agent.undo_session.cancel")).clicked() || esc {
                     t.settings.standards.header = HeaderMode::Idle;
                 }
@@ -662,6 +691,36 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             v.header = HeaderMode::Idle;
         }
         v.header_error = r;
+    }
+}
+
+/// The standard picked, from the libraries of this computer. One that can't be picked says why under the pointer.
+fn pick_ui(t: &mut App, ui: &mut egui::Ui, writable: bool, picked: Option<&(LibraryId, String)>) {
+    let libraries = &mut t.library.libraries;
+    libraries.read_once();
+    let mut all = libraries.shelf.standards();
+    // The project has its copy, whether this computer has the library or not.
+    if let Some((id, name)) = picked.filter(|(id, _)| all.iter().all(|c| c.id != *id)) {
+        all.insert(0, Choice { id: *id, name: name.clone(), version: String::new(), why_not: None });
+    }
+    let was = all.iter().position(|c| Some(c.id) == picked.map(|(id, _)| *id)).unwrap_or(usize::MAX);
+    let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
+    let off: Vec<Option<&str>> = all.iter().map(|c| c.why_not.as_deref()).collect();
+    let mut at = was;
+    Select::new(&mut at, &names, tr!("library.browser.standard")).author_id(PICK).off(&off).read_only(!writable).width(NAME_WIDTH).show(ui);
+    if at != was
+        && let Some(c) = all.get(at)
+    {
+        libraries.wanted = Some(Wanted::Standard(c.id));
+    }
+    let other = ecad_widgets::control::link(ui, tr!("libraries.open_a_library"));
+    ecad_widgets::prim::author_id(&other, OPEN_LIBRARY);
+    if other.clicked() {
+        t.close_settings();
+        t.set_home(false);
+        t.library.libraries.in_project = false;
+        t.set_workspace(crate::shell::Workspace::Library);
+        t.shell.state.set_tab(crate::shell::Tab::Libraries);
     }
 }
 

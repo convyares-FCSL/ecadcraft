@@ -54,6 +54,9 @@ const MAIN_POINTS: usize = 8;
 /// # Errors
 /// The joining refusals.
 pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<String>) -> Result<Vec<String>, CmdError> {
+    if let Some(why) = s.definition().ok().and_then(symbols::panel_side::not_on_a_page) {
+        return Err(CmdError::refused(why));
+    }
     let mut used = labels_of(doc, c);
     used.extend(extra.iter().cloned());
     let who = tag_words(doc, c);
@@ -181,6 +184,9 @@ pub(crate) fn plan_place_of(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, s: &Starter, definition: Option<DefinitionId>,
     placement: Placement, target: Target,
 ) -> Result<Placed, CmdError> {
+    if let Some(why) = symbols::panel_side::not_on_a_page(s.definition()?) {
+        return Err(CmdError::refused(why));
+    }
     let doc = ledger.document();
     let mut ops = Vec::new();
     let definition = match definition.or_else(|| symbols::catalogue::embedded(doc, s)) {

@@ -10,7 +10,7 @@
 //! level's value, so the entry resolves one level further out.
 //!
 //! The standard level writes the project's standard's value (`SetProperty` on
-//! `ObjectRef::Standard`); it is refused while the project uses IEC (built in). A style choice
+//! `ObjectRef::Standard`); it is refused while the project has no standard of its own. A style choice
 //! ([`ecad_model::registry::Kind::Style`]) takes a style's ID or name and stores the ID.
 //!
 //! A symbol's family entry (`symbol.<key>.<field>`, [`crate::defaults::symbols::family`]) is
@@ -33,7 +33,7 @@ use crate::styles::commands::text::DefaultEntry;
 use ecad_model::registry::Scope;
 
 /// Refusals, in words.
-pub const STANDARD_READ_ONLY: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
+pub const STANDARD_READ_ONLY: &str = super::styles::STANDARD_FIRST;
 pub const NEEDS_VALUE: &str = "Give a `value`, or `reset: true` to remove this level's value.";
 pub const NEEDS_OBJECT: &str = "The object level needs a `device`, `wire` or `representation`.";
 /// A call with both a value and a reset.

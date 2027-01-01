@@ -1,0 +1,28 @@
+# Motor, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slmotor"
+number = 0x6d6
+version = 1
+name = "Motor, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "motor"]
+group = "actuators"
+letter = "M"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-P", label = "", at = [0, 10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 5] },
+  { circle = [0, 0, 5] },
+  { text = "M", at = [0, -0.2], height = 2.963, halign = "center" },
+  { text = "3~", at = [0, -3.6], height = 1.63, halign = "center" },
+]

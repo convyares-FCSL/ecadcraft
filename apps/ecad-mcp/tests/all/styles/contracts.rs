@@ -55,10 +55,10 @@ fn the_style_commands_record_one_transaction_by_the_agent() {
     c.exec("setdefault", json!({"key": "text.tag.style", "level": "object", "device": k, "value": large}));
     one_undoable(&mut c, "promote", json!({"catalogue": "text", "id": large}), "Promote Tag large");
     one_undoable(&mut c, "deletestyle", json!({"catalogue": "text", "id": large, "replace_with": "tag"}), "Delete text style Tag large");
-    one_undoable(&mut c, "standard", json!({"remove": true, "replace_with": {"text": "tag"}}), "Back to IEC from House 2026");
+    one_undoable(&mut c, "standard", json!({"remove": true, "replace_with": {"text": "tag"}}), "Back to ISO from House 2026");
     // The reads record nothing.
     let n = c.log().len();
-    assert_eq!(c.exec("standard", json!({}))["name"], json!("IEC (built in)"));
+    assert_eq!(c.exec("standard", json!({}))["name"], json!("ISO"));
     // The PLC kinds `channel_text` and `address` and the `terminal_text` are among them.
     assert!(
         c.exec("styles", json!({"catalogue": "text", "users": true}))["styles"]
@@ -76,7 +76,7 @@ fn the_style_commands_record_one_transaction_by_the_agent() {
 fn the_reads_answer_with_writes_off() {
     let mut r = crate::mcp_contracts::reader();
     let log = r.log();
-    assert_eq!(r.exec("standard", json!({}))["name"], json!("IEC (built in)"));
+    assert_eq!(r.exec("standard", json!({}))["name"], json!("ISO"));
     assert_eq!(r.exec("styles", json!({"catalogue": "frame"}))["styles"][0]["id"], json!("sheet"));
     assert_eq!(r.log(), log, "nothing recorded with writes off");
 }
@@ -131,8 +131,8 @@ fn the_style_commands_replies_read_as_their_types() {
     let placed = c.exec("place", json!({"symbol": "coil", "at": [100, 100]}));
     let (k, rep) = (placed["device"].as_str().unwrap().to_string(), placed["representation"].as_str().unwrap().to_string());
 
-    let iec: StandardReply = as_reply(c.exec("standard", json!({})));
-    assert!(matches!(iec, StandardReply::Read(StandardInfo::Iec { .. })), "{iec:?}");
+    let picked: StandardReply = as_reply(c.exec("standard", json!({})));
+    assert!(matches!(picked, StandardReply::Read(StandardInfo::Picked { .. })), "{picked:?}");
     let made: StandardReply = as_reply(c.exec("standard", json!({"new": "House"})));
     assert!(matches!(&made, StandardReply::Changed { changed: true, standard: StandardInfo::Own { .. }, .. }), "{made:?}");
     let own: StandardReply = as_reply(c.exec("standard", json!({})));

@@ -1,0 +1,28 @@
+# Generator, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slgenerator"
+number = 0x6c4
+version = 1
+name = "Generator, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "generator"]
+group = "supplies"
+letter = "G"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-P", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 4.5] },
+  { text = "G", at = [0, -0.2], height = 2.963, halign = "center" },
+  { text = "3~", at = [0, -3.4], height = 1.63, halign = "center" },
+  { line = [0, -4.5, 0, -10] },
+]

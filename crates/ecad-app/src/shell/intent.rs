@@ -131,7 +131,7 @@ impl App {
         self.shell.tools.intent_text.clone()
     }
 
-    /// Draw the intent line at the top of the shown page (Draw only), while a tool prompts or a refusal or note waits.
+    /// Draw the intent line at the top of the drawing shown, while a tool prompts or a refusal or note waits.
     pub(crate) fn intent_frame(&mut self, ui: &mut egui::Ui) {
         self.track_tool_messages();
         self.take_core_apart();
@@ -143,15 +143,14 @@ impl App {
         if let Some(left) = self.shell.tools.intent.expire(now) {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
         }
-        let rect = match (self.shell.page_rect, self.shell.state.workspace) {
-            (Some(r), w) if w.shows_page(self.shell.state.tab()) => self.shell.slots.map_or(r, |s| s.clear_of_ribbon(r)),
-            _ => {
-                self.shell.tools.intent_text.clear();
-                return;
-            }
+        let (Some(rect), Some(canvas)) = (self.drawing_rect(), self.canvas_shown()) else {
+            self.shell.tools.intent_text.clear();
+            return;
         };
+        let prompt = canvas.session.current_prompt();
+        let (writes_words, takes_back) = (canvas.canvas.words.is_some(), canvas.session.escape_takes_back());
+        let rect = self.shell.slots.map_or(rect, |s| s.clear_of_ribbon(rect));
         let (parts, sentence) = self.intent_parts(ui.ctx());
-        let prompt = self.cad.session.current_prompt();
         let card = self.shell.tools.card.rect;
         // What is given while placing is in the Device card.
         let own_options = prompt.as_ref().filter(|_| card.is_none() && self.placing_step() == crate::shell::placing::Step::Idle);
@@ -167,9 +166,9 @@ impl App {
         }
         let note = self.shell.tools.intent.note.clone();
         let (icon, title) = self.intent_title();
-        let esc = if self.cad.canvas.words.is_some() {
+        let esc = if writes_words {
             tr!("shell.intent.leave_the_words_out")
-        } else if self.cad.session.escape_takes_back() {
+        } else if takes_back {
             tr!("shell.intent.one_step_back")
         } else if self.moves_in_hand() {
             tr!("shell.intent.put_it_back")
@@ -268,8 +267,8 @@ impl App {
             self.shell.tools.intent.refusal = None;
             self.shell.tools.intent.note = None;
             // Dismiss ends the running tool too: nothing stays armed to place on the next click.
-            if self.cad.session.running.is_some() {
-                self.cad.session.cancel();
+            if let Some(c) = self.canvas_shown_mut().filter(|c| c.session.running.is_some()) {
+                c.session.cancel();
                 self.after_logic();
             }
         }
@@ -280,17 +279,19 @@ impl App {
 
     /// Whether what Grab, or Move on a panel layout, moves hangs on the pointer: Esc then leaves it where it was.
     fn moves_in_hand(&self) -> bool {
-        let moves = self.cad.session.running.as_ref().is_some_and(|r| matches!(r.id.as_str(), "grab" | "panelmove"));
-        moves && self.cad.session.current_prompt().is_some_and(|p| p.base.is_some())
+        let Some(session) = self.canvas_shown().map(|c| &c.session) else { return false };
+        let moves = session.running.as_ref().is_some_and(|r| matches!(r.id.as_str(), "grab" | "panelmove"));
+        moves && session.current_prompt().is_some_and(|p| p.base.is_some())
     }
 
     /// The running tool's icon and name for the intent line: the symbol being placed, or the
     /// tool's label in the action table, or the command's own name.
     pub(crate) fn intent_title(&self) -> (ecad_widgets::tokens::Icon, String) {
-        if let Some(title) = self.cad.session.running_title() {
+        let session = self.canvas_shown().map(|c| &c.session);
+        if let Some(title) = session.and_then(|s| s.running_title()) {
             return (ecad_widgets::tokens::Icon::Move, crate::text::label(title).to_string());
         }
-        let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase()).unwrap_or_default();
+        let tool = session.and_then(|s| s.running.as_ref()).map(|r| r.id.to_lowercase()).unwrap_or_default();
         let placing = &self.shell.tools.placing;
         if tool == "place" && (placing.own.is_some() || placing.symbol.is_some()) {
             let symbol = placing.symbol.map(ecad_electrical::symbols::catalogue::starter);
@@ -327,19 +328,19 @@ impl App {
 
     /// The prompt, the typed text and the sentence (empty parts at rest).
     fn intent_parts(&mut self, ctx: &egui::Context) -> (Vec<String>, Option<String>) {
-        let Some(prompt) = self.cad.session.current_prompt() else {
+        let Some((prompt, canvas)) = self.canvas_shown().and_then(|c| Some((c.session.current_prompt()?, c))) else {
             self.shell.tools.intent.cache = None;
             return (Vec::new(), None);
         };
-        let tool = self.cad.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
+        let tool = canvas.session.running.as_ref().map(|r| r.id.clone()).unwrap_or_default();
         // The prompt in the language shown when a message carries it; its keywords are answered in English.
         let message = prompt.message.trim().trim_end_matches(':');
-        let asked = match self.cad.canvas.words {
+        let asked = match canvas.canvas.words {
             Some(_) => tr!("shell.intent.type_the_words"),
             None => crate::text::label(message),
         };
         let mut parts = vec![format!("{}:", tool.to_uppercase()), crate::shell::tool_card::question(asked)];
-        let typed = self.cad.cmd.buffer.trim().to_string();
+        let typed = canvas.cmd.buffer.trim().to_string();
         if !typed.is_empty() {
             parts.push(format!("› {typed}"));
         }
