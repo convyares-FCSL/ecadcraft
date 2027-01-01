@@ -1,7 +1,7 @@
 # Quick start
 
 Make a project, place a coil and a push button, and wire them. ECAD keeps the devices, wires, cables, terminal strips and reports in step
-with what you draw. No ECAD yet? See [Install and run](#install-and-run).
+with what you draw. No ECAD yet? See [Install from a file](#install-from-a-file) or [Install and run](#install-and-run).
 
 ## Open a project
 
@@ -82,11 +82,9 @@ A click on a panel's header opens or closes it. `]` folds the panels on the righ
 - The folder keeps the files of the last report only. The project is there as `project.zip`.
 - A security weakness goes to **Report a vulnerability**, which is private ([SECURITY.md](../../SECURITY.md)).
 
-## Install and run
+## Install from a file
 
-ECAD runs on Windows 11 and on Linux (including WSL with WSLg). Install it from a file somebody gave you, or build it from source.
-
-### From a file
+Somebody gave you a file of ECAD. No file? [Build it from source](#install-and-run).
 
 | File | What to do |
 | --- | --- |
@@ -98,7 +96,9 @@ ECAD runs on Windows 11 and on Linux (including WSL with WSLg). Install it from 
 With the `.msi` and the `.deb`, and after `--install`, a double-click on a project opens it. Your projects and settings stay when ECAD is taken away.
 The files are not signed yet, so Windows may say **Windows protected your PC**: press **More info**, then **Run anyway**.
 
-### From source
+## Install and run
+
+ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source, or [install it from a file](#install-from-a-file).
 
 1. Install Git, Rust 1.95 or later from <https://rustup.rs>, and a C toolchain. On Windows that is the Visual Studio Build Tools with the
    "Desktop development with C++" workload; open a new PowerShell window afterwards. On Linux it is `build-essential`, `pkg-config` and
