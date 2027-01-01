@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A kind given for the device comes before one given for a symbol it is drawn with, and either before what the drawing says.
 //! - Contacts and poles that are not given are those drawn with built-in symbols. They move as the kind has it: those of a timer after its
-//!   time, those of an overload relay when it trips.
+//!   time, unless it is drawn with a timer's symbols, which say it themselves; those of an overload relay when it trips.
 //! - A figure that is not given is the one typed on the device.
 //! - A further function is a part of its own, called by its points. A contact that is drawn is of the first one, unless a further one has its
 //!   points; a figure that is typed is of a further one only when it is typed for just that: the voltage of a lamp, on a device stored as one.
@@ -213,7 +213,7 @@ impl<'s> Drawn<'s, '_> {
                 ways.retain(|w| !w.ends.iter().all(|p| of_others.contains(p)));
             }
             if stored && i == 0 {
-                let more = self.contacts(moves_of(function.is).1, &mut unknown);
+                let more = self.contacts(self.contacts_move(function.is), &mut unknown);
                 let is_new = |w: &Way| !w.ends.iter().all(|p| of_others.contains(p)) && !ways.iter().any(|own| own.ends == w.ends);
                 let more: Vec<Way> = more.into_iter().filter(is_new).collect();
                 ways.extend(more);
@@ -283,12 +283,22 @@ impl<'s> Drawn<'s, '_> {
         if wrong.is_empty() { Ok(at) } else { Err(wrong) }
     }
 
+    /// When its contacts move that say nothing of it. A timer that is drawn as one has symbols for its delayed contacts, so the others
+    /// move with its coil; one that is drawn as a relay has no others, so all move after its time.
+    fn contacts_move(&self, is: FunctionKind) -> Moves {
+        let is_drawn_timer = || {
+            let says = |s: &Symbol<'_>| s.says.is_some_and(|x| x.behaviour.main.kind == Some(FunctionKind::Timer));
+            self.symbols.iter().any(says) || self.poles.iter().any(|p| p.moves == WayMoves::AfterItsTime)
+        };
+        if is == FunctionKind::Timer && is_drawn_timer() { Moves::WithDevice } else { moves_of(is).1 }
+    }
+
     fn drawn_ways(&self, is: FunctionKind, unknown: &mut Vec<Unknown>) -> Vec<Way> {
         let stored = self.main_poles();
         let poles = if stored.is_empty() { self.pairs() } else { stored };
-        let (poles_move, contacts_move) = moves_of(is);
+        let poles_move = moves_of(is).0;
         let mut ways = self.poles(poles, poles_move == Moves::Never, poles_move);
-        ways.extend(self.contacts(contacts_move, unknown));
+        ways.extend(self.contacts(self.contacts_move(is), unknown));
         ways
     }
 

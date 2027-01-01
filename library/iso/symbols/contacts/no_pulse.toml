@@ -1,0 +1,33 @@
+# NO contact, pulse
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "no_pulse"
+number = 0x619
+version = 1
+name = "NO contact, pulse"
+search = ["make", "normally open", "n/o", "timer contact", "timed contact", "passing contact", "passing make contact", "wiping contact", "impulse", "one-shot"]
+group = "contacts"
+letter = "K"
+joins = "contact that closes"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "17", at = [0, 5] },
+  { key = "18", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { line = [0, 2, -0.9, 3.2] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ moves = "after_its_time", points = ["17", "18"], pole = "no" }]

@@ -198,6 +198,13 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("psuok1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0610),
     ("psuok3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0611),
     ("psu3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0612),
+    ("coil_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0613),
+    ("coil_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0614),
+    ("no_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0615),
+    ("nc_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0616),
+    ("no_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0617),
+    ("nc_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0618),
+    ("no_pulse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0619),
 ];
 
 #[test]
@@ -246,8 +253,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18);
+    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18), and timers (7).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 7);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -388,6 +395,14 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("psuok1", 35.0, 30.0, "L/N/PE/+1/+2/-1/-2/13/14"),
     ("psuok3", 35.0, 30.0, "L1/L2/L3/PE/+1/+2/-1/-2/13/14"),
     ("psu3", 20.0, 15.0, "L1/L2/L3/PE/+/-"),
+    // Timers: as wide as the plain coil and contacts, and the mark of a delay.
+    ("coil_on_delay", 5.0, 10.0, "A1/A2"),
+    ("coil_off_delay", 5.0, 10.0, "A1/A2"),
+    ("no_on_delay", 3.0, 10.0, "17/18"),
+    ("nc_on_delay", 5.0, 10.0, "15/16"),
+    ("no_off_delay", 3.0, 10.0, "17/18"),
+    ("nc_off_delay", 5.0, 10.0, "15/16"),
+    ("no_pulse", 2.0, 10.0, "17/18"),
 ];
 
 #[test]
@@ -551,7 +566,12 @@ fn search_table() {
             "sel3",
             "safetyhead",
             "psuok1",
-            "psuok3"
+            "psuok3",
+            "no_on_delay",
+            "nc_on_delay",
+            "no_off_delay",
+            "nc_off_delay",
+            "no_pulse"
         ]
     );
     assert_eq!(
