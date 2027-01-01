@@ -166,6 +166,10 @@ impl OpcUaWay for Way {
         Box::new(OpcUaDriver::new(access, Arc::new(Kept(Arc::clone(&self.0)))))
     }
 
+    fn here(&self) -> Option<String> {
+        ecad_opcua::here()
+    }
+
     fn own_certificate(&self) -> Result<OwnCertificate, NotKept> {
         let own = self.0.identity()?;
         let der = own.certificate().ok_or_else(|| NotKept("it could not be written".to_owned()))?;

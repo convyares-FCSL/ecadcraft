@@ -69,7 +69,8 @@ impl App {
                 self.plc_link.notice = None;
             }
         }
-        if !self.plc_link.is_matching() {
+        // A command that waits for a click on the page holds the project: it is matched once that has ended.
+        if !self.plc_link.is_matching() || self.cad.session.running.is_some() {
             return;
         }
         let Some(names) = self.plc_names() else { return };
@@ -138,6 +139,7 @@ impl App {
 
     /// Stores the variables `given` to channels.
     pub(super) fn name_channels(&mut self, given: &[Given]) {
+        self.end_command();
         let list = self.read_doc(|doc| as_list(doc, given)).flatten().filter(|_| given.len() > 1);
         let refused = if let Some(text) = list {
             let params = ImportlistParams { text: Some(text), kind: Some(ListKind::Io), ..ImportlistParams::default() };

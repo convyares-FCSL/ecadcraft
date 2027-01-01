@@ -482,6 +482,7 @@ impl PanelsView {
 
     /// Read every location again.
     fn read_rows(&mut self, doc: &ecad_model::Document, heat: &dyn Fn(EnclosureId) -> Option<(f64, bool)>, number: &dyn Fn(PageId) -> String) {
+        let in_each = panel::devices_by_enclosure(doc);
         let mut rows: Vec<Row> = designations::entries(doc, designations::Aspect::Location)
             .into_iter()
             .map(|l| {
@@ -494,7 +495,7 @@ impl PanelsView {
                 row.size = format!("{} \u{d7} {} \u{d7} {}", num(enc.size.width.0), num(enc.size.height.0), num(enc.size.depth.0));
                 row.ip_rating = enc.ip_rating.map(|ip| ip.to_string()).unwrap_or_default();
                 row.placed = panel::placed(doc, e).len();
-                row.to_place = panel::to_place(doc, e).len();
+                row.to_place = in_each.get(&e).into_iter().flatten().filter(|d| panel::waits_for_place(doc, **d)).count();
                 for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e) {
                     match it.kind {
                         PanelItemKind::Rail { .. } => {

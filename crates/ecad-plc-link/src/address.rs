@@ -36,7 +36,33 @@ pub struct OpcUaAddress(String);
 /// What the address of an OPC UA server begins with.
 const OPC_UA: &str = "opc.tcp://";
 
+/// The usual port of an OPC UA server.
+pub const OPC_UA_PORT: u16 = 4840;
+
 impl OpcUaAddress {
+    /// The address a person means by `typed`: the name or the number of a computer alone is enough, and gets the beginning and the usual port. What
+    /// has the beginning already is taken as it is.
+    ///
+    /// # Errors
+    /// It is no address of an OPC UA server.
+    pub fn typed(typed: &str) -> Result<OpcUaAddress, NotAnAddress> {
+        let of = typed.trim();
+        let not = || NotAnAddress(typed.to_owned());
+        if of.contains("://") {
+            return opc_ua(of).ok_or_else(not);
+        }
+        let host = of.split(['/', ':']).next().unwrap_or_default();
+        // One that ends in a number is an IP address, so it has four of them: a NetId of TwinCAT has more, and one half typed has fewer.
+        let is_number = host.trim_end_matches('.').rsplit('.').next().is_some_and(|last| last.parse::<u64>().is_ok());
+        let is_ip = host.split('.').count() == 4 && host.split('.').all(|part| part.parse::<u8>().is_ok());
+        if is_number && !is_ip {
+            return Err(not());
+        }
+        let after = of.get(host.len()..).unwrap_or_default();
+        let port = if after.starts_with(':') { String::new() } else { format!(":{OPC_UA_PORT}") };
+        opc_ua(&format!("{OPC_UA}{host}{port}{after}")).ok_or_else(not)
+    }
+
     /// The address in full.
     pub fn url(&self) -> &str {
         &self.0
@@ -124,5 +150,30 @@ impl Approved {
     /// The address that was approved.
     pub fn address(&self) -> Address {
         self.0.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_or_number_of_a_computer_is_enough_for_an_opc_ua_server() {
+        let means = |typed: &str| OpcUaAddress::typed(typed).ok().map(|of| of.url().to_owned());
+        for (typed, url) in [
+            ("192.168.0.10", "opc.tcp://192.168.0.10:4840"),
+            (" plc-1 ", "opc.tcp://plc-1:4840"),
+            ("localhost:48010", "opc.tcp://localhost:48010"),
+            ("10.0.0.1/Server", "opc.tcp://10.0.0.1:4840/Server"),
+            ("opc.tcp://PLC:4841", "opc.tcp://plc:4841"),
+            ("opc.tcp://plc", "opc.tcp://plc"),
+        ] {
+            assert_eq!(means(typed).as_deref(), Some(url), "{typed}");
+        }
+        for typed in
+            ["", " ", "192.168", "10.0.0.1.1.1", "10.0.0.1.1.1:851", "192.168.0.300", "plc:0", "plc:x", "my plc", "me@plc", "http://plc", ":4840"]
+        {
+            assert_eq!(means(typed), None, "{typed}");
+        }
     }
 }

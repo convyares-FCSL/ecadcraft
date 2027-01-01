@@ -22,6 +22,7 @@ const AGAIN: Duration = Duration::from_millis(50);
 
 enum Came {
     Here(ThisComputer),
+    Server(Option<String>),
     Indexed(Arc<PlcNames>),
     Own(Result<OwnCertificate, NotKept>),
 }
@@ -32,6 +33,9 @@ pub(super) struct Looking {
     jobs: Jobs<Came>,
     asked_here: bool,
     pub(super) here: Option<ThisComputer>,
+    asked_server: bool,
+    /// The address of the OPC UA server that answers on this computer.
+    pub(super) server: Option<String>,
     asked_own: bool,
     /// ECADCraft's own certificate, or why there is none.
     pub(super) own: Option<Result<OwnCertificate, NotKept>>,
@@ -68,6 +72,16 @@ impl App {
         self.plc_link.looking.asked_here = self.ask_beside(move || Came::Here(way.here()));
     }
 
+    /// Asks whether an OPC UA server answers on this computer, once each time Setup shows OPC UA with no address.
+    pub(super) fn ask_server_here(&mut self, is_wanted: bool) {
+        if !is_wanted {
+            self.plc_link.looking.asked_server = false;
+            return;
+        }
+        let Some(way) = self.plc_link.opc_ua.clone().filter(|_| !self.plc_link.looking.asked_server) else { return };
+        self.plc_link.looking.asked_server = self.ask_beside(move || Came::Server(way.here()));
+    }
+
     /// Asks for ECADCraft's own certificate, once, or again where there was none.
     pub(super) fn ask_own_certificate(&mut self) {
         let looking = &self.plc_link.looking;
@@ -99,6 +113,7 @@ impl App {
         for (_, came) in looking.jobs.take_any() {
             match came {
                 Ok(Came::Here(here)) => looking.here = Some(here),
+                Ok(Came::Server(server)) => looking.server = server,
                 Ok(Came::Own(own)) => looking.own = Some(own),
                 // One that was made for a list that is not wanted any more is dropped.
                 Ok(Came::Indexed(names)) if looking.indexed.as_ref().is_some_and(|of| Arc::ptr_eq(of, names.list())) => {

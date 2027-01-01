@@ -56,11 +56,13 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
         | Effect::Page { .. }
         | Effect::Folder { .. }
-        | Effect::Definition { .. }
+        | Effect::Definition { before: Some(_), after: Some(_), .. }
         | Effect::Settings { .. }
         | Effect::Standard { .. }
         | Effect::Designation { .. }
         | Effect::Project { .. } => true,
+        // One that comes or goes is of no device but those that come, go or change with it.
+        Effect::Definition { .. } => false,
         Effect::Style { catalogue, .. } => {
             !matches!(catalogue, ecad_model::StyleCatalogue::Wire | ecad_model::StyleCatalogue::Cable | ecad_model::StyleCatalogue::Gland)
         }
