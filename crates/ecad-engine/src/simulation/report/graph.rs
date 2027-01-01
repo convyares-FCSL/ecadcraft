@@ -7,7 +7,7 @@ use ecad_simulation::printed::{counted, measured_time, plain, strong};
 use ecad_simulation::record::Shown;
 use ecad_simulation::script::Measure;
 
-use super::sheets::{FRAME, RULE, Sheets, TRACE};
+use super::sheets::Sheets;
 use super::test::TestPages;
 use crate::simulation::beside::{KeptGraph, KeptRow};
 use crate::simulation::graph::{height, mark_every, range, seconds, trace};
@@ -127,17 +127,17 @@ impl TestPages<'_, '_> {
                 let fine = (to - from) * FINE;
                 for line in trace(&row.changes(), [0, until], end, fine) {
                     let place = |p: &[f64; 2]| [from + p[0] / FINE, low_at + height(p[1], range) * (high_at - low_at)];
-                    self.on.line(&line.iter().map(place).collect::<Vec<_>>(), TRACE);
+                    self.on.line(&line.iter().map(place).collect::<Vec<_>>(), self.on.weights.thick);
                 }
             } else {
                 self.on.text([from, middle], &small, lang.say("not known"), HAlign::Left);
             }
             self.on.y -= high;
         }
-        self.on.rule([from, low], [to, low], RULE);
+        self.on.rule([from, low], [to, low], self.on.weights.fine);
         if let Some((step, ms)) = failed {
             let x = across(ms.min(until));
-            self.on.dashes(x, [low, top], FRAME);
+            self.on.dashes(x, [low, top], self.on.weights.thin);
             let words = lang.said(&Sentence::new("step {n}").with("n", step));
             let type_ = self.on.body.strong.clone();
             let mark = type_.draw.mm * 1.4;

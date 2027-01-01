@@ -241,7 +241,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) ->
                     &o.rows.plc,
                     &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)),
                     per,
-                    crate::plc::testsheet::signed_by(doc).len(),
+                    crate::plc::testsheet::signatures_height(doc),
                 )
                 .len()
                 .max(1)

@@ -34,6 +34,14 @@ pub static MISSING_BOX_INSET: Entry = entry("print.missing_box_inset", "Missing 
 /// How far under its coil's lower connection point (or another head's) a contact table's heading starts.
 pub static CONTACT_TABLE_GAP: Entry = entry("print.contact_table_gap", "Contact table below its coil", Kind::Length { min: 0.0, max: 100.0 });
 
+/// How high a row of a contact table is, at least: one whose symbol needs more takes more.
+pub(crate) static CONTACT_TABLE_ROW_HEIGHT: Entry =
+    entry("print.contact_table_row_height", "Row height of a contact table", Kind::Length { min: 3.0, max: 5.0 });
+
+/// The room between the power contacts of a contact table and the auxiliary ones.
+pub(crate) static CONTACT_TABLE_GROUP_GAP: Entry =
+    entry("print.contact_table_group_gap", "Room between power and auxiliary contacts", Kind::Length { min: 0.0, max: 5.0 });
+
 /// Whether contact tables print their device's description beside each contact (a switching device may say otherwise).
 pub static CONTACT_TABLE_DESCRIPTIONS: Entry = entry(
     "print.contact_table_descriptions",
@@ -66,8 +74,16 @@ pub static DRAFT: Entry = in_publish("print.draft", "Watermark on pages not rele
 /// What the watermark says.
 pub static DRAFT_TEXT: Entry = in_publish("print.draft_text", "Watermark text", Kind::Text { max_chars: 40 });
 
+/// The height of the watermark, as a share of the shorter side of the frame. Long words are smaller, to stay within the frame.
+pub static DRAFT_HEIGHT: Entry = entry("print.draft_height", "Height of the watermark (share of the page)", Kind::Number { min: 0.05, max: 0.5 });
+
 /// Whether every page says in its foot which day it was printed.
 pub static PRINT_DATE: Entry = in_publish("print.date", "Print date in the footer", Kind::Flag);
+
+/// The project's [`DRAFT_HEIGHT`].
+pub fn draft_height(doc: &ecad_model::Document) -> f64 {
+    super::number(doc, &DRAFT_HEIGHT)
+}
 
 /// What is set in Release, Publish and nowhere in Settings.
 pub static IN_PUBLISH: &[&Entry] = &[&DRAFT, &DRAFT_TEXT, &PRINT_DATE];
@@ -360,6 +376,18 @@ pub static REVISION_ORDER: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+/// How long the arcs of a cloud drawn round a change are, about: a whole number of them goes along each side.
+pub(crate) static CLOUD_ARC: Entry = Entry {
+    key: "revisions.cloud_arc",
+    label: "Size of a cloud's arcs",
+    group: "Revisions",
+
+    kind: Kind::Length { min: 2.5, max: 6.5 },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: SP,
+    project: ProjectSource::Property,
+};
+
 /// The project's [`REVISION_ORDER`].
 pub fn revision_order(doc: &ecad_model::Document) -> RevisionOrder {
     ecad_model::registry::resolve(doc, &REVISION_ORDER, ecad_model::registry::Scope::project()).choice().unwrap_or_default()
@@ -377,16 +405,20 @@ pub static ENTRIES: &[&Entry] = &[
     &REVISION_CUSTOM_WIDTH,
     &REVISION_PENDING,
     &REVISION_ORDER,
+    &CLOUD_ARC,
     &DATE_FORMAT,
     &crate::language::LANGUAGE,
     &MISSING_BOX_INSET,
     &CONTACT_TABLE_GAP,
+    &CONTACT_TABLE_ROW_HEIGHT,
+    &CONTACT_TABLE_GROUP_GAP,
     &CONTACT_TABLE_DESCRIPTIONS,
     &CONTACT_TABLE_ROWS,
     &COLOUR,
     &SHEETS_PER_FILE,
     &DRAFT,
     &DRAFT_TEXT,
+    &DRAFT_HEIGHT,
     &PRINT_DATE,
     &CURRENT_CLOUDS,
 ];

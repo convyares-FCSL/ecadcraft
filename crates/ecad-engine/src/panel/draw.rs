@@ -69,16 +69,9 @@ use super::views::{Seat, Views};
 use crate::convert::{fill_to, kind_for_primitive};
 use crate::styles::draw::{DrawApply, DrawStyles, width_in};
 
+use ecad_electrical::defaults::lines::Stroke;
 pub use ecad_electrical::panel::{LABEL_LAYER, LAYER};
 
-/// `ecad.panel.face`: the outlines of the views, `ecad.wire-weight`.
-pub const FACE_WEIGHT: u16 = 25;
-/// `ecad.panel.footprint`: footprint outlines, medium.
-pub const FOOTPRINT_WEIGHT: u16 = 35;
-/// Rails, trunking, dimensions and centre crosses: thin.
-pub const THIN_WEIGHT: u16 = 13;
-/// `ecad.panel.trunking`: the hatch pitch, paper millimetres.
-pub const HATCH_PITCH: f64 = 10.0;
 pub use ecad_electrical::panel::layout::{CAPTION_OFFSET, OVERALL_OFFSET, TICK};
 /// The turn of a text along an upright line, radians: read from the right of the page.
 pub(super) const UPWARDS: f64 = std::f64::consts::FRAC_PI_2;
@@ -141,8 +134,7 @@ pub enum Tone {
 pub struct PanelPart {
     pub of: PanelObject,
     pub kind: EntityKind,
-    /// Hundredths of a millimetre.
-    pub weight: u16,
+    pub weight: Stroke,
     pub linetype: &'static str,
     pub tone: Tone,
     /// A text's kind, whose style it takes.
@@ -173,22 +165,22 @@ impl Pen<'_> {
         self.l.view_to_page(self.on, p)
     }
 
-    fn push(&mut self, kind: EntityKind, weight: u16, linetype: &'static str, tone: Tone, text: Option<TextKind>) {
+    fn push(&mut self, kind: EntityKind, weight: Stroke, linetype: &'static str, tone: Tone, text: Option<TextKind>) {
         self.out.push(PanelPart { of: self.of, kind, weight, linetype, tone, text });
     }
 
-    pub(super) fn line(&mut self, a: FacePt, b: FacePt, weight: u16, linetype: &'static str, tone: Tone) {
+    pub(super) fn line(&mut self, a: FacePt, b: FacePt, weight: Stroke, linetype: &'static str, tone: Tone) {
         let (Some(a), Some(b)) = (self.pt(a), self.pt(b)) else { return };
         self.push(kind_for_primitive(&Primitive::Line { a, b }), weight, linetype, tone, None);
     }
 
-    pub(super) fn rect(&mut self, r: &Rect, weight: u16, linetype: &'static str, tone: Tone) {
+    pub(super) fn rect(&mut self, r: &Rect, weight: Stroke, linetype: &'static str, tone: Tone) {
         let corners = [FacePt::new(r.x0, r.y0), FacePt::new(r.x1, r.y0), FacePt::new(r.x1, r.y1), FacePt::new(r.x0, r.y1)];
         self.closed(corners.into_iter(), weight, linetype, tone);
     }
 
     /// The closed path through `corners`.
-    pub(super) fn closed(&mut self, corners: impl Iterator<Item = FacePt>, weight: u16, linetype: &'static str, tone: Tone) {
+    pub(super) fn closed(&mut self, corners: impl Iterator<Item = FacePt>, weight: Stroke, linetype: &'static str, tone: Tone) {
         let Some(vertices) = corners.map(|c| self.pt(c)).collect::<Option<Vec<Pt>>>() else { return };
         self.push(
             kind_for_primitive(&Primitive::Polyline { vertices, closed: true, bulges: ecad_model::Bulges::STRAIGHT }),
@@ -213,12 +205,12 @@ impl Pen<'_> {
         let Some((lo, hi)) = self.l.view_box(self.on, r) else { return };
         let corners = [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)].map(|(x, y)| Vec2::new(x, y));
         let area = Wipeout { line: false, ..Wipeout::new(corners.to_vec()) };
-        self.push(EntityKind::Wipeout(area), THIN_WEIGHT, CONTINUOUS, Tone::Ink, None);
+        self.push(EntityKind::Wipeout(area), Stroke::Fine, CONTINUOUS, Tone::Ink, None);
     }
 
     /// The picture `view` with its middle at `at`: its outline `weight` thick, blank inside when it `covers` what is behind
     /// it, and with `lines` the lines seen on it.
-    fn picture(&mut self, view: &PartView, at: FacePt, turn: QuarterTurn, weight: u16, covers: bool, lines: bool) {
+    fn picture(&mut self, view: &PartView, at: FacePt, turn: QuarterTurn, weight: Stroke, covers: bool, lines: bool) {
         let mirrored = self.on == View::Face(Face::DoorInside) && matches!(self.of, PanelObject::Face(..));
         let Some(at) = self.pt(at) else { return };
         self.seated(&Seat { view, at, turn, mirrored, unit: self.l.face(0.01) }, weight, covers, lines);
@@ -227,25 +219,25 @@ impl Pen<'_> {
     /// A device's outline from the side, `mirrored` or as it is, with its middle at `at`; blank inside when it `covers` what is behind it.
     pub(super) fn side(&mut self, view: &PartView, at: FacePt, mirrored: bool, covers: bool) {
         let Some(at) = self.pt(at) else { return };
-        self.seated(&Seat { view, at, turn: QuarterTurn::R0, mirrored, unit: self.l.face(0.01) }, FOOTPRINT_WEIGHT, covers, false);
+        self.seated(&Seat { view, at, turn: QuarterTurn::R0, mirrored, unit: self.l.face(0.01) }, Stroke::Medium, covers, false);
     }
 
-    fn seated(&mut self, seat: &Seat<'_>, weight: u16, covers: bool, lines: bool) {
+    fn seated(&mut self, seat: &Seat<'_>, weight: Stroke, covers: bool, lines: bool) {
         let areas: Vec<Wipeout> = seat.areas().collect();
         if covers {
             for a in &areas {
-                self.push(EntityKind::Wipeout(a.clone()), THIN_WEIGHT, CONTINUOUS, Tone::Ink, None);
+                self.push(EntityKind::Wipeout(a.clone()), Stroke::Fine, CONTINUOUS, Tone::Ink, None);
             }
         }
         for kind in seat.lines().filter(|_| lines) {
-            self.push(kind, THIN_WEIGHT, CONTINUOUS, Tone::Ink, None);
+            self.push(kind, Stroke::Fine, CONTINUOUS, Tone::Ink, None);
         }
         for o in areas.iter().flat_map(Wipeout::outlines) {
             self.push(o.line(), weight, CONTINUOUS, Tone::Ink, None);
         }
     }
 
-    pub(super) fn circle(&mut self, c: FacePt, diameter: f64, weight: u16, linetype: &'static str, tone: Tone) {
+    pub(super) fn circle(&mut self, c: FacePt, diameter: f64, weight: Stroke, linetype: &'static str, tone: Tone) {
         let Some(center) = self.pt(c) else { return };
         self.push(kind_for_primitive(&Primitive::Circle { center, radius: self.l.face(diameter / 2.0) }), weight, linetype, tone, None);
     }
@@ -284,7 +276,7 @@ impl Pen<'_> {
             backwards: false,
             upside_down: false,
         };
-        self.push(EntityKind::Text(t), THIN_WEIGHT, CONTINUOUS, tone, Some(kind));
+        self.push(EntityKind::Text(t), Stroke::Fine, CONTINUOUS, tone, Some(kind));
     }
 
     /// How wide `value` prints at its own size, page units.
@@ -306,10 +298,10 @@ impl Pen<'_> {
             Axis::Horizontal => {
                 let y = a.y.0 + offset;
                 for p in [a, b] {
-                    self.line(p, FacePt::new(p.x.0, y + sign * tick), THIN_WEIGHT, CONTINUOUS, tone);
-                    self.line(FacePt::new(p.x.0 - tick, y - tick), FacePt::new(p.x.0 + tick, y + tick), THIN_WEIGHT, CONTINUOUS, tone);
+                    self.line(p, FacePt::new(p.x.0, y + sign * tick), Stroke::Fine, CONTINUOUS, tone);
+                    self.line(FacePt::new(p.x.0 - tick, y - tick), FacePt::new(p.x.0 + tick, y + tick), Stroke::Fine, CONTINUOUS, tone);
                 }
-                self.line(FacePt::new(a.x.0, y), FacePt::new(b.x.0, y), THIN_WEIGHT, CONTINUOUS, tone);
+                self.line(FacePt::new(a.x.0, y), FacePt::new(b.x.0, y), Stroke::Fine, CONTINUOUS, tone);
                 let text = text.map_or_else(|| dimension_text((b.x.0 - a.x.0).abs()), str::to_string);
                 let mid = FacePt::new((a.x.0 + b.x.0) / 2.0, y + self.on_face(0.8));
                 self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, 0.0, tone, None);
@@ -317,10 +309,10 @@ impl Pen<'_> {
             Axis::Vertical => {
                 let x = a.x.0 + offset;
                 for p in [a, b] {
-                    self.line(p, FacePt::new(x + sign * tick, p.y.0), THIN_WEIGHT, CONTINUOUS, tone);
-                    self.line(FacePt::new(x - tick, p.y.0 - tick), FacePt::new(x + tick, p.y.0 + tick), THIN_WEIGHT, CONTINUOUS, tone);
+                    self.line(p, FacePt::new(x + sign * tick, p.y.0), Stroke::Fine, CONTINUOUS, tone);
+                    self.line(FacePt::new(x - tick, p.y.0 - tick), FacePt::new(x + tick, p.y.0 + tick), Stroke::Fine, CONTINUOUS, tone);
                 }
-                self.line(FacePt::new(x, a.y.0), FacePt::new(x, b.y.0), THIN_WEIGHT, CONTINUOUS, tone);
+                self.line(FacePt::new(x, a.y.0), FacePt::new(x, b.y.0), Stroke::Fine, CONTINUOUS, tone);
                 let text = text.map_or_else(|| dimension_text((b.y.0 - a.y.0).abs()), str::to_string);
                 let mid = FacePt::new(x - self.on_face(0.8), (a.y.0 + b.y.0) / 2.0);
                 self.text(mid, &text, TextKind::Description, HAlign::Center, VAlign::Bottom, UPWARDS, tone, None);
@@ -330,7 +322,7 @@ impl Pen<'_> {
 
     /// The 45° hatch of `r` at the hatch pitch.
     pub(super) fn hatch(&mut self, r: &Rect) {
-        let s = self.on_face(HATCH_PITCH);
+        let s = self.on_face(self.draw.hatch_gap);
         if s <= 0.0 || !s.is_finite() {
             return;
         }
@@ -341,7 +333,7 @@ impl Pen<'_> {
             let c = k * s;
             let (x_lo, x_hi) = (r.x0.max(r.y0 - c), r.x1.min(r.y1 - c));
             if x_hi - x_lo > 1e-9 {
-                self.line(FacePt::new(x_lo, x_lo + c), FacePt::new(x_hi, x_hi + c), THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+                self.line(FacePt::new(x_lo, x_lo + c), FacePt::new(x_hi, x_hi + c), Stroke::Fine, CONTINUOUS, Tone::Ink2);
             }
             k += 1.0;
         }
@@ -355,8 +347,8 @@ impl Pen<'_> {
     /// The edge of a hole of `shape` centred on `at`.
     fn edge(&mut self, at: FacePt, shape: &CutOutShape, linetype: &'static str) {
         match shape {
-            CutOutShape::Rect { .. } => self.rect(&Rect::centred(at, shape.extent()), FACE_WEIGHT, linetype, Tone::Ink),
-            CutOutShape::Round { diameter } => self.circle(at, diameter.0, FACE_WEIGHT, linetype, Tone::Ink),
+            CutOutShape::Rect { .. } => self.rect(&Rect::centred(at, shape.extent()), Stroke::Thin, linetype, Tone::Ink),
+            CutOutShape::Round { diameter } => self.circle(at, diameter.0, Stroke::Thin, linetype, Tone::Ink),
         }
     }
 
@@ -370,8 +362,8 @@ impl Pen<'_> {
         self.edge(at, shape, linetype);
         let e = shape.extent();
         let (dx, dy) = (e.width.0 / 2.0 + self.on_face(TICK), e.height.0 / 2.0 + self.on_face(TICK));
-        self.line(FacePt::new(at.x.0 - dx, at.y.0), FacePt::new(at.x.0 + dx, at.y.0), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
-        self.line(FacePt::new(at.x.0, at.y.0 - dy), FacePt::new(at.x.0, at.y.0 + dy), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+        self.line(FacePt::new(at.x.0 - dx, at.y.0), FacePt::new(at.x.0 + dx, at.y.0), Stroke::Fine, CONTINUOUS, Tone::Ink);
+        self.line(FacePt::new(at.x.0, at.y.0 - dy), FacePt::new(at.x.0, at.y.0 + dy), Stroke::Fine, CONTINUOUS, Tone::Ink);
     }
 
     /// A busbar along its devices, holding `lines` where they fit across it ([`BarWords::inside`]).
@@ -382,7 +374,7 @@ impl Pen<'_> {
             Axis::Vertical => (UPWARDS, bar.height()),
         };
         let (linetype, tone) = if span.unsized_bar { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
-        self.rect(&bar, FOOTPRINT_WEIGHT, linetype, tone);
+        self.rect(&bar, Stroke::Medium, linetype, tone);
         let c = bar.centre();
         let room = Some(along * 0.95);
         let up = |by: f64| match span.axis {
@@ -561,11 +553,11 @@ pub(crate) fn drawn_on_page(
         let first = out.len();
         let mut pen = Pen { l: &l, draw, on: View::Face(f.place.face), of: PanelObject::Footprint(f.rep), out: &mut out };
         match &d.picture {
-            Some(view) => pen.picture(view, f.place.at, f.place.turn, FOOTPRINT_WEIGHT, true, detail),
+            Some(view) => pen.picture(view, f.place.at, f.place.turn, Stroke::Medium, true, detail),
             None => {
                 let (linetype, tone) = if d.placeholder { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
                 pen.blank(&d.area);
-                pen.rect(&d.area, FOOTPRINT_WEIGHT, linetype, tone);
+                pen.rect(&d.area, Stroke::Medium, linetype, tone);
             }
         }
         // The hole of a device through a door or wall lies under it: its dashes show through.
@@ -868,8 +860,8 @@ pub(super) fn faces(
         let mut pen = Pen { l, draw, on: View::Face(face), of: PanelObject::Face(e, face), out };
         let (w, h) = (s.width.0, s.height.0);
         match views.of_face(enc, face) {
-            Ok(Some(view)) => pen.picture(view, FacePt::new(w / 2.0, h / 2.0), QuarterTurn::R0, FACE_WEIGHT, false, detail),
-            _ => pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: w, y1: h }, FACE_WEIGHT, CONTINUOUS, Tone::Ink),
+            Ok(Some(view)) => pen.picture(view, FacePt::new(w / 2.0, h / 2.0), QuarterTurn::R0, Stroke::Thin, false, detail),
+            _ => pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: w, y1: h }, Stroke::Thin, CONTINUOUS, Tone::Ink),
         }
         if whole.is_none() {
             continue;
@@ -1076,7 +1068,7 @@ impl Words {
         }
         if self.ring {
             let radius = self.diameter(draw) / 2.0;
-            pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), THIN_WEIGHT, CONTINUOUS, *tone, None);
+            pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), Stroke::Fine, CONTINUOUS, *tone, None);
         }
         let end = Pt::new(c.x.clamp(to.0.x, to.1.x), c.y.clamp(to.0.y, to.1.y));
         // To the middle of the side it stands off, as an automatic one goes, when it stands within that side.
@@ -1215,7 +1207,7 @@ pub(super) fn beside(
                 let to = end;
                 let long = c.dist(to).max(radius);
                 let from = Pt::new(c.x + (to.x - c.x) * radius / long, c.y + (to.y - c.y) * radius / long);
-                pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), THIN_WEIGHT, CONTINUOUS, *tone, None);
+                pen.push(kind_for_primitive(&Primitive::Circle { center: c, radius }), Stroke::Fine, CONTINUOUS, *tone, None);
                 pen.text_at(c, value, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
                 page_line(out, w.of, from, to);
                 leaders.push((from, to));
@@ -1238,7 +1230,7 @@ fn fitted_plates(doc: &Document, e: EnclosureId, enc: &Enclosure, l: &FaceLayout
     for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == e && it.is_fitted_plate()) {
         for (face, r) in plate_views(enc, it).into_iter().filter(|(f, _)| l.has(*f)) {
             let mut pen = Pen { l, draw, on: View::Face(face), of: PanelObject::Item(*id), out: &mut *out };
-            pen.rect(&r, FACE_WEIGHT, if face == it.face { CONTINUOUS } else { DASHED }, Tone::Ink);
+            pen.rect(&r, Stroke::Thin, if face == it.face { CONTINUOUS } else { DASHED }, Tone::Ink);
         }
     }
 }
@@ -1250,15 +1242,15 @@ pub(super) fn item(doc: &Document, enc: &Enclosure, it: &ecad_model::PanelItem, 
     match kind {
         PanelItemKind::Rail { from, .. } => {
             let Some(r) = item_rect(kind) else { return };
-            pen.rect(&r, THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+            pen.rect(&r, Stroke::Fine, CONTINUOUS, Tone::Ink2);
             if let Some(e) = item_point(kind, ItemPoint::End) {
-                pen.line(*from, e, THIN_WEIGHT, DASHDOT, Tone::Ink2);
+                pen.line(*from, e, Stroke::Fine, DASHDOT, Tone::Ink2);
             }
         }
         PanelItemKind::Trunking { .. } => {
             let Some(r) = item_rect(kind) else { return };
             pen.blank(&r);
-            let edge = |pen: &mut Pen<'_>| pen.rect(&r, THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+            let edge = |pen: &mut Pen<'_>| pen.rect(&r, Stroke::Fine, CONTINUOUS, Tone::Ink2);
             match look.fill {
                 ItemFill::Own(fill) => pen.filled(fill, edge),
                 ItemFill::Usual => {
@@ -1323,7 +1315,7 @@ pub(super) fn page_text(out: &mut Vec<PanelPart>, draw: &DrawStyles, of: PanelOb
         backwards: false,
         upside_down: false,
     };
-    out.push(PanelPart { of, kind: EntityKind::Text(t), weight: THIN_WEIGHT, linetype: CONTINUOUS, tone: Tone::Ink, text: Some(kind) });
+    out.push(PanelPart { of, kind: EntityKind::Text(t), weight: Stroke::Fine, linetype: CONTINUOUS, tone: Tone::Ink, text: Some(kind) });
 }
 
 fn page_line(out: &mut Vec<PanelPart>, of: PanelObject, a: Pt, b: Pt) {
@@ -1331,7 +1323,7 @@ fn page_line(out: &mut Vec<PanelPart>, of: PanelObject, a: Pt, b: Pt) {
 }
 
 pub(super) fn line_part(of: PanelObject, a: Pt, b: Pt) -> PanelPart {
-    PanelPart { of, kind: kind_for_primitive(&Primitive::Line { a, b }), weight: THIN_WEIGHT, linetype: CONTINUOUS, tone: Tone::Ink, text: None }
+    PanelPart { of, kind: kind_for_primitive(&Primitive::Line { a, b }), weight: Stroke::Fine, linetype: CONTINUOUS, tone: Tone::Ink, text: None }
 }
 
 /// The ends of a label's line; `None` for its circle and text.
@@ -1634,7 +1626,7 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
             for (n, label) in row {
                 let along = step * (f64::from(*n) + 0.5);
                 let inwards = inwards + inset(edge, along);
-                pen.circle(at(along, inwards), d, THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+                pen.circle(at(along, inwards), d, Stroke::Fine, CONTINUOUS, Tone::Ink);
                 let (h, v, room) = match () {
                     () if dx > 0.5 => (HAlign::Left, VAlign::Middle, across / 2.0 - inwards - d),
                     () if dx < -0.5 => (HAlign::Right, VAlign::Middle, across / 2.0 - inwards - d),
@@ -1662,7 +1654,7 @@ fn strip_front(doc: &Document, f: &Footprint, size: Size2, picture: bool, pen: &
         for (i, label) in labels.iter().enumerate() {
             let x = r.x0 + step * (i as f64 + 0.5);
             if !picture {
-                pen.circle(FacePt::new(x, y), d, THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+                pen.circle(FacePt::new(x, y), d, Stroke::Fine, CONTINUOUS, Tone::Ink);
             }
             let ty = if v == VAlign::Top { y - d } else { y + d };
             pen.text(FacePt::new(x, ty), label, TextKind::PointLabel, HAlign::Center, v, 0.0, Tone::Ink, Some(step * 0.95));
@@ -1698,7 +1690,7 @@ pub(crate) fn entities(
             continue;
         }
         if look.as_ref().is_none_or(|(p, _)| (p.weight, p.linetype, p.tone) != (part.weight, part.linetype, part.tone)) {
-            look = Some((part, common(part, sheet)));
+            look = Some((part, common(draw, part, sheet)));
         }
         let Some((_, common)) = &look else { continue };
         let was = was.filter(|e| e.kind == part.kind && e.common == *common).cloned();
@@ -1707,7 +1699,7 @@ pub(crate) fn entities(
 }
 
 /// How `part` is drawn, in the colours of `sheet`.
-fn common(part: &PanelPart, sheet: &ecad_model::palette::Sheet) -> Common {
+fn common(draw: &DrawStyles, part: &PanelPart, sheet: &ecad_model::palette::Sheet) -> Common {
     let color = match part.tone {
         Tone::Ink => Color::ByLayer,
         Tone::Ink2 => Color::True(crate::cables::draw::rgb(sheet.color(ecad_model::palette::Meaning::Ink2))),
@@ -1718,14 +1710,14 @@ fn common(part: &PanelPart, sheet: &ecad_model::palette::Sheet) -> Common {
         layer: if matches!(part.of, PanelObject::Label(_)) { LABEL_LAYER } else { LAYER }.into(),
         color,
         linetype: part.linetype.into(),
-        lineweight: Lineweight::Mm100(part.weight),
+        lineweight: Lineweight::Mm100(draw.lines.get(part.weight)),
         ..Common::default()
     }
 }
 
 /// The entity of `part` with `handle`, in the colours of `sheet`.
 pub(crate) fn entity(draw: &DrawStyles, part: &PanelPart, handle: Handle, sheet: &ecad_model::palette::Sheet) -> Entity {
-    drawn_as(draw, part, handle, common(part, sheet))
+    drawn_as(draw, part, handle, common(draw, part, sheet))
 }
 
 /// The entity of `part` with `handle`, drawn as `common` says.

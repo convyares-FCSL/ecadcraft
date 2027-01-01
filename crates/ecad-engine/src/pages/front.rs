@@ -43,7 +43,7 @@ fn outline(d: &mut Draw, r: R, aci: u8, caption: &str, draw: TextDraw) {
             let s1 = ((i as f64 * (dash + gap) + dash) / len).min(1.0);
             let p = |s: f64| (a.0 + (z.0 - a.0) * s, a.1 + (z.1 - a.1) * s);
             let kind = kind_for_primitive(&Primitive::Line { a: d.p(p(s0).0, p(s0).1), b: d.p(p(s1).0, p(s1).1) });
-            d.out.push(Part::new(kind, Some(ecad_electrical::pages::frames::THIN_WEIGHT), Some(aci), OVERLAY));
+            d.out.push(Part::new(kind, Some(d.thin), Some(aci), OVERLAY));
         }
     };
     seg((l, t), (rr, t));
@@ -137,7 +137,7 @@ fn symbol(d: &mut Draw, doc: &Document, def: DefinitionId, cell: R) {
             }
             _ => continue,
         };
-        d.out.push(Part::new(kind_for_primitive(&mapped), Some(ecad_electrical::pages::frames::THIN_WEIGHT), None, LAYER));
+        d.out.push(Part::new(kind_for_primitive(&mapped), Some(d.thin), None, LAYER));
     }
 }
 

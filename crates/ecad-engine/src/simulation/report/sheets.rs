@@ -8,14 +8,12 @@ use ecad_simulation::printed::{Run, strong};
 
 use crate::pages::frame::FrameInput;
 use crate::pages::generated::Draw;
+use ecad_electrical::defaults::lines::LineWeights;
+
 use crate::styles::draw::{DrawStyles, EngineMetrics};
 
 /// The weights of the rules, in hundredths of a millimetre: a mark in the ground, a rule, a frame round something, a line of the graph, and one that is to be seen first.
 pub(super) const FAINT: u16 = 5;
-pub(super) const RULE: u16 = 13;
-pub(super) const FRAME: u16 = 25;
-pub(super) const TRACE: u16 = 50;
-pub(super) const HEAVY: u16 = 70;
 /// From one line of a text to the next, and how high a row of a table is at least, as parts of the text's height.
 const LINE: f64 = 1.75;
 const ROW: f64 = 2.3;
@@ -72,6 +70,8 @@ impl Size {
 /// Pages being filled from the top down.
 pub(super) struct Sheets<'a> {
     doc: &'a Document,
+    /// The weights of its lines.
+    pub(super) weights: LineWeights,
     unit: f64,
     pub(super) left: f64,
     pub(super) right: f64,
@@ -107,6 +107,7 @@ impl<'a> Sheets<'a> {
         let heading = size(header.mm.max(table.mm));
         Sheets {
             doc,
+            weights: styles.lines,
             unit,
             left,
             right,
@@ -202,7 +203,7 @@ impl<'a> Sheets<'a> {
         let before = if sign.is_some() { of.draw.mm * 1.4 } else { 0.0 };
         let wide = of.wide(words) + before + 2.0 * pad;
         let (left, y) = (right - wide, top - high / 2.0);
-        self.frame([left, top], [right, top - high], if sign == Some(false) { HEAVY } else { FRAME });
+        self.frame([left, top], [right, top - high], if sign == Some(false) { self.weights.heavy } else { self.weights.thin });
         match sign {
             Some(true) => _ = self.tick([left + pad, y], of.draw.mm),
             Some(false) => _ = self.cross([left + pad, y], of.draw.mm),
@@ -283,7 +284,7 @@ impl<'a> Sheets<'a> {
 
     /// A tick with its middle at `y`, from `x` on, for a text so high. How wide it is with the gap after it.
     pub(super) fn tick(&mut self, [x, y]: [f64; 2], high: f64) -> f64 {
-        let (h, weight) = (high / 2.0, if high > 2.5 { 40 } else { FRAME });
+        let (h, weight) = (high / 2.0, if high > 2.5 { 40 } else { self.weights.thin });
         self.rule([x, y - h * 0.1], [x + h * 0.6, y - h * 0.9], weight);
         self.rule([x + h * 0.6, y - h * 0.9], [x + h * 1.8, y + h], weight);
         high * 1.4

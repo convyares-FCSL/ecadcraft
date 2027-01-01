@@ -165,8 +165,7 @@ pub fn border(pen: &mut Pen, input: &FrameInput) {
     }
 }
 
-/// The watermark's height, as part of the frame's shorter side, and how much of the frame's diagonal it runs along.
-const WATERMARK_HEIGHT: f64 = 0.22;
+/// How much of the frame's diagonal the watermark runs along, at most.
 const WATERMARK_RUN: f64 = 0.6;
 
 /// The words across a page that is not released, along the frame's diagonal. Drawn first: everything lies on top of it.
@@ -174,7 +173,7 @@ pub(crate) fn watermark(pen: &mut Pen, input: &FrameInput) {
     let Some(words) = &input.watermark else { return };
     let (s, m) = (input.sheet, input.draw.margins);
     let (w, h) = (f64::from(s.width) - m.left - m.right, f64::from(s.height) - m.bottom - m.top);
-    let mm = (w.min(h) * WATERMARK_HEIGHT).min(w.hypot(h) * WATERMARK_RUN / ecad_electrical::pages::frames::wide(words, 1.0));
+    let mm = (w.min(h) * input.watermark_height).min(w.hypot(h) * WATERMARK_RUN / ecad_electrical::pages::frames::wide(words, 1.0));
     let from = pen.out.len();
     pen.text(
         (m.left + w / 2.0, m.bottom + h / 2.0),
@@ -192,9 +191,6 @@ pub(crate) fn watermark(pen: &mut Pen, input: &FrameInput) {
     }
 }
 
-/// The weight of a cloud's triangle, hundredths of a millimetre.
-const TRIANGLE_WEIGHT: u16 = 25;
-
 /// The triangle of each revision cloud, its rev in it.
 pub(crate) fn clouds(pen: &mut Pen, input: &FrameInput) {
     let k = pen.k;
@@ -202,7 +198,7 @@ pub(crate) fn clouds(pen: &mut Pen, input: &FrameInput) {
         let from = pen.out.len();
         let [a, b, c] = t.corners.map(|p| (p.x / k, p.y / k));
         for (p, q) in [(a, b), (b, c), (c, a)] {
-            pen.line(p, q, TRIANGLE_WEIGHT, Some(FRAME_ACI));
+            pen.line(p, q, input.thin, Some(FRAME_ACI));
         }
         pen.text((t.at.x / k, t.at.y / k), input.text.value, &t.rev, (HAlign::Center, VAlign::Middle), None, None);
         for p in pen.out.iter_mut().skip(from) {

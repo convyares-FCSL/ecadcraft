@@ -16,7 +16,6 @@ use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::releases::{clouds, compare, revisions};
 use ecad_electrical::styles::wire::WireDraws;
 use ecad_electrical::wires::routes::LineWires;
-use ecad_model::document::sheet::unit_scale;
 use ecad_model::{Item, ItemId, ItemKind, Op};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -74,7 +73,7 @@ impl Command for Cloudchanges {
             let from = super::compare::issued(p, &rev)?;
             let style = plain_style(p);
             let doc = p.ledger.document();
-            let arc = clouds::SQUARE_MM * unit_scale(doc.settings().length_unit);
+            let arc = clouds::arc(doc);
             let (lines, draws, none) = (LineWires::new(doc), WireDraws::new(doc), BTreeSet::new());
             let labels = |page| crate::wires::draw::labels_on_page_with(doc, &lines, page, &none, Default::default(), &draws);
             let mut round = clouds::round_changes(doc, &compare::rows(&from.doc, doc), labels);

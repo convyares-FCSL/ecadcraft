@@ -25,10 +25,6 @@ fn ref_height(doc: &Document, look: &dyn Look) -> f64 {
 pub(crate) const SPARE_ACI: u8 = 8;
 /// `ecad.orphan`: ACI 1, for rows drawn beyond the offer.
 pub(crate) const OVER_ACI: u8 = crate::references::cables::ORPHAN_ACI;
-/// `ecad.mirror-row`: the table's row pitch, millimetres.
-pub(crate) const ROW_PITCH_MM: f64 = 4.0;
-/// The gap before the first auxiliary row after power rows, millimetres.
-pub(crate) const GROUP_GAP_MM: f64 = 2.0;
 /// What a spare row shows for its place.
 pub const SPARE_PLACE: &str = "—";
 
@@ -419,7 +415,7 @@ impl Extent {
         let gap = rows.windows(2).any(|w| w.first().is_some_and(|a| a.power) && w.get(1).is_some_and(|b| !b.power));
         let text_mm = m.text_style(doc, ecad_model::look::TextKind::Table).height / k;
         let symbols = RowSymbols::of(doc, rows, text_mm);
-        let height = 3.0 + rows.iter().map(|r| symbols.pitch(r.kind)).sum::<f64>() + if gap { GROUP_GAP_MM } else { 0.0 };
+        let height = 3.0 + rows.iter().map(|r| symbols.pitch(r.kind)).sum::<f64>() + if gap { symbols.group_gap } else { 0.0 };
         // A title above the bar raises the box's top to the title's top.
         let rise = title(doc, head, m).map_or(0.0, |(at, _, _)| at.y * k + m.text_style(doc, ecad_model::look::TextKind::TableHeader).height / 2.0);
         Extent { left: 10.0 * k, down: height * k, place: symbols.place_x() * k, widest, up: rise.max(0.0) }
@@ -532,13 +528,13 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
     // Each row as tall as its symbol needs (a change-over's stacked labels take more), at least the pitch.
     let symbols = RowSymbols::of(doc, rows, h / k);
     let pitches: Vec<f64> = rows.iter().map(|r| symbols.pitch(r.kind)).collect();
-    let mut y = -3.0 - (pitches.first().copied().unwrap_or(ROW_PITCH_MM) - ROW_PITCH_MM) / 2.0;
+    let mut y = -3.0 - (pitches.first().copied().unwrap_or(symbols.least) - symbols.least) / 2.0;
     let mut ys = Vec::with_capacity(rows.len());
     let mut descriptions: Vec<(usize, Option<RepresentationId>, Pt, HAlign)> = Vec::new();
     let mut last_power = rows.first().map(|r| r.power);
     for (i, r) in rows.iter().enumerate() {
         if last_power == Some(true) && !r.power {
-            y -= GROUP_GAP_MM;
+            y -= symbols.group_gap;
         }
         last_power = Some(r.power);
         ys.push(y);
@@ -570,7 +566,7 @@ pub fn table_parts(doc: &Document, head: RepresentationId, top: Pt, rows: &[Row]
                 }
             }
         }
-        y -= (pitches.get(i).copied().unwrap_or(ROW_PITCH_MM) + pitches.get(i + 1).copied().unwrap_or(ROW_PITCH_MM)) / 2.0;
+        y -= (pitches.get(i).copied().unwrap_or(symbols.least) + pitches.get(i + 1).copied().unwrap_or(symbols.least)) / 2.0;
     }
     // Each contact's description once, level with the middle of that contact's rows, unless the table (or the
     // project) hides them.
@@ -810,43 +806,51 @@ fn widest_place(doc: &Document, rows: &[Row], m: &dyn Look) -> f64 {
     rows.iter().map(|r| m.text_width(doc, ecad_model::look::TextKind::Table, &r.place)).fold(0.0, f64::max)
 }
 
-/// The row symbols a table's rows use, each looked up once, with the height its rows take.
-struct RowSymbols<'a>(BTreeMap<PoleKind, (Option<std::borrow::Cow<'a, ecad_model::Definition>>, f64)>);
+/// The row symbols a table's rows use, each looked up once, with the height its rows take, millimetres.
+struct RowSymbols<'a> {
+    of: BTreeMap<PoleKind, (Option<std::borrow::Cow<'a, ecad_model::Definition>>, f64)>,
+    /// The least height of a row.
+    least: f64,
+    /// The gap before the first auxiliary row after power rows.
+    group_gap: f64,
+}
 
 impl<'a> RowSymbols<'a> {
     /// Those of `rows`, their texts `text_mm` high.
     fn of(doc: &'a Document, rows: &[Row], text_mm: f64) -> Self {
+        use crate::defaults::{number, print};
         use crate::symbols::table_rows::{TablePart, table_symbol};
+        let least = number(doc, &print::CONTACT_TABLE_ROW_HEIGHT);
         let kinds: BTreeSet<PoleKind> = rows.iter().map(|r| r.kind).collect();
         let read = |kind| {
             let def = table_symbol(doc, TablePart::Row(kind));
-            let pitch = row_pitch(def.as_deref(), text_mm);
+            let pitch = row_pitch(def.as_deref(), text_mm, least);
             (kind, (def, pitch))
         };
-        RowSymbols(kinds.into_iter().map(read).collect())
+        RowSymbols { of: kinds.into_iter().map(read).collect(), least, group_gap: number(doc, &print::CONTACT_TABLE_GROUP_GAP) }
     }
 
     fn def(&self, kind: PoleKind) -> Option<&ecad_model::Definition> {
-        self.0.get(&kind)?.0.as_deref()
+        self.of.get(&kind)?.0.as_deref()
     }
 
     fn pitch(&self, kind: PoleKind) -> f64 {
-        self.0.get(&kind).map_or(ROW_PITCH_MM, |(_, pitch)| *pitch)
+        self.of.get(&kind).map_or(self.least, |(_, pitch)| *pitch)
     }
 
     /// The furthest place column (millimetres from the table's top centre).
     fn place_x(&self) -> f64 {
-        let defs = self.0.values().filter_map(|(d, _)| d.as_deref());
+        let defs = self.of.values().filter_map(|(d, _)| d.as_deref());
         defs.filter_map(|d| d.texts.iter().find(|s| s.text == ecad_model::SlotText::ContactPlace).map(|s| s.at.x)).fold(0.0, f64::max)
     }
 }
 
 /// The height a row drawn with `def` takes (millimetres): its row symbol's own reach above and below its centre line,
-/// a text slot reaching half the table text's height `text_mm`, with a millimetre to spare; at least [`ROW_PITCH_MM`].
-fn row_pitch(def: Option<&ecad_model::Definition>, text_mm: f64) -> f64 {
-    let Some(def) = def else { return ROW_PITCH_MM };
+/// a text slot reaching half the table text's height `text_mm`, with a millimetre to spare; at least `least`.
+fn row_pitch(def: Option<&ecad_model::Definition>, text_mm: f64, least: f64) -> f64 {
+    let Some(def) = def else { return least };
     let lines = segments(&def.graphics).into_iter().flat_map(|(a, b)| [a.y.abs(), b.y.abs()]);
     let texts = def.texts.iter().map(|s| s.at.y.abs() + text_mm / 2.0);
     let reach = lines.chain(texts).filter(|v| v.is_finite()).fold(0.0, f64::max);
-    (2.0 * reach + 1.0).clamp(ROW_PITCH_MM, 4.0 * ROW_PITCH_MM)
+    (2.0 * reach + 1.0).clamp(least, 16.0_f64.max(least))
 }

@@ -117,6 +117,11 @@ pub struct Geometry {
     pub cable_gap: f64,
     /// A cable's box: its width and height.
     pub cable_box: (f64, f64),
+    /// Room for the text of a lead's target, below its lead and above it.
+    pub target_below: f64,
+    pub target_above: f64,
+    /// The height of the box of an end device.
+    pub end_box: f64,
 }
 
 impl Default for Geometry {
@@ -142,6 +147,9 @@ impl Geometry {
             jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
             cable_gap: n(&entries::CABLE_GAP),
             cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
+            target_below: n(&entries::TARGET_BELOW),
+            target_above: n(&entries::TARGET_ABOVE),
+            end_box: n(&entries::END_BOX),
         }
     }
 

@@ -571,6 +571,16 @@ fn a_page_not_released_carries_the_watermark_under_the_drawing() {
     assert!(!on_screen(&mut h, "DRAFT"), "off until asked for");
     h.run("setdefault", json!({"key": "print.draft", "level": "project", "value": "yes"})).unwrap();
     assert!(on_screen(&mut h, "DRAFT"), "nothing is issued yet");
+    // As high as the project says, and as before with that taken off.
+    let high = |h: &mut H| {
+        let all = h.pv(|p, pg| pg.frame_entities_of(p, page));
+        all.iter().find_map(|e| if let EntityKind::Text(t) = &e.kind { (t.value == "DRAFT").then_some(t.height) } else { None }).unwrap()
+    };
+    let built_in = high(&mut h);
+    h.run("setdefault", json!({"key": "print.draft_height", "value": "0.11"})).unwrap();
+    assert!((high(&mut h) * 2.0 - built_in).abs() < 1e-6, "{built_in}");
+    h.run("setdefault", json!({"key": "print.draft_height", "reset": true})).unwrap();
+    assert!((high(&mut h) - built_in).abs() < 1e-9);
     let (d, sheets) = scratch(&mut h, &[page]);
     let (first, colour) = text_in(&d, "DRAFT").unwrap();
     assert_eq!(first, 0, "everything else is drawn over it");

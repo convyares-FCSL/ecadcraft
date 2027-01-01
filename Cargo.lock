@@ -2142,7 +2142,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecad-app"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "calamine",
  "chrono",
@@ -2173,7 +2173,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-bench"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-app",
  "ecad-canvas",
@@ -2195,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-canvas"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "craft-atomic",
@@ -2226,7 +2226,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-desktop"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "craft-dialogs",
@@ -2254,7 +2254,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-drawing-style"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-electrical",
  "ecad-library",
@@ -2266,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-electrical"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "calamine",
  "chrono",
@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-engine"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "craft-control",
@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-file"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "ecad-model",
@@ -2330,7 +2330,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-inspector"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-file",
  "ecad-library",
@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-iso"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-library",
  "ecad-model",
@@ -2354,7 +2354,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-library"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-file",
  "ecad-model",
@@ -2368,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-mcp"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "craft-control",
  "craft-mcp-server",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-merge-derive"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-model"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "ecad-merge-derive",
@@ -2420,7 +2420,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-opcua"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "async-opcua",
  "base64 0.23.1",
@@ -2433,14 +2433,14 @@ dependencies = [
 
 [[package]]
 name = "ecad-plc-link"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "ecad-simulation"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-electrical",
  "ecad-file",
@@ -2453,7 +2453,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-store"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -2466,14 +2466,14 @@ dependencies = [
 
 [[package]]
 name = "ecad-text-macros"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "ecad-widgets"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "ecad-model",
  "egui",
@@ -2483,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "ecad-xtask"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "calamine",
  "rust_xlsxwriter",
@@ -6653,7 +6653,7 @@ dependencies = [
 
 [[package]]
 name = "twincat-ads"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "libloading",
  "thiserror 2.0.21",

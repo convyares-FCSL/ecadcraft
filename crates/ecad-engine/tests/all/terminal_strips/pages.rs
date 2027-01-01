@@ -149,6 +149,14 @@ fn the_strips_look_is_the_projects() {
     );
     g.h.run("jumperbar", json!({"strip": s, "positions": "4-6"})).unwrap();
     changes(&mut g, &[("strippage.jumper_bar_gap", 1.0)]);
+    // A text above a lead is made narrower where it has no more room, and the boxes of the end devices are as high as they are set.
+    let coils: Vec<DeviceId> = g.h.doc().devices().iter().filter(|(_, d)| d.tag().is_some_and(|t| t.contains('K'))).map(|(id, _)| *id).collect();
+    for (i, coil) in coils.iter().enumerate() {
+        g.h.run("setprop", json!({"device": coil.hex(), "key": "tag", "value": format!("-K{i}{}", "1".repeat(20))})).unwrap();
+    }
+    changes(&mut g, &[("strippage.target_above", 15.0), ("strippage.target_below", 15.0)]);
+    g.h.run("setdefault", json!({"key": "strippage.end_devices", "value": "yes"})).unwrap();
+    changes(&mut g, &[("strippage.end_box_height", 12.0), ("page.line.thin", 0.35)]);
 }
 
 /// The page draws the tag box, the columns, leads, texts, the cable box and the far device; spares
