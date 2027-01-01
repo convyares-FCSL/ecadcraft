@@ -265,7 +265,7 @@ kept the computer busy:
 
 - A start with no project reads nothing of the library, so what differs there is the computer. One with a project lists the symbols and reads the
   drawings of some: about 20 while the demo opens. Now and then a project took seconds to open, with either program; why is not known.
-- A list that is read again and again takes 2.0 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
+- A list that is read again and again takes 1.4 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
 
 **A library that does not read** is a failed test, never a panic: the program then has a row for each symbol with its key for a name, and says that it
 can't be prepared when it is placed. `StarterKey`, the list of 170 keys that 55 source files name, is held to the library by a test. It goes with the last

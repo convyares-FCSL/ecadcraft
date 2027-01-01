@@ -29,8 +29,8 @@ use ecad_file::container::{self, Holds, Rows, TextTable};
 use ecad_file::{FileError, OpenError, StoreError, asset_hash, content_hash, pack};
 use ecad_model::ContentHash;
 use ecad_store::db::Database;
-use toml::de::DeTable;
-use toml::{Table, Value};
+use toml::de::{DeTable, DeValue};
+use toml::{Spanned, Table, Value};
 
 use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
@@ -348,7 +348,7 @@ impl LibraryFile {
         self.rows()?.text_rows_from(LIST, &start, &mut |key, row| {
             self.count.add(false, row.len());
             let name = key.strip_prefix(&start).unwrap_or_default();
-            let read = hashed(row).and_then(|(_, light)| symbol_text(name, &unpacked(light)?, &mut findings, source::about));
+            let read = hashed(row).and_then(|(_, light)| listed(name, &unpacked(light)?, &mut findings));
             match read {
                 Ok(about) => out.push(about),
                 Err(e) => out::left_out(&mut findings, key, &e.to_string()),
@@ -505,6 +505,44 @@ fn header(rows: &Rows) -> Result<Header, LibraryError> {
     let mut found = Findings::default();
     let header = source::header(&HEADER.into(), &text, read.get_ref(), &mut found);
     header.ok_or_else(|| LibraryError::Refused(out::first(&found)))
+}
+
+/// What a list shows of the symbol `key`. It is read as its text is, without writing that text; only one with a fault is, as its places are
+/// those of the text.
+fn listed(key: &str, says: &Table, findings: &mut Findings) -> Result<About, LibraryError> {
+    let mut numbers = Vec::new();
+    says.values().for_each(|v| numbers_of(v, &mut numbers));
+    let (mut left, mut own) = (numbers.iter(), Findings::default());
+    let read = as_parsed(says, &mut left).and_then(|t| source::about(&format!("{key}.toml").into(), "", &t, &mut own));
+    match read {
+        Some(about) if own.kept().is_empty() => Ok(about),
+        _ => symbol_text(key, says, findings, source::about),
+    }
+}
+
+/// The whole numbers in `v`, as text and in order: a parsed number is made of its text.
+fn numbers_of(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Integer(n) => out.push(n.to_string()),
+        Value::Array(a) => a.iter().for_each(|v| numbers_of(v, out)),
+        Value::Table(t) => t.values().for_each(|v| numbers_of(v, out)),
+        _ => {}
+    }
+}
+
+/// `t` as the parser gives it, with no places. `numbers` are those of [`numbers_of`]. `None` for one with a figure or a date, which no list has.
+fn as_parsed<'a>(t: &'a Table, numbers: &mut std::slice::Iter<'a, String>) -> Option<DeTable<'a>> {
+    fn one<'a>(v: &'a Value, numbers: &mut std::slice::Iter<'a, String>) -> Option<DeValue<'a>> {
+        Some(match v {
+            Value::String(s) => DeValue::String(s.as_str().into()),
+            Value::Boolean(b) => DeValue::Boolean(*b),
+            Value::Integer(_) => DeValue::parse(numbers.next()?).ok()?.into_inner(),
+            Value::Array(a) => DeValue::Array(a.iter().map(|v| Some(Spanned::new(0..0, one(v, numbers)?))).collect::<Option<_>>()?),
+            Value::Table(t) => DeValue::Table(as_parsed(t, numbers)?),
+            Value::Float(_) | Value::Datetime(_) => return None,
+        })
+    }
+    t.iter().map(|(k, v)| Some((Spanned::new(0..0, k.as_str().into()), Spanned::new(0..0, one(v, numbers)?)))).collect()
 }
 
 /// A symbol read by `read` from the text of what its rows say.
