@@ -408,12 +408,12 @@ fn grid_of(snap: bool, size: (f64, f64)) -> Grid {
 }
 
 impl Editor {
-    /// Whether the pointer is over the open block, whose keys are then the editor's.
-    pub(crate) fn has_pointer(&self, ctx: &egui::Context) -> bool {
-        self.draft.is_some() && ctx.pointer_hover_pos().is_some_and(|p| self.canvas.area.is_some_and(|a| a.contains(p)))
+    /// Whether `at` is on the open block.
+    pub(crate) fn is_at(&self, at: egui::Pos2) -> bool {
+        self.canvas.area.is_some_and(|a| a.contains(at))
     }
 
-    /// The editor's keys while the pointer is over the block and nothing is typed. Taken before the page view's, as the
+    /// The editor's keys while the block was clicked last and nothing is typed. Taken before the page view's, as the
     /// symbol builder's are.
     pub(crate) fn keys(&mut self, ctx: &egui::Context) {
         let Some(d) = self.draft.as_mut() else { return };
