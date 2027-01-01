@@ -412,6 +412,7 @@ page.line.thin = Length(0.25) `0.25`
 page.line.medium = Length(0.35) `0.35`
 page.line.thick = Length(0.5) `0.5`
 page.line.heavy = Length(0.7) `0.7`
+page.line.symbol = Length(0.25) `0.25`
 page.sheet = Text("A3") `A3`
 cable.prefix = Text("W") `W`
 busbar.prefix = Text("WB") `WB`

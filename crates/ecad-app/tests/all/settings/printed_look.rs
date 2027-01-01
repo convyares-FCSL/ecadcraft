@@ -49,6 +49,7 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("page.line.medium", Section::Sheets, "0.35", "0.5"),
     ("page.line.thick", Section::Sheets, "0.5", "0.7"),
     ("page.line.heavy", Section::Sheets, "0.7", "1"),
+    ("page.line.symbol", Section::Sheets, "0.25", "0.35"),
     ("print.contact_table_row_height", Section::Sheets, "4", "5"),
     ("print.contact_table_group_gap", Section::Sheets, "2", "4"),
     ("strippage.target_below", Section::Terminals, "26", "30"),
@@ -85,14 +86,16 @@ const NOT_IN_THE_DEMO: &[&str] = &[
     "revisions.cloud_arc",
 ];
 
-/// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
+/// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page, and the shapes of its
+/// symbols.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {
     let reports = ReportPages::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let fans: BTreeSet<CableId> = d.cables().keys().copied().collect();
     let page = |p: &PageId| {
         let (drawing, _) = ecad_engine::project::project_page_with(d, *p, &base, &none, &fans, 0.01, Some(&reports), paper).unwrap();
-        (*p, drawing.model.iter().map(|e| format!("{:?} {:?}", e.common, e.kind)).collect())
+        let shapes = drawing.blocks.values().flat_map(|b| b.entities.iter());
+        (*p, drawing.model.iter().chain(shapes).map(|e| format!("{:?} {:?}", e.common, e.kind)).collect())
     };
     d.page_order().iter().map(page).collect()
 }

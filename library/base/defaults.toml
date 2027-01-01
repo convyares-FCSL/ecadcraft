@@ -65,6 +65,7 @@
 "page.line.fine" = 0.13  # rails, trunking, dimensions and hatches of a layout, hidden lines, rules of test results
 "page.line.heavy" = 0.7  # the bridge in a terminal, a failed result
 "page.line.medium" = 0.35  # devices of a layout, visible lines of a background drawing
+"page.line.symbol" = 0.25  # the lines of symbols on a drawing
 "page.line.thick" = 0.5  # graphs
 "page.line.thin" = 0.25  # strip drawings, faces of a layout, the triangle of a cloud, frames of test results
 "page.network.box_gap" = 34

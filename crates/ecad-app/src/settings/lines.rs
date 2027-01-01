@@ -264,6 +264,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.line.page_weights", "settings.line.page_weights.what").keys(&["page.line.fine", "page.line.thin", "page.line.medium", "page.line.thick", "page.line.heavy"]).under(Fold::Sizes).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.symbol_lines", "settings.line.symbol_lines.what").keys(&["page.line.symbol"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.pages.page_types", "settings.line.page_types.what").own(Own::PageTypes).tab(PAGE_TYPES),
     Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]).tab(REFERENCES),
     Line::new(Section::Sheets, "settings.line.arrow_symbol", "settings.line.arrow_symbol.what").keys(&["continuation.symbol"]).tab(REFERENCES),

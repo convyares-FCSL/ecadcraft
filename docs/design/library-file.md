@@ -505,7 +505,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 
 **The count: 50 kinds of thing.** 40 are in the library files already, 4 are in code, none in TOML files inside the program any more, and 6 are not
 there yet. So **4 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, and the arrangement of the
-cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+cover. The 483 default values have: 284 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
@@ -540,8 +540,8 @@ There are about 125 in 14 files, and more in the report of a simulation. Each is
 
 The five weights stand for ten sizes that were in five files. What each is used for is said at `Stroke` (`defaults/lines.rs`), and a page reads them once (`LineWeights`).
 
-Lines of symbols have no value yet. They are drawn in the weight of the layer `0`, and so are wires whose type gives none, clouds, arrows to other pages and lines drawn by
-hand: a weight on that layer changes them all.
+The lines of symbols have a value of their own, `page.line.symbol` (0.25 mm), set on each shape of a symbol's block. Wires whose type gives none, clouds, arrows to other pages
+and lines drawn by hand are drawn in the weight of the layer `0`.
 
 **The others only hold a drawing together and stay:** how far a text stands off its line, the length of a stub, a tick or a dash, the room for a caption, the smallest width before a text is
 made narrower, the shares of a table's columns. Each was chosen for the others and for the text height, so one changed alone makes texts touch. The same goes for the stripes of a PE terminal (0.35 mm, as wide as

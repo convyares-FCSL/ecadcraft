@@ -257,6 +257,7 @@ has.
 | --- | --- |
 | **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
 | **Sheets ▸ Frames**, under **Sizes**: **Line weights of computed pages** | Five weights: see [below](#the-five-line-weights) |
+| **Sheets ▸ Frames**, under **Sizes**: **Line weight of symbols** | The lines of every symbol on a drawing, 0.25 mm built in. Wires, clouds and lines drawn by hand stay as they are |
 | **Sheets ▸ Contact tables**, under **Sizes** | The height of a row, and the room between power and auxiliary contacts |
 | **Lists and release ▸ Reports** | The rows, heading and line weight of report tables; under **Sizes**, the boxes of the network page and the room between them |
 | **Lists and release ▸ Revisions**, under **Sizes** | How large the arcs of a cloud are, for the clouds **Cloud what changed** draws from then on |
@@ -283,8 +284,6 @@ has.
 | **Medium** | 0.35 mm | Devices of a layout, visible lines of a background drawing |
 | **Thick** | 0.5 mm | The lines of a graph in test results |
 | **Heavy** | 0.7 mm | The bridge inside a terminal, a failed result |
-
-The lines of symbols on a drawing have no setting yet. They print at 0.25 mm.
 
 ## Limits
 

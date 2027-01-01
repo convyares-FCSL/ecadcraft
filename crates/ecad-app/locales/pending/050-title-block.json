@@ -1,0 +1,17 @@
+{
+  "en": {
+    "defaults.lines.symbol": "Symbol lines",
+    "settings.line.symbol_lines": "Line weight of symbols",
+    "settings.line.symbol_lines.what": "The lines of the symbols on a drawing. Wires and lines drawn by hand stay as they are."
+  },
+  "fr": {
+    "defaults.lines.symbol": "Traits des symboles",
+    "settings.line.symbol_lines": "Épaisseur de trait des symboles",
+    "settings.line.symbol_lines.what": "Les traits des symboles d'un schéma. Les fils et les traits dessinés à la main ne changent pas."
+  },
+  "de": {
+    "defaults.lines.symbol": "Symbollinien",
+    "settings.line.symbol_lines": "Linienstärke der Symbole",
+    "settings.line.symbol_lines.what": "Die Linien der Symbole einer Zeichnung. Leitungen und von Hand gezeichnete Linien bleiben, wie sie sind."
+  }
+}
