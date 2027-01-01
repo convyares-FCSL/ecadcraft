@@ -145,6 +145,24 @@ pub fn paper_mm(name: &str) -> (f64, f64) {
     PAPERS.iter().find(|p| p.0 == name).map_or((0.0, 0.0), |p| (p.1, p.2))
 }
 
+/// The size paper `name` has in a print job: its name in the standard every print system reads (PWG 5101.1); that of A4 for a name
+/// [`paper_for`] does not give.
+pub fn paper_media(name: &str) -> &'static str {
+    match name {
+        "A3" => "iso_a3_297x420mm",
+        "A2" => "iso_a2_420x594mm",
+        "A1" => "iso_a1_594x841mm",
+        "A0" => "iso_a0_841x1189mm",
+        "Letter" => "na_letter_8.5x11in",
+        "Legal" => "na_legal_8.5x14in",
+        "Tabloid" => "na_ledger_11x17in",
+        "ANSI C" => "na_c_17x22in",
+        "ANSI D" => "na_d_22x34in",
+        "ANSI E" => "na_e_34x44in",
+        _ => "iso_a4_210x297mm",
+    }
+}
+
 /// The paper a `w` x `h` mm sheet prints on, whether it is that size, and landscape: the paper of its own size, else the
 /// smallest ISO A paper that holds it.
 pub fn paper_for(w: f64, h: f64) -> (&'static str, bool, bool) {

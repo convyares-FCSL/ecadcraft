@@ -17,9 +17,9 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use ecad_model::document::sheet::paper_media;
 use ecad_store::temporary::TemporaryFolder;
 
-use super::printbook::Paper;
 use crate::ProjectError;
 
 /// How long the list of printers is waited for.
@@ -120,23 +120,6 @@ impl Printers {
     }
 }
 
-/// The size `paper` has in a print job: its name in the standard every print system reads (PWG 5101.1).
-fn media(paper: &str) -> &'static str {
-    match Paper::ALL.into_iter().find(|p| p.name() == paper) {
-        Some(Paper::A4) | None => "iso_a4_210x297mm",
-        Some(Paper::A3) => "iso_a3_297x420mm",
-        Some(Paper::A2) => "iso_a2_420x594mm",
-        Some(Paper::A1) => "iso_a1_594x841mm",
-        Some(Paper::A0) => "iso_a0_841x1189mm",
-        Some(Paper::Letter) => "na_letter_8.5x11in",
-        Some(Paper::Legal) => "na_legal_8.5x14in",
-        Some(Paper::Tabloid) => "na_ledger_11x17in",
-        Some(Paper::AnsiC) => "na_c_17x22in",
-        Some(Paper::AnsiD) => "na_d_22x34in",
-        Some(Paper::AnsiE) => "na_e_34x44in",
-    }
-}
-
 /// `lp` for `file`, which holds `part`.
 fn lp(printer: &str, file: &Path, part: &Part, copies: u16, s: &Sending) -> Command {
     // A landscape sheet is turned over its short edge, so the back is the same way up.
@@ -148,7 +131,7 @@ fn lp(printer: &str, file: &Path, part: &Part, copies: u16, s: &Sending) -> Comm
     let mut c = Command::new("lp");
     c.args(["-d", printer, "-t", &s.title, "-n", &copies.to_string()]);
     // The size is in the PDF: the printer is not to fit it again.
-    for o in [&format!("media={}", media(part.paper)), "print-scaling=none", &format!("sides={sides}"), "collate=true"] {
+    for o in [&format!("media={}", paper_media(part.paper)), "print-scaling=none", &format!("sides={sides}"), "collate=true"] {
         c.args(["-o", o]);
     }
     if s.grey {

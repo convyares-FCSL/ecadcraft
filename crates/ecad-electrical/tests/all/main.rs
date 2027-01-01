@@ -2,6 +2,7 @@
 //! drawing tests stay in `ecad-engine`.
 
 mod built_in;
+mod built_in_pages;
 mod cables;
 mod checks;
 mod circuits;

@@ -58,6 +58,11 @@ pub fn offered_sizes(awg: bool) -> Vec<WireSize> {
     all.filter(|s| matches!(s, WireSize::Awg(_)) == awg).collect()
 }
 
+/// The thicknesses offered for a line, in millimetres, the thinnest first. Any other is typed.
+pub fn offered_thicknesses() -> &'static [f64] {
+    &[0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0]
+}
+
 /// The fields of a wire type, for the editor and the `style` command.
 pub static FIELDS: [Field; 20] = [
     Field {
