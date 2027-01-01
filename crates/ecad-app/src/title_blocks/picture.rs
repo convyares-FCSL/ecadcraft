@@ -47,18 +47,18 @@ struct Block {
     /// The values of the project's fields it is drawn with.
     typed: BTreeMap<String, String>,
     drawing: Drawing,
-    image: Option<Image>,
+    image: Option<BlockImage>,
 }
 
 /// The drawing as it was last made into an image, and for how many pixels a side; none where it cannot be.
-struct Image {
+struct BlockImage {
     px: [u32; 2],
     texture: Option<egui::TextureHandle>,
 }
 
-impl std::fmt::Debug for Image {
+impl std::fmt::Debug for BlockImage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Image").field("px", &self.px).finish_non_exhaustive()
+        f.debug_struct("BlockImage").field("px", &self.px).finish_non_exhaustive()
     }
 }
 
@@ -76,7 +76,7 @@ impl Block {
                 let image = egui::ColorImage::from_rgba_premultiplied([m.width as usize, m.height as usize], &m.rgba);
                 ui.ctx().load_texture(PICTURE, image, egui::TextureOptions::LINEAR)
             });
-            self.image = Some(Image { px, texture });
+            self.image = Some(BlockImage { px, texture });
         }
         if let Some(texture) = self.image.as_ref().and_then(|i| i.texture.as_ref()) {
             let whole = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));

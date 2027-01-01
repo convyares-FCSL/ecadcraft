@@ -81,11 +81,14 @@ movepage {"pages": ["<page id>"], "folder": "<folder id>"}
 deletepage {"pages": ["<page id>"]}
 duplicatepage {"page": "<page id>"}
 titleblocks {}
+titleblock {"id": "sheet"}
 showtext {"kind": "manufacturer", "show": "no", "page": "<id>"}
 setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 ```
 
 - `openpage` records nothing and works with writes off.
+- `titleblock` with an `id` gives that title block with its `body`. With a `body` too it changes the block. Copy a built-in one
+  first: `titleblock {"new": {"from": "sheet", "sheet": "A3"}}`.
 - `deletepage` does not take a panel layout page: that goes with its enclosure, `deleteenclosure {"location": "+CP1"}`.
 - `showtext` with a `page` is for that page only. `setstyle` with the catalogue `page` changes a page type: here the scale of a new panel layout page.
 
