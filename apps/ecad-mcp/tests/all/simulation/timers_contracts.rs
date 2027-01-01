@@ -142,14 +142,107 @@ fn the_plain_contacts_of_other_relays_follow_what_they_do() {
     assert!(r.outcome.as_ref().is_some_and(|o| o.passed), "{:#?}", r.outcome);
 }
 
-/// The coil of a latching relay says which one sets it. What resets it is another, so the relay is not tried with it alone, and that is said.
+/// A relay that latches, -K01, whose coils are `coils`, each fed by a push button, -S01 and -S02, with an NO contact that lights -H01 and an
+/// NC that lights -H02.
+fn latching(coils: &[&str]) -> Client {
+    let mut c = writer(0x51_0071);
+    let right = 50.0 + 30.0 * (coils.len() + 1) as f64;
+    for (y, potential) in [(250.0, "24V"), (150.0, "0V")] {
+        place(&mut c, "terminal_block", "X01", [20.0, y]);
+        wire(&mut c, potential, &[[20.0, y], [right, y]]);
+    }
+    let fed = coils.iter().enumerate().map(|(i, coil)| ("pbno", format!("S{:02}", i + 1), *coil, "K01".to_string()));
+    let lit = ["no", "nc"].into_iter().enumerate().map(|(i, contact)| (contact, "K01".to_string(), "lamp", format!("H{:02}", i + 1)));
+    for (i, (over, of_over, under, of_under)) in fed.chain(lit).enumerate() {
+        let x = 50.0 + 30.0 * i as f64;
+        place(&mut c, over, &of_over, [x, 225.0]);
+        place(&mut c, under, &of_under, [x, 180.0]);
+        wire(&mut c, "24V", &[[x, 250.0], [x, 230.0]]);
+        wire(&mut c, "24V", &[[x, 220.0], [x, 185.0]]);
+        wire(&mut c, "0V", &[[x, 175.0], [x, 150.0]]);
+    }
+    c
+}
+
+fn pulse(button: &str) -> Vec<Value> {
+    vec![json!({"do": "press", "what": button}), json!({"wait_ms": 200}), json!({"do": "let_go", "what": button}), json!({"wait_ms": 200})]
+}
+
+/// "A latching relay": nothing is typed, and the symbols say which coil sets and which resets.
 #[test]
-fn a_latching_relay_with_no_coil_that_resets_it_is_said_to_be_untried() {
-    let mut c = timer("coil_latching", &["no", "nc"]);
-    let r = passes(&mut c, json!([{"do": "press", "what": OVER}, {"wait_ms": 500}, {"check": "-H01", "is": "off"}]));
-    assert!(r.unknown.iter().any(|u| u.device == "-K01"), "{:?}", r.unknown);
-    let said = refused(&mut c, "setprop", json!({"device": "-K01", "key": "timer.function", "value": "pulse"}));
-    assert!(said.contains("latching relay, not a timer"), "{said}");
+fn a_pulse_at_set_latches_and_a_pulse_at_reset_lets_go() {
+    for coils in [["coil_set", "coil_reset"], ["coil_reset", "coil_set"]] {
+        let mut c = latching(&coils);
+        let [set, reset] = if coils[0] == "coil_set" { ["-S01", "-S02"] } else { ["-S02", "-S01"] };
+        let r = passes(
+            &mut c,
+            steps(&[
+                lamps("01", 100),
+                pulse(set),
+                lamps("10", 2_000),
+                pulse(set),
+                lamps("10", 100),
+                pulse(reset),
+                lamps("01", 2_000),
+                pulse(set),
+                lamps("10", 100),
+            ]),
+        );
+        assert!(r.notices.is_empty(), "{:?}", r.notices);
+        let of_relay: Vec<_> = r.unknown.iter().filter(|u| u.device == "-K01").flat_map(|u| &u.what).collect();
+        assert!(!of_relay.iter().any(|w| w.contains("lets nothing through")), "{of_relay:?}");
+    }
+}
+
+#[test]
+fn with_both_coils_on_reset_wins_and_the_trial_says_so() {
+    let mut c = latching(&["coil_set", "coil_reset"]);
+    let press = |button: &str| vec![json!({"do": "press", "what": button}), json!({"wait_ms": 200})];
+    let r = passes(&mut c, steps(&[press("-S01"), lamps("10", 200), press("-S02"), lamps("01", 1_000)]));
+    let said: Vec<String> = r.notices.iter().map(|n| format!("{n:?}")).collect();
+    assert!(matches!(said.as_slice(), [one] if one.contains("-K01") && one.contains("reset wins")), "{said:?}");
+}
+
+/// The two coils may have one common point: a symbol of one's own that gives the lower point of the reset coil the label A2 shows the A2 of
+/// the set coil again.
+#[test]
+fn the_two_coils_can_share_one_point() {
+    let mut c = latching(&["coil_set"]);
+    let of = ecad_electrical::symbols::catalogue::by_key("coil_reset").unwrap().id.hex();
+    let made = c.exec(
+        "symbolnew",
+        json!({
+            "name": "Reset coil, common A2", "key": "reset_common", "from": of,
+            "graphics": [{"kind": "polyline", "vertices": [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]], "closed": true}],
+            "points": [{"key": "B1", "label": "B1", "at": [0, 5]}, {"key": "B2", "label": "A2", "at": [0, -5]}],
+            "slots": [{"text": "tag", "at": [-8, 0]}],
+            "defaults": {"prefix": "K"},
+        }),
+    );
+    place(&mut c, "pbno", "S02", [140.0, 225.0]);
+    let coil = place(&mut c, "reset_common", "K01", [140.0, 180.0]);
+    assert_eq!(labels(&coil), "B1/A2", "{made}");
+    for (potential, points) in [("24V", [[140.0, 250.0], [140.0, 230.0]]), ("24V", [[140.0, 220.0], [140.0, 185.0]])] {
+        wire(&mut c, potential, &points);
+    }
+    wire(&mut c, "24V", &[[110.0, 250.0], [140.0, 250.0]]);
+    // Its lower point has no wire of its own: it is the A2 that is wired at the set coil.
+    passes(&mut c, steps(&[lamps("01", 100), pulse("-S01"), lamps("10", 500), pulse("-S02"), lamps("01", 500)]));
+    let rows = c.exec("checks", json!({"kinds": ["second-coil"], "limit": 10}));
+    assert_eq!(rows["checks"].as_array().map(Vec::len), Some(0), "{rows}");
+}
+
+/// With one of its two coils the relay is not tried, and the reason says what to draw.
+#[test]
+fn a_latching_relay_with_one_coil_drawn_is_said_to_be_untried() {
+    for coil in ["coil_set", "coil_reset", "coil_latching"] {
+        let mut c = latching(&[coil]);
+        let r = passes(&mut c, steps(&[pulse("-S01"), vec![json!({"check": "-H01", "is": "off"}), json!({"check": "-H02", "is": "off"})]]));
+        let why: Vec<&String> = r.unknown.iter().filter(|u| u.device == "-K01").flat_map(|u| &u.what).collect();
+        assert!(why.iter().any(|w| w.contains("Only one coil of this latching relay is drawn")), "{coil}: {why:?}");
+        let said = refused(&mut c, "setprop", json!({"device": "-K01", "key": "timer.function", "value": "pulse"}));
+        assert!(said.contains("latching relay, not a timer"), "{said}");
+    }
 }
 
 /// The points of a placed symbol, as `17/18`.

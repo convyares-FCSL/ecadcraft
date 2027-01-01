@@ -372,6 +372,8 @@ ecad_model::word_enum! {
         CoilPulse,
         CoilLatching,
         CoilAc,
+        CoilSet,
+        CoilReset,
     }
 }
 
@@ -385,7 +387,7 @@ impl StarterKey {
 
     /// Whether it is the coil of a relay, a contactor or a timer, latching or not.
     pub const fn is_coil(self) -> bool {
-        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay | K::CoilPulse | K::CoilLatching | K::CoilAc)
+        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay | K::CoilPulse | K::CoilLatching | K::CoilAc | K::CoilSet | K::CoilReset)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -427,6 +429,8 @@ impl StarterKey {
             | K::CoilPulse
             | K::CoilLatching
             | K::CoilAc
+            | K::CoilSet
+            | K::CoilReset
             | K::No
             | K::Nc
             | K::Co
@@ -664,6 +668,8 @@ impl StarterKey {
             | K::CoilPulse
             | K::CoilLatching
             | K::CoilAc
+            | K::CoilSet
+            | K::CoilReset
             | K::Socket2
             | K::Socket3
             | K::Socket4

@@ -936,9 +936,9 @@ fn every_built_in_symbol_has_its_kind() {
         ("fed sensor", 2),
         ("load", 9),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
-        // drive without its power, the black box, which a person says the kind of, and the coil that sets a latching relay, which needs
-        // one that resets it.
-        ("not yet", 13),
+        // drive without its power, the black box, which a person says the kind of, and each coil of a latching relay, which needs
+        // one that sets it and one that resets it.
+        ("not yet", 15),
         ("passthrough", 66),
         ("safety relay", 2),
         ("sensor", 10),
@@ -949,7 +949,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("turns", 1),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.len(), 181);
+    assert_eq!(STARTERS.len(), 183);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -968,7 +968,7 @@ fn every_built_in_symbol_has_its_kind() {
     );
     assert_eq!((of("safety relay"), of("drive"), of("turns")), ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3".into()));
     // What is not tried yet is a PLC, a sensor or one of those named above, never something else that was forgotten.
-    for key in by_kind["not yet"].iter().filter(|key| !["drivectl", "blackbox", "coil_latching"].contains(&key.as_str())) {
+    for key in by_kind["not yet"].iter().filter(|key| !["drivectl", "blackbox", "coil_latching", "coil_set", "coil_reset"].contains(&key.as_str())) {
         let group = catalogue::by_key(key).unwrap().key.device_group();
         assert!(matches!(group, DeviceGroup::PlcSlot | DeviceGroup::Sensor), "{key}");
     }

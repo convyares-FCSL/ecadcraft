@@ -97,7 +97,7 @@ library** are grey, and say why when you rest on them.
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
 | Timers | The coil of an on-delay and of an off-delay timer, with NO, NC and change-over contacts for each; the coil of a timer that gives a pulse |
-| Other relay coils | A latching relay (mechanically latched) and an AC relay |
+| Other relay coils | The set coil (S) and the reset coil (R) of a latching relay, a latching relay with one coil (mechanically latched, or set and reset by polarity), and an AC relay |
 | Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
 | Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
 | Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |
@@ -117,6 +117,7 @@ overload relay and a motor one below the other are joined by straight wires.
 ([Devices](devices.md#tag-settings)).
 
 **A pulse timer, a latching relay and an AC relay** have a coil of their own and the plain contacts: place NO, NC or change-over with the tag of the coil.
+A latching relay with two coils is one device: once one of them is placed, the other is offered for it as its contacts are ([the three kinds](simulation.md#a-latching-relay)).
 
 **The contacts of a timer** are placed with the tag of its coil, as those of a contactor are, and stand in its contact table. Use the delayed ones for what
 waits and the plain NO and NC for what moves with the coil. A delayed contact is numbered 7-8 (NO), 5-6 (NC) or 5-6-8 (change-over) after its place among the

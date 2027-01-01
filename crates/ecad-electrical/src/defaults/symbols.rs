@@ -201,6 +201,8 @@ prefixes! {
     COIL_PULSE = CoilPulse "coil_pulse", "Timer coil, pulse";
     COIL_LATCHING = CoilLatching "coil_latching", "Latching relay coil";
     COIL_AC = CoilAc "coil_ac", "AC relay coil";
+    COIL_SET = CoilSet "coil_set", "Latching relay coil, set";
+    COIL_RESET = CoilReset "coil_reset", "Latching relay coil, reset";
 }
 
 // ---------------------------------------------------------------- the builder

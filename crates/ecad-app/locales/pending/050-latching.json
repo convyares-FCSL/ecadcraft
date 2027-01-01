@@ -1,0 +1,20 @@
+{
+  "en": {
+    "symbols.name.coil_set": "Latching relay coil, set",
+    "symbols.name.coil_reset": "Latching relay coil, reset",
+    "simulation.said.only_one_coil_of_this_latching_relay_is": "Only one coil of this latching relay is drawn. It is tried with two, one that sets it and one that resets it, so it lets nothing through. Place the other one with the same tag: Latching relay coil, set, or Latching relay coil, reset",
+    "simulation.said.its_set_coil_and_its_reset_coil_have": "its set coil and its reset coil have a voltage at once: reset wins"
+  },
+  "fr": {
+    "symbols.name.coil_set": "Bobine de relais à accrochage, enclenchement (set)",
+    "symbols.name.coil_reset": "Bobine de relais à accrochage, déclenchement (reset)",
+    "simulation.said.only_one_coil_of_this_latching_relay_is": "Une seule bobine de ce relais à accrochage est dessinée. Il est essayé avec deux, l'une qui l'enclenche et l'autre qui le déclenche ; il ne laisse donc rien passer. Placez l'autre avec le même repère : Bobine de relais à accrochage, enclenchement (set) ou déclenchement (reset)",
+    "simulation.said.its_set_coil_and_its_reset_coil_have": "ses bobines d'enclenchement et de déclenchement ont une tension en même temps : le déclenchement l'emporte"
+  },
+  "de": {
+    "symbols.name.coil_set": "Spule eines Haftrelais, Setzen (Set)",
+    "symbols.name.coil_reset": "Spule eines Haftrelais, Rücksetzen (Reset)",
+    "simulation.said.only_one_coil_of_this_latching_relay_is": "Von diesem Haftrelais ist nur eine Spule gezeichnet. Es wird mit zweien erprobt, einer zum Setzen und einer zum Rücksetzen, und lässt so nichts durch. Setzen Sie die andere mit demselben Kennzeichen ein: Spule eines Haftrelais, Setzen (Set) oder Rücksetzen (Reset)",
+    "simulation.said.its_set_coil_and_its_reset_coil_have": "Setzspule und Rücksetzspule haben gleichzeitig Spannung: Rücksetzen gewinnt"
+  }
+}
