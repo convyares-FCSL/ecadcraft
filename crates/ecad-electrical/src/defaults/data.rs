@@ -15,8 +15,6 @@ pub static FILES: &[(&str, &str)] = &[
     ("text.toml", include_str!("../../defaults/text.toml")),
     ("wires.toml", include_str!("../../defaults/wires.toml")),
     ("print.toml", include_str!("../../defaults/print.toml")),
-    // The tag letters of the symbols, from their files.
-    ("library/iso", ecad_library::LETTERS),
     ("symbols.toml", include_str!("../../defaults/symbols.toml")),
     ("terminal_blocks.toml", include_str!("../../defaults/terminal_blocks.toml")),
     ("connectors.toml", include_str!("../../defaults/connectors.toml")),
@@ -55,5 +53,5 @@ pub static LISTS: &[&[&Entry]] = &[
     panel::ENTRIES,
 ];
 
-/// The electrical rules' data set: [`FILES`] for the entries of [`LISTS`] and the style catalogues.
-pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[], crate::styles::CATALOGUES, "styles.toml");
+/// The electrical rules' data set: [`FILES`] and the tag letters, for the entries of [`LISTS`] and the style catalogues.
+pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[], crate::styles::CATALOGUES, "styles.toml").with_later(&[("library/iso", symbols::letters)]);

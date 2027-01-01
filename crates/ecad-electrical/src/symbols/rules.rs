@@ -12,7 +12,7 @@ pub fn is_quiet(s: &Starter, point: &str) -> bool {
     match s.quiet {
         Quiet::None => false,
         Quiet::All => true,
-        Quiet::AllBut(loud) => !loud.contains(&point),
+        Quiet::AllBut(loud) => !loud.iter().any(|k| k == point),
     }
 }
 

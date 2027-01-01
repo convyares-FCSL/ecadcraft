@@ -1,8 +1,7 @@
 //! What the files of a library may say: its header, and the words at the top of a symbol's file.
 //!
 //! # Semantics
-//! - The build of this crate takes in this same file for the built-in library, and the reader of a folder uses it for any other, so there is
-//!   one list of words. It uses `std` and `toml` alone for that.
+//! - The reader of a folder uses it, and so does the reader of a library file, so there is one list of words.
 //! - A rule says where in the text a fault is, what is wrong and what to write.
 
 use std::ops::Range;

@@ -1,7 +1,7 @@
 //! Built-in defaults are data. The files are complete and valid, the
 //! loader refuses hostile files without a panic, and the values read are the data's.
 
-use ecad_electrical::defaults::data::{self, DATA};
+use ecad_electrical::defaults::data::DATA;
 use ecad_electrical::defaults::{self};
 use ecad_model::registry::data::DefaultsError;
 use ecad_model::registry::data::{Loaded, MAX_LISTED, load_in};
@@ -335,7 +335,7 @@ fn a_project_reads_the_same_whatever_company_files_the_machine_holds() {
 #[test]
 fn every_built_in_lives_in_exactly_one_place() {
     let model = ecad_model::naming::builtins::KEYS;
-    let files: Vec<_> = data::FILES.iter().map(|(name, text)| (*name, load(name, text))).collect();
+    let files: Vec<_> = DATA.texts().map(|(name, text)| (name, load(name, text))).collect();
     // ecad-model's own test checks its file holds exactly `KEYS`.
     for key in model {
         for (name, f) in &files {

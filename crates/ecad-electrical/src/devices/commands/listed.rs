@@ -63,7 +63,7 @@ pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
             SymbolRow {
                 key: s.key.to_string(),
                 name: s.name.to_string(),
-                aliases: s.aliases.iter().map(|a| (*a).to_string()).collect(),
+                aliases: s.aliases.to_vec(),
                 prefix: format!("-{}", prefix_for(doc, s)),
                 connection_points: s.labels(),
                 size: [w, h],

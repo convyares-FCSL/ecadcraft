@@ -4,7 +4,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
+use std::sync::LazyLock;
 
+use ecad_library::file::{LibraryFile, build};
 use ecad_library::findings::Weight;
 use ecad_library::source::{Entry, Folder, Opened, What, read};
 use ecad_library::{With, check};
@@ -109,10 +111,27 @@ pub(crate) fn lines(l: &Opened) -> Vec<String> {
     l.findings.kept().iter().map(|f| format!("{}: {f}", word(f.weight))).collect()
 }
 
-/// The libraries read and checked together.
+/// The ISO library as a program has it inside.
+pub(crate) fn built_in() -> &'static LibraryFile {
+    static OPEN: LazyLock<LibraryFile> = LazyLock::new(|| {
+        let iso = iso();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("iso.ecadlib");
+        build(&iso, &read(&iso), &path, "a test").unwrap();
+        LibraryFile::in_program(std::fs::read(&path).unwrap().leak()).unwrap()
+    });
+    &OPEN
+}
+
+/// The source folder of ISO.
+pub(crate) fn iso() -> Memory {
+    disk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/iso"))
+}
+
+/// The libraries read and checked together, with a built-in one beside them.
 pub(crate) fn checked(folders: &[&Memory], with: &With) -> Vec<Opened> {
     let mut read: Vec<Opened> = folders.iter().map(|f| read(*f)).collect();
-    check(&mut read, with);
+    check(&mut read, &With { built_in: Some(built_in()), ..*with });
     read
 }
 

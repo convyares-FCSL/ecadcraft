@@ -360,7 +360,7 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
 /// (`include_str!`), with the package that reads them: a change there selects that package.
 const READ_BY: &[(&str, &str)] = &[
     // The built-in symbols.
-    ("library/iso/", "ecad-library"),
+    ("library/iso/", "ecad-iso"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
@@ -872,6 +872,7 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-iso",
                 "ecad-library",
                 "ecad-mcp",
                 "ecad-model",
@@ -891,6 +892,7 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-iso",
                 "ecad-library",
                 "ecad-mcp",
                 "ecad-simulation",
@@ -899,8 +901,8 @@ mod tests {
         );
         assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("docs/developer/build.md").is_empty());
-        // A built-in symbol is read by ecad-library while it is built.
-        assert_eq!(pick("library/iso/symbols/contacts/no.toml"), pick("crates/ecad-library/src/lib.rs"));
+        // The built-in symbols are made a library file of while ecad-iso is built.
+        assert_eq!(pick("library/iso/symbols/contacts/no.toml"), pick("crates/ecad-iso/src/lib.rs"));
         assert!(pick("library/iso/symbols/contacts/no.toml").iter().any(|c| c == "ecad-electrical"));
         // The guides and their pictures are embedded by ecad-app.
         for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {

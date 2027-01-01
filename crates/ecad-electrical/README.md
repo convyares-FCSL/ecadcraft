@@ -67,7 +67,7 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
 
 | Folders | What they hold | Parts they reach |
 | --- | --- | --- |
-| `devices/`, `symbols/`, `locations/`, `numbering/` | Devices and tags, kinds and ratings, the rules for symbols (the built-in ones are in `ecad-library`), locations and designations, renumbering; where a symbol's texts go is `devices/text_place.rs` | Library, Equipment, Circuits, On the sheet, Lists, Commands |
+| `devices/`, `symbols/`, `locations/`, `numbering/` | Devices and tags, kinds and ratings, the rules for symbols (the built-in ones are in the library file of `ecad-iso`), locations and designations, renumbering; where a symbol's texts go is `devices/text_place.rs` | Library, Equipment, Circuits, On the sheet, Lists, Commands |
 | `wires/`, `cables/`, `terminal_strips/`, `connectors/` | Wires and routes, cables and cable slash, strips with their terminal blocks and jumper bars, connectors | Library, Equipment, Circuits (what a wire takes), On the sheet, Lists (the plan of a strip), Commands |
 | `plc/` | Nodes, slots and channels, the I/O list and tag tables, and the checks of them | Library, Equipment, On the sheet, Lists, Checks, Commands |
 | `references/`, `continuations/` | Device and cable references, continuation arrows | On the sheet, Commands |

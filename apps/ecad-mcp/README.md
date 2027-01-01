@@ -46,7 +46,7 @@ what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRA
 as author, and dry runs), `tools` (`ecad_connection`, `ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
-Programs rule: `ecad-engine`, `ecad-canvas` without its view, and for checking a library the Core crates `ecad-library` and `ecad-drawing-style`; no
+Programs rule: `ecad-engine`, `ecad-canvas` without its view, and for checking a library the Core crates `ecad-library`, `ecad-iso` and `ecad-drawing-style`; no
 Dev crate. Left out on purpose: several agents writing at once, proposals held outside the log,
 library tools, and anything beyond loopback on this machine.
 

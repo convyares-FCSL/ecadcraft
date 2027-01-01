@@ -220,7 +220,7 @@ impl Listing {
                 prefix: None,
             });
         }
-        for s in symbols::catalogue::STARTERS {
+        for s in symbols::catalogue::STARTERS.iter() {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),

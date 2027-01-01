@@ -462,7 +462,7 @@ impl Place {
     }
 
     fn list(s: &mut Session) {
-        for x in symbols::catalogue::STARTERS {
+        for x in symbols::catalogue::STARTERS.iter() {
             s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, x.prefix(), x.labels().join("/"), ecad_model::Word::word(x.key)));
         }
     }

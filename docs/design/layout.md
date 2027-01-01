@@ -47,7 +47,8 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | --- | --- | --- |
 | ecad-model | Core | the typed document and how it changes; definitions (title blocks, text kinds, the registry mechanism), the `Look` trait and the canvas palette |
 | ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
-| ecad-library | Core | the built-in libraries: the files of `library/`, checked at build time and read into definitions |
+| ecad-library | Core | the reader and checker of a library's source folder, and the library file |
+| ecad-iso | Core | the ISO library in the program: a library file made of `library/iso` at build time |
 | ecad-file | Core | the `.ecadproj` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-simulation | Core | trying a circuit before it is built, on the electrical rules |
@@ -118,7 +119,7 @@ ecad-electrical/src/
   devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
                    device links, the device list and its view,
                    ratings/ (each device type's rating reader, the rating tables' dataset)
-  symbols/         the rules for symbols (the built-in ones are in `library/`, read by `ecad-library`), the symbol builder, reps, proposals
+  symbols/         the rules for symbols (the built-in ones are in `library/iso`, and reach the program as the library file of `ecad-iso`), the symbol builder, reps, proposals
   wires/           wires, nets, wire numbers, connect, joining, labels
   cables/          cables, cores (offer, notation, used/spare/over; cablecores), slash, layout, cable words
   continuations/   continuation arrows (aids), and what each is called (names)

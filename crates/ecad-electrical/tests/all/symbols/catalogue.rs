@@ -217,7 +217,7 @@ fn every_starter_keeps_its_fixed_id() {
 fn every_starter_is_valid_and_on_the_grid() {
     let mut keys = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         assert!(keys.insert(s.key) && ids.insert(s.id), "{} repeated", s.key);
         let d = s.definition().unwrap();
         // A cable mark is drawn on cores and never touches a net: it has no connection points.
@@ -249,7 +249,7 @@ fn every_starter_is_valid_and_on_the_grid() {
     // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18).
     assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
         let groups: &[SymbolFamily] = match n >> 8 {
             0 => SymbolFamily::ALL,
@@ -453,7 +453,7 @@ fn the_basic_starters_keep_their_content_hashes() {
 #[test]
 fn ids_are_unique_within_their_blocks() {
     let mut by_block: BTreeMap<u128, BTreeSet<u128>> = BTreeMap::new();
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
         assert!(by_block.entry(n & !0xff).or_default().insert(n & 0xff), "{} repeats an ID in its block", s.key);
     }
@@ -493,7 +493,7 @@ fn quiet_points_table() {
 
 #[test]
 fn every_tagged_starter_has_anchors() {
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         let a = anchors(s);
         if matches!(s.kind, Kind::Tagless | Kind::CableMark) {
             assert!(a.is_empty(), "{}", s.key);
@@ -627,7 +627,7 @@ fn pole_columns(s: &Starter) -> Vec<f64> {
 #[test]
 fn the_poles_of_every_symbol_line_up() {
     let mut seen = BTreeMap::new();
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         let xs = pole_columns(s);
         // The same columns for every symbol with as many poles, so that a breaker, a contactor, an overload relay and a
         // motor placed at one x are joined by straight wires.

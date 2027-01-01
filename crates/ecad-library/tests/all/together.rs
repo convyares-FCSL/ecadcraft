@@ -70,7 +70,7 @@ fn a_link_to_what_is_not_there_is_a_note_said_once() {
 
 #[test]
 fn what_stands_over_a_library_says_what_it_replaces() {
-    let iso = format!("stands_on = \"{:032x}\"\n", ISO.id);
+    let iso = format!("stands_on = \"{:032x}\"\n", ISO.0);
     let l = standard('a', &iso)
         .with("symbols/coil.toml", &symbol("coil", 1, &["A1", "A2"], ""))
         .with("symbols/coil_us.toml", &symbol("coil_us", 2, &["A1"], "replaces = \"coil\""))
@@ -99,7 +99,7 @@ fn libraries_that_can_not_be_told_apart_or_stand_on_each_other_are_refused() {
     let all = |l: &[&Memory]| -> Vec<Vec<String>> { checked(l, &With::default()).iter().map(lines).collect() };
     let same = "refused: library.toml: another library that is open has the same ID. A library made from another needs an ID of its own.";
     assert_eq!(all(&[&empty(), &empty()]), [[same], [same]]);
-    let of_iso = header('a', PARTS).replace(&"a".repeat(32), &format!("{:032x}", ISO.id));
+    let of_iso = header('a', PARTS).replace(&"a".repeat(32), &format!("{:032x}", ISO.0));
     let got = all(&[&Memory::default().with("library.toml", &of_iso)]);
     assert_eq!(got, [["refused: library.toml: its ID is that of ISO. A library made from another needs an ID of its own."]]);
     let ring = all(&[&standard('a', &on('b')), &standard('b', &on('a'))]);

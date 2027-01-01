@@ -1,7 +1,7 @@
 # Libraries
 
-The symbols the program comes with, one text file each. [`ecad-library`](../crates/ecad-library/README.md) reads them while the program is
-built, so nothing here is looked for on the computer it runs on.
+The symbols the program comes with, one text file each. [`ecad-iso`](../crates/ecad-iso/README.md) makes one library file of them while the program is
+built, and the program reads its symbols from that, so nothing here is looked for on the computer it runs on.
 
 A folder like `library/iso` is a library's **source folder**: text that people write, read and keep in git. Any other library is written the same
 way, and [commands](../docs/agents/libraries.md) check it, make one file of it (`.ecadlib`) and write such a file out as a folder again.
@@ -34,8 +34,9 @@ README.md, LICENSE              for people; they are not read
 
 ## One symbol
 
-The files are [TOML](https://toml.io). Lengths are millimetres on paper, x to the right and y up. A word that is not in these tables stops the
-build, and so does a key or a number used twice. In any other library such a symbol is left out, and the check says why.
+The files are [TOML](https://toml.io). Lengths are millimetres on paper, x to the right and y up. A word that is not in these tables,
+or a key or a number used twice, stops the build, which names the file and the line. In any other library such a symbol is left out, and the check
+says why.
 
 | Word | What it says |
 | --- | --- |
@@ -100,5 +101,5 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 ## Changing a symbol
 
 1. Change its file, and add one to `version` if what is drawn, its points, its texts or what it does changes.
-2. Run `cargo test -p ecad-library -p ecad-electrical symbols`. The test that holds the content of each symbol names yours.
+2. Run `cargo test -p ecad-iso -p ecad-electrical`. The test that holds the content of each symbol names yours.
 3. Look at it in the program, then put the new line the test gives in `crates/ecad-electrical/tests/all/symbols/iso.txt`.

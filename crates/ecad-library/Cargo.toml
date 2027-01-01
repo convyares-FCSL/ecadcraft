@@ -1,6 +1,6 @@
 [package]
 name = "ecad-library"
-description = "Libraries: the built-in one from the text files of `library/`, the reader and checker of any source folder, and the library file"
+description = "Libraries: the reader and checker of a source folder, and the library file"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -21,7 +21,3 @@ toml = { version = "1.1.8", default-features = false, features = ["std", "parse"
 
 [dev-dependencies]
 tempfile = { workspace = true }
-
-[build-dependencies]
-# The table of the symbols is made from the files while the crate is built.
-toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
