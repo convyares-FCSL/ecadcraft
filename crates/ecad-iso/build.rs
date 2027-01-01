@@ -1,7 +1,7 @@
 //! Makes the library files of `library/iso` and `library/base` in `OUT_DIR`, with the reader, the checker and the Build that
 //! `--build-library` uses. Anything found in a folder stops the build, a note too, and is printed with its file and line.
 //!
-//! What a default value may be is known above this crate, so the build of `ecad-desktop` checks the values.
+//! What a default value may be is known above this crate, so a test of `ecad-drawing-style` checks the values.
 
 use std::path::{Path, PathBuf};
 

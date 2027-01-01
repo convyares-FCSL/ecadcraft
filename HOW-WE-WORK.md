@@ -154,7 +154,7 @@ rule changes, change it here, in the same commit as the change of practice.
 
 - **Docs are part of done (owner, 2026-11-22):** every commit updates the README, crate and module docs and
   comments it touches so they describe the code as it now is, in domain words. Same commit, no "docs later".
-  Comments in `src/` and in built-in data (`defaults/*.toml`) carry no history (brief, design, lane, finding or
+  Comments in `src/` and in built-in data (`library/`, `defaults/*.toml`) carry no history (brief, design, lane, finding or
   question numbers, section marks, rulings, dates); history lives in git and `docs/archive/`, and only READMEs link to
   `docs/`. `cargo xtask layers` enforces it.
 - **The user guides** (`docs/user/`, one per feature, starting with `docs/user/quick-start.md`) describe

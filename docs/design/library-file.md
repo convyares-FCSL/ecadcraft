@@ -220,7 +220,7 @@ Build runs the [checker](#10-the-checker) first.
 | Question | Answer |
 | --- | --- |
 | From what | `library/iso`: every symbol whole (US has them whole again), the terminal types, and the values that only a standard can say. `library/base`, which it stands on: the values that every standard shares |
-| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folders stops the build, and is named with its file and line. What a value may be is known above that crate, so the build of `ecad-desktop` runs the checker over the two again, with the values |
+| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folders stops the build, and is named with its file and line. What a value may be is known above that crate, so a test of `ecad-drawing-style` checks the values: done in a build, it would compile `ecad-electrical` twice. |
 | Why a crate of its own | A build script can't use the crate it belongs to. The cost: a build compiles four Core crates a second time, for the script |
 | Not chosen | Files built by hand and kept in git: a binary in every change, and it can be out of step. Built at first start: slower for everyone |
 | How it is opened | As any library, over its bytes and for reading only. **New from this** makes a library that stands on it |

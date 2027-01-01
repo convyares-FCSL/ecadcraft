@@ -9,7 +9,7 @@ while the program is built, and opened and read as any `.ecadlib` is.
 ## What it is not
 - It is not a reader, a checker or a maker of libraries: that is `ecad-library`, which this crate only calls.
 - It does not say what a symbol is in a project, and does not keep one that was read: that is `ecad-electrical`.
-- It does not say what a default value may be: that is in the entries of `ecad-electrical` and `ecad-drawing-style`, so the build of `ecad-desktop` checks the values.
+- It does not say what a default value may be: that is in the entries of `ecad-electrical` and `ecad-drawing-style`, so a test of `ecad-drawing-style` checks the values.
 - It writes nothing. The file is part of the program.
 
 ## How it works together
