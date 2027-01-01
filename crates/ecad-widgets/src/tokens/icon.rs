@@ -124,6 +124,8 @@ pub enum Icon {
     Ortho,
     /// Dark theme: a crescent (the light/dark switch).
     Moon,
+    /// People talking: a speech bubble.
+    Chat,
     /// Light theme: a ring with eight rays (the light/dark switch).
     Sun,
     /// Help: a question mark in a ring (the top bar).
@@ -208,7 +210,7 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order.
-    pub const ALL: [Icon; 97] = [
+    pub const ALL: [Icon; 98] = [
         Icon::Select,
         Icon::Wire,
         Icon::Place,
@@ -266,6 +268,7 @@ impl Icon {
         Icon::Grid,
         Icon::Ortho,
         Icon::Moon,
+        Icon::Chat,
         Icon::Sun,
         Icon::Help,
         Icon::Folder,
@@ -368,6 +371,7 @@ impl Icon {
             Icon::Grid => "Grid",
             Icon::Ortho => "Ortho",
             Icon::Moon => "Dark theme",
+            Icon::Chat => "Chat",
             Icon::Sun => "Light theme",
             Icon::Help => "Help",
             Icon::Folder => "Page group",

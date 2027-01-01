@@ -3,7 +3,7 @@
 //! - Left: the ECAD mark, Home (it shows [`crate::shell::home`]), the File menu, Save, Undo and Redo.
 //! - Then the project and the page shown, `project › page`.
 //! - Right: who has control while an agent works ([`crate::agent::control_bar`]), the agent icon (it opens and closes the Agent panel), the light and dark switch, Settings,
-//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a problem, the version), and the window's minimize, maximize and close when ECAD draws the window frame
+//!   Help (its menu: Help, Keyboard shortcuts, What's new, About ECAD, Report a problem, Discord, the version), and the window's minimize, maximize and close when ECAD draws the window frame
 //!   ([`crate::shell::Shell::window_buttons`]).
 //!
 //! The free area of the bar moves the window, and a double click on it maximizes or restores it.
@@ -16,7 +16,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::pages::project_panel::Action;
 use crate::shell::app::App;
-use crate::shell::{ReleaseTab, Workspace, bar};
+use crate::shell::{ReleaseTab, Workspace, bar, web};
 
 /// Accessible labels.
 /// The File menu's accessible name (its button shows "File").
@@ -63,6 +63,8 @@ enum HelpPick {
     About,
     /// The Report a problem window.
     Report,
+    /// The Discord server, in the browser.
+    Discord,
 }
 
 /// The Undo or the Redo button: its tip names what it would undo or redo, and where. Whether it was clicked.
@@ -172,7 +174,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     x += space::L;
 
     // Right, from the window's edge: the window buttons, Help (its menu: the guides, the keys, what's new,
-    // About, Report a problem, the version), Settings, the agent icon.
+    // About, Report a problem, Discord, the version), Settings, the agent icon.
     let mut right = rect.right();
     if t.shell.window_buttons {
         right = window_buttons(over.as_mut().unwrap_or(ui), rect);
@@ -194,6 +196,17 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         ui.separator();
         item(ui, tr!("shell.home.about"), HelpPick::About);
         item(ui, tr!("shell.report.menu"), HelpPick::Report);
+        let chat = ui.button(crate::text::label(web::DISCORD_NAME));
+        ecad_widgets::prim::author_id(&chat, "ecad.help.discord");
+        let at = Rect::from_center_size(
+            pos2(chat.rect.right() - ui.spacing().button_padding.x - size::ICON / 2.0, chat.rect.center().y),
+            vec2(size::ICON, size::ICON),
+        );
+        ecad_widgets::icons::paint(ui.painter(), at, Icon::Chat, ecad_widgets::color(ecad_widgets::SHELL.text_2));
+        if chat.on_hover_text(web::DISCORD).clicked() {
+            help_pick = Some(HelpPick::Discord);
+            ui.close();
+        }
         ui.separator();
         // The build this is, read only.
         ui.label(quiet_line(ui, &build_line()));
@@ -273,6 +286,7 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         Some(HelpPick::WhatsNew) => t.open_home_at(crate::shell::home::View::WhatsNew),
         Some(HelpPick::About) => t.open_home_at(crate::shell::home::View::About),
         Some(HelpPick::Report) => t.open_report_problem(),
+        Some(HelpPick::Discord) => web::open(ui.ctx(), web::DISCORD),
         None => {}
     }
     if print {
