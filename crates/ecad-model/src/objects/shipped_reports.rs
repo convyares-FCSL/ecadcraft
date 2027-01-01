@@ -178,7 +178,7 @@ pub fn read(text: &str) -> Result<Shipped, WrongReport> {
         key,
         order: says.order,
         in_release: says.in_release,
-        report: Report { name, lists, place, roll_up: RollUp::All, form, release: None, join: false },
+        report: Report { name, lists, place, roll_up: RollUp::All, form, release: None, join: false, origin: None },
     })
 }
 

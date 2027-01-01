@@ -2,16 +2,16 @@
 //! position a new terminal takes. What a terminal type is stands in [`super::terminal_blocks`].
 //!
 //! # Semantics
-//! - A position's **type** is read from the starter of the symbols that draw it; the first drawn
-//!   level (lowest terminal ID) decides when they differ (`position-mixed`).
+//! - A position's **type** is that of the symbols that draw it: built-in ones, or ones drawn from a built-in one. The first drawn
+//!   level (lowest terminal ID) decides when they differ (`position-mixed`). A symbol that says no type draws what the strip has there.
 //! - The **shown label** of level n of position p is the strip's own level label
 //!   (`TerminalBlock::levels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
 //!   Separator and level names are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project →
 //!   built-in.
 
 use super::terminal_blocks::{
-    BlockType, CLAMPS, MAX_POSITION_CHARS, derived_label, feedthrough, jumper_bar_end, level_name, level_names, level_of, of_starter, rating_key,
-    short,
+    BlockType, CLAMPS, MAX_POSITION_CHARS, by_type_ref, derived_label, feedthrough, jumper_bar_end, level_name, level_names, level_of, of_symbol,
+    rating_key, short,
 };
 use crate::CmdError;
 use crate::symbols::StarterKey;
@@ -21,16 +21,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------- terminals and positions
 
-/// The type a terminal is drawn as: the starter of the first symbol that shows it, else (an old
-/// strip's first symbol, matched by key) the strip's own definition.
+/// The type the symbols of terminal `t` say: that of the first one that says any. One that no symbol shows has that of its strip's own symbol.
+pub(crate) fn drawn_type(doc: &Document, t: ConnectionPointId) -> Option<&'static BlockType> {
+    let mut shown = doc.representations_showing(t).peekable();
+    if shown.peek().is_some() {
+        return shown.find_map(|(_, r)| rep_type(doc, r)).map(|(ty, _)| ty);
+    }
+    let d = doc.devices().get(&doc.connection_points().get(&t)?.device()?)?.definition?;
+    of_symbol(doc.definitions().get(&d)?).map(|(ty, _)| ty)
+}
+
+/// The type of terminal `t`: the one it is drawn as, else the one its strip has for its position.
 pub(crate) fn type_of_connection_point(doc: &Document, t: ConnectionPointId) -> &'static BlockType {
-    let from_reps = doc.representations_showing(t).find_map(|(_, r)| crate::devices::tags::rep_starter(doc, r));
-    let starter = from_reps.or_else(|| {
-        let c = doc.connection_points().get(&t)?.device()?;
-        let d = doc.devices().get(&c)?.definition?;
-        crate::symbols::catalogue::of_definition(doc.definitions().get(&d)?)
-    });
-    starter.and_then(|s| of_starter(s.key)).map_or_else(feedthrough, |(t, _)| t)
+    let on_strip = || {
+        let p = doc.connection_points().get(&t)?;
+        let block = crate::terminal_strips::strip_of(doc, p.device()?)?.block(p.label.as_ref()?.as_str())?;
+        by_type_ref(block.terminal_type)
+    };
+    drawn_type(doc, t).or_else(on_strip).unwrap_or_else(feedthrough)
 }
 
 /// The shown label of a strip terminal; `None` for a terminal with no label.
@@ -403,7 +411,7 @@ pub(crate) fn dotted_position_words(doc: &Document, c: DeviceId, text: &str) -> 
 /// whole terminal: every level).
 pub fn rep_type(doc: &Document, r: &ecad_model::Representation) -> Option<(&'static BlockType, Option<u32>)> {
     let Subject::Device(_) = r.subject else { return None };
-    of_starter(crate::devices::tags::rep_starter(doc, r)?.key)
+    of_symbol(crate::devices::tags::rep_definition(doc, r)?.0)
 }
 
 /// A terminal's name: its label, or `terminal <first 8 hex digits>`.

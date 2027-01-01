@@ -96,7 +96,7 @@ releases**. **What comes next** opens the roadmap in your browser.
 The version, the day it was built, your system and screen, the language, the standard and the projects folder.
 
 - **Copy details** copies the first five for a report. Nothing of your project and no folder is in it.
-- **GitHub** and **Roadmap** open in your browser. **Licences** has the licence of ECADCraft, of each font and of what it is built with.
+- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu. **Licences** has the licence of ECADCraft, of each font and of what it is built with.
 
 ## New, open, close
 

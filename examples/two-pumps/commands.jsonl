@@ -1,0 +1,90 @@
+// Two pumps that start one after the other: the second when the on-delay timer -K03 has run its 5 s, so that their starting
+// currents never come together. Written as demo/commands.jsonl is; test-two-pumps.json tries it in the simulation.
+
+{"command":"setdefault","params":{"key":"wiring.incoming_supply","value":"400/230 V 3~ 50 Hz"}}
+// The contact tables of the coils stand under the N line they share.
+{"command":"setdefault","params":{"key":"print.contact_table_gap","value":"22.5"}}
+{"command":"renamepage","params":{"page":"$page1","title":"Two pumps, one after the other"}}
+// What comes in: L1, L2, L3, N and PE.
+{"command":"place","params":{"symbol":"terminal_block","at":[30,270],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[35,270],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[40,270],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[45,270],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[50,270],"tag":"X01"}}
+// Each pump has its motor breaker and its contactor.
+{"command":"place","params":{"symbol":"mpcb3","at":[90,205],"tag":"Q11"},"as":"q1"}
+{"command":"place","params":{"symbol":"power3","at":[90,175],"tag":"K01"},"as":"k1"}
+{"command":"place","params":{"symbol":"motor3","at":[90,135],"tag":"M01"},"as":"m1"}
+{"command":"place","params":{"symbol":"mpcb3","at":[160,205],"tag":"Q12"},"as":"q2"}
+{"command":"place","params":{"symbol":"power3","at":[160,175],"tag":"K02"},"as":"k2"}
+{"command":"place","params":{"symbol":"motor3","at":[160,135],"tag":"M02"},"as":"m2"}
+{"command":"wire","params":{"points":[[30,270],[30,250],[155,250],[155,215]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[85,250],[85,215]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[85,200],[85,180]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[85,170],[85,145]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[155,200],[155,180]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[155,170],[155,145]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[35,270],[35,240],[160,240],[160,215]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[90,240],[90,215]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[90,200],[90,180]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[90,170],[90,145]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[160,200],[160,180]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[160,170],[160,145]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[40,270],[40,230],[165,230],[165,215]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[95,230],[95,215]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[95,200],[95,180]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[95,170],[95,145]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[165,200],[165,180]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[165,170],[165,145]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[50,270],[50,155],[170,155],[170,145]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[100,155],[100,145]],"potential":"PE"}}
+// The control circuit: stop, start with its sealing contact, the first contactor and beside it the coil of the timer.
+{"command":"place","params":{"symbol":"mcb1","at":[215,235],"tag":"Q03"},"as":"q3"}
+{"command":"place","params":{"symbol":"pbnc","at":[215,210],"tag":"S01"},"as":"s1"}
+{"command":"place","params":{"symbol":"pbno","at":[215,180],"tag":"S02"},"as":"s2"}
+{"command":"place","params":{"symbol":"coil","at":[215,120],"tag":"K01"}}
+{"command":"place","params":{"symbol":"no","at":[255,180],"tag":"K01"}}
+{"command":"place","params":{"symbol":"coil_on_delay","at":[255,120],"tag":"K03"},"as":"t"}
+{"command":"wire","params":{"points":[[155,250],[215,250],[215,245]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[215,230],[215,215]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[215,205],[215,185]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[215,175],[215,125]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[215,195],[255,195],[255,185]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[255,175],[255,165],[215,165]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[215,140],[255,140],[255,125]],"potential":"L1"}}
+// The delayed contact of the timer starts the second pump. The lamp is lit while it waits: the plain contact closes at once, and the
+// delayed one opens when the time is over.
+{"command":"place","params":{"symbol":"no_on_delay","at":[305,180],"tag":"K03"}}
+{"command":"place","params":{"symbol":"coil","at":[305,120],"tag":"K02"}}
+{"command":"place","params":{"symbol":"no","at":[355,195],"tag":"K03"}}
+{"command":"place","params":{"symbol":"nc_on_delay","at":[355,165],"tag":"K03"}}
+{"command":"place","params":{"symbol":"lamp","at":[355,120],"tag":"H01"},"as":"h"}
+{"command":"wire","params":{"points":[[215,220],[305,220],[305,185]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[305,220],[355,220],[355,200]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[305,175],[305,125]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[355,190],[355,170]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[355,160],[355,125]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[45,270],[45,100],[355,100],[355,115]],"potential":"N"}}
+{"command":"wire","params":{"points":[[215,115],[215,100]],"potential":"N"}}
+{"command":"wire","params":{"points":[[255,115],[255,100]],"potential":"N"}}
+{"command":"wire","params":{"points":[[305,115],[305,100]],"potential":"N"}}
+// What each is, and the time of the timer.
+{"command":"setprop","params":{"device":"$q1.device","key":"description","value":"Breaker of pump 1"}}
+{"command":"setprop","params":{"device":"$q2.device","key":"description","value":"Breaker of pump 2"}}
+{"command":"setprop","params":{"device":"$k1.device","key":"description","value":"Pump 1"}}
+{"command":"setprop","params":{"device":"$k2.device","key":"description","value":"Pump 2"}}
+{"command":"setprop","params":{"device":"$m1.device","key":"description","value":"Pump 1"}}
+{"command":"setprop","params":{"device":"$m2.device","key":"description","value":"Pump 2"}}
+{"command":"setprop","params":{"device":"$q3.device","key":"description","value":"Control circuit breaker"}}
+{"command":"setprop","params":{"device":"$s1.device","key":"description","value":"Stop"}}
+{"command":"setprop","params":{"device":"$s2.device","key":"description","value":"Start"}}
+{"command":"setprop","params":{"device":"$t.device","key":"description","value":"Pump 2 waits 5 s"}}
+{"command":"setprop","params":{"device":"$h.device","key":"description","value":"Pump 2 waits"}}
+{"command":"setprop","params":{"device":"$q1.device","key":"rating","value":"2.5–4 A, 50 kA"}}
+{"command":"setprop","params":{"device":"$q2.device","key":"rating","value":"2.5–4 A, 50 kA"}}
+{"command":"setprop","params":{"device":"$k1.device","key":"rating","value":"coil 230 V AC"}}
+{"command":"setprop","params":{"device":"$k2.device","key":"rating","value":"coil 230 V AC"}}
+{"command":"setprop","params":{"device":"$t.device","key":"rating","value":"coil 230 V AC"}}
+{"command":"setprop","params":{"device":"$q3.device","key":"rating","value":"C4, 6 kA, 1P"}}
+{"command":"setprop","params":{"device":"$h.device","key":"rating","value":"230 V AC"}}
+{"command":"givekind","params":{"device":"$t.device","kind":{"time_ms":5000}}}

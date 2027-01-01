@@ -1,5 +1,6 @@
 //! The web addresses of a part, its **Datasheet** and its **Link**, opened in the person's browser: by the small button
-//! beside the field, or from a row's menu in a list. Only a click opens one: no command does, so no agent can.
+//! beside the field, or from a row's menu in a list; and those of ECADCraft itself. Only a click opens one: no command does, so no
+//! agent can.
 
 use ecad_electrical::styles::is_web;
 use ecad_model::naming::web::WebAddress;
@@ -8,6 +9,11 @@ use ecad_widgets::{prim, table::MenuItem, tokens};
 use eframe::egui;
 
 use super::app::App;
+
+/// Where people who use ECADCraft talk: its Discord server.
+pub const DISCORD: &str = "https://discord.gg/vhuVvcw4nT";
+/// Its name, the same in every language.
+pub const DISCORD_NAME: &str = "Discord";
 
 /// A part's Datasheet and its Link, each where it has one.
 pub type Addresses = [Option<WebAddress>; 2];

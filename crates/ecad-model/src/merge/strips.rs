@@ -17,11 +17,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::Word;
 use crate::connectivity::jumper_bars::{BarEnd, JumperBar, MAX_JUMPER_BAR};
 use crate::naming::id::StripItemId;
-use crate::objects::devices::{BlockFunction, Fuse, StripItem, StripItemKind, TerminalBlock, TerminalStrip};
+use crate::objects::devices::{BlockFunction, Fuse, StripItem, StripItemKind, TerminalBlock, TerminalStrip, TerminalTypeRef};
 use crate::objects::parts::PartLine;
 
 use super::conflicts::{field, merge_order};
 use super::state::*;
+
+/// What a terminal type is called in the project it is used in, else its number.
+fn type_name(docs: [&crate::Document; 2], r: TerminalTypeRef) -> String {
+    let named = |d: &&crate::Document| Some(d.terminal_type_record(r)?.name.as_ref()?.to_string());
+    docs.iter().find_map(named).unwrap_or_else(|| r.to_string())
+}
 
 /// A strip's merge: the context, the device and its words.
 struct Strip<'m, 'a, 'b> {
@@ -57,11 +63,15 @@ impl Strip<'_, '_, '_> {
         }
         // The type and what it does change together.
         let kind = [a, t, s].map(|b| (b.terminal_type, unrated(&b.function)));
-        let (terminal_type, function) = self.field(&key("type"), &at("type"), [&kind[0], &kind[1], &kind[2]], &|(r, f)| match f {
-            BlockFunction::FeedThrough => format!("feed-through ({})", r.0),
-            BlockFunction::ProtectiveEarth => format!("PE ({})", r.0),
-            BlockFunction::Disconnect => format!("disconnect ({})", r.0),
-            BlockFunction::Fuse(_) => format!("fuse ({})", r.0),
+        let docs = [self.ctx.inp.target, self.ctx.inp.source];
+        let (terminal_type, function) = self.field(&key("type"), &at("type"), [&kind[0], &kind[1], &kind[2]], &|(r, f)| {
+            let does = match f {
+                BlockFunction::FeedThrough => "feed-through",
+                BlockFunction::ProtectiveEarth => "PE",
+                BlockFunction::Disconnect => "disconnect",
+                BlockFunction::Fuse(_) => "fuse",
+            };
+            format!("{does} ({})", type_name(docs, *r))
         });
         let function = if let BlockFunction::Fuse(_) = function {
             let fuse = [a, t, s].map(|b| b.fuse().cloned());

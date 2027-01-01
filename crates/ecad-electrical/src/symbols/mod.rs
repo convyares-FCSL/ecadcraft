@@ -358,6 +358,13 @@ ecad_model::word_enum! {
         Psuok1,
         Psuok3,
         Psu3,
+        CoilOnDelay,
+        CoilOffDelay,
+        NoOnDelay,
+        NcOnDelay,
+        NoOffDelay,
+        NcOffDelay,
+        NoPulse,
     }
 }
 
@@ -367,6 +374,11 @@ impl StarterKey {
     /// Whether it is a continuation arrow (any head).
     pub const fn is_continuation(self) -> bool {
         matches!(self, K::Continuation | K::ContinuationFilled | K::ContinuationHexagon)
+    }
+
+    /// Whether it is the coil of a relay, a contactor or a timer.
+    pub const fn is_coil(self) -> bool {
+        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -397,6 +409,13 @@ impl StarterKey {
             | K::Ecpchannel
             | K::Ecpreset => DeviceGroup::Protection,
             K::Coil
+            | K::CoilOnDelay
+            | K::CoilOffDelay
+            | K::NoOnDelay
+            | K::NcOnDelay
+            | K::NoOffDelay
+            | K::NcOffDelay
+            | K::NoPulse
             | K::No
             | K::Nc
             | K::Co
@@ -623,6 +642,13 @@ impl StarterKey {
             | K::Psuok1
             | K::Psuok3
             | K::Psu3
+            | K::CoilOnDelay
+            | K::CoilOffDelay
+            | K::NoOnDelay
+            | K::NcOnDelay
+            | K::NoOffDelay
+            | K::NcOffDelay
+            | K::NoPulse
             | K::Socket2
             | K::Socket3
             | K::Socket4
@@ -737,7 +763,7 @@ pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> boo
             || matches!(s.key, K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
             || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
     };
-    key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(of_symbol)
+    key.as_def() == Some(PE_POINT) || catalogue::drawn_from(def).is_some_and(of_symbol)
 }
 
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use ecad_text_macros::tr;
 use ecad_widgets::prim::{self, SectionHeader};
-use ecad_widgets::tokens::{space, ui_type};
+use ecad_widgets::tokens::{Icon, size, space, ui_type};
 use ecad_widgets::{control, panel};
 use eframe::egui::{self, Rect, pos2, vec2};
 
@@ -99,10 +99,17 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui) {
             ui.ctx().copy_text(lines.join("\n"));
             status_bar::say(ui.ctx(), tr!("shell.home.copied_details"));
         }
-        for (words, address, id) in
-            [("GitHub", GITHUB, "ecad.home.about.github"), (tr!("shell.home.roadmap"), news::ROADMAP, "ecad.home.about.roadmap")]
-        {
+        for (words, address, id) in [
+            ("GitHub", GITHUB, "ecad.home.about.github"),
+            (crate::text::label(web::DISCORD_NAME), web::DISCORD, "ecad.home.about.discord"),
+            (tr!("shell.home.roadmap"), news::ROADMAP, "ecad.home.about.roadmap"),
+        ] {
             ui.add_space(space::M);
+            if address == web::DISCORD {
+                let (at, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), egui::Sense::hover());
+                let at = Rect::from_center_size(at.center(), vec2(size::ICON, size::ICON));
+                ecad_widgets::icons::paint(ui.painter(), at, Icon::Chat, ecad_widgets::color(s.accent_text));
+            }
             let r = control::link(ui, words);
             prim::author_id(&r, id);
             if r.on_hover_text(address).clicked() {

@@ -209,7 +209,7 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
     if matches!(device.device_type, DeviceType::PlcNode(_) | DeviceType::PlcSlot(_)) {
         return list(next_channel(doc, c).into_iter().collect());
     }
-    if main.is_some_and(|s| s.key == K::Coil) && parse::offer_of(doc, c).is_none() {
+    if main.is_some_and(|s| s.key.is_coil()) && parse::offer_of(doc, c).is_none() {
         return Next::None(NoneLeft::NoContactsListed);
     }
     contacts(doc, c, solid_state(&device.device_type))

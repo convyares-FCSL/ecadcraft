@@ -124,6 +124,29 @@ pub(crate) fn help(p: &mut Pen) {
     p.dot(8.0, 11.5, 0.9);
 }
 
+/// People talking: a speech bubble with three dots.
+pub(crate) fn chat(p: &mut Pen) {
+    p.poly(
+        &[
+            (3.5, 2.5),
+            (12.5, 2.5),
+            (14.0, 4.0),
+            (14.0, 9.5),
+            (12.5, 11.0),
+            (8.0, 11.0),
+            (4.75, 13.75),
+            (4.75, 11.0),
+            (3.5, 11.0),
+            (2.0, 9.5),
+            (2.0, 4.0),
+        ],
+        true,
+    );
+    for x in [5.25, 8.0, 10.75] {
+        p.dot(x, 6.75, 0.9);
+    }
+}
+
 /// About something: an i in a circle.
 pub(crate) fn info(p: &mut Pen) {
     p.circle(8.0, 8.0, 6.5);

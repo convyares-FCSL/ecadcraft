@@ -8,8 +8,8 @@
 //!   from `terminal_block_pe` when it is placed); anything else is feed-through.
 //! - The strip's **offer** is its typed count per terminal type (`TerminalStrip::offer`), written and shown as
 //!   `12` or `12+2PE`: feed-through positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12
-//!   feed-through and 2 PE). Positions with no drawn terminal block are **spare**. A type is named by its library
-//!   entry ([`terminal_blocks::type_ref`]); an entry this program's catalogue does not have offers nothing.
+//!   feed-through and 2 PE). Positions with no drawn terminal block are **spare**. A type is named by the
+//!   project's record of it ([`terminal_blocks::type_ref`]); one that this program's catalogue does not have offers nothing.
 //! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
 //!   conductor on a terminal block is listed under the **clamp** it lands on, read from its connection point's key;
 //!   nothing about it is guessed from locations, cables or the drawing's directions.
@@ -38,6 +38,7 @@ pub mod rule;
 pub mod strip_acc;
 pub mod strip_model;
 pub mod terminal_blocks;
+pub mod type_records;
 
 use std::collections::BTreeSet;
 

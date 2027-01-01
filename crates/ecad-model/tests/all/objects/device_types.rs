@@ -439,10 +439,9 @@ fn a_sensor_s_rating_is_typed() {
 #[test]
 fn a_strip_s_fuse_position_ratings_are_typed() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::naming::prefix::SymbolId;
     use ecad_model::objects::devices::{BlockFunction, Fuse, FuseClass, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
-    use ecad_model::{DefinitionId, LibraryId, StripItemId};
-    let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+    use ecad_model::{LibraryId, StripItemId};
+    let fuse_type = TerminalTypeRef::of(LibraryId(1), "terminal_block_fuse");
     let block = |label: &str, f: Fuse| TerminalBlock {
         function: BlockFunction::Fuse(f),
         ..TerminalBlock::new(PositionLabel::new(label).unwrap(), fuse_type)
