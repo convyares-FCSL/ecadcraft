@@ -52,9 +52,10 @@ impl OpcUaAddress {
             return opc_ua(of).ok_or_else(not);
         }
         let host = of.split(['/', ':']).next().unwrap_or_default();
-        // Numbers and dots alone are an IP address, or not yet whole: a NetId of TwinCAT has more of them.
-        let is_number = !host.is_empty() && host.chars().all(|c| c.is_ascii_digit() || c == '.');
-        if is_number && host.parse::<std::net::Ipv4Addr>().is_err() {
+        // One that ends in a number is an IP address, so it has four of them: a NetId of TwinCAT has more, and one half typed has fewer.
+        let is_number = host.trim_end_matches('.').rsplit('.').next().is_some_and(|last| last.parse::<u64>().is_ok());
+        let is_ip = host.split('.').count() == 4 && host.split('.').all(|part| part.parse::<u8>().is_ok());
+        if is_number && !is_ip {
             return Err(not());
         }
         let after = of.get(host.len()..).unwrap_or_default();
