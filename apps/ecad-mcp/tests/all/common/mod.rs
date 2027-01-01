@@ -182,6 +182,11 @@ pub(crate) fn changes_strip(ops: &[ecad_model::Op], key: &str) -> bool {
     })
 }
 
+/// Whether `op` copies a terminal type that a strip comes to name.
+pub(crate) fn copies_a_terminal_type(op: &ecad_model::Op) -> bool {
+    matches!(op, ecad_model::Op::SetStyle { catalogue: ecad_model::StyleCatalogue::TerminalType, before: None, after: Some(_), .. })
+}
+
 /// Whether `ops` change the project's strip defaults.
 pub(crate) fn changes_strip_defaults(ops: &[ecad_model::Op]) -> bool {
     ops.iter().any(|o| matches!(o, ecad_model::Op::SetProjectSettings { before, after } if before.strips != after.strips))

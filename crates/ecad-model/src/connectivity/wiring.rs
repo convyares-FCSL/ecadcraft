@@ -397,16 +397,9 @@ pub fn default_potential_id(name: &str) -> crate::naming::id::PotentialId {
     named_id(name, 0)
 }
 
-/// The id made from potential name `name` and `salt` (FNV-1a, 128 bits): [`WiringSettings::new_potential_id`].
+/// The id made from potential name `name` and `salt`: [`WiringSettings::new_potential_id`].
 fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
-    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    let mut h = OFFSET;
-    for b in name.trim().bytes().chain(salt.to_le_bytes()) {
-        h ^= u128::from(b);
-        h = h.wrapping_mul(PRIME);
-    }
-    crate::naming::id::PotentialId(h)
+    crate::naming::id::PotentialId(crate::naming::id::id_of(name.trim().bytes().chain(salt.to_le_bytes())))
 }
 
 /// The potential of a new project that `row` of the table gives; `None` for a name that is only known.

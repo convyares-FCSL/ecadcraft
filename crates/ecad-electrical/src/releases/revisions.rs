@@ -185,7 +185,7 @@ pub(crate) const MAX_PENDING_WALK: usize = 10_000;
 
 /// Whether `op` changes only whether a release writes a report: nothing that is drawn or listed.
 pub(crate) fn only_ticks_a_report(op: &Op) -> bool {
-    let alike = |a: &Report, b: &Report| *a == Report { release: a.release, ..b.clone() };
+    let alike = |a: &Report, b: &Report| a.says_what(&Report { release: a.release, ..b.clone() });
     match op {
         Op::ModifyReport { before, after, .. } => alike(before, after),
         // A ready-made report has a record only while it is not as shipped.

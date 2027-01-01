@@ -102,9 +102,8 @@ pub(crate) fn above_labels(doc: &Document, c: DeviceId, r: &Representation, top:
     let points = crate::references::devices::classify::connection_point_points(doc, c, r);
     let Some(highest) = points.iter().filter(|(t, _)| labelled(*t)).map(|(_, p)| p.y).reduce(f64::max) else { return top };
     // A terminal's label stands round its circle.
-    if let Some(s) = rep_starter(doc, r).filter(|s| matches!(s.kind, Kind::TerminalBlock)) {
+    if let Some(rating) = terminal_places(doc, r).map(|p| p.rating) {
         let height = m.text_style(doc, TextKind::TerminalText).height;
-        let rating = crate::symbols::anchors::default_places(s).rating;
         let rated = rating.map_or(0.0, |_| TagSizes::of(doc, m).gap + m.text_style(doc, TextKind::Description).height);
         return top + rated.max(label_gap(doc, height) + height);
     }
@@ -282,8 +281,10 @@ pub(crate) fn run_rule(doc: &Document, r: &Representation) -> ecad_model::look::
     if crate::symbols::reps::rep_type(doc, r) == ecad_model::PartRole::Pin {
         return RunRule::Strip;
     }
+    if terminal_places(doc, r).is_some() {
+        return RunRule::Strip;
+    }
     match rep_starter(doc, r).map(|s| s.kind) {
-        Some(Kind::TerminalBlock) => RunRule::Strip,
         Some(Kind::Channel(_) | Kind::SlotTerminal) => RunRule::Plc,
         _ => RunRule::None,
     }
@@ -427,7 +428,7 @@ pub fn texts_beside(
         // Connection point labels keep their fixed rule (or a stored place) and are obstacles. A terminal block's labels
         // are in the terminal text style, shown with the connection point labels.
         let labels_shown = shown(TextKind::PointLabel);
-        let terminal = matches!(rep_starter(doc, r).map(|s| s.kind), Some(Kind::TerminalBlock));
+        let terminal = terminal_places(doc, r).is_some();
         let label_kind = if terminal { TextKind::TerminalText } else { TextKind::PointLabel };
         let label_style = m.text_style(doc, label_kind);
         let symbol_box = placed_box(def, &pl);
@@ -804,8 +805,19 @@ impl OwnPlace {
     }
 }
 
+/// Where a terminal block's texts go until a person places them; `None` for any other symbol. One edited in the project keeps them, but for a
+/// rating that it has a slot for.
+fn terminal_places(doc: &Document, r: &Representation) -> Option<crate::symbols::anchors::DefaultPlaces> {
+    let (def, _) = crate::devices::tags::rep_definition(doc, r)?;
+    let starter = crate::symbols::catalogue::drawn_from(def).filter(|s| matches!(s.kind, Kind::TerminalBlock))?;
+    let places = crate::symbols::anchors::default_places(starter);
+    let in_slot = def.texts.iter().any(|t| t.text == ecad_model::SlotText::Rating);
+    Some(crate::symbols::anchors::DefaultPlaces { rating: places.rating.filter(|_| !in_slot), ..places })
+}
+
 /// Where symbol `r`'s tag goes and whether it hides it.
 pub(crate) fn tag_place(doc: &Document, r: &Representation) -> OwnPlace {
+    // A symbol drawn in the project has a slot for it.
     let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).tag);
     OwnPlace::of(r.texts.tag.as_ref(), default)
 }
@@ -825,8 +837,7 @@ pub(crate) fn rating_place(doc: &Document, r: &Representation) -> OwnPlace {
         }
         _ => false,
     };
-    let default =
-        rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).rating).or_else(|| line().then_some(ecad_model::Compass8::E));
+    let default = terminal_places(doc, r).and_then(|p| p.rating).or_else(|| line().then_some(ecad_model::Compass8::E));
     let mine = OwnPlace::of(r.texts.rating.as_ref(), default);
     OwnPlace { place: default.and(mine.place), ..mine }
 }
@@ -834,7 +845,7 @@ pub(crate) fn rating_place(doc: &Document, r: &Representation) -> OwnPlace {
 /// Where the label of connection point `t` of symbol `r` goes and whether it hides it (a point without a key takes
 /// its default).
 pub(crate) fn label_place(doc: &Document, r: &Representation, t: ConnectionPointId) -> OwnPlace {
-    let default = rep_starter(doc, r).and_then(|s| crate::symbols::anchors::default_places(s).label);
+    let default = terminal_places(doc, r).and_then(|p| p.label);
     let stored = point_key(doc, t).and_then(|k| r.texts.label(&k));
     OwnPlace::of(stored, default)
 }
@@ -853,11 +864,7 @@ pub(crate) fn is_edge(doc: &Document, t: ConnectionPointId) -> bool {
 /// The box the anchor of the label of point `t` of symbol `r` is beside: the point itself, or the symbol's box for a
 /// terminal drawn as one circle (its sides or its level's two clamps share the label).
 pub(crate) fn label_anchor_box(doc: &Document, r: &Representation, t: ConnectionPointId, at: Pt, symbol: Option<(Pt, Pt)>) -> (Pt, Pt) {
-    let one_circle = || {
-        rep_starter(doc, r)
-            .and_then(|s| crate::terminal_strips::terminal_blocks::of_starter(s.key))
-            .is_some_and(|(ty, level)| level.is_some() && !ty.breaks)
-    };
+    let one_circle = || crate::terminal_strips::terminal_blocks::rep_type(doc, r).is_some_and(|(ty, level)| level.is_some() && !ty.breaks);
     match symbol {
         Some(b) if is_edge(doc, t) || one_circle() => b,
         _ => (at, at),

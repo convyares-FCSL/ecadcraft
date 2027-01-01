@@ -392,7 +392,8 @@ impl Effect<'_> {
 /// The effects of a transaction's ops, in op order, with pairs folded.
 ///
 /// # Semantics
-/// One effect per op, but for a library ([`Op::SetLibrary`]), which has those of each thing its copy says anew beside its own, and a remove followed by an add of the same page, connection point
+/// One effect per op, but for the record of a terminal type, which has none as nothing that is worked out reads it, a library
+/// ([`Op::SetLibrary`]), which has those of each thing its copy says anew beside its own, and a remove followed by an add of the same page, connection point
 /// or folder in one transaction folds into one effect with both sides, standing where the remove
 /// stood. A pair separated by another op naming that object (another effect on it, or for a page
 /// a property of the page) is not folded.
@@ -458,7 +459,8 @@ impl<'a> Effects<'a> {
         let mut list: Vec<Effect<'a>> = Vec::with_capacity(ops.len());
         // Removes waiting for an add of the same object: (object, index in `list`).
         let mut open: Vec<(Open, usize)> = Vec::new();
-        for op in ops {
+        let is_read = |op: &&Op| !matches!(op, Op::SetStyle { catalogue: StyleCatalogue::TerminalType, .. });
+        for op in ops.iter().filter(is_read) {
             let e = classify(op);
             // An add that completes a waiting remove fills its `after` side.
             if let Some(k) = fold_key(&e, false)

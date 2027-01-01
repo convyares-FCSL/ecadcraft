@@ -20,8 +20,8 @@
 //!   each terminal type other than feed-through is bought as (feed-through's is the device's main part). Each blank
 //!   field takes the project's ([`crate::objects::parts::PartLine::over`]).
 //! - `offer`: how many positions of each terminal type the strip offers, drawn or not (spares are the rest).
-//! - A terminal type is named by its library entry ([`TerminalTypeRef`]): which entries exist is the libraries'
-//!   business, so a stored type no library has is a Checks row, not a read error.
+//! - A terminal type is named by the record the project keeps of it ([`TerminalTypeRef`]). One that the project has no record of, or that no
+//!   library has, is a Checks row, not a read error.
 //!
 //! This module excludes reading a typed rating text ([`super::reading`]) and what a terminal accepts.
 #![deny(clippy::wildcard_enum_match_arm)]
@@ -33,9 +33,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::connectivity::jumper_bars::{self, JumperBar, MAX_JUMPER_BAR};
 use crate::naming::id::StripItemId;
-use crate::naming::prefix::SymbolId;
 use crate::objects::devices::protection::{Fuse, Protection, SingleFuse};
 use crate::objects::parts::PartLine;
+pub use crate::objects::styles::terminal::TerminalTypeRef;
 
 /// Most characters of a position label that holds a fuse rating (`terminalblocklabel`'s bound).
 pub(crate) const MAX_POSITION: usize = 16;
@@ -62,9 +62,8 @@ pub const MAX_OFFER: u32 = 999;
 /// ```
 /// use ecad_model::objects::devices::{BlockFunction, Fuse, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
 /// use ecad_model::geometry::units::Amps;
-/// use ecad_model::naming::prefix::SymbolId;
-/// use ecad_model::{DefinitionId, LibraryId, StripItemId};
-/// let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+/// use ecad_model::{LibraryId, StripItemId};
+/// let fuse_type = TerminalTypeRef::of(LibraryId(1), "terminal_block_fuse");
 /// let mut block = TerminalBlock::new(PositionLabel::new("3").unwrap(), fuse_type);
 /// block.function = BlockFunction::Fuse(Fuse { rated_current: Some(Amps(4.0)), ..Fuse::default() });
 /// let s = TerminalStrip { items: vec![StripItem::block(StripItemId(7), block)], ..TerminalStrip::default() };
@@ -460,12 +459,6 @@ impl StripPart {
     }
 }
 
-/// A terminal type: the library entry of its whole-terminal symbol (its library and its definition there, the same
-/// identity a placed symbol's origin has).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct TerminalTypeRef(pub SymbolId);
-
 /// A terminal type's part.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -507,6 +500,11 @@ impl StripDefaults {
         self.terminal_parts.iter().find(|p| p.terminal_type == t).map(|p| &p.part)
     }
 
+    /// The terminal types it names.
+    pub fn types(&self) -> impl Iterator<Item = TerminalTypeRef> + '_ {
+        self.terminal_parts.iter().map(|p| p.terminal_type)
+    }
+
     /// Why it is not well formed, if it is not.
     pub fn problem(&self) -> Option<String> {
         sizes_problem(self.bar_length, self.marker_card)
@@ -534,16 +532,23 @@ fn type_parts_problem(parts: &[TypePart]) -> Option<String> {
     let mut seen = BTreeSet::new();
     for p in parts {
         if !seen.insert(p.terminal_type) {
-            return Some(format!("terminal type {} has two parts", p.terminal_type.0));
+            return Some(format!("terminal type {} has two parts", p.terminal_type));
         }
         if let Some(m) = p.part.problem_in_pieces() {
-            return Some(format!("terminal type {}: {m}", p.terminal_type.0));
+            return Some(format!("terminal type {}: {m}", p.terminal_type));
         }
     }
     None
 }
 
 impl TerminalStrip {
+    /// The terminal types it names: those of its blocks, those it offers and those it has parts for.
+    pub fn types(&self) -> BTreeSet<TerminalTypeRef> {
+        let blocks = self.blocks().map(|(_, b)| b.terminal_type);
+        let parts = self.terminal_parts.iter().map(|p| p.terminal_type);
+        blocks.chain(parts).chain(self.offer.iter().map(|o| o.terminal_type)).collect()
+    }
+
     /// Put the blocks `moved` where their labels belong among the others, each with the accessories after it.
     pub fn place_by_label(&mut self, moved: &BTreeSet<StripItemId>) {
         if moved.is_empty() {
@@ -729,10 +734,10 @@ impl TerminalStrip {
         let mut seen = BTreeSet::new();
         for c in &self.offer {
             if !seen.insert(c.terminal_type) {
-                return Some(format!("the offer counts terminal type {} twice", c.terminal_type.0));
+                return Some(format!("the offer counts terminal type {} twice", c.terminal_type));
             }
             if c.count == 0 {
-                return Some(format!("the offer counts no positions of terminal type {}", c.terminal_type.0));
+                return Some(format!("the offer counts no positions of terminal type {}", c.terminal_type));
             }
         }
         (self.offered_total() > MAX_OFFER).then(|| format!("the offer is more than {MAX_OFFER} positions"))

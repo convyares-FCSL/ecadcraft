@@ -2,7 +2,7 @@
 //! those of the registry, of each field and each built-in style of the catalogues, and the settings `ecad-model` computes with.
 
 use ecad_drawing_style::REGISTRY;
-use ecad_electrical::terminal_strips::terminal_blocks::{TYPES, type_ref};
+use ecad_electrical::terminal_strips::terminal_blocks::TYPES;
 use ecad_model::naming::builtins::builtins;
 use ecad_model::registry::styles::Catalogue;
 use ecad_model::registry::{Resolved, Source, Value};
@@ -37,7 +37,7 @@ fn now() -> Vec<String> {
             t.offer,
             t.name,
             t.word,
-            type_ref(t).0.definition.0
+            ecad_electrical::symbols::catalogue::starter(t.key).id.0
         ));
     }
     out

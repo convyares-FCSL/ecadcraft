@@ -697,6 +697,7 @@ Stored as `Report`.
 | How its page draws it | `form` | typed | no |
 | Whether a release writes it | `release` | typed | no |
 | Whether rows that say the same are joined into one | `join` | typed | no |
+| The library it came from, for a ready-made one | `origin` | set when it is first changed | no |
 
 Stored as `Choices`.
 
@@ -922,6 +923,7 @@ Stored as `StyleRecord`.
 | --- | --- | --- | --- |
 | Name | `name` | typed (blank: it changes a built-in one, or is Custom) | no |
 | On a list, or Custom for one cable, gland or wire | `kind` | set when it is made | identity |
+| The library it came from, for a terminal type | `origin` | taken with it | no |
 | Its fields, by what it is a style of | `body` | typed: a cable, wire, gland or part type, a PLC part, or one of those below | identity |
 
 | Style | Stored as | Its fields |
@@ -933,8 +935,18 @@ Stored as `StyleRecord`.
 | Title block's layout | `TitleBlockLayout` | `size`, `items` |
 | Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
+| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order` |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
+
+Where the copy of something in a library came from. That it was edited in the project is worked out from the hash.
+
+Stored as `LibraryOrigin`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| The library, and its key there | `library`, `key` | taken with it | identity |
+| The hash of what was taken | `hash` | worked out when it is taken | identity |
 
 ## Checks a person ignored
 

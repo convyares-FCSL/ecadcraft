@@ -193,8 +193,7 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
         let (level, clamp) = tt::level_of(doc, t);
         let side = tt::type_of_connection_point(doc, t).breaks.then(|| side_of(clamp));
         let turn = doc.representations().get(&rid).filter(|r| r.form == ecad_model::Form::Symbol).map_or(Turn::Down, |r| {
-            let whole =
-                crate::devices::tags::rep_starter(doc, r).and_then(|s| tt::of_starter(s.key)).is_some_and(|(ty, n)| ty.multi() && n.is_none());
+            let whole = tt::rep_type(doc, r).is_some_and(|(ty, n)| ty.multi() && n.is_none());
             let on_its_side = crate::devices::tags::rep_definition(doc, r).is_some_and(|(_, pl)| {
                 let (o, up) = (pl.apply(Pt::new(0.0, 0.0)), pl.apply(Pt::new(0.0, 1.0)));
                 (up.x - o.x).abs() > (up.y - o.y).abs()
@@ -257,7 +256,7 @@ fn add_to_rows(doc: &Document, page: PageId, c: DeviceId, rows: &mut Vec<Row>) {
 
 /// The strokes on the page of the earth mark beside a PE terminal's circle; none for any other symbol.
 fn earth_mark(doc: &Document, r: &ecad_model::Representation) -> Vec<(Pt, Pt)> {
-    if crate::devices::tags::rep_starter(doc, r).is_none_or(|s| s.key != crate::symbols::StarterKey::TerminalBlockPe) {
+    if crate::terminal_strips::terminal_blocks::rep_type(doc, r).is_none_or(|(ty, _)| ty.key != crate::symbols::StarterKey::TerminalBlockPe) {
         return Vec::new();
     }
     let Some((def, pl)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };

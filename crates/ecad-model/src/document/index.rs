@@ -25,6 +25,7 @@ use crate::document::op::ObjectRef;
 use crate::naming::id::{
     CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, LinkId, NetId, PageId, RepresentationId, RouteId, WireId,
 };
+use crate::objects::styles::terminal::TERMINAL_TYPE_KEY;
 use crate::{Cable, ConnectionPoint, Core, Device, Document, End, Folder, Item, ItemKind, Page, Representation, Subject, Wire};
 
 /// Whether a reference is being added or removed.
@@ -312,6 +313,9 @@ impl Index {
         // The listed part types of its accessories are used by it.
         for t in c.accessories.iter().filter_map(crate::objects::parts::Accessory::listed_type) {
             bump(&mut self.style_users, (t.text(), crate::objects::parts::PART_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
+        }
+        for t in c.device_type.as_strip().into_iter().flat_map(|s| s.types()) {
+            bump(&mut self.style_users, (t.style().text(), TERMINAL_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
         }
         self.style_choices(ObjectRef::Device(id), &c.properties, delta);
     }

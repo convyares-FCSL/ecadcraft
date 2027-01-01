@@ -10,7 +10,7 @@ use ecad_engine::agent::policy;
 use ecad_model::Op;
 use serde_json::{Value, json};
 
-use crate::common::{assert_one_by_agent, writer};
+use crate::common::{as_reply, assert_one_by_agent, writer};
 use crate::mcp_contracts::reader;
 
 const WRITER_SEED: u64 = 34;
@@ -138,4 +138,38 @@ fn hostile_keys_and_ratings_get_an_error_never_a_panic() {
         c.refused("execute", json!({"command": cmd, "params": params}));
     }
     assert_eq!(c.log(), before, "head unchanged");
+}
+
+/// `libraries`, as "Library" in `docs/user/scripts.md` says: what the project has of each library, which an agent may read with writes off.
+#[test]
+fn an_agent_reads_what_the_project_has_of_each_library() {
+    use ecad_electrical::libraries::commands::LibrariesReply;
+    let mut r = reader();
+    let n = r.log().len();
+    let empty: LibrariesReply = as_reply(r.exec("libraries", json!({})));
+    let named: Vec<_> = empty.libraries.iter().map(|l| (l.name.as_str(), l.layer)).collect();
+    assert_eq!(named, [("ISO", Some(1)), ("Base", Some(2))]);
+    assert_eq!((r.log().len(), empty.libraries[0].stands_on.as_ref()), (n, Some(&empty.libraries[1].id)));
+
+    let mut c = writer(WRITER_SEED);
+    c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
+    for i in 0..2 {
+        c.exec("wire", json!({"points": [[200 + 40 * i, 100], [200 + 40 * i, 0]]}));
+    }
+    c.exec("terminalblocks", json!({"from": [180, 50], "to": [260, 50]}));
+    c.exec("report", json!({"report": "Wire list", "name": "Our wires"}));
+    let n = c.log().len();
+    let has: LibrariesReply = as_reply(c.exec("libraries", json!({})));
+    assert_eq!(c.log().len(), n, "it only reads");
+    let [iso, base] = [0, 1].map(|i| has.libraries[i].id.as_str());
+    let things: Vec<_> = has.things.iter().map(|t| (json!(t.kind), t.key.as_str(), t.library.as_str(), t.edited)).collect();
+    for want in [
+        (json!("symbol"), "coil", iso, false),
+        (json!("symbol"), "terminal_block", iso, false),
+        (json!("terminal_type"), "terminal_block", iso, false),
+        (json!("report"), "wire_list", base, true),
+    ] {
+        assert!(things.contains(&want), "{want:?} in {things:?}");
+    }
+    assert_eq!(things.len(), 4, "{things:?}");
 }

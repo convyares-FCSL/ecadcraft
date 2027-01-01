@@ -737,7 +737,7 @@ pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> boo
             || matches!(s.key, K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
             || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
     };
-    key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(of_symbol)
+    key.as_def() == Some(PE_POINT) || catalogue::drawn_from(def).is_some_and(of_symbol)
 }
 
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its
