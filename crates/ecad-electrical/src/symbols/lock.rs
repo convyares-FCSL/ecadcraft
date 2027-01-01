@@ -10,13 +10,14 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::{Document, Form, Op, Representation, RepresentationId, Subject};
+use ecad_model::{Form, Op, Representation, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
-use crate::devices::tags::tag_words;
 use crate::error::CmdError;
+
+pub use crate::symbols::locked::stayed;
 
 /// Locks device symbols in place, or unlocks them. A locked symbol is not moved, turned or mirrored; it can still be wired,
 /// edited and deleted. One transaction.
@@ -48,28 +49,6 @@ impl Request for Locksymbols {
 pub fn can_lock(r: &Representation) -> bool {
     matches!(r.subject, Subject::Device(_)) && matches!(r.form, Form::Symbol | Form::Drawn)
 }
-
-/// The sentence for locked symbols that something would have moved: `alone` when nothing else moved with them.
-pub fn stayed(doc: &Document, held: &BTreeSet<RepresentationId>, alone: bool) -> String {
-    let tag = |r: &RepresentationId| match doc.representations().get(r).map(|r| r.subject) {
-        Some(Subject::Device(c)) => Some(tag_words(doc, c)),
-        _ => None,
-    };
-    let mut tags: Vec<String> = held.iter().filter_map(tag).collect();
-    tags.sort();
-    tags.dedup();
-    let more = tags.len().saturating_sub(MOST_TAGS);
-    tags.truncate(MOST_TAGS);
-    let mut who = tags.join(", ");
-    if more > 0 {
-        who = format!("{who} and {more} more");
-    }
-    let (is, it) = if held.len() == 1 { ("is", "it") } else { ("are", "them") };
-    if alone { format!("{who} {is} locked in place: unlock {it} to move {it}.") } else { format!("{who} {is} locked in place and stayed there.") }
-}
-
-/// Most tags the sentence names.
-const MOST_TAGS: usize = 4;
 
 impl Generic for Locksymbols {
     const TITLE: &'static str = "Lock Symbols";

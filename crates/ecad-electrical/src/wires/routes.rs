@@ -774,3 +774,26 @@ pub(crate) fn plan_split_in(
     }
     Ok(Split { ops, route: r, new, new_item })
 }
+
+/// The pages (in page order) where `conductor` has a route ([`wire_pages`]).
+pub fn route_pages(doc: &Document, conductor: WireId) -> Vec<PageId> {
+    let on = wire_pages(doc, conductor);
+    doc.page_order().iter().copied().filter(|p| on.contains(p)).collect()
+}
+
+/// The point at end `e` of route `r`.
+pub(crate) fn end_point(doc: &Document, r: RouteId, e: End) -> Option<Pt> {
+    let v = &doc.routes().get(&r)?.points;
+    match e {
+        End::A => v.first().copied(),
+        End::B => v.last().copied(),
+    }
+}
+
+/// The index of end `e` in a route's `ends`.
+pub(crate) fn end_index(e: End) -> usize {
+    match e {
+        End::A => 0,
+        End::B => 1,
+    }
+}

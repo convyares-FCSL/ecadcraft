@@ -35,7 +35,7 @@ row it belongs to; the last column says when it is in the wrong one.
 | 9 | **Checks** | What is wrong, and where | The command that puts it right |
 | 10 | **Commands** | What a person or an agent does | |
 
-**What is still in the way.** `cargo xtask layers` knows the part of every file and refuses a use of a later part. 81 pairs of files still have one (TOOL-67
+**What is still in the way.** `cargo xtask layers` knows the part of every file and refuses a use of a later part. 60 pairs of files still have one (TOOL-67
 in the [roadmap](../../docs/roadmap.md)); they are on its list, which only gets shorter. A name whose place moved can often still be reached by its old path,
 through a `pub use`: put new code, and new uses, where the thing now stands. Why it is divided so, and in what order the rest goes:
 [How `ecad-electrical` is divided](../../docs/design/electrical-modules.md).
