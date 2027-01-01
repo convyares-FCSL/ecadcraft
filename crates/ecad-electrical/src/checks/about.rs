@@ -54,3 +54,6 @@ impl From<About> for Place {
         Place::About(of)
     }
 }
+
+/// What a row is, as its checks are looked for: the objects it stands for, or the PLC channel.
+pub type Row = Vec<Place>;

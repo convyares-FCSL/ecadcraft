@@ -19,7 +19,9 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 use crate::panel::labels::Box2;
-use crate::panel::{busbar_span, footprint_area, footprint_at, footprint_of, page_of};
+use crate::panel::{footprint_of, page_of};
+
+pub use crate::panel::layout::labelled_box;
 
 /// The refusal of a label on a page that is not a panel layout.
 pub const LABELS_ON_PANEL: &str = "Panel labels go on a panel layout page.";
@@ -168,26 +170,6 @@ fn called(shows: LabelShows) -> &'static str {
     match shows {
         LabelShows::Tag => "tag",
         LabelShows::BomRef => "BOM ref",
-    }
-}
-
-/// Where what `of` names is drawn on panel layout page `page`, page units; `None` when the page does not draw it.
-pub fn labelled_box(doc: &Document, page: PageId, of: Labelled) -> Option<Box2> {
-    let e = doc.pages().get(&page)?.kind.enclosure()?;
-    let enc = doc.enclosures().get(&e)?;
-    let l = crate::panel::layout::layout(doc, page, enc)?;
-    match of {
-        Labelled::Footprint(rep) => footprint_at(doc, rep).and_then(|f| l.box_on_page(f.place.face, &footprint_area(doc, &f))),
-        Labelled::Item(i) => {
-            let it = doc.panel_items().get(&i).filter(|it| it.enclosure == e)?;
-            let r = crate::panel::geometry::item_rect(&it.kind).or_else(|| busbar_span(doc, it).map(|s| s.bar))?;
-            l.box_on_page(it.face, &r)
-        }
-        Labelled::Enclosure => {
-            let face = l.main_face()?;
-            let s = enc.face(face)?;
-            l.box_on_page(face, &crate::panel::geometry::Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 })
-        }
     }
 }
 

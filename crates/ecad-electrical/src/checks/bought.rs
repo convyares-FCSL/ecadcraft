@@ -28,6 +28,8 @@ use crate::required_fields::blanks::{self, Blank, Blanks};
 use crate::terminal_strips::checks::accessory_checks;
 use crate::terminal_strips::strip_model::StripData;
 
+pub(crate) use super::key::object_of;
+
 /// A row per box of `page` drawn inside a box whose location is in another branch of the project's locations: neither
 /// above nor under its own. Locations with none above or under them are a list, not branches: boxes of two of those say
 /// nothing, as a panel's box round a field device's does.
@@ -375,17 +377,6 @@ pub(super) fn panel_rows(doc: &Document, e: EnclosureId, items: &[ecad_model::Pa
     let row = |(o, said)| Check { kind: Kind::NoPart, page, at: None, object: object_of(o), said, fix: Some(Fix::ChoosePart(o)) };
     out.extend(read::panel_unbought(doc, e, items).into_iter().map(row));
     out
-}
-
-pub(crate) fn object_of(o: Owner) -> Object {
-    match o {
-        Owner::Device(c) => Object::Device(c),
-        Owner::PanelItem(i) => Object::PanelItem(i),
-        Owner::Enclosure(e) => Object::Enclosure(e),
-        Owner::Gland(k, _) => Object::Cable(k),
-        Owner::Ferrules(w) => Object::Wire(w),
-        Owner::Loose(_) => Object::None,
-    }
 }
 
 /// Every part bought, by what makes it one part, with its supplier part number: one part number bought under two of them

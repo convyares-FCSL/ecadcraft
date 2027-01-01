@@ -36,7 +36,7 @@ use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind, net_potentia
 use ecad_model::geometry::units::Volts;
 use ecad_model::objects::styles::cable::CableVoltage;
 use ecad_model::objects::wire::{CableInputs, SupplySystem};
-use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetKey, Node, PotentialId};
+use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, NetData, NetKey, Node, PotentialId};
 
 use super::circuit::NoDrop;
 use super::load::NetLoads;
@@ -266,6 +266,13 @@ pub(crate) fn is_return(doc: &Document, n: NetKey) -> bool {
         Some(p) => p.is_some_and(PotentialDef::goes_back),
         None => doc.connectivity().net(n).is_some_and(|net| net.connection_points.iter().any(|t| crate::plc::terminals::return_of(doc, *t))),
     }
+}
+
+/// Whether net `net` carries a potential that is left out, by its wires or its arrows.
+pub(crate) fn carries_left_out(doc: &Document, net: &NetData) -> bool {
+    let w = &doc.settings().wiring;
+    let out = |p: Option<&PotentialDef>| p.is_some_and(|p| !p.checked);
+    net.potentials.keys().any(|p| out(w.by_id(*p))) || net.names.iter().any(|n| out(w.potential(n)))
 }
 
 /// The named nets a side of a load on net `n` gets its potential from: itself, else the nearest traced back through

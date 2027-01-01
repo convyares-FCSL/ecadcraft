@@ -73,6 +73,7 @@ pub mod counted;
 #[cfg(feature = "test-counts")]
 pub mod dev;
 pub(crate) mod devices;
+mod drawn_at;
 mod grid;
 pub mod images;
 mod joined;

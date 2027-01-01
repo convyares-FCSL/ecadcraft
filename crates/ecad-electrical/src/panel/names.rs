@@ -1,14 +1,32 @@
-//! The names of an enclosure's faces and runs: its location's tag, and each rail, trunking run and fitted plate by its number.
+//! The names of an enclosure's faces and of what stands on it: its location's tag, and each rail, trunking run and fitted plate by its
+//! number; and the location a typed tag names.
 
 use crate::checks::{Fill, Sentence};
+use crate::error::CmdError;
 use crate::panel::geometry::item_rect;
 use ecad_model::objects::panel::{Face, PanelItemKind, PlateUse};
-use ecad_model::{Document, Enclosure, EnclosureId, PanelItemId};
+use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, LocationId, PanelItem, PanelItemId};
 use std::collections::BTreeMap;
 
 /// The location tag of enclosure `enc` (`+CP1`).
 pub fn code(doc: &Document, enc: &Enclosure) -> String {
     doc.project().location_designation(enc.location).unwrap_or_else(|| enc.location.short())
+}
+
+/// Enclosure `e`'s location tag.
+pub fn enclosure_tag(doc: &Document, e: EnclosureId) -> String {
+    let loc = doc.enclosures().get(&e).map(|x| x.location);
+    loc.and_then(|l| doc.project().location_designation(l)).unwrap_or_else(|| e.hex())
+}
+
+/// The location `code` names: its full designation, or its own tag where no other location has it.
+pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
+    let code = code.trim();
+    use crate::locations::designations::{Aspect, lookup, raw};
+    lookup(doc, Aspect::Location, code)?
+        .and_then(|e| raw(&e.key))
+        .map(LocationId)
+        .ok_or_else(|| CmdError::not_found("location", format!("{code} is not in the project's location list.")))
 }
 
 pub(crate) fn face_word(face: Face) -> Fill {
@@ -97,4 +115,23 @@ pub fn run_names(doc: &Document, e: EnclosureId) -> Vec<(PanelItemId, RunName)> 
         }
     }
     out
+}
+
+/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `comb busbar -WB1`).
+pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
+    run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
+        || match &it.kind {
+            PanelItemKind::CutOut { .. } => "cut-out".to_string(),
+            PanelItemKind::Dimension { .. } => "dimension".to_string(),
+            PanelItemKind::Rail { .. } => "rail".to_string(),
+            PanelItemKind::Trunking { .. } => "trunking".to_string(),
+            PanelItemKind::FittedPlate { usage, .. } => usage.name().to_string(),
+            PanelItemKind::Busbar { device, .. } => busbar_words(doc, *device),
+        },
+        |(_, n)| n.to_lowercase(),
+    )
+}
+
+pub(super) fn busbar_words(doc: &Document, device: DeviceId) -> String {
+    format!("comb busbar {}", crate::devices::tags::tag_words(doc, device))
 }

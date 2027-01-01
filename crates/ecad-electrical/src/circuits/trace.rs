@@ -34,6 +34,8 @@ use crate::circuits::RatedSubject;
 use ecad_model::objects::devices::{Phases, PowerSupply, Protection, ProtectionKind};
 use ecad_model::objects::wire::FuseOf;
 
+pub use super::pairs::pair;
+
 /// Most nets one subject's trace visits.
 pub(crate) const MAX_TRACE_NETS: usize = 64;
 
@@ -124,32 +126,6 @@ fn supply_output(doc: &Document, t: ConnectionPointId, line: impl FnOnce() -> bo
 fn phases_of(doc: &Document, c: DeviceId) -> Option<Phases> {
     let secondary = doc.connection_points_of(c).filter(|(_, x)| x.role == Some(ecad_model::PointRole::Output) && !x.protective_earth);
     (secondary.count() <= 2).then_some(Phases::Single)
-}
-
-/// The paired pin of a contact or RCD pole (IEC 60947): 1–2, 3–4, 5–6, 7–8 and their two-digit
-/// forms (13–14, 21–22, …), `L1`–`T1`, `N1`–`N2`.
-pub fn pair(label: &str) -> Option<String> {
-    let t = label.trim();
-    if let Ok(n) = t.parse::<u32>() {
-        let unit = n % 10;
-        let other = match unit {
-            1 | 3 | 5 | 7 => n + 1,
-            2 | 4 | 6 | 8 => n - 1,
-            _ => return None,
-        };
-        return (n < 100).then(|| other.to_string());
-    }
-    let up = t.to_ascii_uppercase();
-    for (a, b) in [("L", "T"), ("T", "L")] {
-        if let Some(d) = up.strip_prefix(a).filter(|d| d.len() == 1 && ecad_model::naming::words::is_digits(d)) {
-            return Some(format!("{b}{d}"));
-        }
-    }
-    match up.as_str() {
-        "N1" => Some("N2".into()),
-        "N2" => Some("N1".into()),
-        _ => None,
-    }
 }
 
 /// The points on the other side of the pole of protective device `c` at point `t`: its pair's ([`pair`]). Points with no
