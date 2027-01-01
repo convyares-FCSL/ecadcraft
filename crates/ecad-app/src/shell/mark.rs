@@ -1,13 +1,14 @@
 //! The mark on the part of the window that has the keys ([`crate::shell::keys::Part`]): one look for a list, a panel at a
-//! side and the page. It is painted over what is there and takes no room. Without a second part there is nothing to tell
+//! side and the drawing. A page has no edge of its own to mark, so the ribbon, which holds its tools, has the mark for it. It is
+//! painted over what is there and takes no room. Without a second part there is nothing to tell
 //! apart, and behind a dialog, Home or Settings no part has the keys: neither shows it.
 
-use ecad_widgets::tokens::{radius, size};
+use ecad_widgets::tokens::radius;
 use eframe::egui::{self, LayerId, Order, Painter, Rect, pos2};
 
 use crate::shell::app::App;
 use crate::shell::keys::{self, Part};
-use crate::shell::left;
+use crate::shell::{left, ribbon};
 
 /// How high the line is, px.
 const LINE: f32 = 2.0;
@@ -22,6 +23,11 @@ fn paint(painter: &Painter, rect: Rect) {
 }
 
 impl App {
+    /// The mark of `part` is on the ribbon: the part is a page.
+    fn marks_ribbon(&self, part: Part) -> bool {
+        part == Part::Main && self.page_in_main()
+    }
+
     /// The part that is marked, and where it is.
     fn marked_part(&self, ctx: &egui::Context) -> Option<(Part, Rect)> {
         let slots = self.shell.slots.as_ref()?;
@@ -29,13 +35,7 @@ impl App {
             return None;
         }
         let part = self.shell.active.part;
-        // A page lies under the ribbon, the bar and the panels: what they leave of it is marked.
-        let rect = if part == Part::Main && self.page_in_main() {
-            let clear = slots.clear();
-            Rect::from_min_max(pos2(clear.left(), clear.top() + size::FLOAT_INSET), clear.max)
-        } else {
-            part.rect(slots)?
-        };
+        let rect = if self.marks_ribbon(part) { ribbon::card_in(slots.ribbon) } else { part.rect(slots)? };
         Some((part, rect))
     }
 
@@ -48,6 +48,7 @@ impl App {
     pub(crate) fn show_mark(&self, ui: &egui::Ui) {
         let Some((part, rect)) = self.marked_part(ui.ctx()) else { return };
         let painter = match part {
+            _ if self.marks_ribbon(part) => ui.ctx().layer_painter(LayerId::new(Order::Middle, ribbon::area_id())),
             Part::Card(card) => ui.ctx().layer_painter(LayerId::new(Order::Middle, left::card_area(card))),
             Part::Main | Part::Companion | Part::Drawer => ui.painter().clone(),
         };
