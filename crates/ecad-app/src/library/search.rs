@@ -12,8 +12,11 @@
 //! action table, by label and search words). Picking one of those runs it at once: a page is
 //! shown, an action runs on the selection or starts its tool ([`SymbolSearch::ran`]).
 
+use std::collections::BTreeSet;
+
 use ecad_electrical::symbols;
-use ecad_model::{DeviceId, Document, Subject};
+use ecad_engine::libraries::Shelf;
+use ecad_model::{DefinitionId, DeviceId, Document, Subject};
 use ecad_text_macros::tr;
 use ecad_widgets::prim::SearchField;
 use eframe::egui;
@@ -46,7 +49,7 @@ pub enum Pick {
     Page(ecad_model::PageId),
     /// Run this action (its id in the action table).
     Action(&'static str),
-    /// Place Symbol with this project symbol (its key).
+    /// Place Symbol with this project symbol (its key), or this one of a library (`library:key`).
     Project(String),
 }
 
@@ -61,9 +64,9 @@ pub struct Row {
     pub pick: Pick,
 }
 
-/// The rows for `query` (devices first, then symbols), how many more there are, and the "nothing"
-/// line when nothing matches.
-pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<String>) {
+/// The rows for `query` (devices first, then the symbols of the project, of the libraries on `shelf` and the built-in ones), how many more
+/// there are, and the "nothing" line when nothing matches.
+pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, usize, Option<String>) {
     let q: String = query.trim().chars().take(symbols::project::MAX_QUERY).collect();
     let mut out = Vec::new();
     if let Some(doc) = doc
@@ -119,7 +122,13 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
             });
         }
     }
-    for s in symbols::project::search(&q) {
+    let held: BTreeSet<DefinitionId> = doc.map(|d| symbols::project::project_symbols(d).iter().map(|v| v.lineage).collect()).unwrap_or_default();
+    for s in shelf.find(&q).iter().filter(|s| !held.contains(&s.id)) {
+        let text = format!("{:<6} {:<26} {}  {}", clip(&s.about.key, 12), clip(&s.about.name, 26), s.from, tr!("libraries.a_symbol"));
+        out.push(Row { text, pick: Pick::Project(s.place_key()) });
+    }
+    let iso = shelf.offers_iso_symbols();
+    for s in symbols::project::search(&q).into_iter().filter(|_| iso) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
         out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
     }
@@ -276,6 +285,8 @@ pub struct SymbolSearch {
     cache: Option<Cached<String, (Vec<Row>, usize, Option<String>)>>,
     /// The second step's choices, for (pick, project) as of a change count.
     choice_cache: Option<Cached<Pick, Vec<Choice>>>,
+    /// What the libraries offered when the rows were read ([`Shelf::serial`]).
+    libraries: u64,
     /// How many times the rows and the choices were read from the project (tests).
     pub rebuilds: u64,
     /// The row picked: the window then shows its second step ([`choices`]).
@@ -286,6 +297,13 @@ pub struct SymbolSearch {
 }
 
 impl SymbolSearch {
+    /// The libraries are as `serial` says: rows read before they changed are read again.
+    pub(crate) fn libraries_at(&mut self, serial: u64) {
+        if std::mem::replace(&mut self.libraries, serial) != serial {
+            self.cache = None;
+        }
+    }
+
     /// Open (focusing the field) or close.
     pub fn toggle(&mut self) {
         self.open = !self.open;
@@ -451,11 +469,11 @@ mod tests {
 
     #[test]
     fn rows_without_a_project_list_symbols() {
-        let (r, more, nothing) = rows(None, "");
+        let (r, more, nothing) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "");
         assert_eq!(r.len(), MAX_ROWS);
         assert_eq!(more, symbols::catalogue::STARTERS.len() - MAX_ROWS);
         assert!(nothing.is_none());
-        let (r, _, _) = rows(None, "-Q");
+        let (r, _, _) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "-Q");
         assert_eq!(
             r.iter().map(|x| x.pick.clone()).collect::<Vec<_>>(),
             [
@@ -469,7 +487,7 @@ mod tests {
                 Pick::Symbol(K::Mpcb3)
             ]
         );
-        let (r, _, nothing) = rows(None, "xyz");
+        let (r, _, nothing) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "xyz");
         assert!(r.is_empty());
         assert_eq!(nothing.as_deref(), Some("Nothing matches \"xyz\"."));
     }

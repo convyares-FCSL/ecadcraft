@@ -3,9 +3,9 @@
 //! ([`crate::shell::placing`]), and the symbol being placed is outlined in it.
 //!
 //! - **Search** finds a symbol by name, key, alias, group word or tag letter ([`symbols::project::search`],
-//!   [`symbols::project::search_finds`]). What it finds stands under two headings: the project's own symbols, then the
-//!   built-in ones. Enter takes the first tile shown.
-//! - **Two icons** on the search's line show or hide the built-in symbols and the project's ([`Source`]).
+//!   [`symbols::project::search_finds`]). What it finds stands under three headings: the project's own symbols,
+//!   those of the libraries of this computer, then the built-in ones. Enter takes the first tile shown.
+//! - **Three icons** on the search's line show or hide the built-in symbols, the project's and those of the libraries ([`Source`]).
 //! - **Groups**: Favourites, then one folding heading for each kind ([`GROUPS`]) with its count at the right. Any number are
 //!   unfolded at once. The project's symbols come first in each.
 //! - **Favourites** are the person's, in every project ([`crate::shell::state::ShellState::favourites`]): a built-in symbol is
@@ -29,6 +29,7 @@ use ecad_electrical::symbols;
 use ecad_electrical::symbols::builder::{DeleteParams, Symboldelete};
 use ecad_electrical::symbols::commands::Content;
 use ecad_electrical::symbols::groups::family_of;
+use ecad_engine::libraries::{Found, LibrarySymbol};
 use ecad_model::SymbolFamily;
 use ecad_model::naming::prefix::SymbolId;
 use ecad_model::{Definition, DefinitionId, Document, Word as _};
@@ -71,21 +72,24 @@ const ICON: f32 = 32.0;
 const MARK: f32 = 12.0;
 
 /// Where a symbol comes from: the source icons show or hide each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Source {
     /// The catalogue's built-in symbols.
     BuiltIn,
     /// The project's own symbols (their latest versions).
     Project,
+    /// What the libraries of this computer offer.
+    Libraries,
 }
 
 impl Source {
-    pub const ALL: [Source; 2] = [Source::BuiltIn, Source::Project];
+    pub const ALL: [Source; 3] = [Source::BuiltIn, Source::Project, Source::Libraries];
 
     fn index(self) -> usize {
         match self {
             Source::BuiltIn => 0,
             Source::Project => 1,
+            Source::Libraries => 2,
         }
     }
 
@@ -94,6 +98,7 @@ impl Source {
         match self {
             Source::BuiltIn => tr!("settings.standards_list.built_in"),
             Source::Project => tr!("library.browser.this_project"),
+            Source::Libraries => tr!("settings.later.libraries"),
         }
     }
 
@@ -101,6 +106,7 @@ impl Source {
         match self {
             Source::BuiltIn => Icon::Book,
             Source::Project => Icon::Folder,
+            Source::Libraries => Icon::WorkspaceLibrary,
         }
     }
 
@@ -109,6 +115,7 @@ impl Source {
         match self {
             Source::BuiltIn => "built_in",
             Source::Project => "project",
+            Source::Libraries => "libraries",
         }
     }
 }
@@ -122,7 +129,7 @@ pub enum Heading {
     Group(SymbolFamily),
     /// What the search found, by where it comes from.
     Found {
-        built_in: bool,
+        source: Source,
     },
 }
 
@@ -132,8 +139,7 @@ impl Heading {
             Heading::Favourites => tr!("shell.symbol_library.favourites"),
             Heading::Drafts => tr!("library.browser.drafts"),
             Heading::Group(g) => group_name(g),
-            Heading::Found { built_in: false } => Source::Project.label(),
-            Heading::Found { built_in: true } => Source::BuiltIn.label(),
+            Heading::Found { source } => source.label(),
         }
     }
 
@@ -143,8 +149,9 @@ impl Heading {
             Heading::Favourites => "favourites",
             Heading::Drafts => "drafts",
             Heading::Group(g) => g.word(),
-            Heading::Found { built_in: false } => "found_project",
-            Heading::Found { built_in: true } => "found_built_in",
+            Heading::Found { source: Source::Project } => "found_project",
+            Heading::Found { source: Source::BuiltIn } => "found_built_in",
+            Heading::Found { source: Source::Libraries } => "found_libraries",
         }
     }
 }
@@ -218,6 +225,7 @@ pub(crate) fn symbol_of(tile: Tile) -> Option<SymbolId> {
     match tile {
         Tile::Project(definition) => Some(SymbolId { library: symbols::project::PROJECT_SYMBOLS, definition }),
         Tile::Builtin(k) => Some(symbols::catalogue::starter(k).symbol()),
+        Tile::Library(s) => Some(s),
         Tile::Draft(_) => None,
     }
 }
@@ -253,6 +261,17 @@ fn project_entry(p: &ProjectSymbol) -> Entry<'_> {
     }
 }
 
+fn library_entry(s: &LibrarySymbol) -> Entry<'_> {
+    Entry {
+        name: &s.about.name,
+        source: s.from.to_string(),
+        def: Some(&s.definition),
+        item: Item::Symbol(Tile::Library(s.symbol())),
+        group: s.about.group,
+        word: s.id.hex(),
+    }
+}
+
 fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
     Entry {
         name: crate::text::label(s.name),
@@ -284,18 +303,22 @@ fn finds_connector(q: &str) -> bool {
         .is_some_and(|a| crate::text::label(a.label).to_lowercase().contains(&q) || a.search.iter().any(|w| w.contains(&q)))
 }
 
-/// What `view` shows of `project`'s symbols and the built-in ones: its headings in order, each with its tiles.
-fn sections<'a>(view: &SymbolList, project: &'a [ProjectSymbol], favourites: &[SymbolId]) -> Vec<(Heading, Vec<Entry<'a>>)> {
+/// What `view` shows of `of`: its headings in order, each with its tiles.
+fn sections<'a>(view: &SymbolList, of: &'a Symbols, favourites: &[SymbolId]) -> Vec<(Heading, Vec<Entry<'a>>)> {
+    let project = &of.project[..];
     let q = view.query.trim();
     let mut own: Vec<Entry<'a>> = Vec::new();
     if view.shows(Source::Project) {
         own.extend(project.iter().filter(|p| symbols::project::search_finds(&p.def, q)).map(project_entry));
     }
     let mut built_in: Vec<Entry<'a>> = Vec::new();
-    if view.shows(Source::BuiltIn) {
+    // What the project has a copy of is the project's.
+    let held = |s: &LibrarySymbol| project.iter().any(|p| p.lineage == s.id);
+    let offered = || of.libraries.iter().map(|s| &**s).filter(|s| view.shows(Source::Libraries) && !held(s));
+    if view.shows(Source::BuiltIn) && of.iso {
         built_in.extend(symbols::project::search(q).into_iter().map(|s| -> Entry<'a> { built_in_entry(s) }));
     }
-    let connector = connector_entry().filter(|_| view.shows(Source::BuiltIn));
+    let connector = connector_entry().filter(|_| view.shows(Source::BuiltIn) && of.iso);
     if !q.is_empty() {
         // Its own name puts the builder first; any other word lists it after the symbols.
         if let Some(e) = connector.filter(|_| finds_connector(q)) {
@@ -304,17 +327,22 @@ fn sections<'a>(view: &SymbolList, project: &'a [ProjectSymbol], favourites: &[S
         }
         let is_key = |e: &Entry<'_>| e.word.eq_ignore_ascii_case(q);
         own.sort_by_key(|e| !is_key(e));
-        let found = [(Heading::Found { built_in: false }, own), (Heading::Found { built_in: true }, built_in)];
+        let found = [
+            (Heading::Found { source: Source::Project }, own),
+            (Heading::Found { source: Source::Libraries }, offered().map(library_entry).collect()),
+            (Heading::Found { source: Source::BuiltIn }, built_in),
+        ];
         return found.into_iter().filter(|(_, v)| !v.is_empty()).collect();
     }
     let kept = |id: &SymbolId| {
-        let own = || view.shows(Source::Project).then(|| project.iter().find(|p| symbol_of(p.tile()) == Some(*id))).flatten();
+        let own = || view.shows(Source::Project).then(|| project.iter().find(|p| p.lineage == id.definition)).flatten();
         let built_in = || symbols::catalogue::by_symbol(*id).filter(|_| view.shows(Source::BuiltIn));
-        built_in().map(built_in_entry).or_else(|| own().map(project_entry))
+        let library = || offered().find(|s| s.symbol() == *id).map(library_entry);
+        built_in().map(built_in_entry).or_else(|| own().map(project_entry)).or_else(library)
     };
     let mut out = vec![(Heading::Favourites, favourites.iter().filter_map(kept).collect())];
     out.extend(GROUPS.iter().map(|(g, _)| (Heading::Group(*g), Vec::new())));
-    for e in own.into_iter().chain(connector).chain(built_in) {
+    for e in own.into_iter().chain(offered().map(library_entry)).chain(connector).chain(built_in) {
         if let Some((_, tiles)) = out.iter_mut().find(|(h, _)| *h == Heading::Group(e.group)) {
             tiles.push(e);
         }
@@ -367,8 +395,10 @@ impl Ask {
     /// Why it cannot be done to `tile`, where the project takes changes when `writable`.
     fn off(self, tile: Tile, writable: bool) -> Option<&'static str> {
         let built_in = matches!(tile, Tile::Builtin(_));
+        let library = matches!(tile, Tile::Library(_));
         match self {
             Ask::Edit | Ask::NewFrom | Ask::Copy | Ask::Delete if !writable => Some(crate::text::label(crate::commands::actions::READ_ONLY)),
+            Ask::Edit | Ask::Copy if library => Some(tr!("libraries.place_it_to_edit")),
             Ask::Edit if built_in => Some(tr!("shell.symbol_library.built_in_no_edit")),
             Ask::Copy if !built_in => Some(tr!("shell.symbol_library.copy_is_here")),
             _ => None,
@@ -428,9 +458,18 @@ pub(crate) struct Offers<'a> {
     pub in_library: bool,
 }
 
+/// The symbols there are to show, those of the libraries as the search finds them.
+#[derive(Debug, Clone)]
+pub(crate) struct Symbols {
+    project: Rc<Vec<ProjectSymbol>>,
+    libraries: Found,
+    /// The built-in ones are offered.
+    iso: bool,
+}
+
 /// What the list is given to show.
 pub(crate) struct Shown<'a> {
-    pub project: &'a [ProjectSymbol],
+    pub symbols: &'a Symbols,
     /// The symbol being placed, drawn as chosen.
     pub chosen: Option<Tile>,
     pub offers: Offers<'a>,
@@ -438,8 +477,8 @@ pub(crate) struct Shown<'a> {
 
 impl SymbolList {
     /// The first tile shown.
-    pub(crate) fn first(&self, project: &[ProjectSymbol], favourites: &[SymbolId]) -> Option<Item> {
-        sections(self, project, favourites).iter().flat_map(|(_, tiles)| tiles).map(|e| e.item).next()
+    pub(crate) fn first(&self, of: &Symbols, favourites: &[SymbolId]) -> Option<Item> {
+        sections(self, of, favourites).iter().flat_map(|(_, tiles)| tiles).map(|e| e.item).next()
     }
 
     /// The search with the source icons on its line; the key pressed in it.
@@ -477,7 +516,7 @@ impl SymbolList {
     fn tiles(&mut self, ui: &mut egui::Ui, with: &Shown<'_>) -> Option<Did> {
         let mut did = None;
         let searching = !self.query.trim().is_empty();
-        let shown = sections(self, with.project, with.offers.favourites);
+        let shown = sections(self, with.symbols, with.offers.favourites);
         let scroll = egui::ScrollArea::vertical().id_salt("ecad.symbol_library.scroll").auto_shrink([false, false]);
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -608,7 +647,7 @@ fn menu_item(ui: &mut egui::Ui, word: &str, label: &str, off: Option<&str>) -> b
 /// What a right-click on `tile` offers; what was chosen.
 pub(crate) fn menu(ui: &mut egui::Ui, tile: Tile, with: &Offers<'_>) -> Option<Ask> {
     let mut asked = None;
-    let kept = symbol_of(tile).is_some_and(|id| with.favourites.contains(&id));
+    let kept = symbol_of(tile).is_some_and(|id| with.favourites.iter().any(|k| k.definition == id.definition));
     let show: &[Ask] = if with.in_library { &[] } else { &[Ask::ShowInLibrary] };
     let delete: &[Ask] = if matches!(tile, Tile::Project(_)) { &[Ask::Delete] } else { &[] };
     let parts: [&[Ask]; 4] = [&[Ask::Place, Ask::Favourite(!kept)], &[Ask::Edit, Ask::NewFrom, Ask::Copy], show, delete];
@@ -712,6 +751,25 @@ impl App {
         self.shell.tools.symbols.list.clone()
     }
 
+    /// The symbols to pick from now.
+    fn symbols_shown(&mut self) -> Symbols {
+        let project = self.listed_symbols();
+        let shelf = &self.library.libraries.shelf;
+        Symbols { project, libraries: shelf.find(&self.shell.tools.symbol_library.query), iso: shelf.offers_iso_symbols() }
+    }
+
+    /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
+    pub(crate) fn symbols_offered(&self) -> usize {
+        let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
+        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.len() } else { 0 };
+        iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
+    }
+
+    /// The symbol `id` of a library of this computer.
+    pub(crate) fn library_symbol(&self, id: SymbolId) -> Option<std::sync::Arc<LibrarySymbol>> {
+        self.library.libraries.shelf.symbol(id.definition)
+    }
+
     /// Do what was asked of the symbol `tile`.
     pub fn symbol_menu_act(&mut self, ask: Ask, tile: Tile) {
         if !matches!(ask, Ask::Place | Ask::Favourite(_)) && self.cad.session.running.is_some() {
@@ -722,7 +780,8 @@ impl App {
             Ask::Favourite(on) => {
                 if let Some(id) = symbol_of(tile) {
                     let kept = &mut self.shell.state.favourites;
-                    kept.retain(|k| *k != id);
+                    // A copy the project took from a library is the same symbol.
+                    kept.retain(|k| k.definition != id.definition);
                     if on {
                         kept.push(id);
                     }
@@ -794,11 +853,11 @@ impl App {
     /// match, none is left on the cursor.
     pub(crate) fn enter_search(&mut self) {
         let placing = self.placing_step() != Step::Idle;
-        let project = self.listed_symbols();
+        let of = self.symbols_shown();
         let list = &self.shell.tools.symbol_library;
         let empty = list.query.trim().is_empty();
         let item = if !empty {
-            list.first(&project, &self.shell.state.favourites)
+            list.first(&of, &self.shell.state.favourites)
         } else if placing {
             self.chosen_tile().map(Item::Symbol)
         } else {
@@ -819,6 +878,11 @@ impl App {
             Tile::Project(l) => {
                 let key = self.listed_symbols().iter().find(|p| p.lineage == l).and_then(|p| p.key.clone());
                 Pick::Project(key.ok_or_else(|| AppError::refused(tr!("library.view.that_symbol_has_no_key_to")))?)
+            }
+            // By its library and its key there: the project's own copy of it is placed, or made.
+            Tile::Library(id) => {
+                let found = self.library_symbol(id).ok_or_else(|| AppError::refused(tr!("libraries.symbol_gone")))?;
+                Pick::Project(found.place_key())
             }
             Tile::Draft(_) => return Ok(()),
         };
@@ -847,6 +911,10 @@ impl App {
                 let name = def.name.to_string();
                 (def, name, None, id)
             }
+            Tile::Library(id) => {
+                let found = self.library_symbol(id).ok_or(AppError::refused("No such symbol."))?;
+                (Definition::clone(&found.definition), found.about.name.clone(), None, id.definition)
+            }
             Tile::Draft(_) => return Err(AppError::refused("No such symbol.")),
         };
         let mut draft = Draft::of_content(&Content::of(&def), From::New);
@@ -861,7 +929,8 @@ impl App {
             let missing = symbols::anchors::slots(symbols::catalogue::starter(k)).into_iter();
             draft.shape.slots.extend(missing.filter(|s| bare || s.text == ecad_model::SlotText::Tag));
         }
-        draft.from = Some(from.hex());
+        // The project has nothing that one of a library would come from.
+        draft.from = (!matches!(tile, Tile::Library(_))).then(|| from.hex());
         draft.mark_start();
         Ok(draft)
     }
@@ -887,6 +956,7 @@ impl App {
         let group = match tile {
             Tile::Builtin(k) => Some(symbols::catalogue::starter(k).group),
             Tile::Project(l) => self.listed_symbols().iter().find(|p| p.lineage == l).map(|p| p.group),
+            Tile::Library(id) => self.library_symbol(id).map(|s| s.about.group),
             Tile::Draft(_) => None,
         };
         self.browse_symbols();
@@ -921,7 +991,7 @@ fn free_key(word: &str, project: &[ProjectSymbol]) -> String {
 
 /// Draw the card's body in `rect`.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
-    let project = t.listed_symbols();
+    let symbols = t.symbols_shown();
     let writable = t.project_open() && t.writable();
     let placing = t.placing_step() != Step::Idle;
     let chosen = if placing { t.chosen_tile() } else { None };
@@ -929,7 +999,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let mut did = None;
     let stale = t.shell.tools.symbols.stale;
     let view = &mut t.shell.tools.symbol_library;
-    let with = Shown { project: &project, chosen, offers: Offers { favourites: &t.shell.state.favourites, writable, in_library: false } };
+    let with = Shown { symbols: &symbols, chosen, offers: Offers { favourites: &t.shell.state.favourites, writable, in_library: false } };
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, space::S))), |ui| {
         did = view.search_line(ui);
         if stale > 0 {

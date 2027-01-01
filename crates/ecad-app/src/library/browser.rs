@@ -7,10 +7,13 @@
 
 use ecad_text_macros::tr;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use ecad_electrical::symbols::groups::family_of;
 use ecad_electrical::symbols::{self, Starter};
+use ecad_engine::libraries::Shelf;
 use ecad_model::SymbolFamily;
+use ecad_model::naming::prefix::SymbolId;
 use ecad_model::{Definition, DefinitionId, Document, Primitive, Pt};
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
@@ -68,6 +71,7 @@ pub enum LibraryTab {
     Parts,
     TitleBlocks,
     Images,
+    Libraries,
 }
 
 /// What a tile shows.
@@ -75,6 +79,8 @@ pub enum LibraryTab {
 pub enum Tile {
     Project(DefinitionId),
     Builtin(ecad_electrical::symbols::StarterKey),
+    /// A symbol of a library of this computer, which the project has no copy of.
+    Library(SymbolId),
     Draft(u64),
 }
 
@@ -84,6 +90,7 @@ impl Tile {
         match self {
             Tile::Project(l) => format!("{TILE}.{}", l.hex()),
             Tile::Builtin(k) => format!("{TILE}.{k}"),
+            Tile::Library(s) => format!("{TILE}.{}", s.definition.hex()),
             Tile::Draft(n) => format!("{TILE}.draft.{n}"),
         }
     }
@@ -107,6 +114,8 @@ pub enum SourceFilter {
     All,
     Builtin,
     Project,
+    /// The libraries of this computer, ISO apart.
+    Libraries,
 }
 
 /// The groups of the symbol lists in their order, with their names.
@@ -153,7 +162,7 @@ pub struct Entry {
     pub key: String,
     /// `Project · v3`, `Built-in · read-only`, `Draft`.
     pub source: String,
-    pub def: Option<Definition>,
+    pub def: Option<Arc<Definition>>,
     /// The group of its kind; a draft has none yet.
     pub group: Option<SymbolFamily>,
     /// Placed copies (all versions of a project symbol).
@@ -170,14 +179,18 @@ pub struct Entry {
 #[derive(Debug, Clone, Default)]
 pub struct Listing {
     pub entries: Vec<Entry>,
+    /// The symbols of the libraries that the search finds.
+    found: BTreeSet<DefinitionId>,
 }
 
 impl Listing {
-    /// Read the listing from `doc` (`None`: no project, built-ins only) and the drafts.
-    pub fn read(doc: Option<&Document>, drafts: &[crate::library::Draft]) -> Self {
+    /// Read the listing from `doc` (`None`: no project), the drafts and what `shelf` offers; `query` is what is searched for.
+    pub fn read(doc: Option<&Document>, drafts: &[crate::library::Draft], shelf: &Shelf, query: &str) -> Self {
         let mut entries = Vec::new();
+        let mut held = BTreeSet::new();
         if let Some(doc) = doc {
             for v in symbols::project::project_symbols(doc) {
+                held.insert(v.lineage);
                 let versions = symbols::project::versions_of(doc, v.lineage);
                 let placed: Vec<usize> = versions.iter().map(|x| doc.items_using(x.id).len()).collect();
                 let words: Vec<String> = versions
@@ -197,7 +210,7 @@ impl Listing {
                     name: v.def.name.to_string(),
                     key: v.key().unwrap_or_default().to_string(),
                     source: tr!("library.browser.project_v_seq", seq = v.seq.to_string()),
-                    def: Some(v.def.clone()),
+                    def: Some(Arc::new(v.def.clone())),
                     group: Some(family_of(v.def)),
                     placed: placed.iter().sum(),
                     versions: Some(words.join(" · ")),
@@ -212,7 +225,7 @@ impl Listing {
                 name: d.shown_name().to_string(),
                 key: d.key.clone(),
                 source: tr!("library.browser.draft_not_saved").into(),
-                def: d.content().definition().ok(),
+                def: d.content().definition().ok().map(Arc::new),
                 group: None,
                 placed: 0,
                 versions: None,
@@ -220,14 +233,31 @@ impl Listing {
                 prefix: None,
             });
         }
-        for s in symbols::catalogue::STARTERS.iter() {
+        // What the project has a copy of is listed as the project's.
+        for s in shelf.find("").iter().filter(|s| !held.contains(&s.id)) {
+            entries.push(Entry {
+                tile: Tile::Library(s.symbol()),
+                name: s.about.name.clone(),
+                key: s.about.key.clone(),
+                source: s.from.to_string(),
+                def: Some(s.definition.clone()),
+                group: Some(s.about.group),
+                placed: 0,
+                versions: None,
+                from: None,
+                prefix: None,
+            });
+        }
+        let found = if query.trim().is_empty() { BTreeSet::new() } else { shelf.find(query).iter().map(|s| s.id).collect() };
+        let iso = shelf.offers_iso_symbols();
+        for s in symbols::catalogue::STARTERS.iter().filter(|_| iso) {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),
                 name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
                 source: tr!("library.browser.iec_built_in").into(),
-                def: s.definition().ok().cloned(),
+                def: s.definition().ok().map(|d| Arc::new(d.clone())),
                 group: Some(s.group),
                 placed,
                 versions: None,
@@ -235,7 +265,7 @@ impl Listing {
                 prefix: Some(s.prefix()),
             });
         }
-        Listing { entries }
+        Listing { entries, found }
     }
 
     pub fn project_count(&self) -> usize {
@@ -255,6 +285,10 @@ impl Listing {
         self.entries.iter().filter(|e| matches!(e.tile, Tile::Builtin(_))).count()
     }
 
+    pub fn library_count(&self) -> usize {
+        self.entries.iter().filter(|e| matches!(e.tile, Tile::Library(_))).count()
+    }
+
     /// The tiles shown for the category, the source and the query.
     pub fn shown(&self, b: &Browser) -> Vec<&Entry> {
         let q = b.query.trim().to_lowercase();
@@ -270,11 +304,13 @@ impl Listing {
             .filter(|e| match b.source {
                 SourceFilter::All => true,
                 SourceFilter::Builtin => matches!(e.tile, Tile::Builtin(_)),
-                SourceFilter::Project => !matches!(e.tile, Tile::Builtin(_)),
+                SourceFilter::Project => matches!(e.tile, Tile::Project(_) | Tile::Draft(_)),
+                SourceFilter::Libraries => matches!(e.tile, Tile::Library(_)),
             })
             .filter(|e| match (&starters, e.tile) {
                 (None, _) => true,
                 (Some(found), Tile::Builtin(k)) => found.iter().any(|s| s.key == k),
+                (Some(_), Tile::Library(s)) => self.found.contains(&s.definition),
                 (Some(_), Tile::Project(_)) => e.def.as_ref().is_some_and(|d| symbols::project::search_finds(d, &q)),
                 (Some(_), Tile::Draft(_)) => e.name.to_lowercase().contains(&q) || e.key.to_lowercase().contains(&q),
             })
@@ -297,7 +333,7 @@ pub fn pages_without_devices(doc: &Document, tile: Tile) -> Option<Vec<String>> 
     let defs: Vec<DefinitionId> = match tile {
         Tile::Project(l) => symbols::project::versions_of(doc, l).iter().map(|v| v.id).collect(),
         Tile::Builtin(k) => symbols::catalogue::embedded(doc, symbols::catalogue::starter(k)).into_iter().collect(),
-        Tile::Draft(_) => Vec::new(),
+        Tile::Library(_) | Tile::Draft(_) => Vec::new(),
     };
     let copies = || defs.iter().flat_map(|d| doc.items_using(*d)).filter_map(|i| doc.representation_of_item(i));
     if copies().any(|(_, r)| matches!(r.subject, ecad_model::Subject::Device(_))) {
@@ -471,7 +507,11 @@ pub(crate) fn show(
                 (SourceFilter::All, tr!("devices.renumber_dialog.all").to_string()),
                 (SourceFilter::Builtin, tr!("library.browser.built_in_list", list = list.builtin_count().to_string())),
                 (SourceFilter::Project, tr!("library.browser.project_project", project = project.to_string())),
+                (SourceFilter::Libraries, tr!("libraries.libraries_n", n = list.library_count().to_string())),
             ] {
+                if f == SourceFilter::Libraries && list.library_count() == 0 && b.source != f {
+                    continue;
+                }
                 if chip(ui, &text, b.source == f) {
                     b.source = f;
                 }
@@ -531,6 +571,7 @@ pub(crate) fn show(
     for (name, n) in [
         (tr!("library.browser.iec_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
         (tr!("library.browser.this_project"), list.project_count().to_string()),
+        (tr!("settings.later.libraries"), list.library_count().to_string()),
     ] {
         bar::text_at(ui, src.left() + space::L, y, name, ui_type::SMALL, c32(s.text));
         ui.painter().text(pos2(src.right() - space::M, y), Align2::RIGHT_CENTER, n, f.clone(), c32(s.text_3));
@@ -756,6 +797,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
     let source = match e.tile {
         Tile::Builtin(_) => tr!("library.browser.iec_built_in"),
         Tile::Project(_) => tr!("library.browser.this_project"),
+        Tile::Library(_) => e.source.as_str(),
         Tile::Draft(_) => tr!("library.browser.not_saved"),
     };
     let from = e.from.as_ref().map(|f| tr!("library.browser.project_f", f = f.to_string()).to_string()).unwrap_or_default();
@@ -765,6 +807,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
         ui.label(
             egui::RichText::new(tr!("library.browser.read_only_editing_makes_a_project")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)),
         );
+    }
+    if matches!(e.tile, Tile::Library(_)) {
+        ui.label(egui::RichText::new(tr!("libraries.placing_makes_a_copy")).font(bar::font(ui, ui_type::SMALL)).color(c32(s.text_3)));
     }
     ui.add_space(space::M);
     // Sections fold like the other panels' (the same head).

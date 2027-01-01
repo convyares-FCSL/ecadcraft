@@ -59,6 +59,10 @@ impl App {
             self.library_parts_view(ui, main);
             return;
         }
+        if self.library.browser.tab == browser::LibraryTab::Libraries {
+            self.libraries_view(ui, main);
+            return;
+        }
         // The Images tab: the pictures the project keeps.
         if self.library.browser.tab == browser::LibraryTab::Images {
             self.library_images_view(ui, main);
@@ -66,9 +70,10 @@ impl App {
         }
         let key = self.drafts_key();
         let drafts = key.as_deref().map(|k| self.library.drafts.of(k).to_vec()).unwrap_or_default();
+        let (shelf, query) = (self.library.libraries.shelf.clone(), self.library.browser.query.clone());
         let listing = match self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
-            Some(p) => p.read(&mut self.cad.session, |p, _| Listing::read(Some(p.ledger.document()), &drafts)).unwrap_or_default(),
-            None => Listing::read(None, &drafts),
+            Some(p) => p.read(&mut self.cad.session, |p, _| Listing::read(Some(p.ledger.document()), &drafts, &shelf, &query)).unwrap_or_default(),
+            None => Listing::read(None, &drafts, &shelf, &query),
         };
         let was = self.library.browser.selected;
         self.library.browser.waits = self.reference_away().then(|| tr!("commands.actions.add_reference").to_string());
@@ -86,13 +91,14 @@ impl App {
         self.browser_acts(acts);
     }
 
-    /// The ribbon's tab is the Library's: Symbols, Parts, Title blocks or Images (View keeps the last).
+    /// The ribbon's tab is the Library's: Libraries, Symbols, Parts, Title blocks or Images (View keeps the last).
     pub(crate) fn library_tab_sync(&mut self) {
         use crate::shell::Tab;
         self.library.browser.tab = match self.shell.state.tab() {
             Tab::Symbols => browser::LibraryTab::Symbols,
             Tab::Parts => browser::LibraryTab::Parts,
             Tab::Images => browser::LibraryTab::Images,
+            Tab::Libraries => browser::LibraryTab::Libraries,
             Tab::TitleBlocks => browser::LibraryTab::TitleBlocks,
             _ => self.library.browser.tab,
         };
@@ -116,6 +122,15 @@ impl App {
                     }
                     Ok(())
                 }
+                browser::Act::Place(Tile::Library(id)) => match self.library_symbol(id) {
+                    Some(s) => {
+                        self.place_project_symbol(&s.place_key());
+                        Ok(())
+                    }
+                    None => Ok(()),
+                },
+                // It is changed in the project, once it is there.
+                browser::Act::Edit(Tile::Library(_)) => Err(AppError::refused(tr!("libraries.place_it_to_edit"))),
                 browser::Act::Place(Tile::Builtin(k)) => {
                     self.go_to_a_drawing_page();
                     self.start_pick(crate::library::search::Pick::Symbol(k))
@@ -179,6 +194,10 @@ impl App {
         }
         if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Parts {
             self.library_parts_right(ui);
+            return;
+        }
+        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Libraries {
+            self.libraries_right(ui);
             return;
         }
         if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Images {
@@ -336,8 +355,12 @@ impl App {
         let ed = &self.library.tb;
         let builtin = ed.draft.as_ref().is_some_and(|d| d.builtin);
         match run {
+            LibraryRun::SaveToLibrary => Err(Greyed::from(tr!("libraries.save_to_library_later").to_string())),
             LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_symbol_first").to_string()))
+            }
+            LibraryRun::Edit if matches!(self.library.browser.selected, Some(Tile::Library(_))) => {
+                Err(Greyed::from(tr!("libraries.place_it_to_edit").to_string()))
             }
             LibraryRun::Edit | LibraryRun::FromDrawing if !writable => read_only(),
             LibraryRun::Place | LibraryRun::FromDrawing if self.panel.active.is_none() => {
@@ -354,6 +377,7 @@ impl App {
             LibraryRun::CopyToEdit if !builtin => Err(Greyed::from(tr!("title_blocks.not_a_built_in_one").to_string())),
             LibraryRun::NewBlock | LibraryRun::CopyToEdit | LibraryRun::ImportDxf => Ok(()),
             LibraryRun::Images(r) => self.images_run_enabled(r),
+            LibraryRun::Libraries(r) => self.libraries_run_enabled(r),
         }
     }
 
@@ -368,7 +392,13 @@ impl App {
             LibraryRun::Frame => ed.frame.is_some(),
             LibraryRun::NewBlock => ed.new_block.is_some(),
             LibraryRun::ImportDxf => ed.dxf.as_ref().is_some_and(|a| a.logo_at.is_none()),
-            LibraryRun::Edit | LibraryRun::Place | LibraryRun::FromDrawing | LibraryRun::CopyToEdit | LibraryRun::Images(_) => false,
+            LibraryRun::SaveToLibrary => false,
+            LibraryRun::Edit
+            | LibraryRun::Place
+            | LibraryRun::FromDrawing
+            | LibraryRun::CopyToEdit
+            | LibraryRun::Images(_)
+            | LibraryRun::Libraries(_) => false,
         }
     }
 
@@ -409,7 +439,9 @@ impl App {
                     self.tb_copy(&id);
                 }
             }
+            LibraryRun::SaveToLibrary => {}
             LibraryRun::Images(r) => self.images_run(r),
+            LibraryRun::Libraries(r) => self.libraries_run(r),
             LibraryRun::ImportDxf => {
                 ed.dxf = match ed.dxf {
                     Some(_) => None,

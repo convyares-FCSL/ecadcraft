@@ -90,10 +90,13 @@ pub fn described(symbol: &Symbol) -> Result<Definition, CmdError> {
     own.family = Some(about.group);
     own.join = Some(if about.joins == Joins::Device { Join::Device } else { Join::Part });
     if d.part_role == PartRole::Other {
-        d.part_role = match about.joins {
-            Joins::Device => PartRole::Head,
-            Joins::Closes | Joins::Opens | Joins::ChangesOver => PartRole::Contact,
-            _ => PartRole::Pole,
+        let contact = matches!(about.joins, Joins::Closes | Joins::Opens | Joins::ChangesOver);
+        d.part_role = if about.joins == Joins::Device {
+            PartRole::Head
+        } else if contact {
+            PartRole::Contact
+        } else {
+            PartRole::Pole
         };
     }
     Ok(d)

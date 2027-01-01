@@ -24,13 +24,15 @@ impl App {
         }
         let (project, session, finder, serial) = (&self.project, &mut self.cad.session, &mut self.search, self.seen.project_serial);
         let q = finder.query.clone();
+        let shelf = self.library.libraries.shelf.clone();
+        finder.libraries_at(shelf.serial());
         // Both are copies kept under the search's update map (search.rs): a frame reads nothing
         // from the project unless a change touched a device, a page or the settings.
         let read = project.as_ref().and_then(|p| {
             p.read(session, |p, _| {
                 let at = Some((serial, p.change_count()));
                 let unchanged = |since: u64| p.device_changes_since(since).is_some_and(|t| t.leaves_search());
-                let rows = finder.rows_for(at, unchanged, || crate::library::search::rows(Some(p.ledger.document()), &q));
+                let rows = finder.rows_for(at, unchanged, || crate::library::search::rows(Some(p.ledger.document()), &shelf, &q));
                 let choices = finder.choices_for(at, unchanged, |pick| crate::library::search::choices(p, pick));
                 (rows, choices)
             })
@@ -39,7 +41,7 @@ impl App {
         let (rows, choices) = match read {
             Some(v) => v,
             None => {
-                let rows = finder.rows_for(None, |_| true, || crate::library::search::rows(None, &q));
+                let rows = finder.rows_for(None, |_| true, || crate::library::search::rows(None, &shelf, &q));
                 (rows, Vec::new())
             }
         };

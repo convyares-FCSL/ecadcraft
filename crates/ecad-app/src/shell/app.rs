@@ -842,6 +842,7 @@ impl App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.follow_making(ctx);
+        self.follow_libraries(ctx);
         self.poll_from_3d(ctx);
         self.after_logic();
         self.tend_copies();

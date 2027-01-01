@@ -1,4 +1,4 @@
-//! Library's tabs: Symbols, Parts, Title blocks and Images.
+//! Library's tabs: Libraries, Symbols, Parts, Title blocks and Images.
 
 use super::*;
 use crate::commands::reach::{self, Reach};
@@ -9,6 +9,8 @@ use crate::sketch::Tool;
 pub enum LibraryRun {
     /// Edit the picked symbol (a built-in one as a project copy).
     Edit,
+    /// Save the picked symbol to a library.
+    SaveToLibrary,
     /// Place the picked symbol on the page that was open.
     Place,
     /// Make a symbol of the lines picked on the page that was open, or picked there now.
@@ -29,6 +31,8 @@ pub enum LibraryRun {
     ImportDxf,
     /// The project's images.
     Images(ImagesRun),
+    /// The libraries of this computer.
+    Libraries(LibrariesRun),
 }
 
 impl LibraryRun {
@@ -37,12 +41,14 @@ impl LibraryRun {
         use Reach::{Command, Window};
         match self {
             LibraryRun::Edit => Command("symboledit"),
+            LibraryRun::SaveToLibrary => Reach::Gap(NOT_YET),
             LibraryRun::Place => Command("place"),
             LibraryRun::FromDrawing => Command("convertcomponent"),
             LibraryRun::Tool(_) | LibraryRun::Sample | LibraryRun::Snap | LibraryRun::Frame => Window(reach::EDITOR),
             LibraryRun::NewBlock | LibraryRun::CopyToEdit => Command("titleblock"),
             LibraryRun::ImportDxf => Command("titleblockimport"),
             LibraryRun::Images(i) => i.reach(),
+            LibraryRun::Libraries(l) => l.reach(),
         }
     }
 }
@@ -79,18 +85,49 @@ impl ImagesRun {
     }
 }
 
+/// What is missing where a button is greyed for everybody.
+const NOT_YET: &str = "the window can't do it yet either";
+
+/// What a Library \u{25b8} Libraries ribbon button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LibrariesRun {
+    /// A library file onto the list.
+    Open,
+    /// A new library that stands on the picked one.
+    NewFrom,
+    /// The picked library as one file, or as its source folder.
+    SendOut,
+    /// The picked library off the list.
+    Remove,
+    /// What is new in the picked library, beside what the project has.
+    Update,
+}
+
+impl LibrariesRun {
+    /// What an agent runs to do the same.
+    pub(crate) const fn reach(self) -> Reach {
+        use Reach::{Command, Gap};
+        match self {
+            LibrariesRun::Open => Command("libraryopen"),
+            LibrariesRun::Remove => Command("libraryremove"),
+            LibrariesRun::NewFrom | LibrariesRun::SendOut | LibrariesRun::Update => Gap(NOT_YET),
+        }
+    }
+}
+
 /// The groups of `tab`.
 pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
         Tab::Parts => LIBRARY_PARTS,
         Tab::TitleBlocks => TITLE_BLOCKS,
         Tab::Images => IMAGES,
+        Tab::Libraries => LIBRARIES,
         _ => LIBRARY,
     }
 }
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[LIBRARY, LIBRARY_PARTS, TITLE_BLOCKS, TITLE_BLOCK_BUILT_IN, IMAGES];
+pub(crate) const TABS: &[&[Group]] = &[LIBRARY, LIBRARY_PARTS, TITLE_BLOCKS, TITLE_BLOCK_BUILT_IN, IMAGES, LIBRARIES];
 
 /// Library \u{25b8} Symbols.
 const LIBRARY: &[Group] = &[
@@ -109,10 +146,32 @@ const LIBRARY: &[Group] = &[
         &[
             b("Edit", Icon::Edit, None, Run::Shell(ShellRun::Library(LibraryRun::Edit))),
             b("Place", Icon::Pin, None, Run::Shell(ShellRun::Library(LibraryRun::Place))),
+            b("Save to library", Icon::Book, None, Run::Shell(ShellRun::Library(LibraryRun::SaveToLibrary))),
         ],
         &[],
     ),
     g("Find", 1, &[b("Find symbol", Icon::Search, None, Run::Action("find.symbol"))], &[]),
+];
+
+const fn libraries(run: LibrariesRun) -> Run {
+    Run::Shell(ShellRun::Library(LibraryRun::Libraries(run)))
+}
+
+/// Library \u{25b8} Libraries: the libraries of this computer.
+const LIBRARIES: &[Group] = &[
+    g(
+        "New",
+        3,
+        &[b("Open file", Icon::Folder, None, libraries(LibrariesRun::Open)), b("New from this", Icon::Plus, None, libraries(LibrariesRun::NewFrom))],
+        &[],
+    ),
+    g(
+        "Library",
+        2,
+        &[b("Send out", Icon::GoTo, None, libraries(LibrariesRun::SendOut)), b("Remove", Icon::Delete, None, libraries(LibrariesRun::Remove))],
+        &[],
+    ),
+    g("Update", 4, &[b("Look at update", Icon::Eye, None, libraries(LibrariesRun::Update))], &[]),
 ];
 
 /// Library \u{25b8} Parts: the parts the project uses, to read; nothing to press.
