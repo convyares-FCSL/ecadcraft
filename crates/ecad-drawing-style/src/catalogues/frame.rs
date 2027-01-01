@@ -2,7 +2,7 @@
 //!
 //! The built-in `sheet` ("Schematic sheet") is the house block: the frame at
 //! 0.5 mm, inner lines and grid at 0.25 mm, in ink, with grid labels on all four sides and centre
-//! marks. Its title block is computed for the page's sheet (`crate::title_blocks::house`). An own
+//! marks. Its title block is laid out for the page's sheet, and every frame with none of its own takes it. An own
 //! frame carries its block as the record's body and may set the sheet it is drawn for, and
 //! its margins: `ecad_model::document::sheet` reads those, so every page, reference and zone agrees.
 //! The built-in `sheet_a4`, `sheet_a3` and `sheet_a2` are the same frame on a paper of their own.
@@ -141,15 +141,16 @@ pub fn draw_of(doc: &Document, id: &StyleRef) -> FrameDraw {
         colour: f("line_colour").map_or_else(|| "none".to_string(), |r| r.text()),
         grid_labels: f("grid_labels").is_none_or(|r| ecad_model::naming::words::flag(r.word()) != Some(false)),
         centre_marks: f("centre_marks").is_none_or(|r| ecad_model::naming::words::flag(r.word()) != Some(false)),
-        // Own frames are drawn for one sheet, as made.
-        block: if id.is_builtin() && f("block").and_then(|r| <BlockAt as ecad_model::Word>::parse(r.word())) != Some(BlockAt::BottomRight) {
-            BlockAt::BottomFull
-        } else {
-            BlockAt::BottomRight
-        },
         margins: f("margins").and_then(|r| parse_margins(&r.text())).unwrap_or_default(),
         zones: true,
     }
+}
+
+/// Where the title block of frame style `id` sits. An own frame is drawn for one sheet, so its block keeps its width.
+pub fn block_at(doc: &Document, id: &StyleRef) -> BlockAt {
+    let said = ecad_model::registry::styles::field_of(doc, &CATALOGUE, id, "block", None);
+    let full = id.is_builtin() && said.and_then(|r| <BlockAt as ecad_model::Word>::parse(r.word())) != Some(BlockAt::BottomRight);
+    if full { BlockAt::BottomFull } else { BlockAt::BottomRight }
 }
 
 /// The value of field `key` that `f` sets, if it sets one.

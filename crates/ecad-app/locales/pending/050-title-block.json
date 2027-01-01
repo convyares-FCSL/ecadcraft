@@ -2,16 +2,49 @@
   "en": {
     "defaults.lines.symbol": "Symbol lines",
     "settings.line.symbol_lines": "Line weight of symbols",
-    "settings.line.symbol_lines.what": "The lines of the symbols on a drawing. Wires and lines drawn by hand stay as they are."
+    "settings.line.symbol_lines.what": "The lines of the symbols on a drawing. Wires and lines drawn by hand stay as they are.",
+    "printed.page_of": "{page} of {total}",
+    "text_styles.title_block_drawing_number": "Title block drawing number",
+    "registry.label.title_block_drawing_number_style": "Title block drawing number style",
+    "settings.text_styles.drawing_number_box": "Drawing number box",
+    "title_blocks.bind.page_of_total": "Page of total",
+    "settings.project.company_notice": "Company notice",
+    "settings.project.logo_of_company": "Company's",
+    "settings.project.logo_black": "Logo in Black",
+    "settings.project.logo_in_grey": "Same, in grey",
+    "settings.project.company_logo": "Company logo",
+    "settings.project.company_logo_black": "Company logo in Black"
   },
   "fr": {
     "defaults.lines.symbol": "Traits des symboles",
     "settings.line.symbol_lines": "Épaisseur de trait des symboles",
-    "settings.line.symbol_lines.what": "Les traits des symboles d'un schéma. Les fils et les traits dessinés à la main ne changent pas."
+    "settings.line.symbol_lines.what": "Les traits des symboles d'un schéma. Les fils et les traits dessinés à la main ne changent pas.",
+    "printed.page_of": "{page} sur {total}",
+    "text_styles.title_block_drawing_number": "Numéro de dessin du cartouche",
+    "registry.label.title_block_drawing_number_style": "Style du numéro de dessin du cartouche",
+    "settings.text_styles.drawing_number_box": "Cadre du numéro de dessin",
+    "title_blocks.bind.page_of_total": "Folio sur le total",
+    "settings.project.company_notice": "Mention de la société",
+    "settings.project.logo_of_company": "Celui de la société",
+    "settings.project.logo_black": "Logo en noir",
+    "settings.project.logo_in_grey": "Le même, en gris",
+    "settings.project.company_logo": "Logo de la société",
+    "settings.project.company_logo_black": "Logo de la société en noir"
   },
   "de": {
     "defaults.lines.symbol": "Symbollinien",
     "settings.line.symbol_lines": "Linienstärke der Symbole",
-    "settings.line.symbol_lines.what": "Die Linien der Symbole einer Zeichnung. Leitungen und von Hand gezeichnete Linien bleiben, wie sie sind."
+    "settings.line.symbol_lines.what": "Die Linien der Symbole einer Zeichnung. Leitungen und von Hand gezeichnete Linien bleiben, wie sie sind.",
+    "printed.page_of": "{page} von {total}",
+    "text_styles.title_block_drawing_number": "Zeichnungsnummer im Schriftfeld",
+    "registry.label.title_block_drawing_number_style": "Stil der Zeichnungsnummer im Schriftfeld",
+    "settings.text_styles.drawing_number_box": "Zeichnungsnummernfeld",
+    "title_blocks.bind.page_of_total": "Seite von Gesamtzahl",
+    "settings.project.company_notice": "Hinweis der Firma",
+    "settings.project.logo_of_company": "Das der Firma",
+    "settings.project.logo_black": "Logo in Schwarz",
+    "settings.project.logo_in_grey": "Dasselbe, in Grau",
+    "settings.project.company_logo": "Firmenlogo",
+    "settings.project.company_logo_black": "Firmenlogo in Schwarz"
   }
 }

@@ -240,6 +240,7 @@ pub(crate) fn frame_text_with(doc: &Document, m: &dyn TextMetrics) -> FrameText 
         main: t(TextKind::TitleMain),
         page: t(TextKind::TitlePage),
         rev: t(TextKind::TitleRev),
+        number: t(TextKind::TitleNumber),
         bold_weight: draw.fonts_for(TextKind::TitleMain).bold_lineweight,
     }
 }

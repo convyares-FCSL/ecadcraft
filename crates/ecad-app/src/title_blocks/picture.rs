@@ -182,7 +182,7 @@ impl App {
                 let row = rows.iter().find(|r| r.id == id);
                 let layout = (*sample.input.block.layout).clone();
                 let state = State { name: row.map(|r| r.name.clone()).unwrap_or_default(), fields: BTreeMap::new(), layout };
-                Box::new(Block { draft: Draft::new(&id, sample.input.block.builtin, state), sample, logos: Logos::default() })
+                Box::new(Block { draft: Draft::new(&id, sample.input.block.frame.is_builtin(), state), sample, logos: Logos::default() })
             });
             let picture = &mut self.settings.title_block;
             (picture.read_at, picture.printed, picture.block) = (at, printed, block);

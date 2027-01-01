@@ -32,7 +32,12 @@ Choose **Add ▸ Images** under the sections of its Properties, then **Add an im
 1. Add the logo's PNG or JPEG in **Library ▸ Images**.
 2. Choose it in **Settings ▸ Project ▸ Logo**. **None** takes it away.
 
-It is on the cover, at the top left, and in the logo box of every page's title block, as large as fits with its shape kept.
+It is on the cover, at the top left, and in the logo box of every page's title block, as large as fits with its shape kept. A new project has none, and
+the box stays empty.
+
+- **Logo in Black** is another picture that stands in its place when you print in Black. Without one the logo prints in grey.
+- **Company logo** is there when the project has a [standard of your company](styles.md#standards-a-house-style). A project with no logo of its own
+  shows it; choose **Company's** to go back to it. **Copy from project…** of a standard does not bring the logo along: add the picture and choose it.
 
 **A second logo,** such as the customer's, goes in a title block of your own: draw a box with the **Logo** tool, or pick a logo and press
 **Replace…**, and choose the file ([Title blocks](pages.md#title-blocks)). A box with a picture of its own does not show the project's logo.

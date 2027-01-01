@@ -44,7 +44,7 @@ fn every_type_has_its_fields_by_word_name_and_place() -> Result<(), serde_json::
         }
     }
     assert_eq!(all.iter().filter(|w| w.contains(".user_")).count(), 50);
-    assert_eq!(all.len(), 137, "with the 87 fields that are no user field");
+    assert_eq!(all.len(), 138, "with the 88 fields that are no user field");
     assert_eq!(UserFieldNo::One.field(Object::Strip), None);
     for bad in ["wire.user_0", "wire.user_6", "strip.user_1", "wire.user_", "user_1", "WIRE.user_1", "designation.user_1"] {
         assert_eq!(FieldId::parse(bad), None, "{bad}");
@@ -92,7 +92,7 @@ fn the_texts_at_a_symbol_and_the_fields_of_a_title_block_have_them_by_number() {
     assert_eq!(texts[texts.len() - 5..], numbers);
     assert_eq!(ShownText::AT_SYMBOL.map(|t| t.word())[6..], ["function", "user_1", "user_2", "user_3", "user_4", "user_5", "point_label"]);
     let fields = PageField::WORDS;
-    assert_eq!(fields, ["title", "number", "next", "total", "function", "location", "user_1", "user_2", "user_3", "user_4", "user_5"]);
+    assert_eq!(fields, ["title", "number", "next", "total", "sheet", "function", "location", "user_1", "user_2", "user_3", "user_4", "user_5"]);
     for (n, word) in UserFieldNo::ALL.iter().zip(numbers) {
         let t = ShownText::parse(word).unwrap_or_else(|| panic!("{word}"));
         assert_eq!((t.word(), t.show_key()), (word, format!("text.{word}.show")));

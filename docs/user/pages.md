@@ -275,6 +275,9 @@ project, or to its standard, and has nothing to do with the language you work in
 ## Limits
 
 - The thumbnails and the preview are sketches of a page. They show no connection points or wire ends.
-- The width of a title block's text is estimated, so a long value may be squeezed or cut a little early. Checks says when one is cut.
+- The width of a title block's text is estimated, so a long value may be squeezed or cut a little early. Checks says when one is cut. A text that
+  may take several lines is measured.
+- The columns, rows and text styles of a title block, and its arrangement for narrow paper, can't be changed in the editor yet. A copy of a block keeps
+  them. The command `titleblock` sets them, in the words of the [file format](../reference/file-format.md).
 - An SVG file cannot be a logo.
 - What Checks says about pages is in [Checks: pages](checks/pages.md), and typed commands are in [Commands and scripts](scripts.md#pages).

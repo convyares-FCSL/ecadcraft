@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::document::sheet::{Margins, SheetSpec};
 use crate::objects::styles::frame::BlockAt;
 use crate::objects::styles::text::Weight;
-use crate::objects::title_block::TitleBlockLayout;
+use crate::objects::title_block::{BlockText, TitleBlockLayout};
 use crate::registry::Scope;
 use crate::{CableId, DeviceId, Document, PageId, RepresentationId, StyleRef, WireId, Word};
 
@@ -68,6 +68,8 @@ pub enum TextKind {
     TitlePage,
     /// The title block's revision box and pending marker.
     TitleRev,
+    /// The drawing number in the title block.
+    TitleNumber,
     /// Location and strip headings, `(cont.)`.
     TableHeading,
     /// Cover lines.
@@ -89,7 +91,7 @@ pub enum TextKind {
 
 impl TextKind {
     /// Every kind, in the order of the style table.
-    pub const ALL: [TextKind; 27] = [
+    pub const ALL: [TextKind; 28] = [
         TextKind::Tag,
         TextKind::PointLabel,
         TextKind::Description,
@@ -109,6 +111,7 @@ impl TextKind {
         TextKind::Free,
         TextKind::TitlePage,
         TextKind::TitleRev,
+        TextKind::TitleNumber,
         TextKind::TableHeading,
         TextKind::Cover,
         TextKind::ChannelText,
@@ -524,7 +527,7 @@ impl TextDraw {
 }
 
 /// The frame's text styles: grid labels, box captions, values and revision rows, Project and Page
-/// title, the Page number box, the Rev box.
+/// title, the Page number box, the Rev box, the drawing number.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrameText {
     pub grid: TextDraw,
@@ -533,6 +536,7 @@ pub struct FrameText {
     pub main: TextDraw,
     pub page: TextDraw,
     pub rev: TextDraw,
+    pub number: TextDraw,
     /// The lineweight bold is drawn with in the title fonts, for a block's bold texts when the
     /// main style is not bold itself.
     pub bold_weight: Option<u16>,
@@ -551,7 +555,20 @@ impl FrameText {
             main: plain(self.main),
             page: plain(self.page),
             rev: plain(self.rev),
+            number: plain(self.number),
             bold_weight: None,
+        }
+    }
+
+    /// The style that `of` names in a title block.
+    pub fn of_block(&self, of: BlockText) -> &TextDraw {
+        match of {
+            BlockText::Value => &self.value,
+            BlockText::Caption => &self.caption,
+            BlockText::Title => &self.main,
+            BlockText::DrawingNumber => &self.number,
+            BlockText::PageNumber => &self.page,
+            BlockText::Revision => &self.rev,
         }
     }
 }
@@ -567,8 +584,6 @@ pub struct FrameDraw {
     pub grid_labels: bool,
     /// A short mark at the middle of each side.
     pub centre_marks: bool,
-    /// Where the block sits.
-    pub block: BlockAt,
     /// The frame's distance from the paper edge.
     pub margins: Margins,
     /// Zone ticks and labels drawn; off when the page type turns zones off, whatever the frame
@@ -578,25 +593,24 @@ pub struct FrameDraw {
 
 impl Default for FrameDraw {
     fn default() -> Self {
-        FrameDraw {
-            border: 50,
-            inner: 25,
-            colour: "none".into(),
-            grid_labels: true,
-            centre_marks: true,
-            block: BlockAt::BottomFull,
-            margins: Margins::default(),
-            zones: true,
-        }
+        FrameDraw { border: 50, inner: 25, colour: "none".into(), grid_labels: true, centre_marks: true, margins: Margins::default(), zones: true }
     }
 }
 
-/// A page's title block as drawn: the layout, whether it is the built-in's, and the frame style.
+/// A page's title block as drawn: laid out on its sheet, and how the frame style it is asked of draws it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrameBlock {
+    /// The frame style whose block it is: the one asked for, or the sheet's when that has none of its own.
     pub frame: StyleRef,
     pub layout: Arc<TitleBlockLayout>,
-    pub builtin: bool,
+    /// The number each item has in the block as it is stored ([`crate::objects::title_block::Fitted::from`]), none for a block drawn in its
+    /// arrangement for narrow sheets.
+    pub stored: Arc<[usize]>,
+    /// Where it sits.
+    pub at: BlockAt,
+    /// The weights of its thick and thin lines, in hundredths of a millimetre.
+    pub border: u16,
+    pub inner: u16,
 }
 
 /// How the rules' texts and frames look: a kind's style, whether a text is shown, the width of a
@@ -659,8 +673,8 @@ pub trait Look {
     /// off.
     fn frame_draw(&self, doc: &Document, page: PageId) -> FrameDraw;
 
-    /// The title block of frame style `id` on `spec` with `margins`: its own when it has one,
-    /// else the built-in block computed for the frame's width with `text`'s sizes.
+    /// The title block of frame style `id` on `spec` with `margins`, laid out with `text`'s sizes: its own when it has one,
+    /// else that of the frame `sheet`.
     fn title_block(&self, doc: &Document, id: &StyleRef, spec: &SheetSpec, margins: &Margins, text: &FrameText) -> FrameBlock;
 }
 

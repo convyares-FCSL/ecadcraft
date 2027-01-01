@@ -16,6 +16,7 @@ const KINDS: &[(TextKind, f64, Weight)] = &[
     (TextKind::TitleValue, 2.5, Weight::Regular),
     (TextKind::TitleCaption, 1.5, Weight::Regular),
     (TextKind::TitleMain, 2.5, Weight::Bold),
+    (TextKind::TitleNumber, 2.5, Weight::Bold),
     (TextKind::Grid, 2.5, Weight::Regular),
     (TextKind::Table, 2.0, Weight::Regular),
     (TextKind::TableHeader, 2.0, Weight::Bold),

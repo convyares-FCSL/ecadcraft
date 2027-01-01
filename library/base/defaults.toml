@@ -76,8 +76,7 @@
 "page.report.header_height" = 7  # ecad.table-header
 "page.report.line_weight" = 0.25
 "page.report.row_height" = 5  # ecad.table-row: rows per A3 sheet are computed from these
-"page.title_block.drawing_column" = 90
-"page.title_block.height" = 40
+"page.title_block.drawing_column" = 65
 "page.title_block.middle_row" = 12.5  # the bottom row takes what is left of the height
 "page.title_block.page_column" = 30
 "page.title_block.project_column" = 80
@@ -281,6 +280,7 @@
 "text.terminal_text.style" = "terminal_text"
 "text.title_caption.style" = "title_caption"
 "text.title_main.style" = "title_main"
+"text.title_number.style" = "title_number"
 "text.title_page.style" = "title_page"
 "text.title_rev.style" = "title_rev"
 "text.title_value.style" = "title_value"
@@ -542,6 +542,10 @@ height = 1.5
 weight = "regular"
 
 [styles.text.title_main]
+height = 2.5
+weight = "bold"
+
+[styles.text.title_number]
 height = 2.5
 weight = "bold"
 

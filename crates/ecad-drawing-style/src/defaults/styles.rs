@@ -47,6 +47,7 @@ pub(crate) static TABLE_HEADER: Entry = text("text.table_header.style", "Table h
 pub(crate) static FREE: Entry = text("text.free.style", "Free text style");
 pub(crate) static TITLE_PAGE: Entry = text("text.title_page.style", "Title block page number style");
 pub(crate) static TITLE_REV: Entry = text("text.title_rev.style", "Title block revision style");
+pub(crate) static TITLE_NUMBER: Entry = text("text.title_number.style", "Title block drawing number style");
 pub(crate) static TABLE_HEADING: Entry = text("text.table_heading.style", "Table heading style");
 pub(crate) static COVER: Entry = text("text.cover.style", "Cover title style");
 pub(crate) static CHANNEL_TEXT: Entry = text("text.channel_text.style", "PLC channel text style");
@@ -77,6 +78,7 @@ pub(crate) static TEXT: &[&Entry] = &[
     &FREE,
     &TITLE_PAGE,
     &TITLE_REV,
+    &TITLE_NUMBER,
     &TABLE_HEADING,
     &COVER,
     &CHANNEL_TEXT,
@@ -132,6 +134,7 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &FREE,
     &TITLE_PAGE,
     &TITLE_REV,
+    &TITLE_NUMBER,
     &TABLE_HEADING,
     &COVER,
     &CHANNEL_TEXT,

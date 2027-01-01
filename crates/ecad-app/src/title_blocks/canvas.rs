@@ -4,9 +4,12 @@
 //!
 //! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
 
+use std::borrow::Cow;
+
 use ecad_canvas::view::navigate::{Ask, Mouse};
+use ecad_electrical::pages::frames;
 use ecad_electrical::title_blocks::bind;
-use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, RevRows, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
@@ -201,16 +204,68 @@ pub(crate) fn paint_caps(p: &egui::Painter, at: Pos2, align: Align2, text: Strin
     p.galley(pos2(x, y - base), galley, ink);
 }
 
+/// `item` as it prints, where the sheet or the project gives something of it: the height of a text style, a field's own caption, the rows of
+/// a table.
+fn as_printed<'a>(item: &'a BlockItem, sample: Option<&Sample>) -> Cow<'a, BlockItem> {
+    let (styled, own, rows) = match item {
+        BlockItem::Field { draw, own_caption, .. } => (draw.style.is_some(), *own_caption, false),
+        BlockItem::Text { draw, .. } => (draw.style.is_some(), false, false),
+        BlockItem::RevTable { rows, .. } => (false, false, *rows == RevRows::Settings),
+        BlockItem::Line { .. } | BlockItem::Shape { .. } | BlockItem::Logo { .. } => (false, false, false),
+    };
+    if !(styled || own || rows) {
+        return Cow::Borrowed(item);
+    }
+    let mut now = item.clone();
+    match &mut now {
+        BlockItem::Field { draw, label, bind, .. } => {
+            *draw = own_height(*draw, sample);
+            if own {
+                *label = Some(frames::caption(bind, sample.map(|s| s.language).unwrap_or_default()));
+            }
+        }
+        BlockItem::Text { draw, .. } => *draw = own_height(*draw, sample),
+        BlockItem::RevTable { rows, .. } => *rows = RevRows::Count(rows.count(sample.map_or(REVISION_ROWS, |s| s.revision_rows))),
+        BlockItem::Line { .. } | BlockItem::Shape { .. } | BlockItem::Logo { .. } => {}
+    }
+    Cow::Owned(now)
+}
+
+/// The rows of a table that has them from Settings, while no page is there to read them from.
+const REVISION_ROWS: u8 = 4;
+
+/// `draw` with the height and the weight its text style has in the project, in place of the style.
+pub(crate) fn own_height(mut draw: TextDraw, sample: Option<&Sample>) -> TextDraw {
+    match sample {
+        Some(s) => draw.settle(|of| (s.input.text.of_block(of).mm, s.input.text.of_block(of).bold())),
+        None => draw.style = None,
+    }
+    draw
+}
+
 /// Paint the text `value` in box `r` (screen) with `draw`; returns whether it was cut.
 fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, draw: &TextDraw, ink: Color32) -> bool {
     if value.is_empty() {
         return false;
     }
     let room = r.w - 2.0;
-    let (shown, wf) = ecad_electrical::pages::frames::fit(value, draw.size, Some(room));
-    let cut = shown.ends_with('…') && !value.ends_with('…');
-    let px = font_size(draw.size as f32 * v.k);
     let y = r.y + (r.h - top_gap).max(0.0) / 2.0;
+    let font_width = &ecad_engine::cables::draw::font_width;
+    if let Some(f) = frames::fold(value, draw.size, draw.lines, (room, r.h - top_gap), font_width) {
+        for (up, line) in f.placed() {
+            paint_line(p, v, r, (y + up, f.mm, f.squeeze), line.to_string(), draw, ink);
+        }
+        return f.cut;
+    }
+    let (shown, wf) = frames::fit(value, draw.size, Some(room));
+    let cut = shown.ends_with('…') && !value.ends_with('…');
+    paint_line(p, v, r, (y, draw.size, wf), shown, draw, ink);
+    cut
+}
+
+/// Paint one line of a text in box `r`: its middle at `y`, its capitals `mm` high and made narrower by `wf`.
+fn paint_line(p: &egui::Painter, v: View, r: &BRect, (y, mm, wf): (f64, f64, f64), shown: String, draw: &TextDraw, ink: Color32) {
+    let px = font_size(mm as f32 * v.k);
     let (x, align) = match draw.align {
         Align::Left => (r.x + 1.0, Align2::LEFT_CENTER),
         Align::Centre => (r.x + r.w / 2.0, Align2::CENTER_CENTER),
@@ -224,8 +279,7 @@ fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, 
     } else {
         ecad_widgets::style::ui_font(px * wf as f32)
     };
-    paint_caps(p, v.at(x, y), align, shown, font, draw.size as f32 * v.k, ink);
-    cut
+    paint_caps(p, v.at(x, y), align, shown, font, mm as f32 * v.k, ink);
 }
 
 fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
@@ -250,7 +304,8 @@ pub(crate) fn paint_items(
     let outside = if marks { draft::outside(l) } else { Vec::new() };
     for (i, item) in l.items.iter().enumerate() {
         let colour = |draw: &TextDraw| if draw.colour == Ink::Red { red } else { ink };
-        match item {
+        let item = as_printed(item, sample);
+        match item.as_ref() {
             BlockItem::Line { a, b, weight } => {
                 p.line_segment([v.at(a.0, a.1), v.at(b.0, b.1)], if *weight == LineWeight::Thick { thick } else { thin });
             }
@@ -260,14 +315,14 @@ pub(crate) fn paint_items(
                     cut_mark(p, v.rect(at), sheet);
                 }
             }
-            BlockItem::Field { at, bind: b, label, draw, if_empty } => {
+            BlockItem::Field { at, bind: b, label, draw, if_empty, .. } => {
                 let r = v.rect(at);
                 let mut gap = 0.0;
                 if let Some(l) = label.as_deref().filter(|l| !l.is_empty()) {
                     let mm = sample.map_or(CAPTION_MM, |s| s.input.text.caption.mm);
                     let (cap, font) = (mm as f32 * v.k, ecad_widgets::style::ui_font((mm as f32 * v.k / 0.72).max(4.0)));
                     paint_caps(p, v.at(at.x + 1.0, at.top() - 1.0), Align2::LEFT_TOP, l.to_string(), font, cap, ink2);
-                    gap = mm + ecad_engine::title_blocks::layout::CAPTION_GAP_MM;
+                    gap = mm + ecad_electrical::title_blocks::CAPTION_GAP_MM;
                 }
                 let (value, name) = field_text(sample, sample_on, b, if_empty);
                 let c = if name { ink2 } else { colour(draw) };
@@ -279,7 +334,7 @@ pub(crate) fn paint_items(
                 }
             }
             BlockItem::RevTable { at, rows, header, newest } => {
-                paint_table(p, v, at, *rows, *header, *newest, sample.filter(|_| sample_on), ink, ink2)
+                paint_table(p, v, at, rows.count(REVISION_ROWS), *header, *newest, sample.filter(|_| sample_on), ink, ink2)
             }
             BlockItem::Logo { at, prims, image, .. } => {
                 let r = v.rect(at);
@@ -354,7 +409,7 @@ fn paint_table(p: &egui::Painter, v: View, at: &BRect, rows: u8, header: bool, n
                 };
                 let y = at.top() - rh * (row + usize::from(header)) as f64 - rh / 2.0;
                 if let Some(val) = rev.get(i) {
-                    let (shown, _) = ecad_electrical::pages::frames::fit(val, 2.5, Some(w - 2.0));
+                    let (shown, _) = frames::fit(val, 2.5, Some(w - 2.0));
                     p.text(v.at(x + 1.0, y), Align2::LEFT_CENTER, shown, ecad_widgets::style::ui_font(vpx), ink);
                 }
             }
@@ -686,7 +741,14 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
                         _ => None,
                     })
                     .unwrap_or_else(|| bind::name(&bind));
-                d.add(BlockItem::Field { at: r, bind, label: Some(label), draw: TextDraw::default(), if_empty: Default::default() });
+                d.add(BlockItem::Field {
+                    at: r,
+                    bind,
+                    label: Some(label),
+                    own_caption: false,
+                    draw: TextDraw::default(),
+                    if_empty: Default::default(),
+                });
                 acts.push(Act::Resample);
             }
         }

@@ -75,10 +75,40 @@ pub fn title_blocks_with(doc: &Document, id: ImageId) -> Vec<(StyleRef, String)>
     frames_with(doc, id).into_iter().map(|(_, f, r)| (f.clone(), named(f, r))).collect()
 }
 
-/// The images shown as logos on `pages`: the project's, and those the pages' title blocks name.
+/// A logo as it is drawn: the image, and the one in its place on a print in Black.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Logo {
+    pub image: ImageId,
+    pub black: Option<ImageId>,
+}
+
+/// The logo on the cover and in each logo box of a title block that has no picture of its own: the project's, or else that of the nearest
+/// layer of its standard, as a company's has one. None: the box stays empty.
+pub fn logo(doc: &Document) -> Option<Logo> {
+    let s = doc.settings();
+    let layers = doc.standard_layers().filter_map(|(_, l)| l.copy.as_ref()).map(|c| (c.logo, c.logo_black));
+    let (image, black) = std::iter::once((s.logo, s.logo_black)).chain(layers).find_map(|(i, b)| Some((i?, b)))?;
+    Some(Logo { image, black })
+}
+
+/// Where image `id` is the logo, or the one for Black, of the project or of its standard's layers, in words.
+fn logo_of(doc: &Document, id: ImageId) -> Vec<&'static str> {
+    let s = doc.settings();
+    let is = |i: Option<ImageId>, b: Option<ImageId>| i == Some(id) || b == Some(id);
+    let layers = doc.standard_layers().filter_map(|(_, l)| l.copy.as_ref()).any(|c| is(c.logo, c.logo_black));
+    [(is(s.logo, s.logo_black), "the project's logo"), (layers, "the company's logo")].into_iter().filter(|(is, _)| *is).map(|(_, w)| w).collect()
+}
+
+/// Whether image `id` is a logo of the project or of its standard's layers.
+pub fn is_logo(doc: &Document, id: ImageId) -> bool {
+    !logo_of(doc, id).is_empty()
+}
+
+/// The images shown as logos on `pages`: the project's or the company's, and those the pages' title blocks name.
 pub fn logos_on(doc: &Document, pages: &[PageId]) -> BTreeSet<ImageId> {
     let blocks: BTreeSet<StyleRef> = pages.iter().map(|p| sheet::title_block_style(doc, *p)).collect();
-    doc.settings().logo.into_iter().chain(blocks.iter().flat_map(|b| sheet::frame_logos(doc, b))).collect()
+    let own = logo(doc).into_iter().flat_map(|l| [Some(l.image), l.black]).flatten();
+    own.chain(blocks.iter().flat_map(|b| sheet::frame_logos(doc, b))).collect()
 }
 
 /// The width and height `image` is drawn at to fit a box `w` wide and `h` high, its shape kept.
@@ -99,9 +129,7 @@ pub fn used_words(doc: &Document, id: ImageId) -> Vec<String> {
         }
     }
     out.extend(devices_with(doc, id).into_iter().map(|d| crate::devices::tags::tag_words(doc, d)));
-    if doc.settings().logo == Some(id) {
-        out.push("the project's logo".into());
-    }
+    out.extend(logo_of(doc, id).into_iter().map(String::from));
     out.extend(title_blocks_with(doc, id).into_iter().map(|(_, n)| format!("title block {n}")));
     out
 }
@@ -119,14 +147,25 @@ pub fn removal(doc: &Document, id: ImageId) -> Vec<Op> {
             ops.push(Op::ModifyDevice { id: d, before: before.clone(), after });
         }
     }
-    if doc.settings().logo == Some(id) {
-        let before = doc.settings().clone();
-        ops.push(Op::SetProjectSettings { after: ProjectSettings { logo: None, ..before.clone() }, before });
+    let other = |i: Option<ImageId>| i.filter(|i| *i != id);
+    let before = doc.settings();
+    let after = ProjectSettings { logo: other(before.logo), logo_black: other(before.logo_black), ..before.clone() };
+    if after != *before {
+        ops.push(Op::SetProjectSettings { before: before.clone(), after });
+    }
+    for (layer, before) in doc.standard_layers() {
+        let mut after = before.clone();
+        if let Some(c) = &mut after.copy {
+            (c.logo, c.logo_black) = (other(c.logo), other(c.logo_black));
+        }
+        if after != *before {
+            ops.push(Op::SetLibrary { id: layer, before: Some(Box::new(before.clone())), after: Some(Box::new(after)) });
+        }
     }
     for (layer, frame, before) in frames_with(doc, id) {
         let mut after = before.clone();
         if let StyleBody::Frame(FrameStyle { title_block: Some(b), .. }) = &mut after.body {
-            for item in &mut b.items {
+            for item in b.all_items_mut() {
                 if let BlockItem::Logo { image, .. } = item
                     && *image == Some(id)
                 {

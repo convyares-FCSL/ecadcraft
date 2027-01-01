@@ -60,7 +60,7 @@ fn nameplate(path: &Path) {
     });
 }
 
-/// The demo open at Library ▸ Images, its file and the pictures in `dir`.
+/// The demo open at Library ▸ Images, its file and the pictures in `dir`. Its own pictures, the logos, are taken out of it first.
 fn images_tab(dir: &Path, deltas: &Deltas) -> H {
     let path = crate::checks::ui::demo_file(dir);
     let mut h = harness(Opts::new().size(1920.0, 1080.0).deltas(Some(deltas.clone())));
@@ -68,6 +68,10 @@ fn images_tab(dir: &Path, deltas: &Deltas) -> H {
     h.run_steps(3);
     h.state_mut().open_project(&path).unwrap();
     h.run_steps(3);
+    for id in doc(&mut h).images().keys() {
+        run(&mut h, "removeimage", json!({"image": id.hex()}));
+    }
+    assert_eq!((doc(&mut h).settings().logo, doc(&mut h).settings().logo_black), (None, None), "a picture that is gone is no logo");
     h.state_mut().choose_workspace(Workspace::Library);
     h.state_mut().shell.state.set_tab(Tab::Images);
     h.run_steps(4);
@@ -441,6 +445,18 @@ fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
     h.get_by_label("Works logo").click();
     h.run_steps(4);
     let works = doc(&mut h).settings().logo.expect("set at once");
+    // The one for Black is under it, and the company's two are there once the project has a company's standard.
+    assert!(h.query_by_id("ecad.project.logo.company").is_none());
+    click(&mut h, "ecad.project.logo.black");
+    h.get_all_by_label("Works logo").last().unwrap().click();
+    h.run_steps(4);
+    run(&mut h, "standard", json!({"new": "Northfield"}));
+    h.run_steps(4);
+    click(&mut h, "ecad.project.logo.company");
+    h.get_all_by_label("Works logo").last().unwrap().click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    assert_eq!((d.settings().logo_black, d.company().unwrap().logo, d.company().unwrap().logo_black), (Some(works), Some(works), None));
     if let Some(out) = shots() {
         let _ = shot(&h, &deltas, &out.join("logo-settings.png"));
     }

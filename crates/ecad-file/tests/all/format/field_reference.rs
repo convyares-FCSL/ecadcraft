@@ -227,7 +227,13 @@ fn not_in_the_fixture(notes: &mut Stored) {
         {"kind": "rev_table", "at": at, "rows": 3},
         {"kind": "logo", "at": at, "name": "Logo"},
     ]);
-    note::<o::styles::StyleBody>(notes, json!({"frame": {"title_block": {"size": [180.0, 40.0], "items": items}}}));
+    note::<o::styles::StyleBody>(
+        notes,
+        json!({"frame": {"title_block": {
+            "size": [180.0, 40.0], "items": items, "columns": [{"from": 0.0, "size": "rest", "least": 50.0}],
+            "narrow": {"below": 150.0, "block": {"size": [100.0, 40.0], "items": []}},
+        }}}),
+    );
 }
 
 /// Every struct a project stores, and its fields.
@@ -328,7 +334,7 @@ fn the_field_reference_has_the_words_the_rules_use() {
 
 /// The structs and enums of `ecad-model` that are written, and are no value of a project: they are of its history, are worked out, or are
 /// written in another form, which is what the reference lists.
-const NOT_A_PROJECTS: [(&str, &str); 10] = [
+const NOT_A_PROJECTS: [(&str, &str); 11] = [
     ("Op", "a transaction's (docs/reference/file-format.md)"),
     ("TxKind", "a transaction's"),
     ("BranchPoint", "a transaction's"),
@@ -339,6 +345,7 @@ const NOT_A_PROJECTS: [(&str, &str); 10] = [
     ("Finding", "written as RowRef"),
     ("Ignore", "written as RowRef"),
     ("RevStage", "written as StageWords"),
+    ("StoredDraw", "written as TextDraw"),
 ];
 
 /// The structs and the struct variants of enums in a source file that derive `Serialize`: `Name` or `Enum::Variant`.

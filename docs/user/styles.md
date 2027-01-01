@@ -42,7 +42,7 @@ The built-in heights match printed A3 drawings: judge a size on paper, not on th
 | Wire label | 1.5 mm | regular |
 | Cable text (core labels, the cable's label box) | 1.5 mm | regular |
 | Location label | 1.5 mm | regular |
-| Title block caption / value / title / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title bold) |
+| Title block caption / value / title / drawing number / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title and drawing number bold) |
 | Frame grid label | 2.5 mm | regular |
 | Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
 | Free text | 2 mm | regular |
@@ -268,7 +268,8 @@ has.
 | **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, the box of a cable and of an end device, and the room for the text at a lead |
 | **Wires and cables ▸ Wires**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 
-- The built-in title block stays 40 mm high: its bottom row takes what the two above it leave. A block of your own is drawn as you made it.
+- The built-in title block keeps its height: its bottom row takes what the two above it leave. A copy of it follows these sizes too; a block you
+  start empty is drawn as you made it.
 - The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and says how many more there are.
 - Taller table rows put fewer on a sheet, so a report may take more sheets. Look at the numbers of the pages after it.
 - A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A size outside its range is

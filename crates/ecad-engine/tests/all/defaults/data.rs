@@ -365,7 +365,6 @@ fn every_built_in_lives_in_exactly_one_place() {
             mb::SHEET => b.sheet.text(),
             mb::PAGE_NUMBER_STEP => b.page_number_step.to_string(),
             mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
-            mb::TITLE_BLOCK_HEIGHT => b.title_block_height.to_string(),
             other => panic!("{other} is not compared here"),
         };
         let e = ecad_drawing_style::REGISTRY.sets().flat_map(|s| s.valued()).find(|e| e.key == *key).unwrap_or_else(|| panic!("{key} has no entry"));

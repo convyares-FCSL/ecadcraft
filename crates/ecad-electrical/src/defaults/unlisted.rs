@@ -3,7 +3,6 @@
 
 use std::sync::OnceLock;
 
-use ecad_model::naming::builtins::{TITLE_BLOCK_HEIGHT, TITLE_BLOCK_HEIGHTS};
 use ecad_model::objects::title_block::{MAX_TEXT_MM, MIN_TEXT_MM};
 use ecad_model::objects::wire::Colours;
 use ecad_model::registry::data::Slot;
@@ -31,10 +30,6 @@ pub(crate) static USUAL_COLOURS: Entry = unlisted(
 
 /// How many positions a jumper bar has where neither its strip nor the project says.
 pub(crate) static JUMPER_BAR: Entry = unlisted("strip.jumper_bar", "Jumper bar", "Terminal strips", Kind::Number { min: 1.0, max: 1000.0 });
-
-/// The height of the built-in title block, in millimetres. `ecad_model::document::sheet::title_block_height` gives it.
-static BLOCK_HEIGHT: Entry =
-    unlisted(TITLE_BLOCK_HEIGHT, "Title block height", "Title block", Kind::Length { min: TITLE_BLOCK_HEIGHTS.0, max: TITLE_BLOCK_HEIGHTS.1 });
 
 /// The numbers of `text`, with commas between them, when each is between `least` and `most` and no two next to each other are out of order.
 fn numbers(text: &str, least: f64, most: f64, in_order: fn(f64, f64) -> bool) -> Option<Vec<f64>> {
@@ -93,7 +88,6 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &BUSBAR_PREFIX,
     &USUAL_COLOURS,
     &JUMPER_BAR,
-    &BLOCK_HEIGHT,
     &TEXT_SIZES,
     &THICKNESSES,
     &UNDERLAY_SCALES,

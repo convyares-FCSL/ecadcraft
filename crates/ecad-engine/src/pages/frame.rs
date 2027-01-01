@@ -167,7 +167,7 @@ pub fn drawn(input: &frames::FrameInput) -> (Vec<Part>, crate::title_blocks::lay
     layout::border(&mut pen, input);
     layout::printed(&mut pen, input);
     let l = &input.block.layout;
-    let origin = match input.draw.block {
+    let origin = match input.block.at {
         ecad_model::objects::styles::frame::BlockAt::BottomFull => (input.draw.margins.left, input.draw.margins.bottom),
         ecad_model::objects::styles::frame::BlockAt::BottomRight => layout::block_origin(input, l),
     };

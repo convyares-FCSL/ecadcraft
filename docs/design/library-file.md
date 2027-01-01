@@ -88,7 +88,7 @@ One redb database, as a project file is, with other tables. `meta.format` is `"e
 | `terminal_type/<key>` | All of it | |
 | `part/<manufacturer>/<number>`, in lower case, and the description where there is no manufacturer | Manufacturer, number, description, kind of device, symbols | Its figures, ratings and how it is sold, **with its terminals**: so its hash covers them |
 | `part_terminals/<manufacturer>/<number>` | Whose they are | Terminals of a part that is not in this library |
-| `file/<path>` | | A file that has no agreed fields yet (cables, reports, title blocks), whole and as it was read |
+| `file/<path>` | | A file that is kept as it was written (cables, reports, title blocks), whole and as it was read |
 | `picture/<path>` | Its media type, size and the hash of its bytes | |
 
 **A tag letter stands with its symbol,** not in `values`. What registry key it has follows from the numbers of ISO, which another library's symbol
@@ -147,8 +147,8 @@ example/
 ```
 
 The names `rails` and `trunking` are kept for what may come of them; a file so named is not read, and the checker notes it. Of `cables.csv`,
-`wire_types.csv`, `glands.csv`, `title_blocks/` and `snippets/` only the form is checked, and that is noted too. A report is read by its words, and kept in the file as
-it was written. A picture is PNG or JPEG and a data sheet PDF, known by
+`wire_types.csv`, `glands.csv` and `snippets/` only the form is checked, and that is noted too. A report and a title block are read by their words, and kept in the file as
+they were written. A project's copy of a layer has the title blocks of that layer. A picture is PNG or JPEG and a data sheet PDF, known by
 its first bytes. Text is UTF-8. How a symbol is written is
 in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
 
@@ -475,15 +475,15 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Cards | 0 | not there yet | SYM-12 |
 | **Pages** | | | |
 | Sheets with their grids, and the papers to print on | 22 and 11, in 11 rows | the library file of the base: `library/base/papers.csv`, one list for both, read from the text by `ecad-model` | SYM-37, DRW-58 |
-| Margins and the height of the title block | 2 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Margins | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
-| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs`. What a library can't say of it is [below](#the-title-block) | SET-20, SYM-37 |
+| The title block | 1 | the library file of the base: `library/base/title_blocks/house.toml`, read from the text by `ecad-model` ([below](#the-title-block)) | SET-20, SYM-37 |
 | The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 69 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
 | Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
-| Text styles | 27 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Text styles | 28 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The style of a location box | 1 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | Which style and which texts are shown, distances | 61 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | Line types: dashed, dash-dot, busbar | 3 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
@@ -501,24 +501,25 @@ moves it. **Code** is Rust. What is in a library file has left.
 | **Saved circuits** | | | |
 | Snippets | 0 | not there yet | SYM-13 |
 | **Company** | | | |
-| Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
+| Logo, required fields, names of fields | 0 | not there yet in a library file. A project has them, and its copy of a company's layer: `LayerCopy`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 50 kinds of thing.** 40 are in the library files already, 4 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **4 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, and the arrangement of the
+**The count: 50 kinds of thing.** 41 are in the library files already, 3 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **3 still have to leave the program:** the list of the symbols' keys, the checks for each standard, and the arrangement of the
 cover. The 483 default values have: 284 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
 ### The title block
 
-`house` is drawn by code, as a title block of a project (`TitleBlockLayout`) can't say what it does:
+`house` is a file of the base, and a project's title block says the same things in the same words ([file format](../reference/file-format.md)):
 
-- **It follows the frame.** It is as wide as the frame of its sheet. The table of revisions takes what the other boxes leave, its columns grow narrower with it, and below 55 mm it is
-  left out. A stored title block has one width and its boxes one place.
-- **Its texts have the heights of text styles,** so a change of a style changes them. A stored text has its height in millimetres.
-- **Its columns, its two upper rows and the rows of its table are default values,** which a project can set. A stored one has lines at fixed places.
+- **It follows the frame.** Each of its columns has its width as drawn, from Settings, or takes what the others leave. The table of revisions takes the rest, and below 55 mm it is left
+  out. A block may have another arrangement for narrow sheets.
+- **Its texts name a text style,** so a change of a style changes them. A text that names none has its height in millimetres.
+- **Its columns, its two upper rows and the rows of its table are default values,** which a project can set.
 
-A stored title block needs boxes that share what is left, texts that name a style, and a table that grows (SET-20). The cover needs the same for its blocks.
+Every frame with no title block of its own takes that of the frame `sheet`, from the project, its standard, or the nearest layer that has one. `TitleBlockLayout::fitted` is the one rule
+that lays a block out. The arrangement of the cover needs the same for its blocks (SET-20).
 
 ### The sizes inside computed drawings
 
@@ -576,7 +577,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
-| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the title block and the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on every copy. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |

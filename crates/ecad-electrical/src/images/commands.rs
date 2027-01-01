@@ -3,7 +3,9 @@
 
 use ecad_model::objects::image::{Before, ImageMedia, MAX_DEVICE_IMAGES};
 use ecad_model::objects::panel::QuarterTurn;
-use ecad_model::{Device, DeviceId, Document, Image, ImageId, LayerId, Op, PageId, PlacedImage, PlacedImageId, ProjectSettings, Pt, Word};
+use ecad_model::{
+    Device, DeviceId, Document, Image, ImageId, LayerId, Op, PageId, PlacedImage, PlacedImageId, ProjectSettings, Pt, StyleLayer, Word,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -91,7 +93,7 @@ pub struct ImageRow {
     pub pages: Vec<PlacedRow>,
     /// The devices that link to it.
     pub devices: Vec<DeviceRow>,
-    /// Whether it is the project's logo.
+    /// Whether it is a logo of the project or of the company.
     pub logo: bool,
     /// The title blocks it is a logo in, by name.
     pub title_blocks: Vec<String>,
@@ -149,7 +151,7 @@ impl Generic for Images {
                     .into_iter()
                     .map(|d| DeviceRow { device: d, tag: crate::devices::tags::tag_words(doc, d) })
                     .collect(),
-                logo: doc.settings().logo == Some(*id),
+                logo: crate::images::is_logo(doc, *id),
                 title_blocks: super::title_blocks_with(doc, *id).into_iter().map(|(_, n)| n).collect(),
                 lost: lost.get(&i.hash).map(|l| if *l == Lost::Missing { "missing" } else { "damaged" }.to_string()),
             })
@@ -464,27 +466,36 @@ impl Generic for Deleteplacedimage {
 // ---------------------------------------------------------------------------------------------
 // projectlogo
 
-/// Sets the project's logo: an image shown on the cover and in the logo box of every title block that has no logo of its
-/// own, as large as fits with its shape kept. Without `image` the project has none.
+/// Sets the project's logo, or the company's: an image shown on the cover and in the logo box of every title block that has no logo of its
+/// own, as large as fits with its shape kept. Without `image` there is none. A project with no logo shows the company's.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectlogoParams {
     /// The image, by its id or name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageId>,
+    /// The image in its place on a print in Black, by its id or name. Without it the logo prints in grey.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub black: Option<ImageId>,
+    /// Whose: `project` (without it), or `standard` for the company's, kept with its standard in this project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub layer: Option<StyleLayer>,
 }
 
-/// The project's logo as it is now.
+/// The logo as it is now.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 pub struct ProjectlogoReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ImageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub black: Option<ImageId>,
     /// False when it was so already.
     pub changed: bool,
 }
 impl Reply for ProjectlogoReply {}
 
-/// `projectlogo`: the image that is the project's logo.
+/// `projectlogo`: the image that is the project's logo, or the company's.
 pub enum Projectlogo {}
 impl Request for Projectlogo {
     const ID: &'static str = "projectlogo";
@@ -497,15 +508,33 @@ impl Generic for Projectlogo {
     const PAGES: Pages = Pages::Any;
 
     fn run(p: ProjectlogoParams, cx: &mut Cx<'_>) -> Result<Outcome<ProjectlogoReply>, CmdError> {
+        if p.image.is_none() && p.black.is_some() {
+            return Err(CmdError::input("A logo for Black printing needs a logo: give `image` too."));
+        }
+        if let Some(id) = p.black {
+            image_of(cx.doc, id)?;
+        }
+        let company = p.layer == Some(StyleLayer::Standard);
+        let whose = if company { "Company" } else { "Project" };
         let label = match p.image {
-            Some(id) => format!("Project logo {}", image_of(cx.doc, id)?.name),
-            None => "Take the project logo away".to_string(),
+            Some(id) => format!("{whose} logo {}", image_of(cx.doc, id)?.name),
+            None => format!("Take the {} logo away", whose.to_lowercase()),
         };
-        let before = cx.doc.settings().clone();
-        let changed = before.logo != p.image;
-        let after = ProjectSettings { logo: p.image, ..before.clone() };
-        let ops = if changed { vec![Op::SetProjectSettings { before, after }] } else { Vec::new() };
-        Ok(Outcome::edit_if_any(label, ops, ProjectlogoReply { image: p.image, changed }))
+        let op = if company {
+            crate::styles::commands::styles::needs_standard(cx.doc)?;
+            let (id, before) = cx.doc.company_library().ok_or(CmdError::refused("The project has no company's standard."))?;
+            let mut after = before.clone();
+            if let Some(c) = &mut after.copy {
+                (c.logo, c.logo_black) = (p.image, p.black);
+            }
+            (after != *before).then(|| Op::SetLibrary { id, before: Some(Box::new(before.clone())), after: Some(Box::new(after)) })
+        } else {
+            let before = cx.doc.settings().clone();
+            let after = ProjectSettings { logo: p.image, logo_black: p.black, ..before.clone() };
+            (after != before).then_some(Op::SetProjectSettings { before, after })
+        };
+        let changed = op.is_some();
+        Ok(Outcome::edit_if_any(label, op.into_iter().collect(), ProjectlogoReply { image: p.image, black: p.black, changed }))
     }
 }
 

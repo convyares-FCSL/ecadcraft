@@ -29,6 +29,7 @@ mod symbol_family;
 mod terminal_sides;
 mod terminal_strip;
 mod text_places;
+mod title_block;
 mod type_letters;
 mod underlay;
 mod unknown_meta;

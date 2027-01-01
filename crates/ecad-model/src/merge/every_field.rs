@@ -591,12 +591,12 @@ fn the_project_its_settings_and_its_libraries() {
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
             "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
             "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}, "wire.user_1": {"name": "Duty", "kind": "number", "prints": true}}, "checks": {"power-no-load-data": false},
-            "logo": id(4)
+            "logo": id(4), "logo_black": id(5)
         }),
         same: &[],
         asks: &[
             "length_unit", "tag_padding", "tag_prefixes", "cable_prefix", "busbar_prefix", "wiring", "sheet", "page_number_step", "reference_style",
-            "contact_mirror", "strips", "logo",
+            "contact_mirror", "strips", "logo", "logo_black",
         ],
         object: Obj::Project,
         put: |d, v: ProjectSettings| d.settings = v,

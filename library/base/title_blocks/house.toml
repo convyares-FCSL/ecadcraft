@@ -1,0 +1,60 @@
+# The title block of every frame that has none of its own. Millimetres from its bottom-left corner, as it is drawn on A3.
+# How it is written: docs/reference/file-format.md, "A title block".
+format = 1
+key = "house"
+name = "House"
+frame = "sheet"   # the frame whose block it is; the others take it from there
+size = [400, 40]
+
+columns = [
+  { from = 0, size = "rest", least = 55 },   # revisions: left out on a frame too narrow for them
+  { from = 200, size = "project_column" },
+  { from = 280, size = "drawing_column" },
+  { from = 345, size = "rev_box" },
+  { from = 370, size = "page_column" },
+]
+rows = [
+  { from = 0, size = "rest" },
+  { from = 12.5, size = "middle_row" },
+  { from = 25, size = "top_row" },
+]
+
+items = [
+  { kind = "line", a = [0, 40], b = [400, 40], weight = "thick" },
+  # Between the columns.
+  { kind = "line", a = [370, 0], b = [370, 40] },
+  { kind = "line", a = [280, 0], b = [280, 40] },
+  { kind = "line", a = [200, 0], b = [200, 40] },
+  # Between the rows, right of the revisions.
+  { kind = "line", a = [200, 25], b = [400, 25] },
+  { kind = "line", a = [200, 12.5], b = [400, 12.5] },
+  # In the drawing column: the number and Rev, then function, location and size.
+  { kind = "line", a = [345, 12.5], b = [345, 25] },
+  { kind = "line", a = [312.5, 0], b = [312.5, 12.5] },
+  { kind = "line", a = [345, 0], b = [345, 12.5] },
+  # In the project column: the logo beside site over project number, then customer and status.
+  { kind = "line", a = [245, 25], b = [245, 40] },
+  { kind = "line", a = [245, 32.5], b = [280, 32.5] },
+  { kind = "line", a = [245, 0], b = [245, 12.5] },
+  # The page.
+  { kind = "field", at = { x = 370, y = 25, w = 30, h = 15 }, bind = "page:number", own_caption = true, draw = { style = "page_number", align = "centre" } },
+  { kind = "field", at = { x = 370, y = 12.5, w = 30, h = 12.5 }, bind = "page:next", own_caption = true, draw = { style = "value", align = "centre" } },
+  { kind = "field", at = { x = 370, y = 0, w = 30, h = 12.5 }, bind = "page:total", own_caption = true, draw = { style = "value", align = "centre" } },
+  # The drawing.
+  { kind = "field", at = { x = 280, y = 25, w = 90, h = 15 }, bind = "page:title", own_caption = true, draw = { style = "title" } },
+  { kind = "field", at = { x = 280, y = 12.5, w = 65, h = 12.5 }, bind = "project:drawing_number", own_caption = true, draw = { style = "drawing_number" } },
+  { kind = "field", at = { x = 345, y = 12.5, w = 25, h = 12.5 }, bind = "revision:rev", own_caption = true, draw = { style = "revision", align = "centre" } },
+  { kind = "field", at = { x = 280, y = 0, w = 32.5, h = 12.5 }, bind = "page:function", own_caption = true, draw = { style = "value" } },
+  { kind = "field", at = { x = 312.5, y = 0, w = 32.5, h = 12.5 }, bind = "page:location", own_caption = true, draw = { style = "value" } },
+  { kind = "field", at = { x = 345, y = 0, w = 25, h = 12.5 }, bind = "print:sheet", own_caption = true, draw = { style = "value", align = "centre" } },
+  # The project.
+  { kind = "logo", at = { x = 202, y = 29, w = 41, h = 10 } },
+  { kind = "field", at = { x = 202, y = 25.5, w = 41, h = 3 }, bind = "project:company", draw = { style = "caption", align = "centre" } },
+  { kind = "field", at = { x = 245, y = 32.5, w = 35, h = 7.5 }, bind = "project:site", own_caption = true, draw = { style = "value" } },
+  { kind = "field", at = { x = 245, y = 25, w = 35, h = 7.5 }, bind = "project:project_number", own_caption = true, draw = { style = "value" } },
+  { kind = "field", at = { x = 200, y = 12.5, w = 80, h = 12.5 }, bind = "project:title", own_caption = true, draw = { style = "title" } },
+  { kind = "field", at = { x = 200, y = 0, w = 45, h = 12.5 }, bind = "project:customer", own_caption = true, draw = { style = "value" } },
+  # The revisions, the newest at the top.
+  { kind = "rev_table", at = { x = 0, y = 0, w = 200, h = 40 }, rows = "settings" },
+  { kind = "field", at = { x = 245, y = 0, w = 35, h = 12.5 }, bind = "project:status", own_caption = true, draw = { style = "value", colour = "red" } },
+]

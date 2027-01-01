@@ -11,9 +11,14 @@ use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Rect, TextDr
 use ecad_model::registry::Kind;
 use ecad_model::{PageId, Primitive, Pt};
 use serde_json::{Value, json};
-use {ecad_drawing_style::title_blocks::house, ecad_engine::title_blocks::dxf};
+use {ecad_engine::title_blocks::dxf, ecad_model::objects::shipped_title_block::house};
 
 use crate::common::H;
+
+/// The house block on a frame `width` millimetres wide, with the sizes and the text styles of `doc`.
+fn laid_out(doc: &ecad_model::Document, width: f64) -> TitleBlockLayout {
+    ecad_drawing_style::title_blocks::fitted(doc, house(), width, &frame::FrameText::of(doc)).layout
+}
 
 fn texts(h: &mut H, page: PageId) -> Vec<(String, Option<u8>, f64, f64)> {
     h.pv(|p, pg| pg.frame_entities_of(p, page))
@@ -103,16 +108,15 @@ fn the_house_block_prints_every_project_field() {
 #[test]
 fn the_house_block_fits_every_preset() {
     let doc = ecad_model::Document::default();
-    let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
     let mut last = (0.0, 0.0);
     let mut presets: Vec<_> = papers::presets().iter().collect();
     presets.sort_by_key(|p| p.width);
-    let whole = house::house(400.0, &text, &sizes).items.len();
+    let whole = laid_out(&doc, 400.0).items.len();
     let mut without = Vec::new();
     for papers::Preset { name, .. } in presets {
         let spec = SheetSpec::preset(name).unwrap();
         let w = sheet::frame_width(&spec, &sheet::Margins::default());
-        let l = house::house(w, &text, &sizes);
+        let l = laid_out(&doc, w);
         l.check().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(l.size, (w, 40.0), "{name}");
         match l.items.iter().find_map(|i| if let BlockItem::RevTable { at, .. } = i { Some(at.w) } else { None }) {
@@ -152,16 +156,15 @@ fn the_house_block_holds_together_at_the_ends_of_every_range() {
             h.check();
         }
         let doc = h.doc();
-        let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
         for papers::Preset { name, .. } in papers::presets() {
             let w = sheet::frame_width(&SheetSpec::preset(name).unwrap(), &sheet::Margins::default());
-            let l = house::house(w, &text, &sizes);
+            let l = laid_out(&doc, w);
             l.check().unwrap_or_else(|e| panic!("{name} {mix:b}: {e}"));
             for i in &l.items {
                 let b = i.bounds().unwrap();
                 assert!(b.x >= -1e-9 && b.right() <= w + 1e-9 && b.y >= -1e-9 && b.top() <= 40.0 + 1e-9, "{name} {mix:b}: {i:?}");
                 if !matches!(i, BlockItem::Line { .. }) {
-                    assert!(b.w > 5.0 && b.h > 2.5, "{name} {mix:b}: {i:?}");
+                    assert!(b.w > 5.0 && b.h >= 2.5, "{name} {mix:b}: {i:?}");
                 }
             }
         }
@@ -179,7 +182,7 @@ fn a_frame_from_the_built_in_draws_the_same_and_follows_its_body() {
     let id = new_frame(&mut h, "A3");
     let body = body_of(&mut h, &id);
     let doc = h.doc();
-    let want = house::house(400.0, &frame::FrameText::of(&doc), &house::Sizes::of(&doc));
+    let want = laid_out(&doc, 400.0);
     assert_eq!(body["items"].as_array().unwrap().len(), want.items.len());
     h.run("setdefault", json!({"key": "print.frame.style", "level": "project", "value": id})).unwrap();
     assert_eq!(frame_parts(&mut h, page), before, "choosing the copy changes nothing visible");
@@ -343,6 +346,7 @@ fn hostile_bodies_draw_and_are_refused_by_commands() {
         at: Rect::new(x, 1.0, 10.0, 5.0),
         bind: Binding::Print(ecad_model::objects::title_block::PrintField::Sheet),
         label: Some("é".repeat(10_000)),
+        own_caption: false,
         draw: TextDraw::default(),
         if_empty: IfEmpty::Text("t".repeat(100)),
     };
@@ -354,7 +358,7 @@ fn hostile_bodies_draw_and_are_refused_by_commands() {
         prims: vec![Primitive::Circle { center: Pt::new(f64::NAN, 0.0), radius: 1.0 }; 5000],
         image: None,
     });
-    let l = TitleBlockLayout { size: (f64::NAN, 1e308), items };
+    let l = TitleBlockLayout { size: (f64::NAN, 1e308), items, ..TitleBlockLayout::default() };
     assert!(l.check().is_err());
     input.block.layout = std::sync::Arc::new(l);
     let (_, drawn) = frame::drawn(&input);
@@ -591,7 +595,7 @@ fn the_update_maps_follow_frame_choices_and_frame_geometry() {
 #[test]
 fn an_out_of_bounds_block_size_is_reported() {
     let mut doc = ecad_model::Document::default();
-    let title_block = Some(TitleBlockLayout { size: (1e308, 1e308), items: Vec::new() });
+    let title_block = Some(TitleBlockLayout { size: (1e308, 1e308), items: Vec::new(), ..TitleBlockLayout::default() });
     let rec = ecad_model::StyleRecord::new(
         "Huge",
         ecad_model::objects::styles::StyleBody::Frame(ecad_model::objects::styles::FrameStyle { title_block, ..Default::default() }),

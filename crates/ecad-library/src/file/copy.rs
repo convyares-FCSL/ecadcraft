@@ -1,4 +1,4 @@
-//! The lists of a library that a drawing is read by, as a project keeps them in its copy of a layer ([`LayerList`]).
+//! The lists of a library that a drawing is read by, and its title blocks, as a project keeps them in its copy of a layer ([`LayerList`]).
 //!
 //! # Semantics
 //! - A row is its cells as they were written, by the word of the column, so the reader of a list reads it there too. The first column is
@@ -7,9 +7,11 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::objects::shipped_title_block;
+use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_model::{LayerList, Properties, RowKey};
 
-use super::{LibraryError, LibraryFile};
+use super::{Kind, LIST, LibraryError, LibraryFile};
 use crate::contents::Written;
 use crate::lists::{ChannelPoints, Colour, Listing, Potential, Scheme};
 use crate::table::{Is, Record};
@@ -30,6 +32,28 @@ impl LibraryFile {
             (LayerList::Potentials, self.copied::<Potential>()?),
         ];
         Ok(all.into_iter().filter(|(_, rows)| !rows.is_empty()).collect())
+    }
+
+    /// Its title blocks, each under the frame whose block it is, for a project's copy of it. Of two for one frame the first by its file's name
+    /// is taken; one that does not read is left out.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn title_blocks(&self) -> Result<BTreeMap<String, TitleBlockLayout>, LibraryError> {
+        let (start, mut files) = (Kind::File.key("title_blocks/"), Vec::new());
+        self.rows()?.text_rows_from(LIST, &start, &mut |key, _| {
+            files.push(key.to_string());
+            Ok(())
+        })?;
+        let mut out = BTreeMap::new();
+        for key in files {
+            let says = self.thing(&key)?;
+            let text = says.as_ref().and_then(|t| t.get("text")).and_then(toml::Value::as_str);
+            if let Some(block) = text.and_then(|t| shipped_title_block::read(t).ok()) {
+                out.entry(block.frame).or_insert(block.block);
+            }
+        }
+        Ok(out)
     }
 
     fn copied<T: Listing>(&self) -> Result<Rows, LibraryError> {

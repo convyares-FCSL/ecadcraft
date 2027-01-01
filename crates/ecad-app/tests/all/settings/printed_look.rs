@@ -29,7 +29,7 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("page.title_block.top_row", Section::Sheets, "15", "17.5"),
     ("page.title_block.middle_row", Section::Sheets, "12.5", "10"),
     ("page.title_block.page_column", Section::Sheets, "30", "40"),
-    ("page.title_block.drawing_column", Section::Sheets, "90", "100"),
+    ("page.title_block.drawing_column", Section::Sheets, "65", "75"),
     ("page.title_block.project_column", Section::Sheets, "80", "100"),
     ("page.title_block.rev_box", Section::Sheets, "25", "30"),
     ("page.title_block.revision_rows", Section::Sheets, "7", "5"),

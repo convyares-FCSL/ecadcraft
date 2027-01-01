@@ -545,6 +545,7 @@ const DEFAULTS: &[(&str, f64, &str, &str)] = &[
     ("title_value", 2.5, "regular", "yes"),
     ("title_caption", 1.5, "regular", "yes"),
     ("title_main", 2.5, "bold", "yes"),
+    ("title_number", 2.5, "bold", "yes"),
     ("grid", 2.5, "regular", "yes"),
     ("table", 2.0, "regular", "yes"),
     ("table_header", 2.0, "bold", "yes"),
@@ -565,7 +566,7 @@ fn textstyle_reads_the_defaults_of_every_kind() {
         assert_eq!(k["weight"], *weight, "{kind}: {k}");
         // Tags are `on` in general; the strip and PLC run rules are their own entries.
         // Only some kinds have visibility; the others report no `show`.
-        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "grid", "table"];
+        let no_visibility = ["cable_text", "title_value", "title_caption", "title_main", "title_number", "grid", "table"];
         let ok = k["show"] == *show || (*kind == "tag" && k["show"] == "first") || (no_visibility.contains(kind) && k["show"].is_null());
         assert!(ok, "{kind}: {k}");
         assert_eq!(k["default"], json!(true), "{kind}: {k}");

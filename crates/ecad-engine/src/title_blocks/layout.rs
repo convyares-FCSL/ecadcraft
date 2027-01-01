@@ -9,7 +9,7 @@
 use ecad_canvas::doc::{EntityKind, HAlign, Text, VAlign};
 use ecad_canvas::geom::Vec3;
 use ecad_model::document::sheet::{Grid, Margins};
-use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect, TextDraw as ItemDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect, RevRows, TextDraw as ItemDraw, TitleBlockLayout};
 use ecad_model::{LengthUnit, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
@@ -24,9 +24,7 @@ use ecad_model::look::TextDraw;
 pub const RED_ACI: u8 = 1;
 /// How far a zone tick reaches into the margin, mm.
 pub(crate) const TICK_MM: f64 = 3.0;
-use ecad_electrical::title_blocks::INSET_MM;
-/// Gap under a caption before the value area, mm.
-pub const CAPTION_GAP_MM: f64 = 1.5;
+use ecad_electrical::title_blocks::{INSET_MM, caption_room};
 /// The most of a revision row its text may fill: a fit bound (it keeps a large `TitleValue` style
 /// inside the row), not a text size.
 pub(crate) const ROW_FILL: f64 = 0.7;
@@ -67,6 +65,12 @@ impl Pen {
         }
         let (shown, wf) = ecad_electrical::pages::frames::fit(value, draw.mm, room);
         let cut = shown.ends_with('…') && !value.ends_with('…');
+        self.letters(at, draw, shown, wf, align, aci);
+        cut
+    }
+
+    /// `shown` at `at`, its letters `wf` times as wide as their font's.
+    fn letters(&mut self, at: (f64, f64), draw: TextDraw, shown: String, wf: f64, align: (HAlign, VAlign), aci: Option<u8>) {
         let at = self.p(at.0, at.1);
         let pt = Vec3::new(at.x, at.y, 0.0);
         let left_base = matches!(align, (HAlign::Left, VAlign::Baseline));
@@ -85,7 +89,6 @@ impl Pen {
             upside_down: false,
         });
         self.out.push(Part::new(kind, draw.weight, aci, LAYER));
-        cut
     }
 
     /// `image` in the middle of the block's box `r`, as large as fits with its shape kept. Its file is read when it is drawn.
@@ -250,8 +253,8 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
     for i in usable {
         let Some(item) = layout.items.get(i) else { continue };
         let wide = |weight: &LineWeight| match weight {
-            LineWeight::Thin => input.draw.inner,
-            LineWeight::Thick => input.draw.border,
+            LineWeight::Thin => input.block.inner,
+            LineWeight::Thick => input.block.border,
         };
         match item {
             BlockItem::Line { a, b, weight } => pen.line(at(a.0, a.1), at(b.0, b.1), wide(weight), None),
@@ -260,23 +263,29 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
                 pen.prim(&ecad_model::geometry::geom::place(shape, Pt::new(0.0, 0.0), 1.0, to, pen.k), wide(weight));
             }
             BlockItem::Text { at: r, text, draw } => {
-                let cut = value_text(pen, input, *r, origin, text, draw, 0.0);
+                let cut = value_text(pen, input, (i, *r), origin, text, draw, 0.0);
                 if cut {
                     drawn.cut.push(i);
                 }
             }
-            BlockItem::Field { at: r, bind, label, draw, if_empty } => {
-                let mut top_gap = 0.0;
+            BlockItem::Field { at: r, bind, label, draw, if_empty, .. } => {
                 if let Some(l) = label.as_deref().filter(|l| !l.is_empty()) {
                     pen.text(at(r.x + INSET_MM, r.top() - INSET_MM), input.text.caption, l, tl, Some(LABEL_ACI), Some(r.w - 2.0 * INSET_MM));
-                    top_gap = input.text.caption.mm + CAPTION_GAP_MM;
                 }
+                let top_gap = caption_room(input, label.as_deref());
                 let v = ecad_electrical::title_blocks::bind::shown(ecad_electrical::title_blocks::bind::value(input, bind), if_empty);
-                if value_text(pen, input, *r, origin, &v, draw, top_gap) {
+                if value_text(pen, input, (i, *r), origin, &v, draw, top_gap) {
                     drawn.cut.push(i);
                 }
             }
-            BlockItem::RevTable { at: r, rows, header, newest } => rev_table(pen, input, *r, origin, *rows, *header, *newest),
+            BlockItem::RevTable { at: r, rows, header, newest } => {
+                // A laid out block has a number ([`TitleBlockLayout::fitted`]); any other draws one row.
+                let rows = match rows {
+                    RevRows::Count(n) => *n,
+                    RevRows::Settings => 1,
+                };
+                rev_table(pen, input, *r, origin, rows, *header, *newest);
+            }
             BlockItem::Logo { at: r, prims, .. } => match input.logos.get(&i) {
                 Some(image) => pen.picture(image, *r, origin),
                 None => logo(pen, input, *r, origin, prims),
@@ -286,8 +295,9 @@ pub fn block(pen: &mut Pen, input: &FrameInput, layout: &TitleBlockLayout, origi
     drawn
 }
 
-/// A value or static text in its box below `top_gap` mm, aligned; returns whether it was cut.
-fn value_text(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), value: &str, draw: &ItemDraw, top_gap: f64) -> bool {
+/// The value or static text of item `i` in its box below `top_gap` mm, aligned, on more lines where the input has it folded; returns whether
+/// it was cut.
+fn value_text(pen: &mut Pen, input: &FrameInput, (i, r): (usize, Rect), origin: (f64, f64), value: &str, draw: &ItemDraw, top_gap: f64) -> bool {
     let tl = text_draw(input, draw);
     let room = r.w - 2.0 * INSET_MM;
     let y = origin.1 + r.y + (r.h - top_gap).max(0.0) / 2.0;
@@ -301,6 +311,13 @@ fn value_text(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), va
         Ink::Ink => None,
         Ink::Red => Some(RED_ACI),
     };
+    if let Some(f) = input.folded.get(&i).filter(|f| f.value == value.trim()) {
+        let tl = TextDraw { mm: f.mm, ..tl };
+        for (up, line) in f.placed() {
+            pen.letters((origin.0 + x, y + up), tl, line.to_string(), f.squeeze, (h, VAlign::Middle), aci);
+        }
+        return f.cut;
+    }
     pen.text((origin.0 + x, y), tl, value, (h, VAlign::Middle), aci, Some(room))
 }
 
@@ -308,7 +325,7 @@ fn value_text(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), va
 /// `rows` rows of the newest issued revisions.
 fn rev_table(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), rows: u8, header: bool, newest: Newest) {
     let (ox, oy) = (origin.0 + r.x, origin.1 + r.y);
-    let thin = input.draw.inner;
+    let thin = input.block.inner;
     let n = usize::from(rows) + usize::from(header);
     if n == 0 {
         return;
@@ -369,6 +386,6 @@ fn logo(pen: &mut Pen, input: &FrameInput, r: Rect, origin: (f64, f64), prims: &
     let to = Pt::new(origin.0 + pen.dx + r.x + (r.w - w * s) / 2.0, origin.1 + r.y + (r.h - h * s) / 2.0);
     for p in prims {
         let q = ecad_model::geometry::geom::place(p, lo, s, to, pen.k);
-        pen.prim(&q, input.draw.inner);
+        pen.prim(&q, input.block.inner);
     }
 }

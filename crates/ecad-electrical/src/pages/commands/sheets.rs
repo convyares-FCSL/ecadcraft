@@ -18,7 +18,7 @@ use ecad_model::{
 use crate::defaults::strip_pages;
 use crate::error::{CmdError, msg};
 use crate::locations::designations::{self, Aspect, Pending};
-use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, PROJECT_NUMBER, SITE, STATUS, TITLE};
+use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, NOTICE, PROJECT_NUMBER, SITE, STATUS, TITLE};
 use crate::pages::laid_out::ReportPages;
 use crate::pages::page_types::MAX_NUMBER_CHARS;
 use crate::releases::revisions::{self, FIELDS, Revision};
@@ -28,7 +28,7 @@ use ecad_model::GenKind;
 /// Most characters in a page title.
 pub const MAX_PAGE_TITLE: usize = ecad_model::document::page::MAX_PAGE_TITLE;
 /// The project property keys the dialog and the title block use, in order.
-pub const PROJECT_KEYS: [&str; 9] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, STATUS, FUNCTION_KEY, LOCATION_KEY];
+pub const PROJECT_KEYS: [&str; 10] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, NOTICE, STATUS, FUNCTION_KEY, LOCATION_KEY];
 /// Most characters of a free property key.
 pub const MAX_KEY_CHARS: usize = 40;
 /// The page-number step's range.
@@ -1543,6 +1543,7 @@ impl ProjectReply {
             CUSTOMER => self.customer.as_deref(),
             SITE => self.site.as_deref(),
             COMPANY => self.company.as_deref(),
+            NOTICE => self.notice.as_deref(),
             STATUS => self.status.as_deref(),
             FUNCTION_KEY => self.function.as_deref(),
             LOCATION_KEY => self.location.as_deref(),
@@ -1566,6 +1567,8 @@ pub struct ProjectReply {
     pub site: Option<String>,
     /// The company that makes the drawing.
     pub company: Option<String>,
+    /// Its small print, as whose property the drawing is.
+    pub notice: Option<String>,
     /// The status.
     pub status: Option<String>,
     /// The project's function, as a tag.
@@ -1656,6 +1659,7 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         customer: field(CUSTOMER),
         site: field(SITE),
         company: field(COMPANY),
+        notice: field(NOTICE),
         status: field(STATUS),
         function: field(FUNCTION_KEY),
         location: field(LOCATION_KEY),

@@ -150,6 +150,9 @@ pub struct ProjectSettings {
     /// The project's logo: on the cover, and in each logo box of a title block that has none of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo: Option<crate::ImageId>,
+    /// The logo in its place on a print in Black.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_black: Option<crate::ImageId>,
 }
 
 crate::word_enum! {

@@ -19,9 +19,9 @@ pub fn emptied(doc: &Document) -> Document {
     p.versions.clear();
     p.ignored.clear();
     p.bom_orders.clear();
-    let ProjectInfo { company, notes, .. } = std::mem::take(&mut p.project.info);
+    let ProjectInfo { company, notice, notes, .. } = std::mem::take(&mut p.project.info);
     p.project = Project {
-        info: ProjectInfo { company, notes, ..Default::default() },
+        info: ProjectInfo { company, notice, notes, ..Default::default() },
         revisions: Vec::new(),
         numbering_high: Default::default(),
         ..p.project

@@ -74,12 +74,12 @@ pub static COVER_CUSTOMER: Entry = look("front.cover.customer", "Cover customer 
 
 const TITLE_BLOCK: &str = "Title block";
 
-/// The built-in title block's rows and columns. The block's own height is fixed, so the bottom row takes what the two
-/// above it leave; every value in range leaves it room.
+/// The rows and columns of a title block that takes them from here ([`ecad_model::objects::title_block::TrackSize`]), as the base's does. The
+/// block's own height is fixed, so the bottom row takes what the two above it leave; every value in range leaves it room.
 pub static TITLE_TOP_ROW: Entry = look("page.title_block.top_row", "Title block top row height", TITLE_BLOCK, mm(12.5, 17.5));
 pub static TITLE_MIDDLE_ROW: Entry = look("page.title_block.middle_row", "Title block middle row height", TITLE_BLOCK, mm(7.5, 15.0));
 pub static TITLE_PAGE_COLUMN: Entry = look("page.title_block.page_column", "Page number column width", TITLE_BLOCK, mm(20.0, 50.0));
-pub static TITLE_DRAWING_COLUMN: Entry = look("page.title_block.drawing_column", "Drawing number column width", TITLE_BLOCK, mm(75.0, 150.0));
+pub static TITLE_DRAWING_COLUMN: Entry = look("page.title_block.drawing_column", "Drawing number column width", TITLE_BLOCK, mm(50.0, 110.0));
 pub static TITLE_PROJECT_COLUMN: Entry = look("page.title_block.project_column", "Project column width", TITLE_BLOCK, mm(60.0, 150.0));
 pub static TITLE_REV_BOX: Entry = look("page.title_block.rev_box", "Rev box width", TITLE_BLOCK, mm(15.0, 40.0));
 pub static TITLE_REVISION_ROWS: Entry =

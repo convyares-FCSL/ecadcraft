@@ -5,6 +5,9 @@
 //! - A [`TitleBlockLayout`] is the block's size and its items in drawing order: lines, static
 //!   texts, fields (a box showing one bound value), a revision table and logos. Coordinates
 //!   are millimetres from the block's bottom-left corner, whatever the project's length unit.
+//! - It may say more, each left out when it is not used: its columns and rows with where their sizes come from, and another arrangement for a
+//!   narrow sheet ([`fit`]); a text style in place of a height ([`TextDraw::style`]); a field's own caption; and rows of a table from Settings
+//!   ([`RevRows`]). [`TitleBlockLayout::fitted`] works them out for a sheet.
 //! - A [`Binding`] names what a field shows (`project:drawing_number`, `page:number`,
 //!   `revision:ecr`, `print:sheet`). It is written as that text. Strict: an
 //!   unknown source word, a binding without its `source:`, a revision binding naming no revision
@@ -18,12 +21,15 @@
 //! This module only holds data and its shape rules. Drawing, binding values and the built-in
 //! house block are `ecad-engine`'s (`title_block`).
 
+pub mod fit;
+
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Primitive;
 use crate::naming::id::ImageId;
+pub use fit::{BlockText, Fit, Fitted, Narrow, Track, TrackSize};
 
 /// Most items in one block. Guard: a hostile file cannot make a block unbounded, and it bounds
 /// the cost of drawing a frame and of the editor's frame.
@@ -47,11 +53,22 @@ pub const MAX_IF_EMPTY_TEXT: usize = 32;
 /// Smallest and largest text size a block accepts, in millimetres.
 pub const MIN_TEXT_MM: f64 = 1.0;
 pub const MAX_TEXT_MM: f64 = 20.0;
+/// The most lines of a text.
+pub const MAX_TEXT_LINES: u8 = 4;
 
 /// A title block: its size (width × height, mm) and its items in drawing order.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TitleBlockLayout {
     pub size: (f64, f64),
+    /// Its columns from the left; none: it is as wide as it is drawn.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<Track>,
+    /// Its rows from the bottom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Track>,
+    /// Its arrangement for a narrow sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narrow: Option<Narrow>,
     #[serde(default)]
     pub items: Vec<BlockItem>,
 }
@@ -120,20 +137,72 @@ pub enum Ink {
 
 /// How a text or a field's value looks.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "StoredDraw", into = "StoredDraw")]
 pub struct TextDraw {
-    /// Cap height, mm.
+    /// Cap height, mm. With a text style it is not stored, and stands for nothing until the block is laid out ([`TextDraw::settle`]).
     pub size: f64,
-    #[serde(default, skip_serializing_if = "is_false")]
+    /// The text style it takes its height and weight from, in place of `size` and `bold`.
+    pub style: Option<BlockText>,
     pub bold: bool,
-    #[serde(default, skip_serializing_if = "is_default")]
     pub align: Align,
-    #[serde(default, skip_serializing_if = "is_default")]
     pub colour: Ink,
+    /// The most lines it takes, 1 to [`MAX_TEXT_LINES`]: another one when its box does not hold it, before it is made narrower.
+    pub lines: u8,
 }
 
 impl Default for TextDraw {
     fn default() -> Self {
-        TextDraw { size: 2.5, bold: false, align: Align::Left, colour: Ink::Ink }
+        TextDraw { size: 2.5, style: None, bold: false, align: Align::Left, colour: Ink::Ink, lines: 1 }
+    }
+}
+
+/// A [`TextDraw`] as it is stored: with a height or a text style, never both.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename = "TextDraw")]
+struct StoredDraw {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    style: Option<BlockText>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    bold: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    align: Align,
+    #[serde(default, skip_serializing_if = "is_default")]
+    colour: Ink,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lines: Option<u8>,
+}
+
+impl TryFrom<StoredDraw> for TextDraw {
+    type Error = &'static str;
+
+    fn try_from(s: StoredDraw) -> Result<Self, Self::Error> {
+        let size = match (s.size, s.style) {
+            (Some(size), None) => size,
+            (None, Some(_)) if !s.bold => TextDraw::default().size,
+            (None, Some(_)) => return Err("a text with a text style is as bold as the style says: leave out `bold`"),
+            _ => return Err("a text has a `size` in millimetres or a text `style`, and not both"),
+        };
+        let lines = s.lines.unwrap_or(1);
+        if !(1..=MAX_TEXT_LINES).contains(&lines) {
+            return Err("a text has 1 to 4 `lines`");
+        }
+        Ok(TextDraw { size, style: s.style, bold: s.bold, align: s.align, colour: s.colour, lines })
+    }
+}
+
+impl From<TextDraw> for StoredDraw {
+    fn from(d: TextDraw) -> Self {
+        let styled = d.style.is_some();
+        StoredDraw {
+            size: (!styled).then_some(d.size),
+            style: d.style,
+            bold: d.bold && !styled,
+            align: d.align,
+            colour: d.colour,
+            lines: Some(d.lines).filter(|n| *n != 1),
+        }
     }
 }
 
@@ -165,6 +234,52 @@ pub enum Newest {
     #[default]
     Top,
     Bottom,
+}
+
+/// How many rows a revision table has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RevRows {
+    Count(u8),
+    /// As many as the title block's **Revision rows** in Settings.
+    Settings,
+}
+
+impl RevRows {
+    /// The word that is stored for [`RevRows::Settings`].
+    const WORD: &'static str = "settings";
+
+    /// The rows, `settings` of them for a table that takes them from there.
+    pub fn count(self, settings: u8) -> u8 {
+        match self {
+            RevRows::Count(n) => n,
+            RevRows::Settings => settings,
+        }
+    }
+}
+
+impl Serialize for RevRows {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            RevRows::Count(n) => s.serialize_u8(*n),
+            RevRows::Settings => s.serialize_str(RevRows::WORD),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for RevRows {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Count(u8),
+            Word(String),
+        }
+        match Stored::deserialize(d) {
+            Ok(Stored::Count(n)) => Ok(RevRows::Count(n)),
+            Ok(Stored::Word(w)) if w == RevRows::WORD => Ok(RevRows::Settings),
+            _ => Err(serde::de::Error::custom(format!("the rows of a revision table are 1 to {MAX_TABLE_ROWS}, or \"{}\"", RevRows::WORD))),
+        }
+    }
 }
 
 crate::word_enum! {
@@ -224,6 +339,8 @@ crate::word_enum! {
         Number,
         Next,
         Total,
+        /// The number and the total in one: `2 of 14`.
+        Sheet,
         Function,
         Location,
     }
@@ -360,7 +477,7 @@ impl<'de> Deserialize<'de> for Binding {
 
 /// One item of a title block, in drawing order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum BlockItem {
     Line {
         a: (f64, f64),
@@ -385,6 +502,9 @@ pub enum BlockItem {
         bind: Binding,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        /// Its caption is the field's own, in the language of the drawing, in place of a typed `label`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        own_caption: bool,
         #[serde(default)]
         draw: TextDraw,
         #[serde(default, skip_serializing_if = "is_default")]
@@ -392,7 +512,7 @@ pub enum BlockItem {
     },
     RevTable {
         at: Rect,
-        rows: u8,
+        rows: RevRows,
         #[serde(default = "yes")]
         header: bool,
         #[serde(default, skip_serializing_if = "is_default")]
@@ -467,11 +587,13 @@ impl BlockItem {
                     None
                 }
             }
-            BlockItem::Field { at, bind, label, draw, if_empty } => {
+            BlockItem::Field { at, bind, label, own_caption, draw, if_empty } => {
                 if !at.sane() {
                     Some(box_words())
                 } else if long(bind.key()) || bind.key().is_empty() || label.as_deref().is_some_and(long) {
                     Some(format!("A field's key must be 1 to {MAX_BODY_TEXT} characters, and its label at most {MAX_BODY_TEXT}."))
+                } else if *own_caption && label.is_some() {
+                    Some("A field has its own caption or a typed one, not both.".to_string())
                 } else if !draw_ok(draw) {
                     Some(size_words())
                 } else if matches!(if_empty, IfEmpty::Text(t) if t.chars().count() > MAX_IF_EMPTY_TEXT) {
@@ -483,7 +605,7 @@ impl BlockItem {
             BlockItem::RevTable { at, rows, .. } => {
                 if !at.sane() {
                     Some(box_words())
-                } else if !(1..=MAX_TABLE_ROWS).contains(rows) {
+                } else if !(1..=MAX_TABLE_ROWS).contains(&rows.count(1)) {
                     Some(format!("A revision table has 1 to {MAX_TABLE_ROWS} rows."))
                 } else {
                     None
@@ -516,6 +638,14 @@ pub fn logo_words(n: usize) -> String {
 pub enum LayoutError {
     #[error("A block is 1 to {MAX_COORD_MM} mm wide and 1 to {MAX_BLOCK_HEIGHT_MM} mm high.")]
     Size,
+    /// Its columns or rows break a rule, in words.
+    #[error("{0}")]
+    Tracks(String),
+    #[error("A narrower arrangement is for a frame below 1 to {MAX_COORD_MM} mm, and has none of its own.")]
+    Narrow,
+    /// What its narrower arrangement breaks.
+    #[error("In the arrangement for narrow sheets: {0}")]
+    InNarrow(Box<LayoutError>),
     #[error("A block holds at most {MAX_ITEMS} items; this one has {0}.")]
     TooManyItems(usize),
     /// Item `number` (from 1), of kind `word`, breaks its own bound.
@@ -570,7 +700,7 @@ pub struct Skipped {
 impl TitleBlockLayout {
     /// An empty block of `w` × `h` mm.
     pub fn blank(w: f64, h: f64) -> TitleBlockLayout {
-        TitleBlockLayout { size: (w, h), items: Vec::new() }
+        TitleBlockLayout { size: (w, h), ..TitleBlockLayout::default() }
     }
 
     /// Whether the size keeps its bounds: 1–2 400 mm wide, 1–400 mm high.
@@ -591,6 +721,15 @@ impl TitleBlockLayout {
     pub fn check(&self) -> Result<(), LayoutError> {
         if !self.size_ok() {
             return Err(LayoutError::Size);
+        }
+        if let Some(fault) = self.track_fault() {
+            return Err(LayoutError::Tracks(fault));
+        }
+        if let Some(n) = &self.narrow {
+            if !n.below.is_finite() || !(1.0..=MAX_COORD_MM).contains(&n.below) || n.block.narrow.is_some() {
+                return Err(LayoutError::Narrow);
+            }
+            n.block.check().map_err(|e| LayoutError::InNarrow(Box::new(e)))?;
         }
         if self.items.len() > MAX_ITEMS {
             return Err(LayoutError::TooManyItems(self.items.len()));
@@ -634,14 +773,25 @@ impl TitleBlockLayout {
         (out, skipped)
     }
 
-    /// The images its logos name.
-    pub fn logos(&self) -> impl Iterator<Item = ImageId> {
-        self.items.iter().take(MAX_ITEMS).filter_map(|i| if let BlockItem::Logo { image, .. } = i { *image } else { None })
+    /// The block and its narrower arrangement.
+    pub fn arrangements(&self) -> impl Iterator<Item = &TitleBlockLayout> {
+        std::iter::once(self).chain(self.narrow.as_ref().map(|n| &*n.block))
     }
 
-    /// Every binding a field of the block reads, in item order (with repeats).
+    /// The items of both its arrangements, to change them.
+    pub fn all_items_mut(&mut self) -> impl Iterator<Item = &mut BlockItem> {
+        self.items.iter_mut().chain(self.narrow.iter_mut().flat_map(|n| n.block.items.iter_mut()))
+    }
+
+    /// The images its logos name, in both arrangements.
+    pub fn logos(&self) -> impl Iterator<Item = ImageId> {
+        let items = self.arrangements().flat_map(|a| a.items.iter().take(MAX_ITEMS));
+        items.filter_map(|i| if let BlockItem::Logo { image, .. } = i { *image } else { None })
+    }
+
+    /// Every binding a field of the block reads, in both arrangements, in item order (with repeats).
     pub fn bindings(&self) -> impl Iterator<Item = &Binding> {
-        self.items.iter().take(MAX_ITEMS).filter_map(|i| match i {
+        self.arrangements().flat_map(|a| a.items.iter().take(MAX_ITEMS)).filter_map(|i| match i {
             BlockItem::Field { bind, .. } => Some(bind),
             _ => None,
         })

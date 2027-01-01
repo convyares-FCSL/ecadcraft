@@ -34,24 +34,9 @@ pub const SHEET: &str = "page.sheet";
 /// Registry key of the reference style.
 pub const REFERENCE_STYLE: &str = "print.reference_style";
 
-/// Registry key of the height of the built-in title block.
-pub const TITLE_BLOCK_HEIGHT: &str = "page.title_block.height";
-
 /// Every key [`builtins`] reads. It reads the margins of a frame too, which are a field of the frame styles.
-pub const KEYS: &[&str] = &[
-    TAG_PADDING,
-    crate::naming::tag::DASH_KEY,
-    crate::naming::tag::CASE_KEY,
-    WIRE_DIGITS,
-    COLOUR_STYLE,
-    PAGE_NUMBER_STEP,
-    SHEET,
-    REFERENCE_STYLE,
-    TITLE_BLOCK_HEIGHT,
-];
-
-/// The least and the most height of the built-in title block, in millimetres: under its two upper rows at their highest a third still fits.
-pub const TITLE_BLOCK_HEIGHTS: (f64, f64) = (40.0, 100.0);
+pub const KEYS: &[&str] =
+    &[TAG_PADDING, crate::naming::tag::DASH_KEY, crate::naming::tag::CASE_KEY, WIRE_DIGITS, COLOUR_STYLE, PAGE_NUMBER_STEP, SHEET, REFERENCE_STYLE];
 
 /// The most a page number may step by (a guard, not a preference).
 pub const MAX_PAGE_NUMBER_STEP: u32 = 1000;
@@ -69,8 +54,6 @@ pub struct Builtins {
     pub page_number_step: u32,
     pub sheet: SheetSpec,
     pub reference_style: ReferenceStyle,
-    /// In millimetres.
-    pub title_block_height: f64,
     /// Those of a frame that says none.
     pub margins: Margins,
 }
@@ -89,8 +72,6 @@ fn load(texts: &[&str]) -> Builtins {
     let word =
         |key: &str, words: &'static [&'static str]| get(key).and_then(toml::Value::as_str).and_then(|s| words.iter().copied().find(|w| *w == s));
     let small = |key: &str, max: u8| int(key, 1, i64::from(max)).and_then(|n| u8::try_from(n).ok()).unwrap_or(1);
-    let length = |key: &str| get(key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)));
-    let (lowest, highest) = TITLE_BLOCK_HEIGHTS;
     let margins = tables.iter().find_map(|t| t.get("fields")?.get("frame")?.get("margins")?.as_str().and_then(parse_margins));
     Builtins {
         tag_padding: small(TAG_PADDING, crate::naming::tag::MAX_PADDING),
@@ -103,7 +84,6 @@ fn load(texts: &[&str]) -> Builtins {
         page_number_step: int(PAGE_NUMBER_STEP, 1, i64::from(MAX_PAGE_NUMBER_STEP)).and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
         sheet: get(SHEET).and_then(toml::Value::as_str).and_then(|s| SheetSpec::parse(s).ok()).unwrap_or_default(),
         reference_style: word(REFERENCE_STYLE, ReferenceStyle::WORDS).and_then(ReferenceStyle::parse).unwrap_or(ReferenceStyle::PageZone),
-        title_block_height: length(TITLE_BLOCK_HEIGHT).filter(|h| (lowest..=highest).contains(h)).unwrap_or(lowest),
         margins: margins.unwrap_or(Margins { left: 0.0, right: 0.0, bottom: 0.0, top: 0.0 }),
     }
 }

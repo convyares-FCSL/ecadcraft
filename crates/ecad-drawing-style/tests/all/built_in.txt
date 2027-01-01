@@ -361,7 +361,7 @@ front.cover.customer = Number(0.38) `0.38`
 page.title_block.top_row = Length(15.0) `15`
 page.title_block.middle_row = Length(12.5) `12.5`
 page.title_block.page_column = Length(30.0) `30`
-page.title_block.drawing_column = Length(90.0) `90`
+page.title_block.drawing_column = Length(65.0) `65`
 page.title_block.project_column = Length(80.0) `80`
 page.title_block.rev_box = Length(25.0) `25`
 page.title_block.revision_rows = Number(7.0) `7`
@@ -418,7 +418,6 @@ cable.prefix = Text("W") `W`
 busbar.prefix = Text("WB") `WB`
 wiring.usual_colours = Text("BK,BN,GY,BU,RD,OG,WH,VT,GN/YE") `BK,BN,GY,BU,RD,OG,WH,VT,GN/YE`
 strip.jumper_bar = Number(10.0) `10`
-page.title_block.height = Length(40.0) `40`
 page.title_block.text_sizes = Text("1.8, 2.5, 3.5, 5, 7") `1.8, 2.5, 3.5, 5, 7`
 line.thicknesses = Text("0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2") `0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2`
 underlay.scales = Text("1, 0.8, 0.7071067811865476, 0.5, 0.3536, 0.25, 0.1768, 0.1, 0.05, 0.02, 0.01") `1, 0.8, 0.7071067811865476, 0.5, 0.3536, 0.25, 0.1768, 0.1, 0.05, 0.02, 0.01`
@@ -470,6 +469,7 @@ text.table_header.style = Text("table_header") `table_header`
 text.free.style = Text("free") `free`
 text.title_page.style = Text("title_page") `title_page`
 text.title_rev.style = Text("title_rev") `title_rev`
+text.title_number.style = Text("title_number") `title_number`
 text.table_heading.style = Text("table_heading") `table_heading`
 text.cover.style = Text("cover") `cover`
 text.channel_text.style = Text("channel_text") `channel_text`
@@ -663,6 +663,9 @@ styles.text.title_page.weight = Choice("regular") `regular`
 styles.text.title_rev "Title block revision"
 styles.text.title_rev.height = Length(2.5) `2.5`
 styles.text.title_rev.weight = Choice("regular") `regular`
+styles.text.title_number "Title block drawing number"
+styles.text.title_number.height = Length(2.5) `2.5`
+styles.text.title_number.weight = Choice("bold") `bold`
 styles.text.table_heading "Table heading"
 styles.text.table_heading.height = Length(2.5) `2.5`
 styles.text.table_heading.weight = Choice("regular") `regular`

@@ -15,7 +15,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::title_blocks::house;
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::commands::run::{Access, Cx, Generic, Outcome};
@@ -25,7 +24,8 @@ use ecad_electrical::title_blocks::bind;
 use ecad_model::look::FrameText;
 
 /// Refusals, in words.
-pub const BUILTIN_READ_ONLY: &str = "Built-in. Duplicate it to make your own (`titleblock {new: {from: \"sheet\", sheet}}`).";
+pub const BUILTIN_READ_ONLY: &str =
+    "Built-in. Duplicate it to make your own (`titleblock {new: {from: \"sheet\", sheet}}`), or replace its block with `body` and `layer`.";
 pub const NOT_A_FRAME: &str = "Name a frame: `id` or `name` (`titleblocks` lists them).";
 /// A blank block's size (mm).
 pub const BLANK_SIZE: (f64, f64) = (180.0, 40.0);
@@ -74,13 +74,15 @@ fn name_taken(n: &str) -> CmdError {
     CmdError::refused(format!("A frame style is already called {n:?}; choose another name."))
 }
 
-/// A write to an own frame: a new name, fields and a body.
+/// A write to a frame: a new name, fields and a body.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FrameEdit {
     /// The new name (trimmed); the same name is no rename.
     pub rename: Option<String>,
     pub(crate) fields: Vec<(String, FieldInput)>,
     pub body: Option<TitleBlockLayout>,
+    /// The layer it is written in; none: the one that has the frame.
+    pub layer: Option<StyleLayer>,
 }
 
 /// What a `titleblock` write records: one `SetStyle` (none when nothing changes).
@@ -91,17 +93,19 @@ pub(crate) struct EditPlan {
 }
 
 /// `titleblock {id | name, name? | rename?, fields?, body?}`: own frame `id` with a new name,
-/// fields and body, as one `SetStyle`.
+/// fields and body, as one `SetStyle`. With `layer` a built-in frame gets a block there: that of the frame `sheet` is then the one of every
+/// frame that has none of its own.
 ///
 /// # Errors
-/// A built-in frame, no such own frame, a field or name that does not read, a name in use, or a
+/// A built-in frame with no `layer` or with more than a body, no such own frame, a field or name that does not read, a name in use, or a
 /// record the catalogue refuses.
 pub(crate) fn plan_edit(doc: &Document, id: &StyleRef, edit: FrameEdit) -> Result<EditPlan, CmdError> {
-    if id.is_builtin() {
-        return Err(CmdError::refused(BUILTIN_READ_ONLY));
-    }
     let cat = catalogue();
-    let layer = layer_of(doc, id).ok_or(CmdError::refused(NOT_A_FRAME))?;
+    let layer = match edit.layer {
+        Some(l) if id.is_builtin() && edit.rename.is_none() && edit.fields.is_empty() => l,
+        _ if id.is_builtin() => return Err(CmdError::refused(BUILTIN_READ_ONLY)),
+        given => given.or_else(|| layer_of(doc, id)).ok_or(CmdError::refused(NOT_A_FRAME))?,
+    };
     let before = ecad_model::registry::styles::record(doc, layer, FRAME_CATALOGUE, id).cloned();
     let fields = fields(doc, cat, edit.fields)?;
     let current = ecad_model::registry::styles::name(doc, &crate::catalogues::frame::CATALOGUE, id);
@@ -218,13 +222,9 @@ fn margins(doc: &Document, id: &StyleRef) -> Margins {
     sheet::frame_margins(doc, id).unwrap_or_default()
 }
 
-/// The layout frame `id` draws on `spec`: its own, or the house block for that sheet in `text`'s
-/// text styles (the engine passes this machine's fonts).
+/// The block frame `id` draws on `spec`, laid out in `text`'s text styles (the engine passes this machine's fonts).
 pub fn layout_of(doc: &Document, id: &StyleRef, spec: &SheetSpec, text: &FrameText) -> TitleBlockLayout {
-    match sheet::frame_block(doc, id) {
-        Some(l) => l.clone(),
-        None => house::house(ecad_model::document::sheet::frame_width(spec, &margins(doc, id)), text, &house::Sizes::of(doc)),
-    }
+    super::fitted(doc, sheet::frame_block(doc, id).0, sheet::frame_width(spec, &margins(doc, id)), text).layout
 }
 
 /// The project keys `layout` reads beyond the built-in five (Settings ▸ Project
@@ -268,9 +268,8 @@ pub struct TitleBlockRow {
 }
 
 /// One row of `titleblocks`.
-fn row_of(doc: &Document, row: &ecad_model::registry::styles::Row, text: &FrameText) -> TitleBlockRow {
-    let spec = sheet::frame_spec(doc, &row.id).unwrap_or(doc.settings().sheet());
-    let layout = layout_of(doc, &row.id, &spec, text);
+fn row_of(doc: &Document, row: &ecad_model::registry::styles::Row) -> TitleBlockRow {
+    let layout = sheet::frame_block(doc, &row.id).0;
     TitleBlockRow {
         id: row.id.text(),
         name: row.name.to_string(),
@@ -279,7 +278,7 @@ fn row_of(doc: &Document, row: &ecad_model::registry::styles::Row, text: &FrameT
         sheet: frame_sheet_text(doc, &row.id),
         items: layout.items.len(),
         users: FrameUsers { pages: pages_using(doc, &row.id).len() },
-        keys: own_keys(&layout).into_iter().collect(),
+        keys: own_keys(layout).into_iter().collect(),
     }
 }
 
@@ -296,15 +295,15 @@ impl Reply for TitleblocksReply {}
 
 /// What `titleblocks {}` returns: every frame with its sheet, items, users and keys, and the
 /// project keys every frame in use reads.
-pub(crate) fn titleblocks_reply(doc: &Document, text: &FrameText) -> TitleblocksReply {
-    let title_blocks = ecad_model::registry::styles::rows(doc, &crate::catalogues::frame::CATALOGUE).iter().map(|r| row_of(doc, r, text)).collect();
+pub(crate) fn titleblocks_reply(doc: &Document) -> TitleblocksReply {
+    let title_blocks = ecad_model::registry::styles::rows(doc, &crate::catalogues::frame::CATALOGUE).iter().map(|r| row_of(doc, r)).collect();
     // The project keys every frame in use reads (Settings ▸ Project).
     let mut keys = BTreeSet::new();
     let mut seen = BTreeSet::new();
     for page in doc.page_order() {
         let id = sheet::frame_style(doc, *page);
         if seen.insert(id.text()) {
-            keys.extend(own_keys(&layout_of(doc, &id, &sheet::sheet_of(doc, *page), text)));
+            keys.extend(own_keys(sheet::frame_block(doc, &id).0));
         }
     }
     TitleblocksReply { title_blocks, keys: keys.into_iter().collect() }
@@ -321,6 +320,9 @@ pub struct TitleBlockReply {
     /// Its block, as the file stores it (see the file format's title block).
     #[schemars(with = "serde_json::Map<String, serde_json::Value>")]
     pub body: TitleBlockLayout,
+    /// The block laid out on the sheet: where its boxes stand there, in millimetres from the block's bottom-left corner.
+    #[schemars(with = "serde_json::Map<String, serde_json::Value>")]
+    pub drawn: TitleBlockLayout,
     /// Who uses it.
     pub users: FrameUsers,
     /// The project keys its block reads.
@@ -329,19 +331,20 @@ pub struct TitleBlockReply {
 
 impl Reply for TitleBlockReply {}
 
-/// What `titleblock {id}` returns, built-in blocks laid out in `text`'s styles.
+/// What `titleblock {id}` returns, the block laid out in `text`'s styles too.
 ///
 /// # Errors
 /// `id` is not a frame.
 pub(crate) fn block_reply(doc: &Document, id: &StyleRef, spec: &SheetSpec, text: &FrameText) -> Result<TitleBlockReply, CmdError> {
     let cat = &crate::catalogues::frame::CATALOGUE;
     let row = ecad_model::registry::styles::rows(doc, cat).into_iter().find(|r| r.id == *id).ok_or(CmdError::refused(NOT_A_FRAME))?;
-    let layout = layout_of(doc, id, spec, text);
+    let layout = sheet::frame_block(doc, id).0;
     Ok(TitleBlockReply {
         style: ecad_electrical::styles::commands::styles::style_row(doc, cat, &row, false),
         builtin: row.layer == ecad_model::registry::styles::Layer::Builtin,
-        keys: own_keys(&layout).into_iter().collect(),
-        body: layout,
+        keys: own_keys(layout).into_iter().collect(),
+        body: layout.clone(),
+        drawn: layout_of(doc, id, spec, text),
         users: FrameUsers { pages: pages_using(doc, id).len() },
     })
 }
@@ -374,8 +377,9 @@ pub struct NewParams {
     pub layer: Option<ecad_electrical::commands::input::Said<StyleLayer>>,
 }
 
-/// Reads a frame (`{id | name, sheet?}`), writes one (`{id | name, name? | rename?, fields?, body?}`), or makes a
-/// new own frame (`{new: {from, sheet, name?, layer?}}`). A write is one transaction.
+/// Reads a frame (`{id | name, sheet?}`), writes one (`{id | name, name? | rename?, fields?, body?, layer?}`), or makes a
+/// new own frame (`{new: {from, sheet, name?, layer?}}`). A write is one transaction. A built-in frame takes a `body`
+/// with a `layer`: the block of `sheet` is the one every frame without its own draws.
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TitleblockParams {
@@ -400,6 +404,9 @@ pub struct TitleblockParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<serde_json::Map<String, Value>>")]
     pub body: Option<Value>,
+    /// The layer the block is written in (project or standard); needed for a built-in frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<ecad_electrical::commands::input::Said<StyleLayer>>,
     /// A new own frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new: Option<NewParams>,
@@ -428,7 +435,7 @@ impl Generic for Titleblocks {
     const ACCESS: Access = Access::Reads;
 
     fn run(_p: TitleblocksParams, cx: &mut Cx<'_>) -> Result<Outcome<TitleblocksReply>, CmdError> {
-        Ok(Outcome::answer(titleblocks_reply(cx.doc, &cx.look.frame_text(cx.doc))))
+        Ok(Outcome::answer(titleblocks_reply(cx.doc)))
     }
 }
 
@@ -483,12 +490,13 @@ impl Generic for Titleblock {
             let spec = sheet(doc, sheet_text.as_deref())?;
             return Ok(Outcome::answer(TitleblockReply::Frame(Box::new(block_reply(doc, &id, &spec, &look.frame_text(doc))?))));
         }
-        // The body is read when the frame is known to be an own one, as before.
+        let layer = p.layer.map(|l| ecad_electrical::styles::commands::styles::layer(doc, Some(l.0))).transpose()?;
+        // The body is read when the frame is known to take one.
         let body = match body {
-            Some(b) if !id.is_builtin() && layer_of(doc, &id).is_some() => Some(body_param(&b)?),
+            Some(b) if layer.is_some() || (!id.is_builtin() && layer_of(doc, &id).is_some()) => Some(body_param(&b)?),
             _ => None,
         };
-        let edit = FrameEdit { rename: rename.map(|n| n.trim().to_string()), fields: field_inputs(p.fields), body };
+        let edit = FrameEdit { rename: rename.map(|n| n.trim().to_string()), fields: field_inputs(p.fields), body, layer };
         let plan = plan_edit(doc, &id, edit)?;
         let changed = !plan.ops.is_empty();
         Ok(Outcome::edit_then_try(plan.label, plan.ops, move |doc| {
@@ -506,10 +514,9 @@ fn new_frame(cx: &mut Cx<'_>, new: NewParams) -> Result<Outcome<TitleblockReply>
     let spec = sheet(doc, new.sheet.as_deref())?;
     let layer = ecad_electrical::styles::commands::styles::layer(doc, new.layer.map(|l| l.0))?;
     let source = new_source(doc, new.from.as_deref())?;
-    // Own frames keep their block as made: items stay at their place from the bottom-right
-    // corner; built-ins are computed for the chosen sheet.
+    // The block as it is stored, with its columns, rows and text styles.
     let layout = match &source {
-        Some(src) => layout_of(doc, src, &spec, &cx.look.frame_text(doc)),
+        Some(src) => sheet::frame_block(doc, src).0.clone(),
         None => TitleBlockLayout::blank(BLANK_SIZE.0, BLANK_SIZE.1),
     };
     let name = new_name(doc, new.name.as_deref(), &spec)?;

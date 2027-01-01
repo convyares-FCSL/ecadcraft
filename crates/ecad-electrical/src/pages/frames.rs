@@ -8,13 +8,15 @@ use ecad_model::document::book::Book;
 use ecad_model::document::sheet::SheetSpec;
 use ecad_model::{Document, Image, LengthUnit, ObjectRef, Op, PageId};
 
-use ecad_model::objects::title_block::{Binding, BlockItem, PrintField, TitleBlockLayout};
+use ecad_model::objects::title_block::{Binding, BlockItem, PrintField, RevRows, TitleBlockLayout};
 
 use crate::defaults::lines::THIN;
 use crate::defaults::print;
 use crate::language::{Language, Prints};
 use crate::releases::revisions::Column;
-use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look};
+use ecad_model::look::{FrameBlock, FrameDraw, FrameText, Look, TextKind, TextStyle};
+use ecad_model::objects::styles::text::Weight;
+use ecad_model::registry::Scope;
 
 /// The reserved layer of the frame (`ecad.frame`), locked so the canvas's own commands leave it.
 pub const LAYER: &str = "ECAD-FRAME";
@@ -64,6 +66,8 @@ pub const SITE: &str = "site";
 
 pub const COMPANY: &str = "company";
 
+pub const NOTICE: &str = "notice";
+
 /// When pages are drawn, and for whom: whether the drawing has changed since the newest issued revision, the day, and
 /// what an output set has its pages carry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -93,6 +97,8 @@ pub struct FrameInput {
     pub next_page: Option<PageId>,
     pub next: String,
     pub total: String,
+    /// The language of the drawings.
+    pub language: Language,
     /// Newest issued first, as many as the block's table has rows: each row's values in [`Self::rev_columns`]
     /// order.
     pub revisions: Vec<Vec<String>>,
@@ -125,7 +131,34 @@ pub struct FrameInput {
     pub logos: BTreeMap<usize, Image>,
     /// The page's user fields the block's fields read, those with a name.
     pub user: BTreeMap<ecad_model::UserFieldNo, String>,
+    /// The texts of the block that may take more lines than one, by the item's index ([`Self::folded_texts`]).
+    pub folded: BTreeMap<usize, Folded>,
 }
+
+/// A text of a title block that may take more lines than one, on as many as it needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Folded {
+    /// The text that was folded: another one is drawn on one line.
+    pub value: String,
+    pub lines: Vec<String>,
+    /// The height of its letters, in millimetres: as it was, or smaller where the box is too low for so many such lines.
+    pub mm: f64,
+    /// How much narrower its letters are drawn.
+    pub squeeze: f64,
+    /// Whether the end of it was cut.
+    pub cut: bool,
+}
+
+impl Folded {
+    /// Each line, and how far its middle stands over the middle of them all, in millimetres.
+    pub fn placed(&self) -> impl Iterator<Item = (f64, &str)> {
+        let middle = (self.lines.len() as f64 - 1.0) / 2.0;
+        self.lines.iter().enumerate().map(move |(i, l)| ((middle - i as f64) * self.mm * LINE_STEP, l.as_str()))
+    }
+}
+
+/// From the foot of one line of a folded text to that of the next, in heights of its letters.
+const LINE_STEP: f64 = 1.5;
 
 impl FrameInput {
     /// What `page`'s frame shows in `doc` (`book`: its book order), in `look`, with its text
@@ -154,13 +187,14 @@ impl FrameInput {
             .items
             .iter()
             .filter_map(|i| match i {
-                ecad_model::objects::title_block::BlockItem::RevTable { rows, .. } => Some(usize::from(*rows)),
+                ecad_model::objects::title_block::BlockItem::RevTable { rows: RevRows::Count(rows), .. } => Some(usize::from(*rows)),
                 _ => None,
             })
             .max()
             .unwrap_or(0)
             .min(usize::from(ecad_model::objects::title_block::MAX_TABLE_ROWS));
-        FrameInput {
+        let input = FrameInput {
+            language: lang,
             sheet,
             unit: doc.settings().length_unit,
             project_title: prop(TITLE),
@@ -200,8 +234,98 @@ impl FrameInput {
             newest,
             logos,
             user,
-        }
+            folded: BTreeMap::new(),
+        };
+        input.folded_texts(doc, look)
     }
+
+    /// The page's number with the count of pages, in the language of the drawings: `2 of 14`. Empty for a page with no number.
+    pub fn sheet_of(&self) -> String {
+        if self.page.is_empty() {
+            return String::new();
+        }
+        self.language.said(&crate::checks::Sentence::new("{page} of {total}").with("page", self.page.as_str()).with("total", self.total.as_str()))
+    }
+
+    /// This input with the texts of its block that may take more lines than one on as many as they need, as wide as `look` draws them.
+    #[must_use]
+    pub fn folded_texts(mut self, doc: &Document, look: &dyn Look) -> FrameInput {
+        let folded = |item: &BlockItem| {
+            let (at, draw, value, low) = match item {
+                BlockItem::Text { at, text, draw } if draw.lines > 1 => (at, draw, text.clone(), 0.0),
+                BlockItem::Field { at, bind, label, draw, if_empty, .. } if draw.lines > 1 => {
+                    let value = crate::title_blocks::bind::shown(crate::title_blocks::bind::value(&self, bind), if_empty);
+                    (at, draw, value, crate::title_blocks::caption_room(&self, label.as_deref()))
+                }
+                _ => return None,
+            };
+            let kind = if draw.bold { TextKind::TitleMain } else { TextKind::TitleValue };
+            let weight = if draw.bold { Weight::Bold } else { Weight::Regular };
+            // Measured at the height of its own style, as a text's width follows its height.
+            let of = TextStyle { weight, ..look.style(doc, kind, Scope::project()) };
+            let wide = |t: &str| look.width(doc, kind, of, t) / of.height;
+            fold(&value, draw.size, draw.lines, (at.w - 2.0 * crate::title_blocks::INSET_MM, at.h - low), &wide)
+        };
+        let all = self.block.layout.items.iter().enumerate();
+        self.folded = all.filter_map(|(i, item)| Some((i, folded(item)?))).collect();
+        self
+    }
+}
+
+/// `value` on at most `most` lines in a box of `room` (across and up, in millimetres) at `mm`, its letters as wide as `wide` says for a
+/// height of 1; none for a text that takes one line and no more. It takes the fewest lines that hold it, each parted where the longest is
+/// shortest, and is made narrower only where `most` lines do not hold it.
+pub fn fold(value: &str, mm: f64, most: u8, room: (f64, f64), wide: &dyn Fn(&str) -> f64) -> Option<Folded> {
+    let value = value.trim();
+    let words: Vec<(&str, f64)> = value.split_whitespace().map(|w| (w, wide(w))).collect();
+    if most < 2 || !(mm > 0.0 && room.0 > 0.0 && room.1 > 0.0) || words.is_empty() {
+        return None;
+    }
+    let most = usize::from(most).min(words.len());
+    let on = |n: usize| {
+        // So many lines, and a little room over and under them.
+        let mm = if n == 1 { mm } else { mm.min(room.1 / ((n - 1) as f64 * LINE_STEP + 1.2)) };
+        let lines = if n == 1 { vec![value.to_string()] } else { parted(&words, wide(" "), n) };
+        let longest = lines.iter().map(|l| wide(l)).fold(0.0, f64::max);
+        (lines, mm, (room.0 / (longest * mm)).min(1.0))
+    };
+    let (lines, mm, squeeze) = (1..=most).map(on).find(|(_, _, squeeze)| *squeeze >= 1.0).unwrap_or_else(|| on(most));
+    let cut = squeeze < MIN_WIDTH_FACTOR;
+    let whole = room.0 / (mm * MIN_WIDTH_FACTOR);
+    let lines = if cut { lines.iter().map(|l| cut_to(l, whole, wide)).collect() } else { lines };
+    Some(Folded { value: value.to_string(), lines, mm, squeeze: squeeze.max(MIN_WIDTH_FACTOR), cut })
+}
+
+/// `words`, each with its width, on `n` lines so that the longest is as short as can be.
+fn parted(words: &[(&str, f64)], space: f64, n: usize) -> Vec<String> {
+    let run = |from: usize, to: usize| {
+        let of = words.get(from..to).unwrap_or_default();
+        of.iter().map(|(_, w)| w).sum::<f64>() + space * of.len().saturating_sub(1) as f64
+    };
+    // For each count of words: the longest line of the best way to part them, and where its last line starts.
+    let first: Vec<(f64, Vec<usize>)> = (0..=words.len()).map(|to| (run(0, to), vec![0])).collect();
+    let best = (1..n).fold(first, |before, _| {
+        let last_from = |to: usize| {
+            let ways = before.iter().enumerate().take(to).skip(1).map(|(from, (w, starts))| (w.max(run(from, to)), starts, from));
+            let (w, starts, from) = ways.min_by(|a, b| a.0.total_cmp(&b.0))?;
+            Some((w, starts.iter().copied().chain([from]).collect()))
+        };
+        (0..=words.len()).map(|to| last_from(to).unwrap_or((f64::INFINITY, vec![0]))).collect()
+    });
+    let starts = best.into_iter().last().map(|(_, s)| s).unwrap_or_default();
+    let ends = starts.iter().copied().skip(1).chain([words.len()]);
+    let line = |(from, to): (usize, usize)| words.get(from..to).unwrap_or_default().iter().map(|(w, _)| *w).collect::<Vec<_>>().join(" ");
+    starts.iter().copied().zip(ends).map(line).collect()
+}
+
+/// `text`, or as much of it as `room` holds with `…` at its end.
+fn cut_to(text: &str, room: f64, wide: &dyn Fn(&str) -> f64) -> String {
+    if wide(text) <= room {
+        return text.to_string();
+    }
+    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    let shorter = ends.iter().rev().map(|i| format!("{}…", text.get(..*i).unwrap_or_default().trim_end()));
+    shorter.into_iter().find(|t| wide(t) <= room).unwrap_or_else(|| "…".to_string())
 }
 
 /// The image each logo of `layout` shows, by the item's index: the one it names, or the project's when it has no drawing of
@@ -215,24 +339,31 @@ fn logos(doc: &Document, layout: &TitleBlockLayout) -> BTreeMap<usize, Image> {
     layout.items.iter().enumerate().filter_map(|(i, item)| Some((i, shown(item)?.clone()))).collect()
 }
 
-/// The project's logo.
+/// The project's logo, or the company's ([`crate::images::logo`]).
 pub fn project_logo(doc: &Document) -> Option<&Image> {
-    doc.images().get(&doc.settings().logo?)
+    doc.images().get(&crate::images::logo(doc)?.image)
 }
 
-/// `block` with its captions in `lang`, when it is the built-in one: those of a block a person made are their words.
+/// `block` with the captions that are the fields' own, in `lang`. A typed one is a person's words.
 fn captioned(mut block: FrameBlock, lang: Language) -> FrameBlock {
-    if !block.builtin || lang == Language::English {
-        return block;
-    }
-    for item in &mut std::sync::Arc::make_mut(&mut block.layout).items {
-        if let BlockItem::Field { label: Some(label), bind, .. } = item {
-            // `Size` over a wire is another word than `Size` of the sheet.
-            let english = if *bind == Binding::Print(PrintField::Sheet) { "Sheet size" } else { label.as_str() };
-            *label = lang.say(english).to_string();
+    let own = |i: &BlockItem| matches!(i, BlockItem::Field { own_caption: true, .. });
+    if block.layout.items.iter().any(own) {
+        for item in &mut std::sync::Arc::make_mut(&mut block.layout).items {
+            if let BlockItem::Field { label, own_caption: own_caption @ true, bind, .. } = item {
+                (*label, *own_caption) = (Some(caption(bind, lang)), false);
+            }
         }
     }
     block
+}
+
+/// The caption of field `b` in `lang`.
+pub fn caption(b: &Binding, lang: Language) -> String {
+    match (b, lang) {
+        // `Size` over a wire is another word than `Size` of the sheet.
+        (Binding::Print(PrintField::Sheet), l) if l != Language::English => l.say("Sheet size").to_string(),
+        _ => lang.say(&crate::title_blocks::bind::caption(b)).to_string(),
+    }
 }
 
 impl FrameInput {
@@ -254,39 +385,40 @@ impl FrameInput {
     }
 
     /// This input on another sheet than its page has, `page` giving the frame: with the block that is drawn there, in `look`. A block a person made
-    /// that is too wide for that sheet gives way to the built-in one.
+    /// that is too wide for that sheet gives way to that of the frame `sheet`.
     #[must_use]
     pub fn on_sheet(mut self, doc: &Document, page: PageId, look: &dyn Look, sheet: SheetSpec) -> FrameInput {
         let id = ecad_model::document::sheet::title_block_style(doc, page);
         let wide = ecad_model::document::sheet::frame_width(&sheet, &self.draw.margins);
         let mut block = look.title_block(doc, &id, &sheet, &self.draw.margins, &self.text);
-        if !block.builtin && block.layout.size.0 > wide {
+        if block.layout.size.0 > wide {
             let own = ecad_model::StyleRef::Builtin("sheet".to_string());
             block = look.title_block(doc, &own, &sheet, &self.draw.margins, &self.text);
-            self.draw.block = ecad_model::objects::styles::frame::BlockAt::BottomFull;
         }
-        self.with_block(doc, block, sheet)
+        self.sheet = sheet;
+        self.with_block(doc, block, look)
     }
 
     /// This input as it is in frame style `id`, drawn as `draw` on `sheet`: with that frame's title block, in `look`.
     #[must_use]
     pub fn in_frame(mut self, doc: &Document, id: &ecad_model::StyleRef, draw: FrameDraw, sheet: SheetSpec, look: &dyn Look) -> FrameInput {
-        let block = look.title_block(doc, id, &sheet, &draw.margins, &self.text);
-        self.draw = draw;
-        self.with_block(doc, block, sheet)
+        let mut block = look.title_block(doc, id, &sheet, &draw.margins, &self.text);
+        // The weights of `draw`, which may be of a frame being changed.
+        (block.border, block.inner) = (draw.border, draw.inner);
+        (self.draw, self.sheet) = (draw, sheet);
+        self.with_block(doc, block, look)
     }
 
-    /// This input with `block` on `sheet`, and what its fields read.
-    fn with_block(mut self, doc: &Document, block: FrameBlock, sheet: SheetSpec) -> FrameInput {
+    /// This input with `block`, and what its fields read.
+    fn with_block(mut self, doc: &Document, block: FrameBlock, look: &dyn Look) -> FrameInput {
         self.block = captioned(block, Language::of(doc));
         (self.project, self.newest) = crate::title_blocks::bind::read(doc, &self.block.layout);
         self.logos = logos(doc, &self.block.layout);
-        self.sheet = sheet;
-        self
+        self.folded_texts(doc, look)
     }
 
     /// The keep-out strip at the bottom of the frame, mm: the block's height
-    /// (the built-in's 40 mm), never more than the frame's height. As
+    /// (that of the base's for one with no size), never more than the frame's height. As
     /// `ecad_model::document::sheet::keep_out`.
     pub fn keep_out(&self) -> f64 {
         let h = self.block.layout.height().unwrap_or_else(ecad_model::document::sheet::title_block_height);
@@ -317,7 +449,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         // The frame style choice, and any frame or text style record (the frame's
         // look and its texts' styles).
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == ecad_model::document::sheet::FRAME_STYLE_KEY => true,
-        // The built-in title block's rows and columns.
+        // The rows and columns of a title block that have their size there.
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
             if crate::defaults::pages::TITLE_BLOCK_ENTRIES.iter().any(|e| e.key == key.raw) =>
         {

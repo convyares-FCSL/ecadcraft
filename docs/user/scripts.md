@@ -875,7 +875,8 @@ The columns of each:
 - `images {}`, `addimage {"path": "logo.png"}`, `renameimage`, `replaceimage`, `removeimage`, `cleanupimages`.
 - `placeimage {"image": "Logo", "at": [60, 40], "width": 40}` puts one on a page; `modifyplacedimage` and `deleteplacedimage` change and remove it.
   `deviceimages` links images to a device.
-- `projectlogo {"image": "Logo"}` sets the project's logo, and `projectlogo {}` takes it away.
+- `projectlogo {"image": "Logo"}` sets the project's logo, and `projectlogo {}` takes it away. `black` names the one for a print in Black, and
+  `"layer": "standard"` sets the company's.
 - `underlay {"path": "C:/Drawings/Machine.dxf"}` puts a background drawing on the page shown. `page` names another; `at` (where its bottom-left corner
   goes, in mm) and `scale` (`0.1` is 1:10) place it. An agent gives the DXF's text as `dxf`.
 - `modifyunderlay {"page": "<id>", "at": [30, 60], "scale": 0.5}` moves it or draws it at another scale, `deleteunderlay {"page": "<id>"}` takes it off,
