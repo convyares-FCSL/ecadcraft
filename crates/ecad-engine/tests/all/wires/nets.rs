@@ -718,7 +718,7 @@ fn the_views_take_a_continuation_rename_to_its_cables() {
         let doc = p.ledger.document().clone();
         p.views_mut().finish(&doc, &all, pending);
         let kept = p.reports().cable_row(cable).cloned();
-        let fresh = p.derived().detached().reports(&doc).cable_row(cable).cloned();
+        let fresh = p.derived().detached().reports(&doc).rows.cable_row(cable).cloned();
         (kept, fresh)
     });
     assert_eq!(kept.as_ref().map(|r| r.cores), Some(2), "F5: two cores are wires, the third is on its lines: {kept:?}");

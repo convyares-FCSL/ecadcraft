@@ -19,7 +19,7 @@ use ecad_electrical::commands::input::Said;
 use ecad_electrical::commands::request::{Reply, Request};
 use ecad_electrical::defaults::print::{PrintColour, mono_of};
 use ecad_electrical::pages::frames::AsOf;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::{CableId, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -180,7 +180,7 @@ pub struct Job {
     images: PictureFiles,
     fan: BTreeSet<CableId>,
     tolerance: f64,
-    reports: Option<ReportModels>,
+    reports: Option<ReportPages>,
     options: Options,
     sending: Sending,
 }

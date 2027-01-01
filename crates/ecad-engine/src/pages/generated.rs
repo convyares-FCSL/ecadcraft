@@ -16,7 +16,7 @@ use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::generated::*;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::look::TextDraw;
 use {crate::styles::draw::DrawStyles, ecad_model::look::TextKind};
 
@@ -174,7 +174,7 @@ pub fn missing_mark(doc: &Document, lo: Pt, hi: Pt, k: f64, draw: TextDraw) -> V
 /// millimetres, sheet origin at x = `x0`), and its lines.
 #[allow(clippy::too_many_arguments)]
 fn content(
-    doc: &Document, page: PageId, kind: GenKind, input: &FrameInput, i: usize, x0: f64, reports: Option<&ReportModels>, _total: usize,
+    doc: &Document, page: PageId, kind: GenKind, input: &FrameInput, i: usize, x0: f64, reports: Option<&ReportPages>, _total: usize,
     laid: &mut Option<std::sync::Arc<Laid>>,
 ) -> (Vec<Part>, Vec<Line>) {
     let (l, b, r, t) = area(input);
@@ -196,7 +196,7 @@ fn content(
     // The I/O test sheet as ruled tables per slot, the node overview as tiles.
     if matches!(kind, GenKind::IoTest | GenKind::PlcNodes) {
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
-        let plc = reports.map(|o| &o.plc);
+        let plc = reports.map(|o| &o.rows.plc);
         match kind {
             GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, reports, &mut d, &draws, input.unit, a, i),
             _ => crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i),
@@ -380,26 +380,26 @@ fn ruled_row(doc: &Document, d: &mut Draw, l: f64, y: f64, widths: &[f64], row: 
 /// Every frame and content part of `page`: one sheet for an ordinary page, every sheet of a
 /// generated one side by side (what Print Book and PDF cut into sheets). `input` is the page's
 /// frame input with Total already counting sheets.
-pub fn page_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize) -> Vec<Part> {
+pub fn page_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportPages>, total: usize) -> Vec<Part> {
     sheets_parts(doc, page, input, reports, total, None).0
 }
 
 /// The frame and content parts of sheet `sheet` (0-based, clamped to the last) of `page`, drawn
 /// at the origin: what the page window shows. An ordinary page has one sheet.
-pub(crate) fn sheet_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize, sheet: usize) -> Vec<Part> {
+pub(crate) fn sheet_parts(doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportPages>, total: usize, sheet: usize) -> Vec<Part> {
     sheets_parts(doc, page, input, reports, total, Some(sheet)).0
 }
 
 /// The lines of sheet `sheet` of report page `page` that have a row in the list it is made from, where the page window shows
 /// them. An ordinary page and a cover have none.
-pub fn lines(doc: &Document, page: PageId, reports: Option<&ReportModels>, sheet: usize) -> Vec<Line> {
+pub fn lines(doc: &Document, page: PageId, reports: Option<&ReportPages>, sheet: usize) -> Vec<Line> {
     let (input, total) = input_of(doc, page, reports);
     sheets_parts(doc, page, &input, reports, total, Some(sheet)).1
 }
 
 /// [`page_parts`] for every sheet side by side (`only` `None`), or [`sheet_parts`] for one.
 fn sheets_parts(
-    doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportModels>, total: usize, only: Option<usize>,
+    doc: &Document, page: PageId, input: &FrameInput, reports: Option<&ReportPages>, total: usize, only: Option<usize>,
 ) -> (Vec<Part>, Vec<Line>) {
     let Some(kind) = kind_of(doc, page) else { return (crate::pages::frame::parts(input), Vec::new()) };
     let n = sheets_of(doc, page, reports);
@@ -448,7 +448,7 @@ fn sheets_parts(
 }
 
 /// The frame input of `page` with Total counting sheets, and that total.
-pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> (FrameInput, usize) {
+pub fn input_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> (FrameInput, usize) {
     let total = book_sheets_of(doc, reports);
     (input_in(doc, page, Book::of(doc), total), total)
 }
@@ -461,7 +461,7 @@ fn input_in(doc: &Document, page: PageId, book: &Book, total: usize) -> FrameInp
 }
 
 /// [`parts_as_of`] for one of many pages of `book`, which has `total` sheets: neither is worked out again for each.
-pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
+pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: usize, reports: Option<&ReportPages>, when: AsOf) -> Vec<Part> {
     let input = input_in(doc, page, book, total).as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
 }
@@ -470,13 +470,13 @@ pub(crate) fn printed_parts(doc: &Document, page: PageId, book: &Book, total: us
 /// `reports` (the project's kept models, or [`ecad_electrical::views::Views::report_models`] for a state
 /// it does not keep).
 /// Without them those pages are drawn empty, one sheet each.
-pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Vec<Part> {
+pub fn parts_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> Vec<Part> {
     parts_as_of(doc, page, reports, AsOf::default())
 }
 
 /// [`parts_of`] as of `when`: the Rev box, the cover and the watermark say when the drawing has changed since the newest
 /// issue, and the foot which day it is.
-pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf) -> Vec<Part> {
+pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportPages>, when: AsOf) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
     let input = input.as_of(doc, page, when);
     page_parts(doc, page, &input, reports, total)
@@ -484,7 +484,7 @@ pub fn parts_as_of(doc: &Document, page: PageId, reports: Option<&ReportModels>,
 
 /// [`parts_as_of`] for sheet `sheet` only, at the origin ([`sheet_parts`]): the page as the
 /// page window shows it.
-pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportModels>, when: AsOf, sheet: usize) -> Vec<Part> {
+pub(crate) fn shown_parts(doc: &Document, page: PageId, reports: Option<&ReportPages>, when: AsOf, sheet: usize) -> Vec<Part> {
     let (input, total) = input_of(doc, page, reports);
     let input = input.as_of(doc, page, when);
     sheet_parts(doc, page, &input, reports, total, sheet)

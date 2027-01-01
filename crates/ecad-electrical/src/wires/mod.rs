@@ -36,6 +36,7 @@
 //!
 //! This module reads the document and plans ops; it commits nothing itself.
 
+pub(crate) mod beside_labels;
 pub mod by_hand;
 pub mod commands;
 pub mod cut_words;
@@ -52,7 +53,7 @@ pub mod incoming;
 pub mod joining;
 pub mod kept_number;
 pub mod label_grid;
-pub(crate) mod label_places;
+mod label_places;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;

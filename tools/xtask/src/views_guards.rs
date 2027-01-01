@@ -8,8 +8,8 @@
 //! may `Views` itself (ecad-electrical's `views/`); every own-module file that does, outside `Views`
 //! and the view notes, is listed with its reason ([`OWN_BUILDS`]). Working views out from scratch
 //! (`.detached(`, …) happens only in the files [`FRESH_BUILDS`] lists, and the bench's probes
-//! ([`PROBES`]) time full rebuilds on purpose. The lists have no counts: a listed file that no
-//! longer does it fails until it is removed.
+//! ([`PROBES`]) time full rebuilds on purpose. What else builds a view directly is in
+//! [`DIRECT_BUILDS`]. The lists have no counts: a listed file that no longer does it fails until it is removed.
 //!
 //! In ecad-electrical and ecad-simulation, no match over `Effect`/`EffectKind` ends in a wildcard arm, so a new effect
 //! kind needs a decision in every view's note, and no view note routes a property key by its prefix
@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 /// The view types whose `::build(` is counted.
-const VIEW_TYPES: &[&str] = &["ReportModels", "Checks", "RefIndex", "connectors::Index", "Uses", "Plc", "Strips", "StripPages"];
+const VIEW_TYPES: &[&str] = &["ReportModels", "ReportPages", "Checks", "RefIndex", "connectors::Index", "Uses", "Plc", "Strips", "StripPages"];
 
 /// The modules where a view may build itself or its parts,
 /// and `Views`. A path ending in `/` is a folder.
@@ -31,6 +31,7 @@ const OWN_SLOTS: &[&str] = &[
     "crates/ecad-electrical/src/connectors/view.rs",
     "crates/ecad-electrical/src/devices/view.rs",
     "crates/ecad-electrical/src/pages/frame_view.rs",
+    "crates/ecad-electrical/src/pages/laid_out.rs",
     "crates/ecad-electrical/src/pages/tree_view.rs",
     "crates/ecad-electrical/src/pages/view.rs",
     "crates/ecad-electrical/src/properties/view.rs",
@@ -52,7 +53,14 @@ const OWN_SLOTS: &[&str] = &[
 const PROBES: &[(&str, &str)] = &[
     ("tools/ecad-bench/src/views.rs", "times each view's full rebuild"),
     ("tools/ecad-bench/src/plc.rs", "times the PLC model's full rebuild"),
+    ("tools/ecad-bench/src/reports.rs", "times the report models' first show"),
     ("tools/ecad-bench/src/strips.rs", "times the strip model's and the strip pages' full rebuild"),
+];
+
+/// Every other file outside `Views` and the views' own modules with a direct build, and why.
+const DIRECT_BUILDS: &[(&str, &str)] = &[
+    ("crates/ecad-engine/src/warm.rs", "the report models built off the window's thread, which `Views` then takes in"),
+    ("crates/ecad-engine/src/panel/draw.rs", "the Item numbers on a panel page drawn for a caller with no kept models"),
 ];
 
 /// The calls that work out views of a state from scratch, outside `Views` (`.detached(`,
@@ -74,7 +82,8 @@ const FRESH_BUILDS: &[(&str, &str)] = &[
 /// view rebuilding itself or its parts, or a verify pass against a rebuild.
 const OWN_BUILDS: &[(&str, &str)] = &[
     ("crates/ecad-electrical/src/checks/mod.rs", "the whole list from scratch, for a state that is not kept: the PLC model its rows are made from"),
-    ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips and strip pages on first show"),
+    ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips on first show"),
+    ("crates/ecad-electrical/src/pages/laid_out.rs", "the report models with their sheets, built together on first show"),
     ("crates/ecad-electrical/src/references/devices/index.rs", "RefIndex::verify compares the kept index with a rebuild"),
 ];
 
@@ -274,7 +283,7 @@ fn listed(table: &[(&str, &str)], found: Vec<(String, Vec<String>)>, what: &str,
 /// The guard's problem, if any.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
-    let mut found = Vec::new();
+    let mut found: Vec<(String, Vec<String>)> = Vec::new();
     let mut fresh_found: Vec<(String, Vec<String>)> = Vec::new();
     let (mut own_found, mut wild_found, mut prefix_found) = (Vec::new(), Vec::new(), Vec::new());
     for (_, class, dir, _) in super::classed_packages(meta)? {
@@ -305,7 +314,10 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
             if PROBES.iter().any(|(p, _)| *p == rel) {
                 continue;
             }
-            found.extend(places(&rel, &text));
+            let direct = places(&rel, &text);
+            if !direct.is_empty() {
+                found.push((rel.clone(), direct));
+            }
             let f = fresh(&rel, &text);
             if !f.is_empty() {
                 fresh_found.push((rel, f));
@@ -313,10 +325,8 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         }
     }
     let mut out = Vec::new();
-    if !found.is_empty() {
-        out.push(format!("views: {} direct builds of a derived view outside Views; read the view through the project's Views", found.len()));
-        out.extend(found.into_iter().map(|f| format!("    {f}")));
-    }
+    let what = "direct builds of a derived view outside Views";
+    out.extend(listed(DIRECT_BUILDS, found, what, "read the view through the project's Views"));
     let what = "from-scratch view calls (`.detached(`, `.report_models(`, `Detached::build(`)";
     out.extend(listed(FRESH_BUILDS, fresh_found, what, "read the kept view, or add the file to FRESH_BUILDS with its reason"));
     let fix = "rebuild only the view itself, or verify; else add it to OWN_BUILDS with its reason";

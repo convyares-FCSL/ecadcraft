@@ -140,7 +140,7 @@ fn the_list_goes_on_its_page_as_it_is_grouped() {
     let d = doc(&mut h);
     let id = d.pages()[&made].kind.report().unwrap();
     assert_ne!(id, PURCHASE_LIST, "the ready-made report stays as it came");
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     assert_eq!(rows(&o.listed(&d, id).unwrap().file_table(), &["Supplier", "Qty"]), [["Shop A", "2"], ["Shop B", "1"]]);
     draw(&mut h, made);
     picture(&h, &deltas, "purchase-list-page.png");
@@ -154,8 +154,6 @@ fn the_list_goes_on_its_page_as_it_is_grouped() {
     click(&mut h, PUSH);
     click(&mut h, GO);
     let d = doc(&mut h);
-    let l = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)
-        .listed(&d, d.pages()[&made].kind.report().unwrap())
-        .unwrap();
+    let l = ecad_electrical::reports::kept::ReportModels::build(&d).listed(&d, d.pages()[&made].kind.report().unwrap()).unwrap();
     assert_eq!(rows(&l.file_table(), &["Manufacturer", "Qty"]), [["Generic", "3"]], "the same page, updated");
 }

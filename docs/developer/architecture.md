@@ -176,7 +176,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | `ecad-library` | Core | The reader and checker of a library's source folder, and the `.ecadlib` file |
 | `ecad-iso` | Core | The ISO library in the program: a library file made of `library/iso` while the program is built |
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
-| `ecad-electrical` | Core | The electrical rules, one folder per feature, in [ten parts](../design/electrical-modules.md#what-was-decided-since-ten-parts-not-six), and the generic command declarations |
+| `ecad-electrical` | Core | The electrical rules, one folder per feature, in [ten parts](../design/electrical-modules.md#the-ten-parts), and the generic command declarations |
 | `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |
 | `ecad-plc-link` | Core | Talking to a PLC by name: what a way to a PLC must offer, approved addresses, typed values, and the session that writes and reads |
 | `ecad-drawing-style` | Core | The look of a page: built-in title blocks and frames, text styles, fonts and text widths (`FontLook`), `REGISTRY` |

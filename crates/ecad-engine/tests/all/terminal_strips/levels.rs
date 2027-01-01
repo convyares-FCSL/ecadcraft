@@ -29,7 +29,7 @@ use {ecad_electrical::reports::Group, ecad_electrical::reports::kept::ReportMode
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
     h.checks_as_built("strips");
@@ -605,7 +605,7 @@ fn same_as_built_levels(h: &mut H) {
 fn same_as_built_with(h: &mut H, wires: bool) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert!(kept.strips == built.strips, "strips differ from a rebuild");
     h.checks_as_built("strips");

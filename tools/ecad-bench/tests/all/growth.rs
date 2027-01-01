@@ -174,7 +174,7 @@ fn a_wire_redraws_its_own_page_alone_with_a_minimum_size_set() {
 #[test]
 fn an_edit_does_no_report_work() {
     let mut b = Bench::new(SMALL);
-    let built = b.read(|p| p.last_reports().map(|o| o.build_id));
+    let built = b.read(|p| p.last_reports().map(|o| o.rows.build_id));
     assert!(built.is_some());
     let (device, line) = b.drawn();
     for (command, params) in [
@@ -185,7 +185,7 @@ fn an_edit_does_no_report_work() {
         ("redo", json!({})),
     ] {
         b.call(command, params, true);
-        let (now, current) = b.read(|p| (p.last_reports().map(|o| o.build_id), p.derived().reports_current()));
+        let (now, current) = b.read(|p| (p.last_reports().map(|o| o.rows.build_id), p.derived().reports_current()));
         assert_eq!(now, built, "{command} worked the reports out");
         assert!(!current, "{command}: they are behind, for whoever reads them next");
     }

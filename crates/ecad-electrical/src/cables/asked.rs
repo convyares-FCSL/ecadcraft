@@ -14,7 +14,7 @@ use crate::cables::cores::OfferSource;
 use crate::cables::layout::Part;
 use crate::cables::slash::{Crossing, Crossings};
 use crate::error::CmdError;
-use crate::numbering::words::plural;
+use crate::phrases::plural;
 use crate::styles::cable;
 
 pub use crate::cables::commands::asked::{Wrong, wrong};

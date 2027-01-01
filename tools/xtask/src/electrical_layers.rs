@@ -1,6 +1,5 @@
 //! What stands on what inside `ecad-electrical`: ten parts ([`Part`], [`PLACES`]). A file uses its own part and
-//! those before it, never one after it (`docs/design/electrical-modules.md`). Uses of a later part that are still there are the
-//! list [`ALLOWED`], pairs of files; it only gets shorter.
+//! those before it, never one after it (`docs/design/electrical-modules.md`).
 //!
 //! Textual, like the other guards: it reads the module files from `lib.rs` on, with comments, texts and `#[cfg(test)]` code left
 //! out, and takes each `use` and each path to where the thing is defined, through `pub use` too. A `pub use` by itself is a door
@@ -20,10 +19,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use serde_json::Value;
-
-use allowed::{ALLOWED, ALLOWED_PAIRS};
-
-mod allowed;
 
 /// The crate this check is for.
 const CRATE: &str = "ecad-electrical";
@@ -70,7 +65,6 @@ const PLACES: &[(Part, &[&str])] = &[
             "hover.rs",
             "lib.rs",
             "lists/sheet.rs",
-            "numbering/words.rs",
             "phrases.rs",
             "reports/quantity.rs",
             "reports/table.rs",
@@ -102,7 +96,6 @@ const PLACES: &[(Part, &[&str])] = &[
             "reports/typed.rs",
             "styles",
             "symbols",
-            "terminal_strips/definition.rs",
             "terminal_strips/terminal_blocks.rs",
             "wires/supplies.rs",
         ],
@@ -205,6 +198,8 @@ const PLACES: &[(Part, &[&str])] = &[
             "references",
             "symbols/offers.rs",
             "symbols/proposals.rs",
+            "terminal_strips/jumper_bars.rs",
+            "terminal_strips/level_ticks.rs",
             "title_blocks/reach.rs",
             "views/inputs.rs",
             "wires",
@@ -237,6 +232,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "checks",
             "circuits/rows.rs",
             "panel/checks.rs",
+            "panel/from_3d/rows.rs",
             "plc/checks.rs",
             "releases",
             "required_fields",
@@ -267,6 +263,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "pages/commands",
             "panel/commands",
             "panel/from_3d/link.rs",
+            "panel/from_3d/step.rs",
             "plc/commands",
             "properties",
             "references/commands",
@@ -286,7 +283,7 @@ const PLACES: &[(Part, &[&str])] = &[
     ),
 ];
 
-/// The uses of a later part in `ecad-electrical` that are not on the list, and what is wrong with the table and the list.
+/// The uses of a later part in `ecad-electrical`, and what is wrong with the table.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let packages = meta["packages"].as_array().ok_or("cargo metadata: no packages")?;
     let Some(package) = packages.iter().find(|p| p["name"].as_str() == Some(CRATE)) else { return Ok(Vec::new()) };
@@ -300,15 +297,13 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         let rel = path.strip_prefix(&src).unwrap_or(&path).to_string_lossy().replace('\\', "/");
         files.insert(rel, text);
     }
-    Ok(problems(&files, PLACES, ALLOWED, ALLOWED_PAIRS))
+    Ok(problems(&files, PLACES))
 }
 
-/// The problems of the crate whose sources are `files` (path under `src/`, text), with the table `places` and the list `allowed`,
-/// which is to be `pairs` long.
-fn problems(files: &BTreeMap<String, String>, places: &[(Part, &[&str])], allowed: &[(&str, &[&str])], pairs: usize) -> Vec<String> {
+/// The problems of the crate whose sources are `files` (path under `src/`, text), with the table `places`.
+fn problems(files: &BTreeMap<String, String>, places: &[(Part, &[&str])]) -> Vec<String> {
     let at = |rel: &str| format!("crates/{CRATE}/src/{rel}");
-    let table = "PLACES in tools/xtask/src/electrical_parts.rs";
-    let list = "ALLOWED in tools/xtask/src/electrical_parts/allowed.rs";
+    let table = "PLACES in tools/xtask/src/electrical_layers.rs";
     let mut out = Vec::new();
     let parts: HashMap<&str, Part> = places.iter().flat_map(|(part, of)| of.iter().map(|p| (*p, *part))).collect();
     for place in parts.keys().collect::<BTreeSet<_>>() {
@@ -326,15 +321,9 @@ fn problems(files: &BTreeMap<String, String>, places: &[(Part, &[&str])], allowe
             None => out.push(format!("{}: has no part; give it or its folder one in {table}", at(module.file))),
         }
     }
-    let listed: Vec<(&str, &str)> = allowed.iter().flat_map(|(from, to)| to.iter().map(|t| (*from, *t))).collect();
-    let mut needed = HashSet::new();
     for ((from, to), found) in &read.uses() {
         let (Some(own), Some(theirs)) = (part_of.get(from), part_of.get(to)) else { continue };
         if theirs <= own {
-            continue;
-        }
-        if listed.contains(&(*from, *to)) {
-            needed.insert((*from, *to));
             continue;
         }
         let names = found.names.iter().copied().collect::<Vec<_>>().join(", ");
@@ -343,19 +332,6 @@ fn problems(files: &BTreeMap<String, String>, places: &[(Part, &[&str])], allowe
             at(from),
             found.line,
         ));
-    }
-    let mut seen = HashSet::new();
-    for pair in &listed {
-        if !seen.insert(pair) {
-            out.push(format!("{} -> {}: twice in the list ({list}); take one out", pair.0, pair.1));
-        } else if !needed.contains(pair) {
-            out.push(format!("{} -> {}: in the list ({list}) but no longer needed; take it out", pair.0, pair.1));
-        }
-    }
-    if listed.len() > pairs {
-        out.push(format!("the list ({list}) has {} pairs of files and may have {pairs}: it gets shorter, not longer", listed.len()));
-    } else if listed.len() < pairs {
-        out.push(format!("the list ({list}) has {} pairs of files; write that number in ALLOWED_PAIRS, which says {pairs}", listed.len()));
     }
     out
 }
@@ -864,9 +840,9 @@ mod tests {
         files.map(|(file, text)| (file.to_string(), text.to_string())).into()
     }
 
-    /// What the check says of that crate, with nothing on the list.
+    /// What the check says of that crate.
     fn said(wires: &str) -> Vec<String> {
-        problems(&sources(&format!("pub mod commands;\npub fn join() {{}}\n{wires}")), PARTS, &[], 0)
+        problems(&sources(&format!("pub mod commands;\npub fn join() {{}}\n{wires}")), PARTS)
     }
 
     #[test]
@@ -926,35 +902,17 @@ mod tests {
         let mut files = sources("pub mod commands;\npub fn join() {}\n");
         files.insert("lib.rs".into(), "pub mod checks;\npub mod plates;\npub mod said;\npub mod wires;\n".into());
         files.insert("plates.rs".into(), "pub struct Plate;\n".into());
-        let found = problems(&files, PARTS, &[], 0);
+        let found = problems(&files, PARTS);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("crates/ecad-electrical/src/plates.rs: has no part"), "{found:?}");
         let with = [PARTS, &[(Part::Lists, &["plates.rs", "panel"])]].concat();
-        let found = problems(&files, &with, &[], 0);
+        let found = problems(&files, &with);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("crates/ecad-electrical/src/panel: in the table of parts"), "{found:?}");
     }
 
     #[test]
-    fn the_list_allows_what_it_names_and_only_gets_shorter() {
-        let files = sources("pub mod commands;\npub fn join() { crate::checks::Row; }\n");
-        let row: (&str, &[&str]) = ("wires/mod.rs", &["checks/mod.rs"]);
-        assert_eq!(problems(&files, PARTS, &[row], 1), Vec::<String>::new());
-        for (allowed, pairs, says) in [
-            // An entry nobody needs, one that is there twice, a list longer than its number, and one that got shorter.
-            (vec![row, ("wires/mod.rs", &["checks/kept.rs"][..])], 2, "wires/mod.rs -> checks/kept.rs: in the list"),
-            (vec![row, row], 2, "wires/mod.rs -> checks/mod.rs: twice in the list"),
-            (vec![row], 0, "it gets shorter, not longer"),
-            (vec![row], 2, "write that number in ALLOWED_PAIRS"),
-        ] {
-            let found = problems(&files, PARTS, &allowed, pairs);
-            assert_eq!(found.len(), 1, "{found:?}");
-            assert!(found[0].contains(says), "{found:?}");
-        }
-    }
-
-    #[test]
-    fn ecad_electrical_uses_no_later_part_but_those_on_the_list() {
+    fn ecad_electrical_uses_no_later_part() {
         assert_eq!(violations(&crate::metadata().unwrap()).unwrap(), Vec::<String>::new());
     }
 }

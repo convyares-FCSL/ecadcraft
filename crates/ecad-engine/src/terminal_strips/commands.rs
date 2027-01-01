@@ -13,8 +13,9 @@
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::symbols::catalogue::definition_for;
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};
-use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, definition_for, land_level, level_symbol, on_the_wire, plan_fence};
+use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, land_level, level_symbol, on_the_wire, plan_fence};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, DeviceId, Op, PageId, Placement, Pt, RouteId, Style, WireId};
 use schemars::JsonSchema;

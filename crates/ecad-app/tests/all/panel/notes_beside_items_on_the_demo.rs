@@ -27,7 +27,7 @@ fn item_of(v: &Value) -> PanelItemId {
 
 fn parts(h: &mut H, page: PageId) -> Vec<PanelPart> {
     let d = doc(h);
-    let kept = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let kept = ecad_electrical::reports::kept::ReportModels::build(&d);
     ecad_engine::panel::draw::parts_on_page(
         &d,
         page,

@@ -22,7 +22,7 @@ use crate::terminal_strips::terminal_blocks as tt;
 use crate::terminal_strips::{self, connection_point_words};
 use crate::wires::placing::OnRoute;
 
-pub use crate::terminal_strips::definition::definition_for;
+use crate::symbols::catalogue::definition_for;
 
 /// Most wires one Place Terminals line lands on.
 pub const MAX_FENCE: usize = 200;

@@ -124,6 +124,26 @@ pub fn embedded(doc: &Document, s: &Starter) -> Option<DefinitionId> {
         .map(|(id, _)| *id)
 }
 
+/// The definition ID of starter `s` in `doc`, embedding it in `ops` when it is not yet there.
+///
+/// # Errors
+/// The starter's definition could not be built.
+pub fn definition_for(doc: &Document, ids: &mut ecad_model::IdAllocator, s: &Starter, ops: &mut Vec<Op>) -> Result<DefinitionId, crate::CmdError> {
+    if let Some(d) = embedded(doc, s) {
+        return Ok(d);
+    }
+    let made = ops.iter().find_map(|o| {
+        let Op::EmbedDefinition { id, definition } = o else { return None };
+        of_definition(definition).is_some_and(|x| x.key == s.key).then_some(*id)
+    });
+    if let Some(d) = made {
+        return Ok(d);
+    }
+    let d: DefinitionId = ids.fresh();
+    ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
+    Ok(d)
+}
+
 /// The kind of a stored definition: its starter's, except that a connector half embedded before
 /// Is the exclusive head it was then.
 /// A project symbol: an edited starter keeps its starter's kind; any

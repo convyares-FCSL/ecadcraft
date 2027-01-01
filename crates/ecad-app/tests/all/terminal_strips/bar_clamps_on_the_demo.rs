@@ -241,15 +241,15 @@ pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec
     ok(h, &format!(r#"newpage {{"generated":"terminal_blocks","style":"table","strip":"{}"}}"#, s.hex()));
     let page = *doc(h).page_order().last().unwrap();
     let d = doc(h);
-    let kept = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let kept = ecad_electrical::pages::laid_out::ReportPages::build(&d);
     let column = |t: &ecad_electrical::reports::Table, name: &str, label: &str| -> Vec<String> {
         let at = |n: &str| t.headers.iter().position(|h| *h == n).unwrap_or_else(|| panic!("{n}"));
         let (c, l) = (at(name), at(label));
         t.rows.iter().filter(|r| ["1", "2", "3", "4"].contains(&r[l].text.as_str())).map(|r| r[c].text.clone()).collect()
     };
-    let mut out = vec![("the report", column(&kept.terminal_block_table(Some(s)).0, "Jumper bars, bridges", "Terminal"))];
-    let mut plan = kept.terminal_block_plan_csv(None);
-    let tag = kept.strips.get(s).unwrap().tag.clone();
+    let mut out = vec![("the report", column(&kept.rows.terminal_block_table(Some(s)).0, "Jumper bars, bridges", "Terminal"))];
+    let mut plan = kept.rows.terminal_block_plan_csv(None);
+    let tag = kept.rows.strips.get(s).unwrap().tag.clone();
     plan.rows.retain(|r| r[0].text == tag);
     out.push(("the CSV", column(&plan, csv, "Terminal")));
     let laid = ecad_electrical::pages::generated::Laid::of(&d, page, ecad_model::GenKind::TerminalBlocks, Some(&kept));

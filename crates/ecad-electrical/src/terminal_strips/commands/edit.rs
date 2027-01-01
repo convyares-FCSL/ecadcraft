@@ -835,7 +835,7 @@ impl Generic for Stripnew {
         }
         let starter = crate::symbols::catalogue::starter(tt::feedthrough().starter_key(Some(1)));
         let mut ops = Vec::new();
-        let def = super::terminal_strips::definition_for(cx.doc, cx.ids, starter, &mut ops)?;
+        let def = crate::symbols::catalogue::definition_for(cx.doc, cx.ids, starter, &mut ops)?;
         let given = cx.tag_high.given(cx.ledger, typed, &crate::devices::prefix_for(cx.doc, starter))?;
         let mut device = crate::devices::with_given(tt::new_block_device(starter, def), &given)?;
         if let ecad_model::DeviceType::TerminalStrip(s) = &mut device.device_type {

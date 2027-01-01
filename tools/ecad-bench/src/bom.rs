@@ -84,7 +84,7 @@ pub(crate) fn measure(s: &mut Session, project: &ProjectHandle, devices: &[Devic
     out.bomart_ms = median(&mut v);
     run(s, "openpage", json!({"page": bom_page.hex()}))?;
     out.sheets = project
-        .read(s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), bom_page, Some(p.reports())))
+        .read(s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), bom_page, Some(p.reports_with_pages())))
         .map_err(|e| e.to_string())?;
     let mut v = Vec::new();
     for i in 0..runs {

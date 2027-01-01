@@ -484,7 +484,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
                         .also(Fill::name(About::PanelItem(a), "")),
                 ),
                 // One before the other in 3D: seen from the front they overlap, and nothing meets.
-                _ if crate::panel::from_3d::rows::clear_in_depth(&f.place, &g.place) => {}
+                _ if crate::panel::from_3d::pictures::clear_in_depth(&f.place, &g.place) => {}
                 _ => row(
                     Kind::FootprintOverlap,
                     here,

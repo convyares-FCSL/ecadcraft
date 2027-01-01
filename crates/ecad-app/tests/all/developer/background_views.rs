@@ -90,7 +90,7 @@ fn the_parts_list_says_running_once_and_then_keeps_its_rows_until_the_next_are_t
     assert!(!building(&t));
     let shown = |t: &mut App| t.dialogs.reports.as_ref().unwrap().models_shown();
     let first = shown(&mut t);
-    assert_eq!(first, project(&mut t, |p| p.last_reports().map(|o| o.build_id)), "the rows of the models as they are");
+    assert_eq!(first, project(&mut t, |p| p.last_reports().map(|o| o.rows.build_id)), "the rows of the models as they are");
     ok(&mut t, r#"place {"at":[100,0],"rotation":90}"#);
     t.refresh_reports();
     assert!(!building(&t), "the last rows stay while the next are worked out");
@@ -124,11 +124,11 @@ fn a_list_behind_the_project(t: &mut App, ctx: &egui::Context) -> (ecad_model::P
     t.show_page(drawn).unwrap();
     project(t, |p| p.reports().build_id);
     frame(t, ctx);
-    (drawn, list, project(t, |p| p.last_reports().map(|o| o.build_id)))
+    (drawn, list, project(t, |p| p.last_reports().map(|o| o.rows.build_id)))
 }
 
 fn built(t: &mut App) -> Option<u64> {
-    project(t, |p| p.last_reports().map(|o| o.build_id))
+    project(t, |p| p.last_reports().map(|o| o.rows.build_id))
 }
 
 #[test]

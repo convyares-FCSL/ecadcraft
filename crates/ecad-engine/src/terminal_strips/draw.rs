@@ -26,6 +26,7 @@ use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::LineOf;
 use ecad_electrical::pages::generated::{Goes, LAYER, MISSING, continued};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_electrical::terminal_strips::pages::*;
@@ -236,13 +237,13 @@ struct Draws {
 
 /// The content of sheet `i` of graphic `connection_points` page `page` (paper millimetres, sheet origin at
 /// `x0`) and its lines: its strip's columns that fall on this sheet. O(rows of that strip + what it draws).
-pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize, x0: f64, o: &ReportModels) -> (Vec<Part>, Vec<Line>) {
+pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize, x0: f64, o: &ReportPages) -> (Vec<Part>, Vec<Line>) {
     let (l, b, r, t) = ecad_electrical::pages::generated::area(input);
     let mut pen = Pen { k: unit_scale(input.unit), x0, out: Vec::new(), lines: Vec::new() };
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
-    let g = o.strip_pages.geometry;
+    let g = o.sheets.strips.geometry;
     let heading = draw(TextKind::TableHeading);
     let lk = Draws {
         tag: TextDraw { mm: heading.mm * g.tag_scale, ..heading },
@@ -279,7 +280,7 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
                 x_first: l + g.tagbox + TAG_GAP_MM,
                 shows: shows_of(doc, page),
             };
-            draw_strip(doc, &mut pen, s, j, avail, &g, &frame, &lk, o);
+            draw_strip(doc, &mut pen, s, j, avail, &g, &frame, &lk, &o.rows);
         }
     }
     (pen.out, pen.lines)

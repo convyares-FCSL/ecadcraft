@@ -289,8 +289,9 @@ fn a_terminal_of_a_plan_opens_its_strip_at_that_terminal() {
                 assert_eq!(h.state().shell.state.tab(), Tab::Strips);
                 let t = h.state_mut();
                 let p = t.project().unwrap().clone();
-                let strips =
-                    p.read(&mut t.cad.session, |p, _| p.last_reports().unwrap().strips.sorted().into_iter().cloned().collect::<Vec<_>>()).unwrap();
+                let strips = p
+                    .read(&mut t.cad.session, |p, _| p.last_reports().unwrap().rows.strips.sorted().into_iter().cloned().collect::<Vec<_>>())
+                    .unwrap();
                 let view = &t.dialogs.reports.as_ref().unwrap().connection_points;
                 let key = view.table.selection.cursor().unwrap();
                 let shown = view.source.row(key).unwrap();

@@ -5,7 +5,7 @@ use crate::common::run_undrawn as run;
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 use ecad_electrical::checks::{Check, Kind};
-use ecad_electrical::pages::printed_texts::{self, Of, Printed};
+use ecad_electrical::pages::printed_texts::{self, Of, TextBox};
 use ecad_model::{Document, PageId, Pt};
 use serde_json::{Value, json};
 
@@ -42,7 +42,7 @@ fn read(h: &mut H) -> u64 {
     .unwrap()
 }
 
-fn texts(d: &Document, page: PageId) -> Vec<Printed> {
+fn texts(d: &Document, page: PageId) -> Vec<TextBox> {
     printed_texts::on_page(d, page, &ecad_engine::styles::draw::LOOK)
 }
 
@@ -64,7 +64,7 @@ fn every_text_on_the_demos_pages_stands_clear() {
     let (_tmp, mut h, _) = demo("text-over-none");
     assert_eq!(said(&rows(&mut h)), Vec::<String>::new());
     let d = doc(&mut h);
-    let of_rep = |t: &Printed| match t.of {
+    let of_rep = |t: &TextBox| match t.of {
         Of::BoxLabel(rep) | Of::Symbol(rep, _) | Of::Part(rep, _) | Of::Wire(rep, ..) => Some(rep),
         Of::Drafted(..) | Of::Cable(..) => None,
     };
@@ -82,12 +82,12 @@ fn every_text_on_the_demos_pages_stands_clear() {
             }
         }
         for (rep, _) in d.representations_on(*page) {
-            let lines: Vec<&Printed> = on.iter().filter(|t| matches!(t.of, Of::Part(r, _) if r == rep)).collect();
+            let lines: Vec<&TextBox> = on.iter().filter(|t| matches!(t.of, Of::Part(r, _) if r == rep)).collect();
             if !ecad_electrical::references::devices::classify::shows_contact_table(&d, rep) || lines.is_empty() {
                 continue;
             }
             tables += 1;
-            let edge = |f: fn(f64, f64) -> f64, of: fn(&Printed) -> f64| lines.iter().map(|t| of(t)).reduce(f).unwrap();
+            let edge = |f: fn(f64, f64) -> f64, of: fn(&TextBox) -> f64| lines.iter().map(|t| of(t)).reduce(f).unwrap();
             let (x0, y0) = (edge(f64::min, |t| t.bx.0.x), edge(f64::min, |t| t.bx.0.y));
             let (x1, y1) = (edge(f64::max, |t| t.bx.1.x), edge(f64::max, |t| t.bx.1.y));
             // The demo's wires run straight up or across.
@@ -105,7 +105,7 @@ fn text_over_text_a_wire_and_an_arrow_are_rows_with_a_jump() {
     let (_tmp, mut h, _) = demo("text-over");
     let page = show(&mut h, 2);
     let place = texts(&doc(&mut h), page).into_iter().find(|t| matches!(t.of, Of::Part(..)) && t.text.contains('/')).unwrap();
-    let middle = |t: &Printed| Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0);
+    let middle = |t: &TextBox| Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0);
     note(&mut h, middle(&place), "XX");
     let found = rows(&mut h);
     assert_eq!(found.len(), 1, "two texts over each other are one row: {:?}", said(&found));

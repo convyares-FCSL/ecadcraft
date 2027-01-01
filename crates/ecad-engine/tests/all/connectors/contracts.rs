@@ -519,10 +519,8 @@ fn half_row_groups_are_kept_not_regrouped() {
     assert_eq!(count(&mut h), n);
     let g1 = h.cfg(|p| p.reports().half_groupings.load(std::sync::atomic::Ordering::Relaxed));
     assert_eq!(g0, g1, "an unrelated edit and the counts group no half rows");
-    let rebuilt = h.p(|p| {
-        ecad_electrical::reports::kept::ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)
-            .bom_count(ecad_electrical::reports::Group::Location)
-    });
+    let rebuilt =
+        h.p(|p| ecad_electrical::reports::kept::ReportModels::build(p.ledger.document()).bom_count(ecad_electrical::reports::Group::Location));
     assert_eq!(count(&mut h), rebuilt);
 }
 
@@ -796,7 +794,7 @@ fn rows_have(h: &mut H, kind: &str, fix: bool) {
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "kept BOM differs from a rebuild");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "kept BOM by part differs from a rebuild");

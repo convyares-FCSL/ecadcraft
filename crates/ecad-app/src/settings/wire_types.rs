@@ -976,7 +976,7 @@ impl App {
         let serial = self.seen.project_serial;
         let _ = p.read(&mut self.cad.session, |p, _| {
             view.refresh((serial, p.change_count()), p.ledger.document());
-            view.refresh_cut(serial, p.ledger.document(), p.last_reports());
+            view.refresh_cut(serial, p.ledger.document(), p.last_reports().map(|o| &o.rows));
         });
         if let Some(to) = self.shell.state.table_export.take() {
             use ecad_widgets::table::export::Export;

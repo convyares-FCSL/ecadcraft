@@ -321,7 +321,7 @@ pub(crate) fn place_half(
         let (device, new_tag) = ecad_electrical::devices::commands::place::connector_target(doc, side, device.as_deref(), tag.as_deref())?;
         let style = plain_style(p);
         let mut ops = Vec::new();
-        let def = ecad_electrical::terminal_strips::commands::terminal_strips::definition_for(doc, &mut p.ids, starter, &mut ops)?;
+        let def = ecad_electrical::symbols::catalogue::definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let taken = BTreeSet::new();
         let pin_starter = cn::is_pin_starter(starter);
         let names: Vec<String> = match (device, pin_starter) {

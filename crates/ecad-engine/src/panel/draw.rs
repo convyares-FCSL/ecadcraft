@@ -1354,7 +1354,7 @@ impl<'a> BomRefs<'a> {
         let refs = match kept {
             _ if !shown.shows_bom_refs() => std::collections::BTreeMap::new(),
             Some(k) => k.bom_refs(doc),
-            None => ecad_electrical::reports::kept::ReportModels::build_with(doc, &crate::styles::draw::LOOK).bom_refs(doc),
+            None => ecad_electrical::reports::kept::ReportModels::build(doc).bom_refs(doc),
         };
         BomRefs { shown, refs }
     }

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_app::settings::{Section, lines};
 use ecad_canvas::doc::Drawing;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_engine::HandleMap;
 use ecad_model::{CableId, Document, PageId};
 use egui_kittest::kittest::Queryable;
@@ -51,7 +51,7 @@ const NOT_IN_THE_DEMO: &[&str] = &["front.cover.logo_width", "strippage.jumper_b
 
 /// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {
-    let reports = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportPages::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let fans: BTreeSet<CableId> = d.cables().keys().copied().collect();
     let page = |p: &PageId| {

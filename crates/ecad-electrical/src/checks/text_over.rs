@@ -16,7 +16,7 @@
 
 use super::places::{NetNames, conductor_sentence};
 use super::*;
-use crate::pages::printed_texts::{self, Of, Printed};
+use crate::pages::printed_texts::{self, Of, TextBox};
 use crate::wires::label_grid::{Bbox, Grid, grown};
 
 /// How far a text reaches into another, or over a line, before it is a row, millimetres.
@@ -98,7 +98,7 @@ fn one_block(a: Of, b: Of) -> bool {
 }
 
 /// Every text and what it is over, with where they meet; two texts once.
-fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt)> {
+fn pairs(texts: &[TextBox], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt)> {
     let mut boxes: Grid<usize> = Grid::default();
     texts.iter().enumerate().for_each(|(i, t)| boxes.insert(t.bx, i));
     let mut near: Grid<usize> = Grid::default();
@@ -127,7 +127,7 @@ fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt
 }
 
 /// The texts over a symbol that is not their own device's, and those past the frame.
-fn on_symbols_or_past_the_frame(doc: &Document, page: PageId, texts: &[Printed], touch: f64) -> Vec<(usize, Under, Pt)> {
+fn on_symbols_or_past_the_frame(doc: &Document, page: PageId, texts: &[TextBox], touch: f64) -> Vec<(usize, Under, Pt)> {
     let device = |rep: ecad_model::RepresentationId| match doc.representations().get(&rep).map(|r| r.subject) {
         Some(Subject::Device(c)) => Some(c),
         _ => None,
@@ -221,7 +221,7 @@ fn object_of(doc: &Document, of: Of) -> (Object, String) {
 }
 
 /// The row of text `i`, over `under`.
-fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[Printed], i: usize, under: &[(Under, Pt)]) -> Option<Check> {
+fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[TextBox], i: usize, under: &[(Under, Pt)]) -> Option<Check> {
     let t = texts.get(i)?;
     let (object, which) = object_of(doc, t.of);
     let name = |u: &Under| match u {

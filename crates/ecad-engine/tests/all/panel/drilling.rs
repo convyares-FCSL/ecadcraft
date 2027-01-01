@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use ecad_canvas::doc::{EntityKind, HAlign};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::panel::labels::apart;
-use ecad_electrical::reports::kept::ReportModels;
 use ecad_engine::export::{pdf, printbook};
 use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
 use ecad_engine::panel::views::Views;
@@ -183,7 +183,7 @@ fn printed(pdf: &[u8]) -> (Vec<((f64, f64), (f64, f64))>, (f64, f64)) {
 pub(super) fn page_printed(t: &mut Panel, page: ecad_model::PageId) -> (Vec<((f64, f64), (f64, f64))>, (f64, f64)) {
     let doc = t.h.doc();
     let tol = t.h.p(|p| p.tolerance);
-    let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportPages::build(&doc);
     let (d, sheets) = printbook::build(&doc, &[page], &BTreeSet::new(), tol, Some(&reports)).unwrap();
     let drawn = Rc::new(pdf::Drawn::new(d, sheets.clone()));
     let look = pdf::Look { mono: true, lineweights: true, grey_pictures: false, compress: false };

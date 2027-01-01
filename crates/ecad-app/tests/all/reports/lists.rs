@@ -4,6 +4,7 @@
 
 use crate::common::{hex_id as id, try_run as run};
 use ecad_electrical::pages::generated::{Laid, TRow};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::{DeviceId, GenKind, PageId};
 use serde_json::{Value, json};
 
@@ -22,7 +23,7 @@ fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>) {
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
-        let l = Laid::of(p.ledger.document(), page, kind, Some(p.reports()));
+        let l = Laid::of(p.ledger.document(), page, kind, Some(p.reports_with_pages()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()
@@ -151,7 +152,7 @@ fn the_fuses_of_a_place_are_numbered_in_the_order_listed() {
     let cells: Vec<Vec<String>> = rows.into_iter().map(|r| r.cells).collect();
     assert_eq!(cells, [["1", "-F32", "Load F32"], ["2", "-F31", "Load F31"]]);
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportPages::build(&d);
     let (_, exported) = ecad_electrical::releases::release::page_table(&d, p, &o).unwrap();
     assert_eq!(exported.rows.iter().map(|r| r.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(), cells);
 }
@@ -334,8 +335,8 @@ fn the_contents_continue_on_a_second_sheet_when_the_book_outgrows_one() {
     let (printed, laid_on, rows) = p
         .read(&mut t.cad.session, |p, _| {
             let d = p.ledger.document();
-            let l = Laid::of(d, c, GenKind::Contents, Some(p.reports()));
-            (ecad_electrical::pages::generated::sheets_of(d, c, Some(p.reports())), l.sheets.len(), l.rows.len())
+            let l = Laid::of(d, c, GenKind::Contents, Some(p.reports_with_pages()));
+            (ecad_electrical::pages::generated::sheets_of(d, c, Some(p.reports_with_pages())), l.sheets.len(), l.rows.len())
         })
         .unwrap();
     assert!(printed >= 2, "{rows} lines at {per} a sheet print on {printed} sheet(s)");

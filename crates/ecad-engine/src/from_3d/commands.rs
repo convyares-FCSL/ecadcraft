@@ -298,7 +298,7 @@ impl Command for Panelfrom3d {
             }
             // The ids taken are given back when the step is refused.
             let mut ids = p.ids.clone();
-            let done = step(p.ledger.document(), &mut ids, p.id, e, &file, &answers, Some(p.reports()))?;
+            let done = step(p.ledger.document(), &mut ids, p.id, e, &file, &answers, Some(p.reports_with_pages()))?;
             let changed = !done.ops.is_empty();
             let lost = keep(p, done.views);
             if changed {

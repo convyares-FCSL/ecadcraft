@@ -63,9 +63,6 @@ On the sheet, Lists, Panel, Book, Checks and Commands. `PLACES` gives each folde
   defines the thing, through `pub use` too. The failure names the line, the thing and both parts. Move the thing to a file of its own part, or
   the code that uses it up.
 - **A file with no part,** and a line of the table for a file or folder that is gone.
-- **More of what is still there.** `ALLOWED` (`electrical_layers/allowed.rs`) lists the pairs of files where the first still uses a later
-  part, and `ALLOWED_PAIRS` says how many. A pair nobody needs any more fails until it is taken out, and the number goes down with it. A longer
-  list fails.
 
 A `pub use` alone is a door and no use: whoever goes through it uses the file behind it.
 

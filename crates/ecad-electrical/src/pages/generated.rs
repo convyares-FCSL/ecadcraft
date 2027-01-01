@@ -30,7 +30,7 @@ use ecad_model::document::book::{self, Book};
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::{DeviceId, Document, Op, PageId, Pt};
 
-use crate::reports::kept::ReportModels;
+use crate::pages::laid_out::ReportPages;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{bridge, on_clamp};
 
@@ -122,20 +122,20 @@ pub fn strip_of(doc: &Document, page: PageId) -> Option<ecad_model::DeviceId> {
 }
 
 /// The strips a `connection_points` page shows, in tag order.
-fn strips_shown<'o>(doc: &Document, page: PageId, o: &'o ReportModels) -> Vec<&'o crate::terminal_strips::strip_model::StripData> {
+fn strips_shown<'o>(doc: &Document, page: PageId, o: &'o ReportPages) -> Vec<&'o crate::terminal_strips::strip_model::StripData> {
     match strip_of(doc, page) {
-        Some(c) => o.strips.get(c).into_iter().collect(),
-        None => o.sorted_strips(),
+        Some(c) => o.rows.strips.get(c).into_iter().collect(),
+        None => o.rows.sorted_strips(),
     }
 }
 
 /// How many sheets a terminal plan needs: each strip starts a sheet, its heading repeated on
 /// each sheet it runs onto (O(strips)).
-fn terminal_block_sheets(doc: &Document, page: PageId, o: &ReportModels) -> usize {
+fn terminal_block_sheets(doc: &Document, page: PageId, o: &ReportPages) -> usize {
     // Kept per strip and in total: no walk of the rows.
     match strip_of(doc, page) {
-        Some(c) => o.strips.get(c).map_or(1, |s| s.sheets(rows_per_sheet(doc, page))),
-        None => o.strips.sheets(rows_per_sheet(doc, page)),
+        Some(c) => o.rows.strips.get(c).map_or(1, |s| s.sheets(rows_per_sheet(doc, page))),
+        None => o.rows.strips.sheets(rows_per_sheet(doc, page)),
     }
 }
 
@@ -216,7 +216,7 @@ fn is_table(doc: &Document, page: PageId, kind: GenKind) -> bool {
 }
 
 /// How many sheets `page` prints on.
-pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> usize {
+pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> usize {
     let per = rows_per_sheet(doc, page);
     let kind = kind_of(doc, page);
     // A table narrower than on A3 has lines of its own.
@@ -235,12 +235,13 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         }
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         Some(GenKind::IoTest) => {
-            return reports
-                .map_or(1, |o| crate::plc::testsheet::pack(&o.plc, &o.test_sheet.groups(doc, &o.plc, narrow(doc, page)), per).len().max(1));
+            return reports.map_or(1, |o| {
+                crate::plc::testsheet::pack(&o.rows.plc, &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)), per).len().max(1)
+            });
         }
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),
         // Nodes packed on sheets, from the kept slot counts.
-        Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.plc)),
+        Some(GenKind::PlcNodes) => return reports.map_or(1, |o| crate::plc::sheets::node_sheets(doc, page, &o.rows.plc)),
         Some(GenKind::Report) => return Laid::shared(doc, page, GenKind::Report, reports).sheets.len().max(1),
     };
     rows.div_ceil(per).max(1)
@@ -266,14 +267,14 @@ pub fn sheet_number(number: &str, i: usize) -> String {
 }
 
 /// The numbers of every sheet of `page` (one for an ordinary page), its shown number first.
-pub fn sheet_numbers(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> Vec<String> {
+pub fn sheet_numbers(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportPages>) -> Vec<String> {
     let n = book.number(doc, page);
     (0..sheets_of(doc, page, reports)).map(|i| sheet_number(&n, i)).collect()
 }
 
 /// The page whose continuation sheet (2nd or later) is numbered `number`, and that sheet's index:
 /// continuation numbers count as taken. O(generated pages × their sheets).
-pub fn continuation_of(doc: &Document, book: &Book, number: &str, reports: Option<&ReportModels>) -> Option<(PageId, usize)> {
+pub fn continuation_of(doc: &Document, book: &Book, number: &str, reports: Option<&ReportPages>) -> Option<(PageId, usize)> {
     book.order.iter().filter(|p| kind_of(doc, **p).is_some()).find_map(|p| {
         let n = book.number(doc, *p);
         (1..sheets_of(doc, *p, reports)).find(|i| sheet_number(&n, *i).eq_ignore_ascii_case(number.trim())).map(|i| (*p, i))
@@ -290,7 +291,7 @@ pub(crate) fn continuation_taken(doc: &Document, number: &str, page: PageId, i: 
 /// The Checks rows of continuation sheets that took another page's number: a
 /// table grew, so the book still prints and the two sheets share the number until the user
 /// renumbers. Each row is on the other page. O(pages + generated pages × their sheets).
-pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>) -> Vec<crate::checks::Check> {
+pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportPages>) -> Vec<crate::checks::Check> {
     use crate::checks::{Check, Fix, Kind, Object};
     let book = Book::of(doc);
     let mut by_number: std::collections::HashMap<String, PageId> = std::collections::HashMap::new();
@@ -334,7 +335,7 @@ pub(crate) fn continuation_checks(doc: &Document, reports: Option<&ReportModels>
 }
 
 /// How many sheets the whole book has (Total).
-pub fn book_sheets_of(doc: &Document, reports: Option<&ReportModels>) -> usize {
+pub fn book_sheets_of(doc: &Document, reports: Option<&ReportPages>) -> usize {
     let extra: usize = doc.pages().iter().filter(|(_, p)| !p.kind.is_drawn()).map(|(id, _)| sheets_of(doc, *id, reports).saturating_sub(1)).sum();
     doc.page_order().len() + extra
 }
@@ -432,7 +433,7 @@ impl Marks {
 }
 
 /// What a generated page shows: (columns with A3 widths, rows).
-fn table(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -> (Vec<(String, f64)>, Vec<TRow>) {
+fn table(doc: &Document, kind: GenKind, reports: Option<&ReportPages>) -> (Vec<(String, f64)>, Vec<TRow>) {
     if kind == GenKind::Revisions {
         return revision_list(doc);
     }
@@ -525,7 +526,7 @@ fn wrap_list(text: &str, per: usize) -> Vec<String> {
     out
 }
 
-fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportModels>) -> (Vec<Col>, Vec<TRow>) {
+fn table_static(doc: &Document, kind: GenKind, reports: Option<&ReportPages>) -> (Vec<Col>, Vec<TRow>) {
     let row = |cells: Vec<String>| TRow { cells, ..TRow::default() };
     let lang = Language::of(doc);
     match kind {
@@ -702,10 +703,10 @@ fn report_lines(drawn: &crate::reports::kept::Drawn, row: usize, cells: Vec<Stri
 }
 
 /// The columns and rows of report page `page`: its rows, on more lines where a text is long, under the report's headings.
-fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, f64)>, Vec<TRow>) {
+fn report_rows(doc: &Document, page: PageId, o: &ReportPages) -> (Vec<(String, f64)>, Vec<TRow>) {
     let lang = Language::of(doc);
     let said = |text: &str| TRow { cells: vec![lang.say(text).to_string()], marks: Marks { spans: Some(0), ..Marks::default() }, ..TRow::default() };
-    let Some(l) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.listed(doc, id)) else {
+    let Some(l) = doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.rows.listed(doc, id)) else {
         return (vec![(String::new(), A3_AREA)], vec![said("The report this page shows is no longer in the project.")]);
     };
     let drawn = &l.drawn;
@@ -768,9 +769,9 @@ fn report_rows(doc: &Document, page: PageId, o: &ReportModels) -> (Vec<(String, 
 
 /// What report page `page` covers, in one line for under its title: `+CP1 and all in it. Size is 0.75. 64 of 212 wires`.
 /// `None` for a page of another kind.
-pub fn covers(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Option<String> {
+pub fn covers(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> Option<String> {
     let lang = Language::of(doc);
-    let l = reports?.listed(doc, doc.pages().get(&page)?.kind.report()?)?;
+    let l = reports?.rows.listed(doc, doc.pages().get(&page)?.kind.report()?)?;
     Some(l.covers.iter().map(|s| lang.said(s)).collect::<Vec<_>>().join(". "))
 }
 
@@ -818,7 +819,7 @@ fn name_carried_cables(lang: Language, rows: &mut [TRow], sheets: &[(usize, usiz
 
 /// The terminal plan's rows of `page`: per strip a heading, then one line per position and
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
-fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportModels) -> Vec<TRow> {
+fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportPages) -> Vec<TRow> {
     let style = doc.settings().reference_style();
     let lang = Language::of(doc);
     let mut rows = Vec::new();
@@ -1042,15 +1043,15 @@ pub struct Laid {
 impl Laid {
     /// [`Laid::of`], for a report page kept until the reports are worked out again: a long list is counted for the book's
     /// total and drawn sheet by sheet.
-    pub fn shared(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportModels>) -> std::sync::Arc<Laid> {
+    pub fn shared(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportPages>) -> std::sync::Arc<Laid> {
         let make = || Laid::of(doc, page, kind, reports);
         match reports.filter(|_| kind == GenKind::Report) {
-            Some(o) => o.laid_page(page, make),
+            Some(o) => o.sheets.page(page, make),
             None => std::sync::Arc::new(make()),
         }
     }
 
-    pub fn of(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportModels>) -> Laid {
+    pub fn of(doc: &Document, page: PageId, kind: GenKind, reports: Option<&ReportPages>) -> Laid {
         let (mut cols, mut rows) = table(doc, kind, reports);
         if kind == GenKind::TerminalBlocks
             && let Some(o) = reports
@@ -1093,18 +1094,18 @@ impl Laid {
 }
 
 /// The report `page` shows, worked out.
-fn listed_on(doc: &Document, page: PageId, o: &ReportModels) -> Option<std::sync::Arc<crate::reports::kept::Listed>> {
-    doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.listed(doc, id))
+fn listed_on(doc: &Document, page: PageId, o: &ReportPages) -> Option<std::sync::Arc<crate::reports::kept::Listed>> {
+    doc.pages().get(&page).and_then(|p| p.kind.report()).and_then(|id| o.rows.listed(doc, id))
 }
 
 /// Whether each heading of the report `page` shows starts a sheet.
-fn report_new_sheets(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> bool {
+fn report_new_sheets(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> bool {
     reports.and_then(|o| listed_on(doc, page, o)).is_some_and(|l| l.new_sheets)
 }
 
 /// The sheet of `page` that point `at` of its side-by-side layout lies on (0-based, clamped to
 /// its sheets) and the point on that sheet drawn alone at the origin.
-pub fn sheet_at(doc: &Document, page: PageId, reports: Option<&ReportModels>, at: Pt) -> (usize, Pt) {
+pub fn sheet_at(doc: &Document, page: PageId, reports: Option<&ReportPages>, at: Pt) -> (usize, Pt) {
     let n = sheets_of(doc, page, reports);
     let spec = ecad_model::document::sheet::sheet_of(doc, page);
     let step = (f64::from(spec.width) + SHEET_GAP) * unit_scale(doc.settings().length_unit);
@@ -1125,7 +1126,7 @@ pub fn sheet_window(doc: &Document, page: PageId) -> (Pt, Pt) {
 
 /// The sheet windows of `page` in model coordinates: (bottom-left, top-right) per sheet, side by
 /// side as Print Book lays them.
-pub fn sheet_windows_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -> Vec<(Pt, Pt)> {
+pub fn sheet_windows_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) -> Vec<(Pt, Pt)> {
     let spec = ecad_model::document::sheet::sheet_of(doc, page);
     let k = unit_scale(doc.settings().length_unit);
     let (w, h) = (f64::from(spec.width), f64::from(spec.height));
@@ -1138,12 +1139,12 @@ pub fn sheet_windows_of(doc: &Document, page: PageId, reports: Option<&ReportMod
 }
 
 /// How many generated values in `pages` are `?` (Print Book's warning line).
-pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&ReportModels>) -> usize {
+pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&ReportPages>) -> usize {
     pages
         .iter()
         .map(|p| match kind_of(doc, *p) {
             Some(GenKind::Report) => {
-                let listed = doc.pages().get(p).and_then(|p| p.kind.report()).and_then(|id| reports?.listed(doc, id));
+                let listed = doc.pages().get(p).and_then(|p| p.kind.report()).and_then(|id| reports?.rows.listed(doc, id));
                 listed.map_or(0, |l| l.table.flagged())
             }
             _ => 0,
@@ -1153,7 +1154,7 @@ pub fn flagged(doc: &Document, pages: &BTreeSet<PageId>, reports: Option<&Report
 
 /// How many sheets contents page `page` prints on at `per` rows a sheet: a line for every page of the book, its own
 /// lines included (worked out in a few passes, as its own sheets add lines); another contents page counts as one.
-fn contents_sheets(doc: &Document, page: PageId, reports: Option<&ReportModels>, per: usize) -> usize {
+fn contents_sheets(doc: &Document, page: PageId, reports: Option<&ReportPages>, per: usize) -> usize {
     let others: usize = doc
         .page_order()
         .iter()

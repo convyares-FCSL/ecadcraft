@@ -126,7 +126,7 @@ pub(crate) fn view(t: &mut App) -> Option<LabelsView> {
         let footprint = ecad_electrical::panel::footprint_of(doc, device).map(|f| Labelled::Footprint(f.rep));
         let of = footprint.or_else(|| ecad_electrical::panel::busbar_place(doc, device).map(|(i, _)| Labelled::Item(i)))?;
         // As last brought up to date, and brought up to date after this frame while it is shown.
-        let refs = p.last_reports().unwrap_or_else(|| p.reports()).bom_refs(doc);
+        let refs = p.last_reports().map_or_else(|| p.reports(), |o| &o.rows).bom_refs(doc);
         let label = |shows| shown.panel_labels.shown(LabelKey { of, shows });
         let number = refs.get(&Owner::Device(device)).cloned();
         Some(LabelsView {

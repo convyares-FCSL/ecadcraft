@@ -75,7 +75,7 @@ fn ends(h: &mut H, d: DeviceId) -> Option<(DeviceId, DeviceId)> {
 }
 
 fn same_as_built(h: &mut H) {
-    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
     assert_eq!(kept.bom_with(Group::Part, false), built.bom_with(Group::Part, false));
 }
 

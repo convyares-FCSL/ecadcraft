@@ -5,7 +5,7 @@ use crate::common::run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::pages::generated::{Laid, sheets_of};
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::{Group, wire_types};
 use ecad_model::objects::report::NOT_APPLICABLE;
 use ecad_model::{Document, GenKind, PageId, StyleRef};
@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
-fn reports(d: &Document) -> ReportModels {
-    ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK)
+fn reports(d: &Document) -> ReportPages {
+    ReportPages::build(d)
 }
 
 fn page(h: &mut H, word: &str) -> PageId {
@@ -37,7 +37,7 @@ fn buy(h: &mut H, allowance: f64) -> usize {
     let d = doc(h);
     let o = reports(&d);
     let mut used: BTreeMap<(StyleRef, String), BTreeSet<String>> = BTreeMap::new();
-    for w in o.wires().iter().filter(|w| w.busbar.is_none() && d.cables_of(w.conductor).is_empty()) {
+    for w in o.rows.wires().iter().filter(|w| w.busbar.is_none() && d.cables_of(w.conductor).is_empty()) {
         let (id, _) = w.wire_type.as_ref().expect("a wire type");
         used.entry((id.clone(), w.cross_section.clone().unwrap())).or_default().insert(w.colour.clone().unwrap());
     }
@@ -68,7 +68,9 @@ fn the_wire_list_has_every_wire_once_device_by_device() {
     let missing = |due: bool| if due { String::new() } else { NOT_APPLICABLE.to_string() };
     assert_eq!(
         numbers(first.iter().map(|r| r["Wire number"].clone()).collect()),
-        numbers(o.wires().iter().filter(|w| w.busbar.is_none()).map(|w| w.wire_number.clone().unwrap_or_else(|| missing(w.takes_number))).collect()),
+        numbers(
+            o.rows.wires().iter().filter(|w| w.busbar.is_none()).map(|w| w.wire_number.clone().unwrap_or_else(|| missing(w.takes_number))).collect()
+        ),
     );
     // The wires that start at one device stand together.
     let mut devices: Vec<&str> = first.iter().map(|r| r["From"].rsplit_once(':').map_or(r["From"].as_str(), |x| x.0)).collect();
@@ -110,11 +112,11 @@ fn a_length_shows_only_once_it_is_known() {
 fn bom_and_types(d: &Document) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
     let o = reports(d);
     let mut bom = BTreeMap::new();
-    for r in o.bom(Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref().is_some_and(|p| p.starts_with("WIRE-"))) {
+    for r in o.rows.bom(Group::Part).into_iter().filter(|r| r.manufacturer_part_no.as_deref().is_some_and(|p| p.starts_with("WIRE-"))) {
         *bom.entry(r.manufacturer_part_no.unwrap()).or_default() += r.qty.0;
     }
     let mut types = BTreeMap::new();
-    for r in wire_types::rows(d, o.wires()).into_iter().filter(|r| !r.manufacturer_part_no.is_empty()) {
+    for r in wire_types::rows(d, o.rows.wires()).into_iter().filter(|r| !r.manufacturer_part_no.is_empty()) {
         *types.entry(r.manufacturer_part_no).or_default() += r.estimate.map_or(0, |q| q.0);
     }
     (bom, types)
@@ -154,7 +156,7 @@ fn a_wire_type_with_no_allowance_has_no_estimate() {
     buy(&mut h, 0.0);
     let d = doc(&mut h);
     let o = reports(&d);
-    let types = wire_types::rows(&d, o.wires());
+    let types = wire_types::rows(&d, o.rows.wires());
     assert!(types.iter().any(|r| r.manufacturer_part_no == "WIRE-0") && types.iter().all(|r| r.estimate.is_none()), "{types:?}");
 }
 
@@ -206,7 +208,7 @@ fn a_cabinets_list_and_the_list_between_cabinets_share_no_wire() {
     assert!(d.wires().keys().filter(|w| !d.cables_of(**w).is_empty()).all(|w| crossing.iter().all(|(.., x)| *x != w.hex())), "no core");
     // A page says what it covers, and has a heading for each device.
     let o = reports(&d);
-    let all = o.wires().iter().filter(|w| w.busbar.is_none()).count();
+    let all = o.rows.wires().iter().filter(|w| w.busbar.is_none()).count();
     let covers = ecad_electrical::pages::generated::covers(&d, cabinet, Some(&o)).unwrap();
     assert_eq!(covers, format!("+CP1 and all in it. {} of {all} wires", inside.len()));
     // The title block has the one location a report is of, and none for a list between two.
@@ -241,7 +243,7 @@ fn the_page_its_export_and_the_release_have_the_reports_columns_and_rows() {
     let o = reports(&d);
     let (name, exported) = release::page_table(&d, page, &o).unwrap();
     assert_eq!(name, "Wire list");
-    let released = release::LISTS.iter().find(|s| s.id == "wires").and_then(|s| s.table(&d, &o)).unwrap();
+    let released = release::LISTS.iter().find(|s| s.id == "wires").and_then(|s| s.table(&d, &o.rows)).unwrap();
     assert_eq!(released, exported);
     let shown = Laid::of(&d, page, GenKind::Report, Some(&o));
     assert_eq!(shown.cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["Wire number", "Goes to", "Size"]);
@@ -277,7 +279,7 @@ fn a_page_whose_report_is_gone_says_so() {
 fn wires_between_cabinets_are_offered_once_there_are_any() {
     let offered = |h: &mut H| {
         let d = doc(h);
-        reports(&d).offered(&d).into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+        reports(&d).rows.offered(&d).into_iter().map(|(_, name)| name).collect::<Vec<_>>()
     };
     let (_tmp, mut h) = two_cabinets("offered");
     let two = offered(&mut h);
@@ -301,7 +303,7 @@ fn the_wire_types_of_a_place_count_the_wires_with_both_ends_in_it() {
     let listed = rows(&d, page, GenKind::Report);
     let inside = |w: &&ecad_electrical::reports::WireRow| [&w.from, &w.to].iter().all(|e| e.location.as_deref() == Some("+CP1"));
     let loose = |w: &&ecad_electrical::reports::WireRow| w.busbar.is_none() && d.cables_of(w.conductor).is_empty();
-    let wires = o.wires();
+    let wires = o.rows.wires();
     assert_eq!(count(&listed), wires.iter().copied().filter(loose).filter(inside).count());
     assert!(count(&listed) > 0 && count(&listed) < wires.iter().copied().filter(loose).count());
     let answered = run(&mut h, "wiretypes", json!({"report": "CP1 wire", "limit": 100}));

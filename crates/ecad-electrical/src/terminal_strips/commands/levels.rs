@@ -329,7 +329,7 @@ pub(crate) fn plan_toposition(
     let starter = crate::devices::json::starter("terminal_block_fuse")?;
     let ty = tt::by_key(crate::symbols::StarterKey::TerminalBlockFuse).ok_or(CmdError::refused("no fuse type"))?;
     let mut ops = Vec::new();
-    let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));
     let pos = chooser.choose(doc, ty, Some(1), position)?;
     let pos_label = crate::devices::point_label(&pos)?;

@@ -98,7 +98,7 @@ impl App {
         let (Some(page), Some(p)) = (self.panel.active, self.project.clone()) else { return };
         let table = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            let o = p.derived().reports(doc);
+            let o = p.derived().reports_with_pages(doc);
             release::page_table(doc, page, o).map(|(name, t)| (name, Language::of(doc).table(t)))
         });
         match table {

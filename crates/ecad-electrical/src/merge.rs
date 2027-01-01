@@ -57,7 +57,7 @@ pub fn in_one_place(doc: &Document, ours: &[RepresentationId], theirs: &[Represe
     for x in &all {
         open.retain(|y| y.on == x.on && y.area.x1 > x.area.x0);
         for y in open.iter().filter(|y| y.own != x.own) {
-            if y.area.overlaps(&x.area) && !crate::panel::from_3d::rows::clear_in_depth(&x.f.place, &y.f.place) {
+            if y.area.overlaps(&x.area) && !crate::panel::from_3d::pictures::clear_in_depth(&x.f.place, &y.f.place) {
                 out.push(if x.own { (x.f.rep, y.f.rep) } else { (y.f.rep, x.f.rep) });
             }
         }

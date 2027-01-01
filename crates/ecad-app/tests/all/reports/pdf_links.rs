@@ -1,7 +1,7 @@
 //! The Print Book's PDF on the demo: its bookmarks, its page numbers and its references as links
 //! (docs/user/publish.md, "Bookmarks and links").
 
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_engine::export::printbook;
 use ecad_model::{Document, PageId};
 use serde_json::json;
@@ -13,7 +13,7 @@ use crate::shell::on_the_demo::demo;
 const DATASHEET: &str = "https://maker.example/ct-9a.pdf";
 
 /// The demo with a datasheet on -K01, its first two pages in a folder, and a contents page.
-fn project(tag: &str) -> (Document, ReportModels) {
+fn project(tag: &str) -> (Document, ReportPages) {
     let (_tmp, mut h, _) = demo(tag);
     run(&mut h, "partset", json!({"device": "-K01", "datasheet": DATASHEET}));
     run(&mut h, "newpage", json!({"generated": "contents"}));
@@ -24,12 +24,12 @@ fn project(tag: &str) -> (Document, ReportModels) {
         run(&mut h, "movepage", json!({"page": p.hex(), "folder": folder}));
     }
     let d = doc(&mut h);
-    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportPages::build(&d);
     (d, reports)
 }
 
 /// The PDF of `pages`, a byte a character.
-fn pdf(d: &Document, r: &ReportModels, pages: &[PageId]) -> String {
+fn pdf(d: &Document, r: &ReportPages, pages: &[PageId]) -> String {
     let none = (&Default::default(), &Default::default(), &Default::default());
     let mut p = printbook::print(d, pages, none.0, none.1, none.2, 0.01, Some(r), Default::default(), None, &mut |_, _| true).unwrap();
     p.files.remove(0).3.unwrap().iter().map(|b| char::from(*b)).collect()

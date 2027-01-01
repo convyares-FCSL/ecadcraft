@@ -117,7 +117,7 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
         Some(PageView {
             page,
             at: p.change_count(),
-            built: p.last_reports().map(|o| o.build_id),
+            built: p.last_reports().map(|o| o.rows.build_id),
             kind,
             title: doc.pages().get(&page).map(|x| x.title.to_string()).unwrap_or_default(),
             number: book.number(doc, page),
@@ -147,7 +147,7 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
             front,
             report: (kind == GenKind::Report)
                 .then(|| {
-                    let o = p.last_reports();
+                    let o = p.last_reports().map(|o| &o.rows);
                     let between = o.is_some_and(|o| o.offered(doc).iter().any(|(id, _)| *id == ecad_model::objects::report::BETWEEN_CABINETS));
                     report_choices::read(doc, page, o, between)
                 })
@@ -164,7 +164,7 @@ fn read(t: &mut App, page: PageId) -> Option<PageView> {
 pub fn current(t: &mut App) -> Option<PageView> {
     let page = t.panel.active?;
     let p = t.project.clone()?;
-    let (at, built) = p.read(&mut t.cad.session, |p, _| (p.change_count(), p.last_reports().map(|o| o.build_id))).ok()?;
+    let (at, built) = p.read(&mut t.cad.session, |p, _| (p.change_count(), p.last_reports().map(|o| o.rows.build_id))).ok()?;
     let fresh = t.settings.page_tab.view.as_ref().is_some_and(|v| v.page == page && v.at == at && v.built == built);
     if !fresh {
         t.settings.page_tab.view = read(t, page);

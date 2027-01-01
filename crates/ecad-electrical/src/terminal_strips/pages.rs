@@ -2,7 +2,7 @@
 //! block widths and sheet count, the pages' style and their sheets and titles. What
 //! `crate::strip_page` draws from them is the engine's.
 //!
-//! [`StripPages`] is built with the report models, beside the strips: per strip, its position block widths and its
+//! [`StripPages`] is built beside the rows of the strips ([`crate::pages::laid_out`]): per strip, its position block widths and its
 //! sheet count at the project's sheet.
 //!
 //! A page's own style (`SetProperty(Page P, terminal_block.plan.style)`) is P's own property, which
@@ -16,7 +16,7 @@ use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
 use crate::defaults::strip_pages as entries;
 use crate::language::{Language, Prints};
-use crate::reports::kept::ReportModels;
+use crate::pages::laid_out::ReportPages;
 use crate::terminal_strips::accessories::Acc;
 use crate::terminal_strips::strip_model::{BlockRow, PlanItem, StripData, Strips};
 
@@ -322,19 +322,19 @@ impl StripPages {
 }
 
 /// The column width of `page`'s sheet.
-pub fn page_avail(doc: &Document, page: PageId, o: &ReportModels) -> f64 {
-    o.strip_pages.geometry.available(&ecad_model::document::sheet::sheet_of(doc, page))
+pub fn page_avail(doc: &Document, page: PageId, o: &ReportPages) -> f64 {
+    o.sheets.strips.geometry.available(&ecad_model::document::sheet::sheet_of(doc, page))
 }
 
 /// How many sheets a graphic `connection_points` page needs: each strip from a new sheet, its kept
 /// count (O(strips) with no row walk at the project's sheet).
-pub fn sheets(doc: &Document, page: PageId, o: &ReportModels) -> usize {
-    let sp = &o.strip_pages;
+pub fn sheets(doc: &Document, page: PageId, o: &ReportPages) -> usize {
+    let sp = &o.sheets.strips;
     let avail = page_avail(doc, page, o);
     let n = match crate::pages::generated::strip_of(doc, page) {
         Some(c) => sp.sheets_of(c, avail),
         None if (avail - sp.avail).abs() < 1e-9 => sp.sheets_total,
-        None => o.strips.strips.keys().map(|c| sp.sheets_of(*c, avail)).sum(),
+        None => o.rows.strips.strips.keys().map(|c| sp.sheets_of(*c, avail)).sum(),
     };
     n.max(1)
 }
@@ -342,18 +342,18 @@ pub fn sheets(doc: &Document, page: PageId, o: &ReportModels) -> usize {
 /// What sheet `i` of a graphic page shows: the strip (if any; `Err` when the page's `strip`
 /// names no strip), its sheet within the strip and how many it has.
 #[allow(clippy::result_unit_err)]
-pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportModels, i: usize) -> Result<Option<(&'o StripData, usize, usize)>, ()> {
+pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportPages, i: usize) -> Result<Option<(&'o StripData, usize, usize)>, ()> {
     let avail = page_avail(doc, page, o);
     let shown: Vec<&StripData> = match crate::pages::generated::strip_of(doc, page) {
-        Some(c) => match o.strips.get(c) {
+        Some(c) => match o.rows.strips.get(c) {
             Some(s) => vec![s],
             None => return Err(()),
         },
-        None => o.sorted_strips(),
+        None => o.rows.sorted_strips(),
     };
     let mut left = i;
     for s in shown {
-        let n = o.strip_pages.sheets_of(s.component, avail).max(1);
+        let n = o.sheets.strips.sheets_of(s.component, avail).max(1);
         if left < n {
             return Ok(Some((s, left, n)));
         }
@@ -364,7 +364,7 @@ pub fn sheet_at<'o>(doc: &Document, page: PageId, o: &'o ReportModels, i: usize)
 
 /// A graphic sheet's title: its strip's tag and description and which of the strip's sheets it is,
 /// `-X01 Interface (2/5)`. It stands for the page's own title, as a printed terminal plan is titled by its strip.
-pub fn sheet_title(doc: &Document, page: PageId, o: &ReportModels, i: usize) -> Option<String> {
+pub fn sheet_title(doc: &Document, page: PageId, o: &ReportPages, i: usize) -> Option<String> {
     let (s, j, n) = sheet_at(doc, page, o, i).ok().flatten()?;
     let mut t = s.tag.clone();
     if let Some(d) = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()) {

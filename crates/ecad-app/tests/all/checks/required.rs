@@ -79,8 +79,8 @@ fn bom_headings(h: &mut H) -> (Vec<String>, String, Vec<String>) {
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| {
         let d = p.ledger.document().clone();
-        let o = p.reports();
-        let table = o.bom_table(ecad_electrical::reports::Group::Location);
+        let o = p.reports_with_pages();
+        let table = o.rows.bom_table(ecad_electrical::reports::Group::Location);
         let heads = (0..table.headers.len()).map(|i| table.heading(i).to_string()).collect();
         let csv = ecad_electrical::reports::csv(&table, true).lines().next().unwrap_or_default().to_string();
         let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();

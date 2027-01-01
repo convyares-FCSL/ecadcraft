@@ -8,8 +8,6 @@
 use std::path::Path;
 use std::time::Instant;
 
-use ecad_model::look::FixedWidth;
-
 use crate::measure::median;
 
 /// One view's full-rebuild time.
@@ -37,8 +35,7 @@ fn time<T>(runs: usize, mut f: impl FnMut() -> T) -> f64 {
 pub fn measure(path: &Path, runs: usize) -> Result<Vec<Row>, crate::rich::CorpusError> {
     let o = crate::container::open(path).map_err(crate::rich::CorpusError::Project)?;
     let doc = o.ledger.document();
-    let m = ecad_drawing_style::text::fonts::FontLook(FixedWidth);
-    let models = ecad_electrical::reports::kept::ReportModels::build_with(doc, &m);
+    let models = ecad_electrical::reports::kept::ReportModels::build(doc);
     let strips = models.strips.clone();
     let rows = vec![
         Row { view: "RefsView (references)", ms: time(runs, || ecad_electrical::views::ReferencesView::build(doc)) },
@@ -53,7 +50,7 @@ pub fn measure(path: &Path, runs: usize) -> Result<Vec<Row>, crate::rich::Corpus
                 ecad_electrical::terminal_strips::strip_model::Strips::build(doc, &models, &cx)
             }),
         },
-        Row { view: "Devices/Outputs (all models)", ms: time(runs.min(3), || ecad_electrical::reports::kept::ReportModels::build_with(doc, &m)) },
+        Row { view: "Devices/Outputs (all models)", ms: time(runs.min(3), || ecad_electrical::reports::kept::ReportModels::build(doc)) },
     ];
     Ok(rows)
 }

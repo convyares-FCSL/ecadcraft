@@ -4,7 +4,7 @@
 //! # Semantics
 //! - `ReportModels` keeps one row per device (a component with a tag and no `kind`), per conductor
 //!   and per cable, and the BOM groups. It is built whole
-//!   (`kept::ReportModels::build_with`) when a list or a report page is read, printed or released; an edit does no work on
+//!   (`kept::ReportModels::build`) when a list or a report page is read, printed or released; an edit does no work on
 //!   it ([`crate::views::Views::reports`]). Nothing here is stored or recorded.
 //! - Cable cores are conductors and appear on the wire report with their cable. A terminal device counts once.
 //! - **Wires and cables** are a section of the BOM for the whole project, after the parts: whether one is listed is its

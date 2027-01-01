@@ -639,7 +639,7 @@ fn an_accessory_just_added_has_no_description() {
                 out.push(t.rows[at][t.headers.iter().position(|x| *x == "Description").unwrap()].text.clone());
             }
             let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
-            let l = Laid::of(d, page, ecad_model::GenKind::Report, Some(o));
+            let l = Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports_with_pages()));
             let col = l.cols.iter().position(|(n, _)| n == "Description").unwrap();
             // The page's rows but its headings are the BOM's, in order.
             out.push(l.rows.iter().filter(|r| !r.heading).nth(at).and_then(|r| r.cells.get(col)).cloned().unwrap_or_default());
