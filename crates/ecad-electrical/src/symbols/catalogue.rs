@@ -1,9 +1,10 @@
-//! The starter catalogue: the [`STARTERS`] table, made from the files of the built-in ISO library (`ecad-library`), and its lookups.
+//! The starter catalogue: the [`STARTERS`] table, made from the list of the ISO library (`ecad-iso`), and its lookups.
 
 use super::*;
 use crate::plc::points::Wiring;
-use ecad_library::{ISO, Joins, Symbol};
+use ecad_library::{Joins, contents::About};
 use ecad_model::Join;
+use std::sync::LazyLock;
 
 /// The base of the fixed definition IDs; a symbol's is this and the number in its file.
 const NUMBERED_FROM: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
@@ -34,62 +35,41 @@ const fn kind_of(joins: Joins) -> Kind {
     }
 }
 
-/// The row of symbol `key`, whose file is `from`.
-const fn row(key: StarterKey, from: &'static Symbol) -> Starter {
-    let quiet = match from.unwired {
-        ecad_library::Unwired::None => Quiet::None,
-        ecad_library::Unwired::All => Quiet::All,
-        ecad_library::Unwired::AllBut(keys) => Quiet::AllBut(keys),
+/// The row of symbol `key` as the library lists it. One it does not list has its key for a name, and can't be placed.
+fn row(key: StarterKey, listed: Option<&'static About>) -> Starter {
+    let Some(from) = listed else {
+        let (id, group) = (DefinitionId(0), SymbolFamily::Other);
+        return Starter { key, name: key.word(), aliases: &[], kind: HEAD, id, group, quiet: Quiet::All, poles: &[], version: 0 };
     };
-    // A number has 32 bits, so nothing is lost.
-    let id = DefinitionId(NUMBERED_FROM + from.number as u128);
-    Starter { key, name: from.name, aliases: from.search, kind: kind_of(from.joins), id, group: from.group, quiet, poles: from.poles, from }
+    let quiet = match (from.may_stay_unwired, from.needs_wire.as_slice()) {
+        (_, keys @ [_, ..]) => Quiet::AllBut(keys),
+        (true, []) => Quiet::All,
+        (false, []) => Quiet::None,
+    };
+    Starter {
+        key,
+        name: &from.name,
+        aliases: &from.search,
+        kind: kind_of(from.joins),
+        id: DefinitionId(NUMBERED_FROM + u128::from(from.number)),
+        group: from.group,
+        quiet,
+        poles: &from.poles,
+        version: from.version,
+    }
 }
 
-const fn same(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-const KEYS: &[StarterKey] = <StarterKey as Word>::ALL;
-
-/// A row for every [`StarterKey`], in variant order. A key with no file, or a file with no key, stops the build.
-static ROWS: [Starter; KEYS.len()] = {
-    assert!(ISO.symbols.len() == KEYS.len(), "one file of library/iso per StarterKey");
-    const FIRST: Starter = row(StarterKey::Coil, &ISO.symbols[0]);
-    let mut rows = [FIRST; KEYS.len()];
-    let mut i = 0;
-    while i < KEYS.len() {
-        let mut at = 0;
-        while !same(ISO.symbols[at].key, <StarterKey as Word>::WORDS[i]) {
-            at += 1;
-            assert!(at < ISO.symbols.len(), "a StarterKey has no file in library/iso");
-        }
-        rows[i] = row(KEYS[i], &ISO.symbols[at]);
-        i += 1;
-    }
-    rows
-};
-
-/// The catalogue, in the order of [`StarterKey`]. A definition ID is never
-/// reused or changed once it has been on `dev`.
-pub const STARTERS: &[Starter] = &ROWS;
+/// The catalogue, in the order of [`StarterKey`]: a row for each, made from the library's list when it is first asked for. A definition ID
+/// is never reused or changed once it has been on `dev`.
+pub static STARTERS: LazyLock<Vec<Starter>> = LazyLock::new(|| {
+    let listed: BTreeMap<&str, &'static About> = ecad_iso::symbols().iter().map(|s| (s.key.as_str(), s)).collect();
+    <StarterKey as Word>::ALL.iter().map(|k| row(*k, listed.get(k.word()).copied())).collect()
+});
 
 /// The starter symbol with key `key`.
 ///
 /// # Semantics
-/// [`STARTERS`] holds one row per [`StarterKey`] in variant order, made so when the crate
-/// compiles, so the row is the one at the key's index.
+/// [`STARTERS`] holds one row per [`StarterKey`] in variant order, so the row is the one at the key's index.
 pub fn starter(key: StarterKey) -> &'static Starter {
     &STARTERS[key as usize]
 }
@@ -176,4 +156,16 @@ pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
 
 pub(crate) fn is_fuse_bank(s: &Starter) -> bool {
     s.key.fuse_bank_ways().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_symbol_the_library_does_not_list_has_a_row_and_is_no_other_symbol() {
+        let (gone, listed) = (row(StarterKey::Coil, None), starter(StarterKey::Coil));
+        assert_eq!((gone.key, gone.name, gone.library_seq()), (StarterKey::Coil, "coil", 0));
+        assert!(by_symbol(gone.symbol()).is_none() && by_symbol(listed.symbol()).is_some());
+    }
 }

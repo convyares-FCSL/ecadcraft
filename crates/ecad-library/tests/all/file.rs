@@ -1,6 +1,5 @@
 //! A library as one file: text to file to text, file to text to file, one thing read alone, and files that are damaged or something else.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ecad_library::With;
@@ -10,7 +9,7 @@ use ecad_library::findings::Weight;
 use ecad_library::source::Opened;
 use ecad_model::{Ledger, ProjectId};
 
-use crate::common::{Memory, PARTS, checked, disk, empty, example, header, lines, symbol};
+use crate::common::{Memory, PARTS, built_in, checked, disk, empty, example, header, iso, lines, symbol};
 
 const WRITER: &str = "a test";
 /// The start of a PNG and of a PDF, with something after it.
@@ -26,10 +25,6 @@ fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
     let path = dir.join(name);
     build(folder, &read_one(folder), &path, WRITER).unwrap();
     path
-}
-
-fn iso() -> Memory {
-    disk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/iso"))
 }
 
 /// The made-up library with one of everything that no fields are agreed for.
@@ -108,7 +103,7 @@ fn round_trip(from: &Memory) {
     assert_eq!(first.hashes().unwrap(), again.hashes().unwrap());
     // The checker finds the same in the file as in the folder, and takes the same out of it.
     let (of_folder, mut of_file) = (read_one(from), [first.read()]);
-    ecad_library::check(&mut of_file, &With::default());
+    ecad_library::check(&mut of_file, &With { built_in: Some(built_in()), ..With::default() });
     let [of_file] = of_file;
     assert_eq!(of_file.contents.header, of_folder.contents.header);
     assert_eq!(plain(of_file.contents.clone()), plain(of_folder.contents.clone()));
@@ -123,9 +118,7 @@ fn the_made_up_library_is_the_same_as_a_file_and_as_text_again() {
 
 #[test]
 fn the_iso_library_is_the_same_as_a_file_and_as_text_again() {
-    let iso = iso();
-    assert_eq!(iso.files.keys().filter(|f| f.starts_with("symbols/")).count(), ecad_library::ISO.symbols.len());
-    round_trip(&iso);
+    round_trip(&iso());
 }
 
 /// A folder in another order, in other units and with other files gives the same library once it was written out.
@@ -196,21 +189,15 @@ fn one_thing_costs_its_own_rows() {
 #[test]
 fn a_library_in_the_program_is_read_from_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
-    let path = file_of(dir.path(), "iso.ecadlib", &iso());
+    let path = file_of(dir.path(), "a.ecadlib", &example());
     let bytes: &'static [u8] = std::fs::read(&path).unwrap().leak();
-    let l = LibraryFile::in_program(bytes).unwrap();
-    assert_eq!((l.header().short.as_str(), l.header().id.0), (ecad_library::ISO.short, ecad_library::ISO.id));
+    let (on_disk, l) = (LibraryFile::open(&path).unwrap(), LibraryFile::in_program(bytes).unwrap());
+    assert_eq!((l.header(), l.work()), (on_disk.header(), Work::default()));
+    assert_eq!(l.hashes().unwrap(), on_disk.hashes().unwrap());
     let (listed, findings) = l.symbols().unwrap();
-    assert_eq!((listed.len(), findings.kept()), (ecad_library::ISO.symbols.len(), &[][..]));
-    let listed: BTreeMap<&str, _> = listed.iter().map(|s| (s.key.as_str(), s)).collect();
-    for s in ecad_library::ISO.symbols {
-        let of = listed[s.key];
-        assert_eq!((of.number, of.version, of.name.as_str(), of.group), (s.number, s.version, s.name, s.group));
-        assert_eq!(
-            (of.letter.as_str(), of.joins, of.poles.as_slice(), &of.search[..]),
-            (s.letter, s.joins, s.poles, &s.search.iter().map(|w| w.to_string()).collect::<Vec<_>>()[..])
-        );
-        assert_eq!(l.symbol(s.key).unwrap().unwrap().definition, s.definition().unwrap(), "{}", s.key);
+    assert!(!listed.is_empty() && findings.kept().is_empty());
+    for s in listed {
+        assert_eq!(l.symbol(&s.key).unwrap().unwrap().about, s);
     }
 }
 

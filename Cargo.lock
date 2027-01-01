@@ -2270,6 +2270,7 @@ dependencies = [
  "calamine",
  "chrono",
  "ecad-file",
+ "ecad-iso",
  "ecad-library",
  "ecad-model",
  "rayon",
@@ -2342,6 +2343,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-iso"
+version = "0.4.1"
+dependencies = [
+ "ecad-library",
+ "ecad-model",
+]
+
+[[package]]
 name = "ecad-library"
 version = "0.4.1"
 dependencies = [
@@ -2367,6 +2376,7 @@ dependencies = [
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-iso",
  "ecad-library",
  "ecad-model",
  "ecad-simulation",

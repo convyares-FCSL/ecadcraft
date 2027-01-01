@@ -9,7 +9,7 @@ either, makes the file of the folder, and writes the file out as a folder again.
 | Make one file of a folder | `ecad-mcp --build-library path/to/library example.ecadlib` |
 | Write a file out as text | `ecad-mcp --write-library example.ecadlib path/to/new/folder` |
 
-The program does not draw from a library file yet, and a project stores nothing of one.
+The symbols the program draws are in such a file inside it, made of `library/iso`. It opens no other yet, and a project stores nothing of one.
 
 ## Checking a library
 

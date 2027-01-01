@@ -4,9 +4,12 @@
 //! # Semantics
 //! One entry per tagged symbol: its built-in tag prefix, `symbol.<key>.prefix`. The project level is the project's
 //! `tag_prefixes` setting, keyed by the symbol's identity as Tag Settings writes it: one project path, never a project property
-//! too. This table is the only place a symbol's built-in prefix is written; [`crate::symbols::Starter::prefix`] reads
+//! too. The prefix itself is the letter in the symbol's own file ([`letters`]); [`crate::symbols::Starter::prefix`] reads
 //! it. Ratings have no default: nothing is registered until a family needs a real value. Labels, quiet points
 //! and text anchors are catalogue code in [`crate::symbols`], not entries.
+
+use std::fmt::Write;
+use std::sync::LazyLock;
 
 use ecad_model::{Document, ProjectSettings};
 
@@ -400,6 +403,20 @@ pub fn prefix(doc: &Document, key: crate::symbols::StarterKey) -> String {
     crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(entry).to_string())
 }
 
+/// The tag letters of the symbols as a file of values, from the list of the ISO library.
+pub(crate) fn letters() -> &'static str {
+    static TEXT: LazyLock<String> = LazyLock::new(|| {
+        let mut out = String::from("[values]\n");
+        for s in ecad_iso::symbols().iter().filter(|s| !s.letter.is_empty()) {
+            let entry = <crate::symbols::StarterKey as ecad_model::Word>::parse(&s.key).and_then(prefix_entry);
+            let key = entry.map_or_else(|| format!("symbol.{}.prefix", s.key), |e| e.key.to_string());
+            let _ = writeln!(out, "{key:?} = {:?}", s.letter);
+        }
+        out
+    });
+    &TEXT
+}
+
 /// The built-in prefix of an entry of this file (empty for any other entry).
 pub fn builtin_prefix(entry: &Entry) -> &'static str {
     match entry.builtin() {
@@ -416,7 +433,7 @@ mod tests {
 
     #[test]
     fn every_tagged_symbol_has_one_prefix_entry_and_no_other() {
-        for s in STARTERS {
+        for s in STARTERS.iter() {
             let e = prefix_entry(s.key);
             assert_eq!(e.is_some(), !matches!(s.kind, SymbolKind::Tagless | SymbolKind::CableMark | SymbolKind::SlotTerminal), "{}", s.key);
             // Its starters' prefixes are in the `connection_point` area.

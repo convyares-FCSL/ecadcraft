@@ -111,7 +111,7 @@ mod tests {
     fn every_built_in_protective_device_marks_its_load_side() {
         use crate::devices::traits::Protects;
         use crate::symbols::StarterKey;
-        for s in crate::symbols::catalogue::STARTERS {
+        for s in crate::symbols::catalogue::STARTERS.iter() {
             let d = s.definition().unwrap();
             let ecad_model::DeviceType::Protection(p) = &d.device_type else { continue };
             // A protector's feed and reset input are drawn apart from its channels.

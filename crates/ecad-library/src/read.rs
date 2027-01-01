@@ -23,11 +23,11 @@ use crate::findings::{Place, line};
 /// A symbol's file that does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{file}{}: {why}", .line.map(|n| format!(", line {n}")).unwrap_or_default())]
-pub struct ReadError {
-    pub file: String,
+pub(crate) struct ReadError {
+    file: String,
     /// The line of the fault, where it has one.
-    pub line: Option<u32>,
-    pub why: String,
+    pub(crate) line: Option<u32>,
+    pub(crate) why: String,
 }
 
 /// The most short lines one `dashed` gives.
@@ -56,7 +56,7 @@ struct File {
     works: Function,
     #[serde(default)]
     also_works: BTreeMap<FunctionKey, Function>,
-    // What the table of the library says already.
+    // What the reader of its first lines says already.
     #[serde(rename = "format")]
     _format: IgnoredAny,
     #[serde(rename = "key")]

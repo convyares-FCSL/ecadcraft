@@ -920,7 +920,7 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
 #[test]
 fn every_built_in_symbol_has_its_kind() {
     let mut by_kind: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         by_kind.entry(word(s)).or_default().push(s.key.to_string());
     }
     let counts: Vec<(&str, usize)> = by_kind.iter().map(|(k, of)| (*k, of.len())).collect();

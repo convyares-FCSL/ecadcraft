@@ -457,7 +457,7 @@ fn version_one_halves_stay_separate_and_new_ones_embed_version_two() {
 
 #[test]
 fn every_starter_bridges_only_keys_a_placement_writes() {
-    for s in symbols::catalogue::STARTERS {
+    for s in symbols::catalogue::STARTERS.iter() {
         let d = s.definition().unwrap();
         for k in d.bridges.iter().flatten() {
             assert!(symbols::project::bridge_key_ok(d, k), "{} bridges {k}", s.key);

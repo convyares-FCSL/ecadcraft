@@ -1,8 +1,8 @@
 # The library file
 
 A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Built so far:** the symbols of ISO as text,
-the reader and checker of a source folder, and the file with **Build** and **Write out as text**, [as commands](../agents/libraries.md). The program
-does not draw from such a file yet.
+the reader and checker of a source folder, and the file with **Build** and **Write out as text**, [as commands](../agents/libraries.md). Every built-in
+symbol the program draws comes out of such a file, [inside the program](#6-iso-in-the-program).
 
 - **One file,** on the same container as a project file. In git a library is a folder of text that the file is built from, and the app writes any
   library out as that text again.
@@ -216,14 +216,14 @@ Build runs the [checker](#10-the-checker) first.
 
 | Question | Answer |
 | --- | --- |
-| From what | `library/base` (values only) and `library/iso` (every symbol whole; US has them whole again), in this repository |
-| When, by what | While the program is built. A small crate, `ecad-iso`, has a build script that calls the Build of `ecad-library` on both folders and puts the two files inside the program. A mistake in a folder stops the build and names file and line |
-| Why a crate of its own | A build script can't use the crate it belongs to. The cost: a release build compiles four Core crates a second time, for the script |
+| From what | `library/iso`: every symbol whole (US has them whole again). `library/base`, for the values that every standard shares, comes with the first of them |
+| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folder stops the build, and is named with its file and line |
+| Why a crate of its own | A build script can't use the crate it belongs to. The cost: a build compiles four Core crates a second time, for the script |
 | Not chosen | Files built by hand and kept in git: a binary in every change, and it can be out of step. Built at first start: slower for everyone |
 | How it is opened | As any library, over its bytes and for reading only. **New from this** makes a library that stands on it |
 
-**redb 4.5 can do it.** `Builder::open_read_only_with_backend` takes any `StorageBackend`, and `ecad-store` has a call for it already
-(`Database::with_backend_read_only`). The backend over `&'static [u8]` (`Database::from_fixed`) gives its length and copies a range.
+**How redb reads it.** `Builder::open_read_only_with_backend` takes any `StorageBackend`, and `ecad-store` has one over `&'static [u8]`
+(`Database::from_fixed`), which gives its length and copies a range.
 
 - Opening reads the header and the table of free pages; after that only the pages asked for are copied. The whole file is not.
 - redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend answers those
@@ -231,32 +231,36 @@ Build runs the [checker](#10-the-checker) first.
 - A database that was not closed cleanly is refused, not repaired, so Build closes the file and opens it once as the program will.
 - Build compacts the file: ISO takes 192 kB, a little less than its text.
 
-**Measured** on the bytes in memory, a release build with other work running on the computer, 200 readings each after a first one:
+**What is read, and when**
 
-| Of ISO | From the file: median, worst | From the compiled table: median, worst |
+| When | What |
+| --- | --- |
+| The program starts | Nothing, unless its first picture shows a symbol |
+| A list, a search or a tag letter is first wanted | The file is opened and `list` is read once, for all three. It is kept |
+| A symbol is first wanted | Its two rows. Its definition is hashed and kept |
+
+The default values are still TOML files in the program. The tag letters join them as one more, which is made from `list` when a letter is first asked for.
+
+**Measured** with a release build, 40 readings each (24 for the start), by turns with the same program on a table compiled into it, while other work
+kept the computer busy:
+
+| | From the file: median, worst | From a compiled table: median, worst |
 | --- | --- | --- |
-| Opened | 0.03 ms, 0.04 ms | Nothing to open |
-| All 170 symbols listed | 2.0 ms, 2.3 ms | Under 0.001 ms, 0.003 ms |
-| One symbol read, each in turn | 0.11 ms, 0.92 ms | 0.02 ms, 0.18 ms |
+| Start to the first picture, no project | 721 ms, 783 ms | 710 ms, 802 ms |
+| Start to the first picture, with the demo | 1,084 ms, 4,458 ms | 1,085 ms, 2,274 ms |
+| First list of the symbols | 4.2 ms, 5.0 ms | 0.03 ms, 0.05 ms |
+| First symbol placed, the list read already | 19.4 ms, 22.4 ms | 18.6 ms, 20.3 ms |
+| First symbol placed, with the list | 23.6 ms, 26.8 ms | 18.6 ms, 20.4 ms |
+| Another symbol placed for the first time | 1.2 to 1.7 ms, 5.0 ms | 1.0 to 1.5 ms, 8.2 ms |
+| The same symbol placed again | 0.8 ms, 2.4 ms | 0.7 ms, 5.5 ms |
 
-A list is read once and kept, and so is a symbol, so nobody would notice any of the three.
+- A start with no project reads nothing of the library, so what differs there is the computer. One with a project lists the symbols and reads the
+  drawings of some: about 20 while the demo opens. Now and then a project took seconds to open, with either program; why is not known.
+- A list that is read again and again takes 2.0 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
 
-**As quick as now.** Today `crates/ecad-library/build.rs` compiles a table of the 170 symbols into the program: a start reads no symbol, and placing the
-first one takes about 23 ms.
-
-| When | Read from the file in the program |
-| --- | --- |
-| Start | `meta` of the two files, one pass over `values` and one over `list` for the tag letters, in place of the 25 TOML files that are parsed today, each when it is first asked for. No symbol |
-| First list or search | Nothing more: `list` is kept from the start |
-| A symbol placed for the first time | Its row of `things`, then kept as now |
-
-The same three times are taken before and after. The compiled table goes only when none of them is worse.
-
-| Of `ecad-library` today | |
-| --- | --- |
-| The words of a symbol's file, and the reader that makes a definition | Stay, once, for Build and checker alike |
-| `build.rs`, the static `ISO`, `Symbol` with its text, `LETTERS` | Go. The letters are read from `list` |
-| "A key with no file stops the build" in `ecad-electrical` | Becomes a test, and goes with the last use of `StarterKey`, the list of 170 keys that 55 source files name |
+**A library that does not read** is a failed test, never a panic: the program then has a row for each symbol with its key for a name, and says that it
+can't be prepared when it is placed. `StarterKey`, the list of 170 keys that 55 source files name, is held to the library by a test. It goes with the last
+use of that list.
 
 ## 7. The header and names
 
@@ -411,17 +415,17 @@ opened, a thing's own rows when it is placed or picked. Opening a project reads 
 ## 12. What still has to leave the code
 
 A list to look things up in: each kind of thing the program has built in, or will have, and the roadmap row that
-moves it. **File** is a TOML file inside the program, **code** is Rust, **text** is the source folder of ISO.
+moves it. **File** is a TOML file inside the program and **code** is Rust. What is in the library file of ISO has left.
 
 | What | How many | Where now | Row |
 | --- | --- | --- | --- |
 | **Symbols** | | | |
-| Symbols with their points, texts and how they work | 170 | text: `library/iso/symbols/` | SYM-37 |
+| Symbols with their points, texts and how they work | 170 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
 | The list of their keys | 170 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
 | Grid of the symbol builder | 1 value | file: `symbols.toml` | SYM-37, SYM-8 |
 | Fronts, variants, symbols told their number of ways | 0 | not there yet | SYM-27, SYM-60, SYM-67 |
 | **Tags and numbering** | | | |
-| Tag letters of symbols | 164 values | text: The word `letter` in a symbol's file | SYM-37 |
+| Tag letters of symbols | 164 values | the library file of `ecad-iso`: the word `letter` of a symbol | SYM-37 |
 | Tag letters of cables and busbars | 2 | code: `CABLE_PREFIX`, `BUSBAR_PREFIX`, `devices/tags.rs` | SYM-37 |
 | Tags, wire numbers, page numbers, how a reference is written | 8 values | file: `settings.toml` (`ecad-model`) | SYM-37 |
 | **Electrical rules** | | | |
@@ -491,7 +495,7 @@ moves it. **File** is a TOML file inside the program, **code** is Rust, **text**
 | Revision fields and their headings | 10; which are shown is a value under Pages | code: `FIELDS`, `releases/columns.rs` | SYM-37 |
 | Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 62 kinds of thing.** 30 are in code, 24 in TOML files inside the program, 2 in the source folder of ISO already, and 6 are not there yet. So
+**The count: 62 kinds of thing.** 30 are in code, 24 in TOML files inside the program, 2 in the library file of ISO already, and 6 are not there yet. So
 **54 still have to leave the program.** The 445 default values are all in it: 281 in files, 164 as tag letters. Paths with no crate are in
 `ecad-electrical`. It was made by reading every `defaults/` file and every list of constants in the crates; a single constant or
 a size inside a function can be missing from it.
@@ -514,7 +518,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | --- | --- | --- | --- |
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
-| 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2. The three times taken before and after | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
+| 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values and terminal types, then connectors, colours, glands and supplies, then pages, text, panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |

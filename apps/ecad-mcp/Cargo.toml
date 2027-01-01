@@ -19,6 +19,7 @@ ecad-file = { workspace = true }
 ecad-canvas = { workspace = true }
 # `--check-library`: the reader and the checker of a library, and the default values it may give.
 ecad-library = { workspace = true }
+ecad-iso = { workspace = true }
 ecad-drawing-style = { workspace = true }
 # The MCP protocol, and the client's end of the channel to an ECAD window.
 craft-mcp-server = { workspace = true }

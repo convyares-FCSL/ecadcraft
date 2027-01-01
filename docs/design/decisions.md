@@ -341,7 +341,8 @@ As in [`layout.md`](layout.md), and:
 - A built-in symbol is one text file in `library/iso` ([how it is written](../../library/README.md)); no symbol is drawn in code. What a file
   says stands nowhere else: its tag letter reaches the defaults registry from there.
 - What a built-in symbol holds is recorded by its content hash in a test. A symbol that changes gets a new version with its new hash.
-- `ecad-library` reads the files; the rules for symbols stay in `ecad-electrical`.
+- The program reads its symbols from a library file inside it, which `ecad-iso` has made of the folder while the program is built. It is opened by the
+  code that opens any library (`ecad-library`), and there is no second way. The rules for symbols stay in `ecad-electrical`.
 
 ## 21. Fonts
 

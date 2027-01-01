@@ -1,4 +1,4 @@
-//! The starter symbols: the built-in ISO library (`library/iso`, read by `ecad-library`), embedded into a project the first time
+//! The starter symbols: the ISO library in the program (`ecad-iso`), embedded into a project the first time
 //! they are used, and the rules for symbols.
 //!
 //! # Semantics
@@ -51,7 +51,7 @@ use ecad_model::{
 };
 
 /// The library ID of the starter symbols.
-pub const STARTER_LIBRARY: LibraryId = LibraryId(ecad_library::ISO.id);
+pub const STARTER_LIBRARY: LibraryId = ecad_library::ISO;
 
 /// The terminal grid of the starter symbols, in millimetres (`ecad.symbol-grid`).
 pub const SYMBOL_GRID_MM: f64 = 5.0;
@@ -790,7 +790,7 @@ pub struct Starter {
     /// Its name and default description.
     pub name: &'static str,
     /// Words that also find it.
-    pub aliases: &'static [&'static str],
+    pub aliases: &'static [String],
     pub kind: Kind,
     /// Its fixed definition ID inside [`STARTER_LIBRARY`].
     pub id: DefinitionId,
@@ -802,8 +802,8 @@ pub struct Starter {
     /// The contact poles it draws, in order: normally open or closed, and whether a power pole.
     /// A contact's one pole follows from its kind; a pole set declares its own.
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
-    /// Its file in the library.
-    from: &'static ecad_library::Symbol,
+    /// The version of its definition.
+    version: u64,
 }
 
 /// Which connection points of a symbol are quiet.
@@ -814,7 +814,7 @@ pub enum Quiet {
     /// Every point.
     All,
     /// Every point except these keys.
-    AllBut(&'static [&'static str]),
+    AllBut(&'static [String]),
 }
 
 impl Starter {
@@ -822,17 +822,18 @@ impl Starter {
     /// every frame).
     ///
     /// # Errors
-    /// Its file does not read, or its content hash could not be computed (never for the built-in symbols: a test reads each; a
+    /// It does not read from the library, or its content hash could not be computed (never for the built-in symbols: a test reads each; a
     /// definition is never stored with a made-up origin hash).
     pub fn definition(&self) -> Result<&'static Definition, CmdError> {
-        static READ: [OnceLock<Result<Definition, CmdError>>; STARTERS.len()] = [const { OnceLock::new() }; STARTERS.len()];
+        static READ: [OnceLock<Result<Definition, CmdError>>; StarterKey::ALL.len()] = [const { OnceLock::new() }; StarterKey::ALL.len()];
         let Some(read) = READ.get(self.key as usize) else { return Err(CmdError::refused(format!("{} is not a starter symbol", self.key))) };
         read.get_or_init(|| self.read()).as_ref().map_err(Clone::clone)
     }
 
     fn read(&self) -> Result<Definition, CmdError> {
         let failed = |e: String| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", self.name));
-        let mut d = self.from.definition().map_err(|e| failed(e.to_string()))?;
+        let read = ecad_iso::symbol(self.key.word()).map_err(|e| failed(e.to_string()))?;
+        let mut d = read.ok_or_else(|| failed("the library has none".into()))?.definition;
         let content_hash = ecad_file::definition_hash(&d).map_err(|e| failed(e.to_string()))?;
         d.origin = Some(Origin { library: STARTER_LIBRARY, definition: self.id, library_seq: self.library_seq(), content_hash });
         Ok(d)
@@ -856,9 +857,9 @@ impl Starter {
         self.definition().map(|d| d.device_type.clone()).unwrap_or_default()
     }
 
-    /// The version of this starter's definition (`library_seq`), as its file says.
+    /// The version of this starter's definition (`library_seq`), as the library says.
     pub fn library_seq(&self) -> u64 {
-        self.from.version
+        self.version
     }
 
     /// The side of a connector half or pin starter.

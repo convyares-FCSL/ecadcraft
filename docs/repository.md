@@ -17,7 +17,8 @@ ecadcraft/
 │   ├── ecad-canvas/         the drawing canvas: shapes, picking, the page view
 │   ├── ecad-electrical/     the electrical rules: wires, cables, terminals, PLC, checks, reports
 │   ├── ecad-drawing-style/  how symbols, text and title blocks look on a page
-│   ├── ecad-library/        the built-in symbols, read from library/
+│   ├── ecad-iso/            the ISO library in the program, made of library/iso
+│   ├── ecad-library/        the library file: made, checked and read
 │   ├── ecad-file/           the .ecadproj file: read, save, recover
 │   ├── ecad-store/          files on disk, and the lock against two writers
 │   ├── ecad-model/          what a project is made of, its history and merge

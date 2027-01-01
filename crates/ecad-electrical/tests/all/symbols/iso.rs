@@ -3,8 +3,22 @@
 //! drawing, the points, the texts, the kind of device and what it does in the simulation. A project finds the newest copy of a symbol by its
 //! number and hash, so a file of `library/iso` whose drawing changes needs a new version, and its new line here.
 
+use std::collections::BTreeSet;
+
+use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::symbols::catalogue::STARTERS;
 use ecad_model::Word;
+
+/// The program knows its symbols by [`StarterKey`], and the library brings them: each key has a symbol there, and each symbol a key.
+#[test]
+fn every_key_has_its_symbol_in_the_library_and_every_symbol_its_key() {
+    let keys: BTreeSet<&str> = StarterKey::ALL.iter().map(|k| k.word()).collect();
+    let listed: BTreeSet<&str> = ecad_iso::symbols().iter().map(|s| s.key.as_str()).collect();
+    let no_file: Vec<_> = keys.difference(&listed).collect();
+    assert!(no_file.is_empty(), "a StarterKey has no file in library/iso: {no_file:?}");
+    let no_key: Vec<_> = listed.difference(&keys).collect();
+    assert!(no_key.is_empty(), "a file in library/iso has no StarterKey: {no_key:?}");
+}
 
 #[test]
 fn every_symbol_is_what_the_record_says() {

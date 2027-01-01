@@ -237,7 +237,7 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
         })
         .collect();
     if found.is_empty() {
-        let said = |s: &Starter| every_word(&q, [s.name, s.group.word()].into_iter().chain(s.aliases.iter().copied()));
+        let said = |s: &Starter| every_word(&q, [s.name, s.group.word()].into_iter().chain(s.aliases.iter().map(String::as_str)));
         return STARTERS.iter().filter(|s| said(s)).collect();
     }
     found.sort_by_key(|s| s.key.word() != q);

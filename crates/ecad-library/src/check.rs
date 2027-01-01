@@ -2,7 +2,8 @@
 //!
 //! # Semantics
 //! - It works on [`Contents`] and on nothing else, and takes out of them what must not be used. It says so in the findings.
-//! - The libraries given are the ones that are open. The built-in ISO library is always open beside them, unless its own source is given.
+//! - The libraries given are the ones that are open, and beside them the one that is handed in as built in ([`With::built_in`]), unless its own
+//!   source is given.
 //! - Two things with one key are both left out, as nobody can say which is meant.
 //! - A link to something that is not there is a note: the thing that has it can still be used.
 //! - Everything is found by a table of keys, so twice the parts cost twice the work.
@@ -18,6 +19,7 @@ use ecad_model::registry::data::{DefaultsError, Registry, load_in};
 
 use crate::ISO;
 use crate::contents::{Contents, From, Header, Link, Number, Other, Placed, Symbol, TerminalType};
+use crate::file::LibraryFile;
 use crate::findings::{Findings, Place, Weight};
 use crate::rules::clip;
 use crate::source::Opened;
@@ -31,6 +33,8 @@ const MAX_LAYERS: usize = 8;
 pub struct With {
     /// The default values there are, with their ranges; without them `defaults.toml` is checked for its form alone.
     pub registry: Option<&'static Registry>,
+    /// A library of the program, which is always open. A symbol of it is read when one of the others names it.
+    pub built_in: Option<&'static LibraryFile>,
     /// Says what the parts do not give, too: blank is never wrong, so this is for whoever asks.
     pub missing: bool,
 }
@@ -45,8 +49,8 @@ pub fn check(libraries: &mut [Opened], with: &With) {
             missing(contents, findings);
         }
     }
-    same_id(libraries);
-    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: RefCell::default() };
+    same_id(libraries, with);
+    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: with.built_in, read: RefCell::default() };
     let layers: Vec<Vec<At>> = libraries.iter_mut().enumerate().map(|(i, l)| layers(&open, i, &mut l.findings)).collect();
     for (own, (library, layers)) in libraries.iter_mut().zip(&layers).enumerate().filter(|(_, (l, _))| !l.findings.refused()) {
         never_count(library, &open);
@@ -186,7 +190,7 @@ fn missing(c: &Contents, findings: &mut Findings) {
 }
 
 /// Libraries with one ID: none of them can be used.
-fn same_id(libraries: &mut [Opened]) {
+fn same_id(libraries: &mut [Opened], with: &With) {
     const AGAIN: &str = "A library made from another needs an ID of its own";
     let header = |l: &Opened| l.contents.header.clone().filter(|_| !l.findings.refused());
     let headers: Vec<Option<Header>> = libraries.iter().map(header).collect();
@@ -199,8 +203,8 @@ fn same_id(libraries: &mut [Opened]) {
     let at: Arc<str> = "library.toml".into();
     for (l, h) in libraries.iter_mut().zip(&headers) {
         let Some(h) = h else { continue };
-        if h.id.0 == ISO.id && h.short != ISO.short {
-            says(&mut l.findings, Weight::Refused, (&at, Place::File), format!("its ID is that of {}", ISO.name), AGAIN);
+        if let Some(b) = with.built_in.map(LibraryFile::header).filter(|b| b.id == h.id && b.short != h.short) {
+            says(&mut l.findings, Weight::Refused, (&at, Place::File), format!("its ID is that of {}", b.name), AGAIN);
         }
         if by_id.get(&h.id).is_some_and(|all| all.len() > 1) {
             says(&mut l.findings, Weight::Refused, (&at, Place::File), "another library that is open has the same ID".into(), AGAIN);
@@ -231,7 +235,7 @@ impl Known {
         let header = l.contents.header.as_ref().filter(|_| !l.findings.refused());
         Known {
             id: header.map(|h| h.id),
-            standard: header.is_some_and(|h| h.stands_on.is_some() || h.id.0 == ISO.id),
+            standard: header.is_some_and(|h| h.stands_on.is_some() || h.id == ISO),
             stands_on: header.and_then(|h| h.stands_on),
             uses: header.map(|h| h.uses.clone()).unwrap_or_default(),
             symbols: l.contents.symbols.iter().map(|s| (s.is.about.key.clone(), points(&s.is.definition))).collect(),
@@ -250,25 +254,22 @@ enum At {
 /// Everything that is open.
 struct Open {
     given: Vec<Known>,
-    /// The points of the built-in symbols that were asked for: each is read once.
-    built_in: RefCell<HashMap<&'static str, Points>>,
+    built_in: Option<&'static LibraryFile>,
+    /// The points of the built-in symbols that were asked for, `None` for one that is not there: each is read once.
+    read: RefCell<HashMap<String, Option<Points>>>,
 }
 
 impl Open {
     fn at(&self, id: LibraryId) -> Option<At> {
         let given = self.given.iter().position(|k| k.id == Some(id)).map(At::Given);
-        given.or_else(|| (id.0 == ISO.id).then_some(At::BuiltIn))
+        given.or_else(|| self.built_in.filter(|b| b.header().id == id).map(|_| At::BuiltIn))
     }
 
     /// The points of symbol `key` of the library `at`.
     fn symbol(&self, at: At, key: &str) -> Option<Points> {
         let At::Given(i) = at else {
-            let s = ISO.symbols.iter().find(|s| s.key == key)?;
-            let mut read = self.built_in.borrow_mut();
-            if !read.contains_key(s.key) {
-                read.insert(s.key, points(&s.definition().ok()?));
-            }
-            return read.get(s.key).cloned();
+            let read = || self.built_in?.symbol(key).ok().flatten().map(|s| points(&s.definition));
+            return self.read.borrow_mut().entry(key.to_string()).or_insert_with(read).clone();
         };
         self.given.get(i)?.symbols.get(key).cloned()
     }
@@ -325,7 +326,7 @@ fn layers(open: &Open, i: usize, findings: &mut Findings) -> Vec<At> {
 fn never_count(library: &mut Opened, open: &Open) {
     let Opened { contents: Contents { header: Some(h), defaults, .. }, findings, .. } = library else { return };
     let Some(d) = defaults.first() else { return };
-    if h.stands_on.is_none() && h.id.0 != ISO.id && !open.given.iter().any(|k| k.stands_on == Some(h.id)) {
+    if h.stands_on.is_none() && h.id != ISO && !open.given.iter().any(|k| k.stands_on == Some(h.id)) {
         let what = "the library stands on none and none that is open stands on it, so its values never count".into();
         says(findings, Weight::Note, (&d.file, Place::File), what, "Say in the header what it stands on");
     }

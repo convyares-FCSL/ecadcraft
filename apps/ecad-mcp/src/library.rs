@@ -1,62 +1,18 @@
 //! Libraries from the command line: checked (`--check-library`), made a file of (`--build-library`) and written out as text
 //! (`--write-library`). What is wrong is printed.
 //!
-//! The reader, the rules and the file are `ecad-library`'s. Here are the folder on the disk and the words of the answer.
+//! The reader, the rules and the file are `ecad-library`'s. Here are the words of the answer. The ISO library in the program is open beside
+//! those that are checked.
 
-use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use ecad_library::With;
+use ecad_library::disk::Disk;
 use ecad_library::file::LibraryFile;
 use ecad_library::findings::Weight;
-use ecad_library::source::{Entry, Folder, Opened, What, read};
-
-/// A folder on the disk. Nothing outside it is listed or read, whatever its files are called or lead to.
-struct Disk {
-    /// Without links in it.
-    root: PathBuf,
-}
-
-impl Disk {
-    fn open(folder: &str) -> io::Result<Disk> {
-        let root = std::fs::canonicalize(folder)?;
-        if root.is_dir() { Ok(Disk { root }) } else { Err(io::ErrorKind::NotADirectory.into()) }
-    }
-
-    /// Where `path` is, when that is in the folder.
-    fn inside(&self, path: &str) -> io::Result<PathBuf> {
-        let whole = path.split('/').filter(|n| !n.is_empty()).fold(self.root.clone(), |p, n| p.join(n));
-        let whole = std::fs::canonicalize(whole)?;
-        if whole.starts_with(&self.root) { Ok(whole) } else { Err(io::Error::new(io::ErrorKind::PermissionDenied, "it is outside the folder")) }
-    }
-}
-
-impl Folder for Disk {
-    fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {
-        let one = |e: io::Result<std::fs::DirEntry>| {
-            let e = e?;
-            let ty = e.file_type()?;
-            let is = if ty.is_symlink() {
-                What::Link
-            } else if ty.is_dir() {
-                What::Folder
-            } else if ty.is_file() {
-                What::File(e.metadata()?.len())
-            } else {
-                What::Other
-            };
-            Ok(Entry { name: e.file_name().to_string_lossy().into_owned(), is })
-        };
-        std::fs::read_dir(self.inside(folder)?)?.map(one).collect()
-    }
-
-    fn read(&self, file: &str, most: u64) -> io::Result<Vec<u8>> {
-        let mut out = Vec::new();
-        std::fs::File::open(self.inside(file)?)?.take(most).read_to_end(&mut out)?;
-        Ok(out)
-    }
-}
+use ecad_library::source::{Opened, read};
 
 /// The library at `path`, a source folder or a file.
 fn opened(path: &str) -> Result<Opened, String> {
@@ -67,7 +23,7 @@ fn opened(path: &str) -> Result<Opened, String> {
 }
 
 fn folder(path: &str) -> Result<Disk, String> {
-    Disk::open(path).map_err(|e| format!("the folder {path} can't be opened: {e}"))
+    Disk::open(Path::new(path)).map_err(|e| format!("the folder {path} can't be opened: {e}"))
 }
 
 /// Runs `f` and gives its exit code; what it could not do is printed.
@@ -88,7 +44,8 @@ fn not_said(e: io::Error) -> String {
 
 /// Checks `libraries` and prints what is found in each; whether all of each can be used.
 fn checked(out: &mut impl Write, named: &[String], libraries: &mut [Opened], missing: bool) -> Result<bool, String> {
-    ecad_library::check(libraries, &With { registry: Some(&ecad_drawing_style::REGISTRY), missing });
+    let built_in = ecad_iso::library().map_err(|e| format!("the ISO library in the program can't be read: {e}"))?;
+    ecad_library::check(libraries, &With { registry: Some(&ecad_drawing_style::REGISTRY), built_in: Some(built_in), missing });
     for (name, library) in named.iter().zip(&*libraries) {
         report(out, Path::new(name), library).map_err(not_said)?;
     }

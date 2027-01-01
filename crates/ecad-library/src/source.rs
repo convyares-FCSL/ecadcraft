@@ -7,7 +7,7 @@
 //! - A link is not followed, whichever way it leads, and a name that would lead out of the folder refuses the library.
 //! - A file that can't be read is left out and named, and the others are read.
 //!
-//! This crate reaches no disk: whoever asks hands in a [`Folder`].
+//! It reaches no disk: whoever asks hands in a [`Folder`], of which [`Disk`](crate::disk::Disk) is one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
