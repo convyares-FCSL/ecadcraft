@@ -134,7 +134,8 @@ ecad-electrical/src/
   locations/       locations, functions, location boxes, designations
   lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
-  pages/           page types, page numbers, folders, frames, generated pages, the cover, their views
+  pages/           page types, page numbers, folders, frames, generated pages, the cover (front) and the order of its
+                   blocks (front/order), their views
   title_blocks/    what a block's fields show (bind), what a change reaches through the frames (reach), the checks
   releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), owner, quantity, widths, kept/, bom, view,

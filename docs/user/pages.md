@@ -260,6 +260,17 @@ With nothing selected on the cover, its Properties show:
   and the symbol legend. Revisions can only be read there.
 - **Generated pages**: Revision history and Contents, on or off. Off removes the page.
 
+**File ▸ Settings ▸ Sheets ▸ Cover** has the rest, beside a picture of the cover as it prints:
+
+- **Cover heading**, **Customer and site**, and the **Logo** at the left or the right.
+- **Order of the blocks.** Each box of the list is one line of the cover. The arrows move a block up or down. **Beside the one above** puts it on
+  that block's line, and **Share of the line** says how wide it is there: 2 beside 1 is two thirds. A share is 1 to 9.
+- **The symbol legend always has a line of its own,** as it gives way where the page is full. Moved, it trades places with a whole line.
+- **A block that is off** leaves its place empty beside the others on its line. A line with nothing on takes no room.
+- **Put back** beside the heading puts back the order and the switches, in one step.
+
+A click on a block in the list or in the picture lights it in both. Where the project has no cover yet, the picture has the frame of your first page.
+
 What you draw on the cover yourself, such as notes or an example, stays with its blocks. The symbol legend has only the symbols that are placed. The
 dashed line round a block does not print.
 

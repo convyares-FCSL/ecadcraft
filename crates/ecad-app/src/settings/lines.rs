@@ -12,6 +12,8 @@ use crate::settings::Section;
 pub enum Own {
     /// The frames as pictures, with the settings of the one picked and the project's sheet.
     Frames,
+    /// The cover, with the order of its blocks.
+    Cover,
     ReferenceStyle,
     ContactTable,
     /// The table of the kinds of text, with the font.
@@ -46,7 +48,7 @@ pub enum Own {
 impl Own {
     /// Whether it is a field of the project settings copy ([`crate::settings::sheets::ProjectProps`]).
     pub(crate) fn in_copy(self) -> bool {
-        !matches!(self, Own::PageTypes | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::Wiring | Own::Catalogue(_))
+        !matches!(self, Own::Cover | Own::PageTypes | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::Wiring | Own::Catalogue(_))
     }
 
     /// Whether it is a table or a group: its rows stand under its words, from the left edge of the page.
@@ -54,6 +56,7 @@ impl Own {
         matches!(
             self,
             Own::Frames
+                | Own::Cover
                 | Own::PageTypes
                 | Own::TextTable
                 | Own::TagLetters
@@ -191,7 +194,7 @@ const FRAMES: &str = "frames.frames";
 const PAGE_TYPES: &str = "settings.pages.page_types";
 const REFERENCES: &str = "commands.ribbon.references";
 const CONTACT_TABLES: &str = "settings.sheets.contact_tables";
-const COVER: &str = "generated.cover";
+pub(crate) const COVER: &str = "generated.cover";
 /// The tabs of Text and tags.
 const TEXTS: &str = "properties.texts";
 const LETTERS: &str = "settings.line.tag_letters";
@@ -275,8 +278,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Sheets, "settings.line.contact_descriptions", "settings.line.contact_descriptions.what").keys(&["print.contact_table_descriptions"]).tab(CONTACT_TABLES),
     Line::new(Section::Sheets, "settings.defaults.contact_table_gap", "settings.line.contact_table_gap.what").keys(&["print.contact_table_gap"]).tab(CONTACT_TABLES),
     Line::new(Section::Sheets, "settings.line.contact_table_sizes", "settings.line.contact_table_sizes.what").keys(&["print.contact_table_row_height", "print.contact_table_group_gap"]).under(Fold::Sizes).tab(CONTACT_TABLES),
-    Line::new(Section::Sheets, "settings.line.cover_heading", "settings.line.cover_heading.what").keys(&["front.cover.heading"]).tab(COVER),
-    Line::new(Section::Sheets, "settings.line.cover_shows", "settings.line.cover_shows.what").keys(&["front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags", "front.cover.customer_site"]).tab(COVER),
+    Line::new(Section::Sheets, "generated.cover", "settings.line.cover.what").own(Own::Cover).keys(&["front.cover.heading", "front.cover.customer_site", "front.cover.logo_side", "front.cover.blocks", "front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags"]).tab(COVER),
     Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes).tab(COVER),
     // Text and tags.
     Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(TEXT_KEYS).tab(TEXTS),
