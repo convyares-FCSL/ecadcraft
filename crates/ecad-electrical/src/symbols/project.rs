@@ -191,8 +191,7 @@ pub fn bridge_key_ok(d: &Definition, k: &PointKey) -> bool {
     }
     match of_definition(d) {
         Some(s) if matches!(s.kind, Kind::ConnectorHalf { .. }) => *k == SOCKET_KEY || *k == PLUG_KEY,
-        Some(s) => crate::terminal_strips::terminal_blocks::of_starter(s.key).is_some_and(|(t, _)| t.bridge_keys().iter().any(|g| g.contains(k))),
-        None => false,
+        _ => crate::terminal_strips::terminal_blocks::of_symbol(d).is_some_and(|(t, _)| t.bridge_keys().iter().any(|g| g.contains(k))),
     }
 }
 

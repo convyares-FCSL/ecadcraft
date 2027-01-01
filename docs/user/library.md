@@ -167,6 +167,7 @@ its wires.
 - **A copy you leave** shows **update available** in Symbol properties, with **Update** and **Compare**.
 - **An update keeps** the device, its connection points and its wires. The end of a wire follows a point that has moved. A label or a number of wires
   set by hand on the device stays; which points are + and - is always the symbol's.
+- **A terminal keeps its type:** a fuse, a disconnect or a terminal of several levels whose symbol you edit is still that on its strip, in the lists and in the BOM.
 - **Points joined inside** a built-in symbol stay joined: a terminal redrawn with a third clamp is still one piece of metal.
 - A symbol drawn on an empty sheet is a general device.
 

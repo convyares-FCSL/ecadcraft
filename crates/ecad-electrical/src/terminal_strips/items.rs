@@ -16,7 +16,7 @@
 //!   One not drawn yet keeps what it was given (a copy of a strip), and still has it once it is drawn.
 //! - A new or relabelled block goes to its place in label order; every other item stays where it is.
 //! - The type and function of a drawn block are its symbol's (the lowest connection point's, when symbols of two types
-//!   draw it).
+//!   draw it). One whose symbol says no type keeps what it is.
 //! - Running it again on what it left changes nothing.
 //!
 //! This module excludes the drawing (its symbols and connection points) and the checks.
@@ -34,12 +34,12 @@ use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 use crate::terminal_strips::{Offer, strip_of};
 
 /// A connection point of a strip: its position label, the label it had before the edit (none: it is new) and the type it
-/// is drawn as.
+/// is drawn as (none: its symbol says no type).
 struct Point {
     id: ConnectionPointId,
     label: PositionLabel,
     was: Option<String>,
-    ty: &'static BlockType,
+    ty: Option<&'static BlockType>,
 }
 
 /// What an edit takes off a strip's drawing.
@@ -172,7 +172,11 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
     }
     let claims = claims(was, now, &groups);
     let holder: BTreeMap<StripItemId, &str> = claims.iter().map(|(l, id)| (*id, l.as_str())).collect();
-    let type_at = |label: &str| groups.get(label).and_then(|g| g.first()).map(|p| p.ty);
+    // A terminal's own symbol decides, else what the strip has there.
+    let type_at = |label: &str| {
+        let on_strip = || now.block(label).and_then(|b| tt::by_type_ref(b.terminal_type));
+        groups.get(label).and_then(|g| g.first()).map(|p| p.ty.or_else(on_strip).unwrap_or_else(tt::feedthrough))
+    };
     let drawn: Vec<(&str, &'static BlockType)> = groups.keys().filter_map(|l| Some((*l, type_at(l)?))).collect();
     let mut spares: BTreeMap<String, &'static BlockType> =
         Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn, &listed(now)).into_iter().collect()).unwrap_or_default();
@@ -207,7 +211,7 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
                     b.label = l;
                     moved.insert(id);
                 }
-                if let Some(ty) = type_at(label) {
+                if let Some(ty) = groups.get(label).and_then(|g| g.first()).and_then(|p| p.ty) {
                     set_type(b, ty);
                 }
             } else {
@@ -240,7 +244,7 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
     let mut fresh: Vec<StripItem> = Vec::new();
     for p in new_drawn {
         let id = free_id(&fresh, free_id(&items, p.id.0).0);
-        fresh.push(StripItem::block(id, new_block(p.label.clone(), p.ty)));
+        fresh.push(StripItem::block(id, new_block(p.label.clone(), p.ty.unwrap_or_else(tt::feedthrough))));
     }
     items.extend(fresh.iter().cloned());
     moved.extend(fresh.iter().map(|i| i.id));
@@ -361,7 +365,7 @@ pub fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
             .filter_map(|(id, x)| {
                 let label = PositionLabel::new(x.label.as_ref()?.as_str()).ok()?;
                 let was = labels.get(&id).cloned().unwrap_or_else(|| Some(label.to_string()));
-                Some(Point { id, label, was, ty: tt::type_of_connection_point(doc, id) })
+                Some(Point { id, label, was, ty: tt::drawn_type(doc, id) })
             })
             .collect();
         let after = reconciled(c, was.unwrap_or(now), now, &points, &erased);
@@ -392,12 +396,7 @@ pub(crate) fn relabelled(doc: &Document, ops: &[Op]) -> Vec<(DeviceId, TerminalS
                 .filter_map(|(id, x)| {
                     let old = x.label.as_ref()?;
                     let label = added.get(&id).copied().unwrap_or(Some(old))?;
-                    Some(Point {
-                        id,
-                        label: PositionLabel::new(label.as_str()).ok()?,
-                        was: Some(old.to_string()),
-                        ty: tt::type_of_connection_point(doc, id),
-                    })
+                    Some(Point { id, label: PositionLabel::new(label.as_str()).ok()?, was: Some(old.to_string()), ty: tt::drawn_type(doc, id) })
                 })
                 .collect();
             Some((c, was.clone(), reconciled(c, was, was, &points, &Erased::default())))

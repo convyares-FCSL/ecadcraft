@@ -26,7 +26,8 @@ pub use crate::terminal_strips::positions::{
     Chooser, Position, connection_point_name, highest_number, position_label, positions, rep_type, shown_label,
 };
 pub(crate) use crate::terminal_strips::positions::{
-    dotted_position_words, drawings, dropped_notes, fuse_positions, jumper_bar_names_to_numbers, position_groups, type_of_connection_point,
+    dotted_position_words, drawings, drawn_type, dropped_notes, fuse_positions, jumper_bar_names_to_numbers, position_groups,
+    type_of_connection_point,
 };
 
 /// The `setprop` key prefix of a fuse position's rating: `rating.<p>`. The rating is the
@@ -280,6 +281,12 @@ pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> 
         let i = t.level_starters.iter().position(|k| *k == key)?;
         Some((t, Some(u32::try_from(i).ok()? + 1)))
     })
+}
+
+/// The type and level symbol `d` draws: its own as a built-in one, else those of the built-in one it was drawn from, so a terminal keeps its
+/// type when its symbol is edited in the project.
+pub fn of_symbol(d: &ecad_model::Definition) -> Option<(&'static BlockType, Option<u32>)> {
+    of_starter(crate::symbols::catalogue::drawn_from(d)?.key)
 }
 
 /// Whether `key` is a level starter (a level, a whole terminal block, disconnect, fuse).
