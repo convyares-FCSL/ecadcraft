@@ -1469,19 +1469,15 @@ pub(crate) fn run_row_keys(t: &mut App, ctx: &egui::Context) {
 }
 
 /// Run the ribbon button of the tab shown whose key was pressed this frame: the keys that belong to a button
-/// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. A plain letter counts
-/// only while the pointer is over the page or the title bar, as every tool letter does. The keys of all of Draw's drawing
+/// ([`crate::shell::keymap::Entry::ribbon`]), as a click on it would, when it can run now. Called
+/// while the page has the keys. The keys of all of Draw's drawing
 /// tabs work on each of them.
-pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context, over_main: bool) {
+pub(crate) fn run_keyed(t: &mut App, ctx: &egui::Context) {
     let own = [groups_now(t)];
     let page = t.ribbon_page_type();
     let tabs = ribbon::keyed(t.shell.state.workspace, t.shell.state.tab(), page).unwrap_or(&own);
     for b in tabs.iter().copied().flatten().flat_map(|g| g.buttons.iter()) {
         let Some(id) = b.key.filter(|id| crate::shell::keymap::entry(id).is_some_and(|e| e.ribbon)) else { continue };
-        let plain = crate::shell::keymap::first(id).is_some_and(|c| c.typed_letter().is_some());
-        if plain && !over_main {
-            continue;
-        }
         if let Some(c) = crate::shell::keymap::take_chord(ctx, id) {
             if let Some(l) = c.typed_letter() {
                 crate::shell::keys::drop_typed(ctx, l);

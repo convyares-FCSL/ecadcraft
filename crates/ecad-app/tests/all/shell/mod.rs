@@ -1,3 +1,4 @@
+mod active_part;
 pub(crate) mod app;
 pub(crate) mod bar_keys;
 mod box_card;

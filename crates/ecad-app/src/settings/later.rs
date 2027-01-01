@@ -60,6 +60,7 @@ impl Entry {
             "home" => tr!("shell.title_bar.home"),
             "new_project" => tr!("shell.top_bar.new_project"),
             "open_project" => tr!("shell.top_bar.open_project"),
+            "save_as" => tr!("history.panel.save_as"),
             "print" => tr!("title_blocks.inspector.print"),
             "settings" => tr!("publish.settings"),
             "search" => tr!("shell.ribbon.search_commands"),

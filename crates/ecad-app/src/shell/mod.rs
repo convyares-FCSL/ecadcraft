@@ -256,6 +256,8 @@ pub struct Shell {
     /// The Cable slash tool's cable picker.
     pub slash_picker: crate::inspector::slash_picker::Picker,
     pub settings_open: bool,
+    /// The part that has the keys.
+    pub(crate) active: keys::Active,
     pub release: ReleaseTab,
     /// The view Lists shows.
     pub lists: ListsView,
@@ -360,6 +362,7 @@ impl Shell {
             tools: tool_strip::ToolStrip::default(),
             slash_picker: crate::inspector::slash_picker::Picker::default(),
             settings_open: false,
+            active: keys::Active::default(),
             release: ReleaseTab::default(),
             lists: ListsView::default(),
             project_selected: None,
@@ -636,6 +639,11 @@ impl App {
         self.main_is_page() && !self.shell.no_page
     }
 
+    /// Whether the page has the keys, when no text box and no dialog has: it is on the screen, and was clicked last.
+    pub(crate) fn canvas_active(&self) -> bool {
+        self.page_in_main() && self.shell.active.part == keys::Part::Main
+    }
+
     /// The page just opened is shown in the workspace the person is in, whatever its kind.
     pub(crate) fn page_opened_here(&mut self, page: PageId) {
         self.shell.left_empty = None;
@@ -889,9 +897,9 @@ impl App {
                 ui.set_invisible();
             }
             self.take_typed_placing(&ctx);
-            // Behind a dialog it takes no keys either: Ctrl+C there is for what the dialog shows.
-            let is_behind = ctx.memory(|m| m.top_modal_layer().is_some());
-            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open || is_behind;
+            // Behind a dialog, or with a panel clicked last, it takes no keys either: Ctrl+C there is for what that shows.
+            let is_active = self.canvas_active() && !keys::dialog_in_front(&ctx);
+            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open || !is_active;
             self.cad.ui_embedded(ui);
         });
         if let Some(shows) = followed {

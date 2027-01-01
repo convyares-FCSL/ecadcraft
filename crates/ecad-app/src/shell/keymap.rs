@@ -213,6 +213,7 @@ pub const TABLE: &[Entry] = &[
     e("check.next", Group::Window, &["F4"]),
     e("check.previous", Group::Window, &["F3"]),
     fixed("saving", Group::Window, &["Ctrl+S"]),
+    fixed("save_as", Group::Window, &["Ctrl+Shift+S"]),
     fixed("zoom_ui", Group::Window, &["Ctrl+=", "Ctrl+-", "Ctrl+Shift+0"]),
     fixed("escape", Group::Window, &["Esc"]),
     e("workspace.1", Group::Workspaces, &["Ctrl+1"]),
