@@ -455,6 +455,11 @@ pub fn first_words(id: &str) -> Option<String> {
     with(|k| k.chords(id).first().map(Chord::words))
 }
 
+/// Whether `e` presses a chord of `id`.
+pub(crate) fn is(e: &eframe::egui::Event, id: &str) -> bool {
+    with(|k| k.chords(id)).iter().any(|c| c.is_event(e))
+}
+
 /// Take `id`'s chord pressed this frame (any of its chords), once. Whether one was.
 pub fn take(ctx: &eframe::egui::Context, id: &str) -> bool {
     take_chord(ctx, id).is_some()

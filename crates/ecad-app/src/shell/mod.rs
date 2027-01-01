@@ -53,6 +53,7 @@ pub(crate) mod keys;
 pub mod layout;
 pub mod left;
 pub mod making;
+pub mod mark;
 pub(crate) mod name_box;
 pub mod pick;
 pub mod placing;
@@ -75,6 +76,7 @@ pub mod title_bar;
 pub mod toggles;
 pub mod tool_card;
 pub mod tool_strip;
+pub(crate) mod undoing;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
@@ -258,6 +260,8 @@ pub struct Shell {
     pub settings_open: bool,
     /// The part that has the keys.
     pub(crate) active: keys::Active,
+    /// Where the changes were made, and what Undo or Redo asks.
+    pub(crate) undoing: undoing::Undoing,
     pub release: ReleaseTab,
     /// The view Lists shows.
     pub lists: ListsView,
@@ -363,6 +367,7 @@ impl Shell {
             slash_picker: crate::inspector::slash_picker::Picker::default(),
             settings_open: false,
             active: keys::Active::default(),
+            undoing: undoing::Undoing::default(),
             release: ReleaseTab::default(),
             lists: ListsView::default(),
             project_selected: None,
@@ -779,7 +784,8 @@ impl App {
         if self.shell.window_buttons {
             window_edges::show(ui);
         }
-        // Settings, over everything; it takes Esc before the shell's keys.
+        // Settings, over everything; it takes Esc before the shell's keys, and every key that is left once it has drawn.
+        keys::settings_keys(self, ui.ctx());
         crate::settings::show(self, ui);
         self.follow_recents(ui.ctx());
         home::new_dialog(self, ui.ctx());
@@ -841,11 +847,13 @@ impl App {
         }
         self.shell.frame_ms = ecad_canvas::view::now_ms() - t0;
         self.main_view(ui, &slots);
+        self.show_mark(ui);
         self.take_props();
         if home {
             let under = Rect::from_min_max(egui::pos2(ui.max_rect().left(), slots.title_bar.bottom()), ui.max_rect().max);
             home::show(self, ui.ctx(), under);
         }
+        self.show_undo_question(ui.ctx());
     }
 
     /// One frame with no project open: the title bar, the dotted backdrop and Home on it, with
@@ -900,7 +908,7 @@ impl App {
             // Behind a dialog, or with a panel clicked last, it takes no keys either: Ctrl+C there is for what that shows.
             let is_active = self.canvas_active() && !keys::dialog_in_front(&ctx);
             self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open || !is_active;
-            self.cad.ui_embedded(ui);
+            self.by_hand(|t| t.cad.ui_embedded(ui));
         });
         if let Some(shows) = followed {
             self.follow_reference(shows);

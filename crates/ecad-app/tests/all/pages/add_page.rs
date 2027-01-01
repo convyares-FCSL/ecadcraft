@@ -113,6 +113,10 @@ fn a_new_folder_takes_the_start_offered_and_the_page_is_its_first() {
     assert_eq!(d.folders()[&folder].name.to_string(), "Reports");
     assert_eq!(ecad_electrical::pages::page_types::start_of(&d, folder).as_deref(), Some("200"));
     assert_eq!(number, "200", "the folder's first page takes its start");
+    // It was added in PLC and the page is shown in Draw now: Undo says so first, and nothing has changed.
+    let _ = h.state_mut().submit_command("u");
+    assert!(h.state().cad.session.log.last().is_some_and(|l| l.contains("200, in PLC")), "{:?}", h.state().cad.session.log.last());
+    assert!(doc(&mut h).folders().contains_key(&folder));
     // The folder and its page are one step: one undo removes both.
     ok(&mut h, "u");
     let d = doc(&mut h);

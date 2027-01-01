@@ -1652,8 +1652,13 @@ fn an_agent_undoes_only_its_own_steps() {
     // Its own redo.
     a.exec(&mut live, "redo", json!({}));
     assert_eq!(live.wires(), wires);
-    // A redo of the person's undo is refused.
+    // A redo of the person's undo is refused. The person is asked before an agent's step is undone; the agent was not.
+    let wired = live.log();
+    let asked = with_control(&mut live.h, |h| h.state_mut().submit_command("u")).unwrap_or_default();
+    assert!(asked.contains(AGENT) && asked.contains("Press again"), "{asked}");
+    assert_eq!(live.log(), wired, "nothing undone yet");
     with_control(&mut live.h, |h| h.state_mut().submit_command("u"));
+    assert_eq!(live.wires(), wires - 1);
     live.h.run_steps(2);
     let before = live.log();
     let m = a.exec_refused(&mut live, "redo", json!({}));

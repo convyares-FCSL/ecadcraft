@@ -48,9 +48,12 @@ fn work_a_crash_kept_from_the_file_is_put_back_without_a_question() {
     assert_eq!(doc(&mut t), live);
     assert!(t.notice().is_none() && t.dialog().is_none(), "nothing to answer: {:?}", t.notice());
     assert!(t.cad.session.log.iter().any(|l| l.contains("2 changes")), "the command line says it: {:?}", t.cad.session.log);
-    // The wires are undone one by one, as before the crash.
+    // The wires are undone one by one, as before the crash; undo and redo ask first, as they were drawn before this opening.
+    assert!(t.submit_command("u").is_some_and(|said| said.contains("Press again")));
+    assert_eq!(doc(&mut t), live);
     t.submit_command("u");
     assert_ne!(doc(&mut t), live);
+    assert!(t.submit_command("redo").is_some_and(|said| said.contains("Press again")));
     t.submit_command("redo");
     assert_eq!(doc(&mut t), live);
     one_frame(&mut t, &eframe::egui::Context::default());

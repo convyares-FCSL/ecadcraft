@@ -65,6 +65,17 @@ enum HelpPick {
     Report,
 }
 
+/// The Undo or the Redo button: its tip names what it would undo or redo, and where. Whether it was clicked.
+fn step_button(t: &App, ui: &mut egui::Ui, rect: Rect, undo: bool, enabled: bool) -> bool {
+    let (icon, name) = if undo { (Icon::Undo, tr!("shell.title_bar.undo_ctrl_z")) } else { (Icon::Redo, tr!("shell.title_bar.redo_ctrl_y")) };
+    let what = t.shell.undoing.next_words(undo);
+    let button = bar::icon_button(ui, rect, icon, name, size::ICON, enabled);
+    if let Some(what) = &what {
+        ui.ctx().accesskit_node_builder(button.id, |n| n.set_description(what.clone()));
+    }
+    button.on_hover_text(what.map_or_else(|| name.to_string(), |what| format!("{name}\n{what}"))).clicked()
+}
+
 /// Draw the title bar in `rect`.
 pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let s = ecad_widgets::SHELL;
@@ -152,13 +163,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     // Undo, Redo.
     let undo = square(x, BUTTON);
-    let undo_clicked = bar::icon_button(ui, undo, Icon::Undo, tr!("shell.title_bar.undo_ctrl_z"), size::ICON, writable)
-        .on_hover_text(tr!("shell.title_bar.undo_ctrl_z"))
-        .clicked();
+    let undo_clicked = step_button(t, ui, undo, true, writable);
     let redo = square(undo.right() + space::XXS, BUTTON);
-    let redo_clicked = bar::icon_button(ui, redo, Icon::Redo, tr!("shell.title_bar.redo_ctrl_y"), size::ICON, writable)
-        .on_hover_text(tr!("shell.title_bar.redo_ctrl_y"))
-        .clicked();
+    let redo_clicked = step_button(t, ui, redo, false, writable);
+    t.shell.undoing.passive[0] = Some(undo.union(redo));
     x = redo.right() + space::M;
     bar::vline(ui, x, rect.top(), rect.bottom());
     x += space::L;
@@ -248,10 +256,10 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     project_and_page(ui, x, y, room, &name, page.as_deref());
 
     if undo_clicked {
-        t.run_title_bar_command("edit.undo");
+        t.press_step(true);
     }
     if redo_clicked {
-        t.run_title_bar_command("edit.redo");
+        t.press_step(false);
     }
     if let Some(open) = set_home {
         t.set_home(open);
@@ -356,13 +364,5 @@ impl App {
     /// The Checks count and how many are errors, from the kept Checks (the inspector's copy).
     pub fn checks_count(&self) -> (usize, usize) {
         (self.panel.checks.rows().len(), self.panel.checks.counts().0)
-    }
-
-    /// Run a title bar button's command (Undo, Redo) as its key does.
-    fn run_title_bar_command(&mut self, id: &str) {
-        if let Some(a) = crate::commands::actions::find(id) {
-            self.cad.start(a.command);
-            self.after_logic();
-        }
     }
 }

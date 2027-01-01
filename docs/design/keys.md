@@ -36,7 +36,16 @@ A project has one history, in the order things were done, and it is undone in th
 - **It was made on another:** nothing changes yet. The program says what it was and where ("Last change: the tag of M1, in Devices. Press again to
   undo it"), and the next press undoes it. Any other action in between takes the question back.
 
-Redo does the same. The buttons name what they would undo or redo.
+- **Several in a row from the same other screen:** one question, then each press undoes one. It asks again after any other action, or when the next
+  change was made on a third screen. Undo and Redo are each another action to the other. A change made on the active screen is undone at once and ends nothing.
+- **A change whose screen is not known** asks too. One by an agent names the agent; one made before the project was opened says only what it was. Those of one
+  agent count as from one screen, and so do those from before.
+- **Tabs that show the same page** are one screen: all of Draw's, 2D Layout and 3D in Panels, and each View tab over a page.
+
+An action in between is a click, a key or a command, also one that changes only what is active or picked. Moving the pointer, scrolling with the wheel and
+zooming are not, and a key held down is one press. Once it is undone, the screen stays as it was. An agent is never asked, and a dialog that undoes for itself asks in its own way.
+
+Redo does the same. The buttons name what they would undo or redo, and where when that is another screen.
 
 ## With a second window
 The window in front has the keys, and the same order holds in it. It has no canvas, so drawing keys do nothing there. **Go to** opens the page in the main
@@ -44,4 +53,8 @@ window. The question Undo asks names the window too.
 
 ## What is built
 One part has the keys, and nothing behind a dialog gets one (UI-85, [in the guide](../user/drawing.md#other-keys)). Tests press the keys in every tab without a page,
-behind a dialog, and with a side panel clicked last. Still to come (UI-86): the mark on the active place, and the question Undo asks.
+behind a dialog, and with a side panel clicked last.
+
+The active place is marked where a window has more than one, in every workspace: a list, a side panel and the canvas alike. Undo and Redo ask, by their keys,
+their buttons and a typed command ([in the guide](../user/saving.md#getting-back-to-an-earlier-state)). Where each change was made is kept while the project is open,
+and not in its file. Still to come: the second window (UI-4).

@@ -360,6 +360,8 @@ impl App {
         self.give_exchange_folder();
         self.seen.project_serial += 1;
         self.branch.seen = None;
+        self.shell.undoing = crate::shell::undoing::Undoing::default();
+        self.note_steps();
         self.files.keep_open = None;
         self.panel.clear();
         // What the project before was told of is not this one's.

@@ -132,7 +132,8 @@ fn a_wire_list_joined_says_how_many_wires_each_line_is_and_opens_the_first() {
     let picked: Vec<_> = view.table.selection.keys().iter().map(|k| view.source.ids[*k]).collect();
     assert_eq!(picked, [ids[l.rows_of(line).start]]);
 
-    // One step back is every wire on its own row.
+    // One step back is every wire on its own row, in Draw, where they were joined.
+    h.state_mut().choose_workspace(Workspace::Draw);
     h.state_mut().show_page(pg).unwrap();
     ok(&mut h, "undo {}");
     h.run_steps(8);

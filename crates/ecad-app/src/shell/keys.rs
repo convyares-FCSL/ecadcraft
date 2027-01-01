@@ -2,7 +2,7 @@
 //! chords; Settings lists them): the tool group keys (only some groups keep a key), `[` and `]` (fold or
 //! open the panels on that side), the workspaces, search, the Commands panel, page stepping, back and forward, the next and previous check and fit; and, from the
 //! action table ([`crate::commands::actions`]), delete, edit tag, rotate, mirror, copy, paste, duplicate, undo and
-//! redo. Esc is fixed. Undo and redo are keys only. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
+//! redo. Esc is fixed. Ctrl+Tab and Ctrl+Shift+Tab are taken and do nothing:
 //! The page view would step its drawings with them, and the page window shows only the page picked.
 //!
 //! The keys are taken before the page view's drawing reads the frame's input, so Ctrl+1 opens no
@@ -15,7 +15,7 @@
 
 use crate::commands::actions::{self, Key as ActionKey};
 use ecad_text_macros::tr;
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Rect};
 
 use crate::shell::keymap;
 
@@ -34,7 +34,7 @@ const WORKSPACE_KEYS: [&str; 10] = [
 ];
 
 use crate::shell::app::App;
-use crate::shell::cards::Column;
+use crate::shell::cards::{Card, Column};
 use crate::shell::{Slots, Workspace};
 
 pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
@@ -45,8 +45,33 @@ pub(crate) enum Part {
     /// The main view: the page where it is shown, else the list, or what is drawn in the Library.
     #[default]
     Main,
-    /// A panel at a side, or the view beside the main one.
-    Beside,
+    /// A panel, at a side or over the page.
+    Card(Card),
+    /// The view beside the main one.
+    Companion,
+    /// The drawer under the page.
+    Drawer,
+}
+
+impl Part {
+    /// Where it is in the window, while it is shown.
+    pub(crate) fn rect(self, slots: &Slots) -> Option<Rect> {
+        match self {
+            Part::Main => Some(slots.main),
+            Part::Card(c) => {
+                let head = slots.card_heads[c.index()];
+                head.is_positive().then(|| slots.bodies[c.index()].map_or(head, |body| head.union(body)))
+            }
+            Part::Companion => slots.companion,
+            Part::Drawer => slots.drawer,
+        }
+    }
+
+    /// Every part that is shown, the main view last: the others lie over it.
+    pub(crate) fn shown(slots: &Slots) -> impl Iterator<Item = Part> {
+        let parts = Card::ALL.into_iter().map(Part::Card).chain([Part::Companion, Part::Drawer, Part::Main]);
+        parts.filter(|p| p.rect(slots).is_some())
+    }
 }
 
 /// Where the last click was that gave a part the keys.
@@ -71,17 +96,20 @@ impl Active {
                 _ => None,
             })
         });
+        // One that is gone has no keys.
+        if self.part.rect(slots).is_none() {
+            self.part = Part::Main;
+        }
         let Some(at) = pressed else { return };
         let order = ctx.layer_id_at(at).map_or(egui::Order::Background, |l| l.order);
         if order > egui::Order::Middle {
             return;
         }
-        let cards = slots.card_heads.iter().chain(slots.bodies.iter().flatten());
-        let beside = cards.chain(&slots.companion).chain(&slots.drawer).any(|r| r.contains(at));
+        let clicked = Part::shown(slots).find(|p| p.rect(slots).is_some_and(|r| r.contains(at)));
         // The right column of the Library is of what is drawn there.
-        let main = order == egui::Order::Background && (slots.main.contains(at) || (of.0 == Workspace::Library && slots.right.contains(at)));
-        if beside || main {
-            self.part = if beside { Part::Beside } else { Part::Main };
+        let clicked = clicked.or_else(|| (of.0 == Workspace::Library && slots.right.contains(at)).then_some(Part::Main));
+        if let Some(part) = clicked.filter(|p| *p != Part::Main || order == egui::Order::Background) {
+            self.part = part;
             self.at = Some(at);
         }
     }
@@ -194,7 +222,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         t.go_back(true);
     }
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
-    // only a text box keeps Ctrl+Z for its own text. Settings writes to the project too, so it works there.
+    // only a text box keeps Ctrl+Z for its own text. Settings has them before this ([`settings_keys`]).
     if t.project.is_some() && !dialog_in_front(ctx) && !text_box_has_keyboard(ctx) && !library_draft_owns(t) {
         history_keys(t, ctx);
     }
@@ -387,15 +415,22 @@ fn title_block_shown(t: &App) -> bool {
 }
 
 /// Undo and redo (by default Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z), in every workspace. They work while a tool runs (as
-/// a drawing program does: inside LINE, Ctrl+Z takes back a segment).
+/// a drawing program does: inside LINE, Ctrl+Z takes back a segment). A change made on another screen is asked about first
+/// ([`crate::shell::undoing`]).
 fn history_keys(t: &mut App, ctx: &egui::Context) {
     for k in [ActionKey::CtrlZ, ActionKey::CtrlY] {
-        if let Some(a) = actions::on_key(k)
-            && keymap::take(ctx, k.bind_id())
-        {
-            t.cad.start(a.command);
-            t.after_logic();
+        if keymap::take(ctx, k.bind_id()) {
+            t.press_step(k == ActionKey::CtrlZ);
         }
+    }
+}
+
+/// Undo and redo in Settings, which change the project too: read before Settings draws. A text box keeps its own undo, a dialog
+/// has the keys, and a key that is waited for is the new shortcut.
+pub(crate) fn settings_keys(t: &mut App, ctx: &egui::Context) {
+    let is_free = !dialog_in_front(ctx) && !text_box_has_keyboard(ctx) && !crate::settings::later::capturing(ctx);
+    if t.shell.settings_open && t.project.is_some() && is_free {
+        history_keys(t, ctx);
     }
 }
 
