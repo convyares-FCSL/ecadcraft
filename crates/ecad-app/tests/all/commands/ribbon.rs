@@ -172,10 +172,10 @@ fn every_tab_is_in_the_list_of_all_groups() {
     }
 }
 
-/// A tab's groups with what stands in the row and what in the panel of each.
+/// A tab's groups with what stands in the row and what in the panel of each, in the words a person reads.
 fn rows(groups: &'static [ribbon::Group]) -> Vec<(&'static str, String, String)> {
     let of = |g: &'static ribbon::Group, panel: bool| {
-        g.buttons.iter().filter(|b| (b.stand == Stand::Panel) == panel).map(|b| b.label).collect::<Vec<_>>().join(", ")
+        g.buttons.iter().filter(|b| (b.stand == Stand::Panel) == panel).map(|b| ecad_app::text::label(b.label)).collect::<Vec<_>>().join(", ")
     };
     groups.iter().map(|g| (g.caption, of(g, false), of(g, true))).collect()
 }
