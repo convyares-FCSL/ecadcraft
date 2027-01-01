@@ -18,15 +18,25 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `21` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 20, and this ECAD opens only file version 21" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `21` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | does not open as it is: [Files of another version](#files-of-another-version) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
 a release (a record's fields or meaning, an op, a canonical form) bumps it, and later changes in that release keep the
 number. A test pins it together with two hashes of the golden fixture, so every changed format fails there until the pin
-is renewed. ECAD opens only files of the version it writes and converts none. The
-version is read before anything else of the file is decoded, so a file of another version is never called damaged,
-and it is left as it was.
+is renewed.
+
+### Files of another version
+
+The record version is read before anything else of the file is decoded, the container version and the codec too, so a file of another
+version is never called damaged, and it is left as it was. `meta.writer` names the program that last saved it.
+
+| The file's record version | What opening does |
+| --- | --- |
+| below `21`, the first public release (`ecad_file::FIRST_VERSION`) | Refused: only the program that saved it opens it |
+| above this build's | Refused. It may hold words this build does not know, and words it knows may mean something else, so a drawing shown from it could be wrong, and a save could lose what was not understood |
+| this build's, with a word it does not know in a value that stays text, or an unknown `meta` name | Opens read-only and names the word, the setting and where it is. Nothing is written |
+| this build's, with a record that does not read | [Damaged](#damage-and-verify) |
 
 This page describes the one current format; what the records hold is [below](#what-the-records-hold).
 

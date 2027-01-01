@@ -191,7 +191,9 @@ project closes.
 
 The file is kept as it is, when:
 
-- **an older or a newer ECAD saved it** in another file version. The message says which. Open it with that ECAD;
+- **it is from before the first public release.** The message says which ECADCraft saved it. Only that one opens it;
+- **a newer ECADCraft saved it.** It can hold things yours does not know, and a drawing shown without them could be wrong, so nothing of it is shown.
+  Open it with that version or a later one;
 - **nothing of it can be read.** Open a [daily copy](recovery.md#daily-copies), your backup, or an earlier version from OneDrive.
 
 ### A damaged file
@@ -308,5 +310,5 @@ theme, language and scale, unfinished symbols, and which cables are shown as fan
 ## Limits
 
 - One project at a time.
-- A project saved by an older ECAD in another file version is not converted.
+- A project from before the first public release can only be opened with the ECADCraft that saved it.
 - What can be typed is in [Commands and scripts](scripts.md#projects-and-settings).

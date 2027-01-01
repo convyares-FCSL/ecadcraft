@@ -1,8 +1,78 @@
 //! What opening and saving report: their errors, a save's result and the damage found.
 
 use crate::FileError;
-use crate::record::SCHEMA_VERSION;
+use crate::record::{FIRST_VERSION, SCHEMA_VERSION};
 use crate::store::StoreError;
+
+/// A file of another record version than this build's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherVersion {
+    /// Its `schema_version`.
+    pub file: u64,
+    /// The version of the program that last wrote it (`0.6.0`), when the file says so.
+    pub program: Option<String>,
+}
+
+/// How a file of another record version stands to this build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Age {
+    /// From before [`FIRST_VERSION`]: no release opens it but the one that wrote it.
+    BeforeFirst,
+    /// From [`FIRST_VERSION`] on, and older than this build's.
+    Older,
+    /// It can hold things this build does not know, or that mean something else by now, so nothing of it is shown.
+    Newer,
+}
+
+/// What the program writes in `meta.writer` before its version.
+const WRITER: &str = "ecad ";
+
+impl OtherVersion {
+    /// The file of version `file` that `writer` (its `meta.writer`) last wrote. What does not look like a version of the program is
+    /// not repeated to a person.
+    pub fn new(file: u64, writer: Option<&str>) -> Self {
+        let program = writer.and_then(|w| w.strip_prefix(WRITER)).filter(|v| {
+            let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+');
+            v.starts_with(|c: char| c.is_ascii_digit()) && v.len() <= 40 && v.chars().all(plain)
+        });
+        Self { file, program: program.map(str::to_string) }
+    }
+
+    /// The program that last wrote it, with its version when that is known.
+    pub fn saved_by(&self) -> String {
+        self.program.as_ref().map_or_else(|| "ECADCraft".into(), |v| format!("ECADCraft {v}"))
+    }
+
+    pub fn age(&self) -> Age {
+        match self.file {
+            v if v < FIRST_VERSION => Age::BeforeFirst,
+            v if v < SCHEMA_VERSION => Age::Older,
+            _ => Age::Newer,
+        }
+    }
+}
+
+impl std::fmt::Display for OtherVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let file = self.file;
+        let by = self.saved_by();
+        match self.age() {
+            Age::BeforeFirst => write!(
+                f,
+                "it was last saved by {by}, from before the first public release (file version {file}), and no later one opens it. It was left as it is: \
+                 open it with the ECADCraft that saved it"
+            ),
+            Age::Older => write!(f, "it was last saved by {by}, which is older than this one (file version {file})"),
+            Age::Newer => write!(
+                f,
+                "it was last saved by {by}, which is newer than this one (file version {file}), and can hold things this one does not know. It was left as it \
+                 is: open it with that version or a later one"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for OtherVersion {}
 
 /// Why a file could not be opened at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -11,12 +81,9 @@ pub enum OpenError {
     Store(#[from] StoreError),
     #[error("{0}")]
     Unsupported(String),
-    /// The file is of another record version: `file` is its `schema_version`. It is left as it is.
-    #[error(
-        "it was saved by {} ECAD in file version {file}, and this ECAD opens only file version {SCHEMA_VERSION}",
-        if *file < SCHEMA_VERSION { "an older" } else { "a newer" }
-    )]
-    OtherVersion { file: u64 },
+    /// The file is of another record version. It is left as it is.
+    #[error("{0}")]
+    OtherVersion(#[from] OtherVersion),
     /// The container facts or the branch are unusable.
     #[error("the file is damaged: {0}")]
     Damaged(FileError),

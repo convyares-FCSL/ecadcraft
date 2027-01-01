@@ -79,9 +79,10 @@ pub enum ProjectFileError {
     /// container facts do not read). A file damaged further in opens read-only instead.
     #[error("{0}")]
     Damaged(String),
-    /// The file is of another version: open it with the ECAD that saved it.
-    #[error("{0}")]
-    OtherVersion(String),
+    /// The file is of another version: open it with the ECADCraft that saved it. `which` says how old it is; without it, its form is
+    /// one this build does not know.
+    #[error("{message}")]
+    OtherVersion { message: String, which: Option<ecad_file::project::OtherVersion> },
     /// Another session holds the file (a Save As target, or a file no session can read while it is held).
     #[error("{0}")]
     Locked(String),
@@ -125,7 +126,7 @@ impl ProjectFileError {
             Self::NotFound(m) => Self::NotFound(say(m)),
             Self::NotAProject(m) => Self::NotAProject(say(m)),
             Self::Damaged(m) => Self::Damaged(say(m)),
-            Self::OtherVersion(m) => Self::OtherVersion(say(m)),
+            Self::OtherVersion { message, which } => Self::OtherVersion { message: say(message), which },
             Self::Locked(m) => Self::Locked(say(m)),
             Self::Denied(m) => Self::Denied(say(m)),
             Self::ReadOnly(m) => Self::ReadOnly(say(m)),
@@ -164,7 +165,8 @@ impl From<BindingError> for ProjectFileError {
                 D::Open { error, .. } => match error {
                     F::NoFile => Self::NotFound(message),
                     F::Store(s) | F::Project(O::Store(s)) => Self::of_store(s, message),
-                    F::Project(O::OtherVersion { .. } | O::Unsupported(_)) => Self::OtherVersion(message),
+                    F::Project(O::OtherVersion(which)) => Self::OtherVersion { message, which: Some(which.clone()) },
+                    F::Project(O::Unsupported(_)) => Self::OtherVersion { message, which: None },
                     F::Project(O::Damaged(_) | O::NothingSound(_)) => Self::Damaged(message),
                 },
                 D::TargetLocked { .. } | D::HeldSince(_) => Self::Locked(message),

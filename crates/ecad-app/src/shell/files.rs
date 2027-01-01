@@ -4,6 +4,7 @@
 use crate::AppError;
 use crate::shell::app::*;
 use crate::shell::copies::Unread;
+use crate::shell::file_versions::why_not_open;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::project::journal::NotGiven;
@@ -276,7 +277,7 @@ impl App {
             }
             Err(e) => {
                 self.recents.opens_at = None;
-                self.show_error(e.to_string());
+                self.show_error(why_not_open(&e, &path));
             }
         }
     }
@@ -815,7 +816,7 @@ impl App {
         self.files.confirming_close = d.then_close.is_some();
         let path = d.path.trim().to_string();
         let r = match d.kind {
-            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
+            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(why_not_open(&e, &path))),
             DialogKind::FindProject => {
                 if let Some(sought) = self.recents.looking_for.take() {
                     self.find_at(&sought, &path);

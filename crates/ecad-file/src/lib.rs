@@ -72,6 +72,6 @@ pub use crc::crc32c;
 pub use disk::ReadOnly;
 pub use error::FileError;
 pub use project::{BranchError, Damage, OpenError, Opened, Prepared, Project, Report, SaveError, Saved, StoreHistory, Written};
-pub use record::{SCHEMA_VERSION, content_hash, definition_hash};
+pub use record::{FIRST_VERSION, SCHEMA_VERSION, content_hash, definition_hash};
 pub use schema::asset_hash;
 pub use store::{Reader, Store, StoreError, Writer};

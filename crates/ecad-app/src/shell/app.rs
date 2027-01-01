@@ -569,7 +569,7 @@ impl App {
         if let Some(path) = project
             && let Err(e) = t.open_project(path)
         {
-            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
+            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = crate::shell::file_versions::why_not_open(&e, path)));
         }
         if let Some(timing) = timing {
             timing.project_open();

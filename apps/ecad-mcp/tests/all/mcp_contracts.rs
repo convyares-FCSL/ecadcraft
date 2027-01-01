@@ -466,7 +466,7 @@ fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
     let bytes = std::fs::read(&path).unwrap();
     for write in [true, false] {
         let e = EcadMcp::open(&path, Options { write, ..Options::default() }).err().expect("refused");
-        assert!(e.contains(&format!("a newer ECAD in file version {newer}")), "{e}");
+        assert!(e.contains(&format!("which is newer than this one (file version {newer})")), "{e}");
     }
     assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
 }

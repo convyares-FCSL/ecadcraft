@@ -602,7 +602,7 @@ impl DiskProject {
                         }
                         Store::open(path, true).map_err(|e| open_err(e.into()))?
                     }
-                    Err(e @ (OpenError::Unsupported(_) | OpenError::OtherVersion { .. })) => return Err(open_err(e.into())),
+                    Err(e @ (OpenError::Unsupported(_) | OpenError::OtherVersion(_))) => return Err(open_err(e.into())),
                     _ => match Store::from_bytes(bytes.clone()) {
                         Ok(s) => {
                             copy = Some(bytes);

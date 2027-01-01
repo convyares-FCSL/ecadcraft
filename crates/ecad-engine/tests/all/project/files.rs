@@ -179,6 +179,7 @@ fn opening_a_file_that_is_not_a_project_reports_why() {
 fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
     use ecad_file::binding::BindingError as B;
     use ecad_file::disk::{DiskError as D, OpenFailure as F};
+    use ecad_file::project::OtherVersion;
     use ecad_file::{BranchError, FileError, OpenError, SaveError, StoreError as S};
     let open = |error: F| B::Disk(D::Open { path: "p.ecadproj".into(), error });
     type Is = fn(&ProjectFileError) -> bool;
@@ -189,7 +190,8 @@ fn file_failures_are_told_apart_by_variant_in_unchanged_words() {
         (open(F::Store(S::Halted("a damaged page".into()))), |e| matches!(e, ProjectFileError::Damaged(_))),
         (open(F::Project(OpenError::Store(S::Halted("a damaged page".into())))), |e| matches!(e, ProjectFileError::Damaged(_))),
         (open(F::Project(OpenError::Damaged(FileError::SnapshotPoint))), |e| matches!(e, ProjectFileError::Damaged(_))),
-        (open(F::Project(OpenError::OtherVersion { file: 1 })), |e| matches!(e, ProjectFileError::OtherVersion(_))),
+        (open(F::Project(OtherVersion::new(1, None).into())), |e| matches!(e, ProjectFileError::OtherVersion { which: Some(w), .. } if w.file == 1)),
+        (open(F::Project(OpenError::Unsupported("another form".into()))), |e| matches!(e, ProjectFileError::OtherVersion { which: None, .. })),
         (open(F::Store(S::Busy)), |e| matches!(e, ProjectFileError::Locked(_))),
         (open(F::Store(S::Denied("Access is denied.".into()))), |e| matches!(e, ProjectFileError::Denied(_))),
         (open(F::Store(S::Engine("I/O error".into()))), |e| matches!(e, ProjectFileError::Io(_))),
