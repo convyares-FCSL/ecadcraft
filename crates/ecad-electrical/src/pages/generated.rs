@@ -235,7 +235,8 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportModels>) -
         }
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         Some(GenKind::IoTest) => {
-            return reports.map_or(1, |o| crate::plc::testsheet::pack(&o.plc, &o.plc.test_groups(doc, narrow(doc, page)), per).len().max(1));
+            return reports
+                .map_or(1, |o| crate::plc::testsheet::pack(&o.plc, &o.test_sheet.groups(doc, &o.plc, narrow(doc, page)), per).len().max(1));
         }
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),
         // Nodes packed on sheets, from the kept slot counts.

@@ -7,13 +7,16 @@
 //!
 //! Excluded: cables, terminals and wires; editing.
 
-use std::collections::BTreeSet;
-
 use ecad_model::document::book::Book;
 
 use ecad_model::{DeviceId, Document, ItemKind, PageId, Pt, RepresentationId, Subject};
 
 use crate::devices::{self, PROPERTIES};
+
+pub use crate::devices::symbol_page::SymbolPage;
+
+pub use crate::devices::view::DeviceTouch;
+pub(crate) use crate::devices::view::node_of;
 
 pub mod kept;
 
@@ -37,32 +40,6 @@ pub struct SymbolEntry {
     pub part: ecad_model::PartRole,
     /// The type of the page it is drawn on.
     pub page_type: SymbolPage,
-}
-
-/// The type of page a device's symbol is drawn on, from the page's kind and its stored page type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SymbolPage {
-    #[default]
-    Schematic,
-    SingleLine,
-    Panel,
-    Generated,
-}
-
-impl SymbolPage {
-    /// The type of page `page`.
-    pub fn of(doc: &Document, page: PageId) -> SymbolPage {
-        match doc.pages().get(&page).map(|x| &x.kind) {
-            Some(ecad_model::PageKind::PanelLayout { .. }) => SymbolPage::Panel,
-            Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. } | ecad_model::PageKind::Report { .. }) => {
-                SymbolPage::Generated
-            }
-            _ => match crate::styles::page::type_of(doc, page) {
-                ecad_model::StyleRef::Builtin(w) if w == "singleline" => SymbolPage::SingleLine,
-                _ => SymbolPage::Schematic,
-            },
-        }
-    }
 }
 
 /// One device in the list.
@@ -114,31 +91,6 @@ impl DeviceEntry {
             return self.named_in.clone();
         }
         self.tag.as_deref().map(|t| ecad_model::naming::tag::shown(t, self.tag_state))
-    }
-}
-
-/// What a change could change in the Devices list (act only on the ops that
-/// matter): the devices whose row or symbol rows may differ, and whether page numbers moved.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DeviceTouch {
-    pub devices: BTreeSet<DeviceId>,
-    /// Pages were added, removed, moved or renamed: the `/page.column` texts may differ.
-    pub pages: bool,
-    /// The project settings changed (tag prefixes, padding): the Devices list shows none of them,
-    /// but the symbol search's prefixes and next tags may differ.
-    pub settings: bool,
-}
-
-impl DeviceTouch {
-    /// Nothing in the list can differ.
-    pub fn is_empty(&self) -> bool {
-        self.devices.is_empty() && !self.pages
-    }
-
-    /// Nothing the symbol search shows can differ (its rows and its second step): no device, no
-    /// page and no setting was touched.
-    pub fn leaves_search(&self) -> bool {
-        self.is_empty() && !self.settings
     }
 }
 
@@ -249,11 +201,6 @@ pub(crate) fn group_and_number(t: &str, state: ecad_model::naming::tag::TagState
         Some((p, n)) => (p, n),
         None => (ecad_model::naming::tag::key(t), 0),
     }
-}
-
-/// The node whose slot device `d` is.
-pub(crate) fn node_of(d: &ecad_model::Device) -> Option<DeviceId> {
-    if let ecad_model::DeviceType::PlcSlot(m) = &d.device_type { m.node } else { None }
 }
 
 fn entry(doc: &Document, c: DeviceId, book: &Book) -> DeviceEntry {

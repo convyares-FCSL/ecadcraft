@@ -22,6 +22,8 @@ use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
 
+pub use crate::devices::beside::follows;
+
 /// The layer a symbol link's line is drawn on.
 pub const LAYER: &str = "ECAD-LINKS";
 
@@ -137,11 +139,6 @@ pub fn unlink_groups(doc: &Document, groups: &std::collections::BTreeSet<(Device
         }
     }
     ops
-}
-
-/// Whether symbol `r` of device `c` is linked and not the leader: its tag is hidden.
-pub fn follows(doc: &Document, c: DeviceId, r: RepresentationId) -> bool {
-    doc.devices().get(&c).is_some_and(|d| d.symbol_links.iter().any(|l| l.follows(r)))
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -194,7 +194,7 @@ impl ChecksBuild {
         let look = &*inputs.look;
         let power = PowerView::build(doc);
         let rating = RatingView::build(doc, &power);
-        let plc = Plc::build_with(doc, look);
+        let plc = Plc::build(doc);
         let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), &power, &plc);
         ChecksBuild { rating, power, checks }
     }
@@ -464,7 +464,7 @@ impl Views {
 
     /// The PLC model of `doc`, the current document.
     pub fn plc(&self, doc: &Document) -> &Plc {
-        self.plc.read(|| Plc::build_with(doc, &*self.inputs.look))
+        self.plc.read(|| Plc::build(doc))
     }
 
     /// Work out what changed since the load tree, the rating results and the Checks list were last caught up with: for the
@@ -489,7 +489,7 @@ impl Views {
         }
         let slots = &mut self.work.slots;
         let plc = self.plc.read(|| {
-            let plc = Plc::build_with(doc, &*self.inputs.look);
+            let plc = Plc::build(doc);
             *slots += plc.slots.len() as u64;
             plc
         });
@@ -537,7 +537,7 @@ impl Views {
     pub fn checks(&mut self, doc: &Document, tol: f64) -> &Checks {
         if self.checks.get().is_none() {
             self.follow_rating(doc);
-            let plc = self.plc.read(|| Plc::build_with(doc, &*self.inputs.look));
+            let plc = self.plc.read(|| Plc::build(doc));
             if let (Some(rating), Some(power)) = (self.rating.get(), self.power.get()) {
                 let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power, plc);
                 view.set_lost_images(doc, &self.inputs.lost_images);

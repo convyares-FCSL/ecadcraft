@@ -198,7 +198,7 @@ fn content(
         let a = ecad_electrical::plc::sheets::Area { l, b, r, t, scale: (r - l) / A3_AREA };
         let plc = reports.map(|o| &o.plc);
         match kind {
-            GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, plc, &mut d, &draws, input.unit, a, i),
+            GenKind::IoTest => crate::plc::draw::sheets::test_sheet(doc, page, reports, &mut d, &draws, input.unit, a, i),
             _ => crate::plc::draw::sheets::node_sheet(doc, plc, &mut d, &draws, input.unit, a, i),
         }
         return (d.out, d.lines);

@@ -7,19 +7,21 @@
 //! - What a row says is the I/O list's own ([`Row`]). Nothing a person writes on the sheet is stored.
 //! - `plc.test.spares` off leaves out the channels that are spare or marked not used, and a slot with no other.
 //! - A slot with a channel of a value has a column for each of [`POINTS`]; a digital channel of it has nothing to write there.
-//! - The rows are made once for each build of the PLC model ([`Plc::test_groups`]), when a page or a list asks for them.
+//! - The rows are made once for each build of the report models ([`Kept::groups`]), when a page or a list asks for them.
 //!
 //! Drawing the sheets is ecad-engine's (`plc::draw::sheets`).
 
 use ecad_model::objects::plc::Direction;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_model::{DeviceId, Document};
+use std::collections::BTreeMap;
 
 use crate::language::{Language, Prints};
 use crate::plc::iolist::{self, Row};
 use crate::plc::kept::Plc;
 use crate::plc::sheets::{Seg, heads_node, pack_rows};
 use crate::plc::{ChannelState, SlotData, signals};
+use crate::reports::kept::ReportModels;
 use crate::reports::{Cell, ReportColumn as _, Table};
 
 /// Said when every channel is spare and the spares are left out.
@@ -122,6 +124,49 @@ impl Group {
     }
 }
 
+/// What is laid out for a drawing area of one width, made when first asked for and kept with the report models.
+#[derive(Debug)]
+struct PerWidth<T>(std::sync::Mutex<BTreeMap<u32, std::sync::Arc<T>>>);
+
+impl<T> Default for PerWidth<T> {
+    fn default() -> Self {
+        PerWidth(std::sync::Mutex::default())
+    }
+}
+
+impl<T> Clone for PerWidth<T> {
+    /// Empty: the copy makes its own.
+    fn clone(&self) -> Self {
+        PerWidth::default()
+    }
+}
+
+impl<T> PerWidth<T> {
+    /// What `make` makes for an area `scale` as wide as A3's.
+    fn get(&self, scale: f64, make: impl FnOnce() -> T) -> std::sync::Arc<T> {
+        let key = (scale * 10_000.0).round() as u32;
+        let kept = || self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(made) = kept().get(&key) {
+            return made.clone();
+        }
+        let made = std::sync::Arc::new(make());
+        kept().insert(key, made.clone());
+        made
+    }
+}
+
+/// The sheet's slots and rows as they are kept with the report models, for each width asked for.
+#[derive(Debug, Clone, Default)]
+pub struct Kept(PerWidth<Vec<Group>>);
+
+impl Kept {
+    /// The I/O test sheet's slots and rows on a drawing area `scale` as wide as A3's.
+    pub fn groups(&self, doc: &Document, plc: &Plc, scale: f64) -> std::sync::Arc<Vec<Group>> {
+        let scale = scale.min(1.0);
+        self.0.get(scale, || groups(doc, plc, scale))
+    }
+}
+
 /// Where channel `r` stands among its slot's: inputs, then outputs, by the numbers of the address.
 fn order(r: &Row) -> (bool, bool, Vec<u64>, u32) {
     let out = r.signal.as_ref().is_some_and(|s| s.direction() == Direction::Output);
@@ -205,8 +250,8 @@ pub fn pack(plc: &Plc, groups: &[Group], per: usize) -> Vec<Vec<Seg>> {
 }
 
 /// The release's list, `None` when the sheet has no channel: the columns to write in are there and empty.
-pub(crate) fn csv_table(doc: &Document, plc: &Plc) -> Option<Table> {
-    let groups = plc.test_groups(doc, 1.0);
+pub(crate) fn csv_table(doc: &Document, reports: &ReportModels) -> Option<Table> {
+    let groups = reports.test_sheet.groups(doc, &reports.plc, 1.0);
     if groups.is_empty() {
         return None;
     }

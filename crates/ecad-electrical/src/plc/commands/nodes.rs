@@ -1,16 +1,19 @@
 //! `plcslot`, `plcadd`, `plcnodes` and `plctype`: slots in nodes. The rules are [`crate::plc::node`] and [`super`]; each
 //! command is generic ([`crate::commands::run`]), one definition each ([`Plcslot`], [`Plcadd`], [`Plcnodes`], [`Plctype`]).
 
-use ecad_model::DeviceId;
+use ecad_model::{DeviceId, Document};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 
 use super::{NodeChoice, plan_plc_type, slot_number_given, slot_plan};
+use crate::checks::About;
 use crate::checks::marks::Marks;
 use crate::commands::input::{Said, TextOrNumber, nullable};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
+use crate::plc::kept::Plc;
 use crate::plc::node::*;
+use crate::plc::{NodeData, SlotData, overview};
 
 /// Puts a PLC slot in a place of a node or moves it, swaps it with the slot there (`swap: true`), or takes it out of its
 /// node (`node: null`). One transaction.
@@ -333,6 +336,61 @@ impl Generic for Plcnodes {
         let no_node =
             if only.is_some() { Vec::new() } else { plc.no_node_by_tag().into_iter().filter_map(|c| plc.slot_plan(doc, &marks, c)).collect() };
         Ok(Outcome::answer(PlcnodesReply { nodes, no_node }))
+    }
+}
+
+impl Plc {
+    /// One slot as `plcnodes` lists it, with its checks from `marks`.
+    pub(crate) fn slot_plan(&self, doc: &Document, marks: &Marks, c: DeviceId) -> Option<SlotPlan> {
+        let slot = self.slots.get(&c)?;
+        let tile = overview::slot_tile(doc, self, slot, String::new());
+        let (inputs, outputs) = overview::spans(self, slot);
+        let node = match slot.node {
+            NodeRef::Node(r) => Some(self.tag_of(r)),
+            NodeRef::Missing(_) => Some("missing".to_string()),
+            NodeRef::None => None,
+        };
+        let counts = slot.counts();
+        let span = |x: Option<(u32, u32)>| x.map(|(s, n)| [s, s.saturating_add(n).saturating_sub(1)]);
+        let block = self.blocks.get(&c);
+        Some(SlotPlan {
+            slot: c,
+            tag: slot.tag.clone(),
+            plc_type: slot.type_code(),
+            node,
+            slot_number: slot.slot_number,
+            channels: slot.channels,
+            used: counts.used,
+            reserved: counts.reserved,
+            spare: counts.spare,
+            not_used: counts.not_used,
+            kind_words: slot.kind.english(),
+            inputs: span(block.and_then(|b| b.input)),
+            outputs: span(block.and_then(|b| b.output)),
+            pinned: block.is_some_and(|b| !b.pinned.is_none()),
+            manufacturer_part_no: slot.manufacturer_part_no.clone(),
+            manufacturer: slot.manufacturer.clone(),
+            pages: tile.pages.iter().map(|p| crate::references::cables::page_number(doc, *p)).collect(),
+            checks: marks.of(doc, &[About::Device(c).into()]).map_or(0, |m| m.count()),
+            range: AddressRange { inputs, outputs },
+        })
+    }
+
+    /// One node as `plcnodes` lists it: its slots in order, free ones too, then the slots outside its slots.
+    pub(crate) fn node_plan(&self, doc: &Document, marks: &Marks, r: &NodeData) -> NodePlan {
+        let slots = self.slots_of(r.id);
+        let mut entries = Vec::new();
+        let lowest = slots.iter().filter(|c| r.has_slot(c)).filter_map(|c| c.slot_number).min();
+        for s in lowest.map_or(r.first, |n| n.min(r.first))..=r.last() {
+            let here: Vec<&&SlotData> = slots.iter().filter(|c| c.slot_number == Some(s) && r.has_slot(c)).collect();
+            if here.is_empty() && s >= r.first {
+                entries.push(NodeEntry::Free { slot_number: s });
+            }
+            entries.extend(here.into_iter().filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Slot(Box::new(c))));
+        }
+        let outside = slots.iter().filter(|c| !r.has_slot(c));
+        entries.extend(outside.filter_map(|c| self.slot_plan(doc, marks, c.id)).map(|c| NodeEntry::Outside(Box::new(c))));
+        NodePlan { node: r.id, tag: r.tag.clone(), first: r.first, slot_count: r.slots, slots: entries }
     }
 }
 

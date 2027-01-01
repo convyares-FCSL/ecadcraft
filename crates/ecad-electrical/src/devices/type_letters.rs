@@ -114,13 +114,13 @@ pub struct TypeLetter {
 /// device and cable: ask when they are about to be shown.
 pub fn table(doc: &Document) -> BTreeMap<String, TypeLetter> {
     let mut all: BTreeMap<TagPrefix, TypeLetter> = BTreeMap::new();
-    for (key, p) in crate::devices::commands::devices::prefixes(doc) {
+    for (key, p) in prefixes(doc) {
         let Some(p) = TagPrefix::typed(&p) else { continue };
         let l = all.entry(p).or_default();
         l.given = true;
         l.kinds.extend(match key.as_str() {
-            crate::devices::commands::devices::BUSBAR_KEY => Some(LetterKind::Busbar),
-            crate::devices::commands::devices::CABLE_KEY => Some(LetterKind::Cable),
+            BUSBAR_KEY => Some(LetterKind::Busbar),
+            CABLE_KEY => Some(LetterKind::Cable),
             // What the symbol's definition declares, as for the project's own symbols below.
             _ => crate::symbols::StarterKey::parse(&key)
                 .and_then(|k| crate::symbols::catalogue::starter(k).definition().ok())
@@ -158,4 +158,26 @@ pub fn table(doc: &Document) -> BTreeMap<String, TypeLetter> {
 /// What each type letter of the project stands for ([`table`]).
 pub fn in_use(doc: &Document) -> BTreeMap<String, Option<String>> {
     table(doc).into_iter().map(|(p, l)| (p, l.words)).collect()
+}
+
+// ---------------------------------------------------------------- tagsettings
+
+/// The `tagsettings` prefix key of busbars, which have no symbol.
+pub const BUSBAR_KEY: &str = "busbar";
+
+/// The `tagsettings` prefix key of cables, which have no symbol.
+pub const CABLE_KEY: &str = "cable";
+
+/// The prefix of every starter symbol, of a busbar and of a cable, as this project uses it (`-K`).
+pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
+    crate::symbols::catalogue::STARTERS
+        .iter()
+        // Junctions and continuations have no tag.
+        .filter(|s| s.kind != crate::symbols::Kind::Tagless)
+        .map(|s| (s.key.to_string(), format!("-{}", crate::devices::prefix_for(doc, s))))
+        .chain(
+            [(BUSBAR_KEY, crate::devices::tags::busbar_prefix(doc)), (CABLE_KEY, crate::devices::tags::cable_prefix(doc))]
+                .map(|(k, p)| (k.to_string(), format!("-{p}"))),
+        )
+        .collect()
 }

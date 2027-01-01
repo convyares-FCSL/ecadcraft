@@ -1,6 +1,9 @@
 //! Joining labels and placing a symbol.
 
 use super::*;
+use ecad_model::RouteId;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 pub use crate::devices::points::labels_of;
 
@@ -540,4 +543,26 @@ pub fn additional_words(tag: &str, shared: &[String]) -> String {
         [] => format!("Added an additional main symbol of {tag}."),
         _ => format!("Added an additional main symbol of {tag}; it shows {tag}:{} again, the same points.", shared.join(", ")),
     }
+}
+
+/// A wire cut where a symbol was put on it: each part ends on a connection point of the symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CutWire {
+    /// Its line, which keeps its first end.
+    pub route: RouteId,
+    /// The wire as it was, by its number or its ends.
+    pub wire: String,
+}
+
+/// A wire drawn straight across from a placed symbol to a point it faces.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct InLineWire {
+    /// Its line.
+    pub route: RouteId,
+    /// The symbol's connection point.
+    pub from: ConnectionPointId,
+    /// The connection point it faces.
+    pub to: ConnectionPointId,
+    /// The two points in words (`-K1:1 to -Q1:2`).
+    pub words: String,
 }
