@@ -1,7 +1,7 @@
 //! The uses of a later part inside `ecad-electrical` that are still there.
 
 /// How many pairs of files [`ALLOWED`] has. It only goes down: whoever raises it lets the division get worse.
-pub(super) const ALLOWED_PAIRS: usize = 102;
+pub(super) const ALLOWED_PAIRS: usize = 75;
 
 /// Each file with the files of a later part it still uses, paths under `src/`. An entry nobody needs any more fails until it is
 /// taken out; the last one takes this list with it.
@@ -13,23 +13,14 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("cables/mod.rs", &["cables/slash.rs", "styles/custom.rs"]),
     ("checks/bought.rs", &["symbols/starter_update.rs"]),
     ("checks/check.rs", &["circuits/rows.rs", "pages/page_types.rs", "panel/checks.rs"]),
-    ("checks/nets.rs", &["devices/commands/point_not_used.rs"]),
     ("circuits/power_checks.rs", &["circuits/heat_command.rs"]),
     ("circuits/rows.rs", &["checks/places.rs"]),
     ("connectors/mod.rs", &["checks/places.rs", "reports/commands/parts.rs"]),
     ("connectors/saved.rs", &["styles/commands/styles.rs"]),
-    ("devices/beside.rs", &["devices/commands/symbol_links.rs"]),
-    ("devices/device_list.rs", &["devices/next_symbol.rs"]),
-    ("devices/hover.rs", &["devices/texts.rs", "references/devices/read.rs", "required_fields/mod.rs"]),
-    ("devices/json.rs", &["circuits/motor_figures.rs", "circuits/paths.rs"]),
-    ("devices/merge.rs", &["devices/commands/device_links.rs", "devices/commands/devices.rs"]),
+    ("devices/hover.rs", &["required_fields/mod.rs"]),
     ("devices/next_symbol.rs", &["connectors/commands.rs"]),
-    ("devices/ratings/mod.rs", &["circuits/trace.rs"]),
     ("devices/supply.rs", &["checks/choice.rs"]),
-    ("devices/texts.rs", &["plc/kept.rs"]),
-    ("devices/type_letters.rs", &["devices/commands/devices.rs"]),
     ("locations/outlines.rs", &["devices/commands/place.rs", "reports/commands/boxes.rs"]),
-    ("pages/printed_texts.rs", &["devices/commands/point_heading.rs"]),
     ("panel/checks.rs", &["panel/commands/items.rs"]),
     ("panel/exchange.rs", &["panel/commands/enclosure.rs"]),
     ("panel/from_3d/rows.rs", &["checks/mod.rs"]),
@@ -40,15 +31,8 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
     ("panel/heat_facts.rs", &["circuits/heat_command.rs"]),
     ("panel/mod.rs", &["panel/from_3d.rs", "panel/layout.rs"]),
     ("panel/notes.rs", &["panel/commands/items.rs"]),
-    ("plc/address.rs", &["plc/kept.rs"]),
-    ("plc/addressing.rs", &["plc/tagtable.rs"]),
     ("plc/channels.rs", &["cables/slash.rs"]),
     ("plc/iolist.rs", &["checks/marks.rs"]),
-    ("plc/kept.rs", &["checks/marks.rs", "plc/commands/nodes.rs"]),
-    ("plc/mod.rs", &["devices/texts.rs", "plc/commands/channel.rs", "plc/commands/nodes.rs", "plc/draw/marks.rs", "plc/kept.rs"]),
-    ("plc/overview.rs", &["plc/iolist.rs", "plc/kept.rs"]),
-    ("plc/sheets.rs", &["plc/kept.rs"]),
-    ("plc/signals.rs", &["plc/iolist.rs"]),
     ("plc/terminals.rs", &["terminal_strips/commands/terminal_strips.rs"]),
     ("references/cables.rs", &["cables/commands/cables.rs"]),
     ("references/devices/classify.rs", &["references/cables.rs"]),
@@ -71,7 +55,7 @@ pub(super) const ALLOWED: &[(&str, &[&str])] = &[
         &["commands/run.rs", "reports/kept/mod.rs", "reports/mod.rs", "terminal_strips/commands/accessories.rs", "terminal_strips/strip_model.rs"],
     ),
     ("views/mod.rs", &["properties/view.rs"]),
-    ("wires/cut_words.rs", &["devices/commands/place.rs", "wires/commands/through.rs"]),
+    ("wires/cut_words.rs", &["wires/commands/through.rs"]),
     ("wires/hover.rs", &["references/cables.rs"]),
     ("wires/joining.rs", &["wires/commands/potentials.rs"]),
     ("wires/label_places.rs", &["pages/printed_texts.rs"]),

@@ -73,6 +73,7 @@ const FRESH_BUILDS: &[(&str, &str)] = &[
 /// Every own-module file (not `Views` or a view note) with a direct build, and why: each must be a
 /// view rebuilding itself or its parts, or a verify pass against a rebuild.
 const OWN_BUILDS: &[(&str, &str)] = &[
+    ("crates/ecad-electrical/src/checks/mod.rs", "the whole list from scratch, for a state that is not kept: the PLC model its rows are made from"),
     ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips and strip pages on first show"),
     ("crates/ecad-electrical/src/references/devices/index.rs", "RefIndex::verify compares the kept index with a rebuild"),
 ];
