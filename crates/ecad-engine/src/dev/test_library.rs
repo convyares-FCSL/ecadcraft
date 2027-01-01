@@ -21,11 +21,23 @@ pub struct MadeUp {
     pub faults: bool,
     /// It stands on ISO, so that it can be a standard.
     pub stands_on_iso: bool,
+    /// The text of its title block, `title_blocks/works.toml`.
+    pub title_block: Option<&'static str>,
 }
 
 impl Default for MadeUp {
     fn default() -> Self {
-        MadeUp { id: 'a', short: "example", name: "Example Works", version: "1.4", symbols: 3, parts: 0, faults: false, stands_on_iso: false }
+        MadeUp {
+            id: 'a',
+            short: "example",
+            name: "Example Works",
+            version: "1.4",
+            symbols: 3,
+            parts: 0,
+            faults: false,
+            stands_on_iso: false,
+            title_block: None,
+        }
     }
 }
 
@@ -74,6 +86,9 @@ impl MadeUp {
         let twice: &[usize] = if self.faults { &[900_001, 900_002] } else { &[] };
         for (n, number) in (1..=self.symbols).map(|n| (n, n)).chain(twice.iter().map(|n| (*n, 900_001))) {
             files.insert(format!("symbols/actuators/part_{n}.toml"), symbol(n, number));
+        }
+        if let Some(text) = self.title_block {
+            files.insert("title_blocks/works.toml".into(), text.into());
         }
         if self.parts > 0 {
             let rows = (0..self.parts).map(|n| format!("{},EX-{n},Example relay,switching.coil\n", self.name));
