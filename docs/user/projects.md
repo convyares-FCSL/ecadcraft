@@ -197,6 +197,7 @@ ECAD brings it up to date as it opens, and a message says so. Nothing in it is l
 - **The older ECADCraft no longer opens the new file.** Somebody who still has that version can go on with the copy, but the two are not joined again.
 - **When nothing can be written,** because the disk is full, the folder is protected or somebody else has the project open, you see the project
   read-only and its file stays as it was. **Save As…** makes a new file of it, or open it again when there is room.
+- **What opens later** is in [what a project file holds, and what we keep](../reference/what-the-file-keeps.md).
 - **When an older file is damaged,** ECAD does not change it and does not open it. Open it with the version that saved it, use **Save As…** there, and open
   the new file here.
 
