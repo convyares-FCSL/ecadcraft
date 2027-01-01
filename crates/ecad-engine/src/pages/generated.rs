@@ -188,7 +188,7 @@ fn content(
     let (header, cell_draw, heading) = (draw(TextKind::TableHeader), draw(TextKind::Table), draw(TextKind::TableHeading));
     // The cover's blocks.
     if kind == GenKind::Cover {
-        return (crate::pages::front::cover(doc, input, x0).0, Vec::new());
+        return (crate::pages::front::cover(doc, input, x0).parts, Vec::new());
     }
     // A graphic terminal plan draws its strip sheet.
     if kind == GenKind::TerminalBlocks

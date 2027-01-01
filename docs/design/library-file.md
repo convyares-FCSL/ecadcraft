@@ -487,7 +487,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The title block | 1 | the library file of the base: `library/base/title_blocks/house.toml`, read from the text by `ecad-model` ([below](#the-title-block)) | SET-20, SYM-37 |
-| The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
+| The arrangement of the cover | 1, in 2 values | the library file of the base: `library/base/defaults.toml`, read by `pages/front/order.rs` ([below](#the-cover)) | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 68 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
 | Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
@@ -511,9 +511,9 @@ moves it. **Code** is Rust. What is in a library file has left.
 | **Company** | | | |
 | Logo, required fields, names of fields | 0 | not there yet in a library file. A project has them, and its copy of a company's layer: `LayerCopy`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 50 kinds of thing.** 41 are in the library files already, 3 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **3 still have to leave the program:** the list of the symbols' keys, the checks for each standard, and the arrangement of the
-cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+**The count: 50 kinds of thing.** 42 are in the library files already, 2 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **2 still have to leave the program:** the list of the symbols' keys and the checks for each standard. The
+484 default values have: 285 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
@@ -528,7 +528,20 @@ inside a function can be missing from it.
 - **Its columns, its two upper rows and the rows of its table are default values,** which a project can set.
 
 Every frame with no title block of its own takes that of the frame `sheet`, from the project, its standard, or the nearest layer that has one. `TitleBlockLayout::fitted` is the one rule
-that lays a block out. The arrangement of the cover needs the same for its blocks (SET-20).
+that lays a block out.
+
+### The cover
+
+Two default values, for a standard or a project: `front.cover.blocks` and `front.cover.logo_side` (`left` or `right`).
+
+- **The order is one text,** as a change of one place changes the others: `notes 1, wire_colours 1; symbol_legend; revisions 2, structure_tags 1`. Lines are
+  apart by `;`, the blocks of a line by `,`, and each has its share of the line, 1 to 9. A text in which a block is missing, unknown or there twice is refused, and
+  one in a file counts as absent.
+- **The symbol legend has a line to itself** and no share: it gives way where the page is full, which it can't beside another block.
+- **Whether a block is shown is a value of its own** (`front.cover.notes`…). One that is off keeps its place empty beside its neighbours, so turning one off moves
+  nothing sideways. A line with none on takes no height.
+- **What a share is wide:** equal shares are equally wide, and a block with more than an even share takes some of the gap too.
+- Left out: places by hand, and blocks of one's own. A person can draw on the cover.
 
 ### The sizes inside computed drawings
 
@@ -586,7 +599,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
-| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, its values, and reading the values from the copy; an origin on the copy of a terminal type and of a report, and what the project has of each library told by `libraries` (built). Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used (built for the symbols of devices and parts; the other groups are shown and not offered yet, and the shared drive is not yet tried between two computers) | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
