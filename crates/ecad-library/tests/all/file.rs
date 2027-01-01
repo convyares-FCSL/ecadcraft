@@ -368,10 +368,10 @@ fn only_what_was_read_goes_into_the_file() {
     let l = Memory::default()
         .with("library.toml", &header('a', &format!("colour = \"red\"\n{PARTS}")))
         .with("parts/a.csv", "manufacturer_part_no,width (mm),wide (mm)\n1,x,2\n")
-        .with("terminal_types.csv", "key,name,levels,pe_level\nfeed,Feed,\"1,2\",3\n");
+        .with("terminal_types.csv", "key,name,levels,pe_level,wire_sizes\nfeed,Feed,\"1,2\",3,0.14-4\nslim,Slim,1,,thin\n");
     let read = read_one(&l);
     let said = lines(&read);
-    for word in ["`colour`", "width", "`wide`", "pe_level"] {
+    for word in ["`colour`", "width", "`wide`", "pe_level", "wire_sizes"] {
         assert!(said.iter().any(|l| l.contains(word)), "{word}: {said:#?}");
     }
     let dir = tempfile::tempdir().unwrap();
@@ -379,6 +379,6 @@ fn only_what_was_read_goes_into_the_file() {
     file.write_out(&dir.path().join("out")).unwrap();
     let back = disk(&dir.path().join("out"));
     assert_eq!(back.files["parts/other.csv"], b"manufacturer_part_no\n1\n");
-    assert_eq!(back.files["terminal_types.csv"], b"key,name,levels\nfeed,Feed,\"1,2\"\n");
+    assert_eq!(back.files["terminal_types.csv"], b"key,name,levels,wire_sizes\nfeed,Feed,\"1,2\",0.14-4\nslim,Slim,1,\n");
     assert!(!String::from_utf8_lossy(&back.files["library.toml"]).contains("colour"));
 }

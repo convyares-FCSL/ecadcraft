@@ -145,6 +145,8 @@ pub(crate) struct Index {
     pub(crate) net_wires: Multi<NetId, WireId>,
     /// What the project's libraries say otherwise than the program's.
     pub(crate) said: crate::registry::layers::Kept,
+    /// What a reader made of the project's terminal types.
+    pub(crate) terminal_types: crate::objects::styles::terminal::KeptTypes,
 }
 
 impl Index {

@@ -8,15 +8,14 @@ use ecad_model::naming::tag;
 use ecad_model::objects::wire::WireNumber;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Pt, RouteId, WireId};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use super::terminal_strips::{TerminalBlocksInput, block_type, connection_points_message, plan_terminal_blocks};
 use crate::commands::input::Point;
-use crate::commands::input::Said;
 use crate::commands::input::{MAX_COORD, OUT_OF_RANGE};
 use crate::commands::run::{Cx, Generic, LastPlaced, Outcome, Reply, Request, Slot, State};
 use crate::error::CmdError;
-use crate::terminal_strips::terminal_blocks::BlockType;
+use crate::terminal_strips::terminal_blocks::TypeWord;
 
 /// One terminal block, or one level, on each wire the line from `from` to `to` crosses (at most 200). A level
 /// fills the next position of its type that lacks it. One transaction. A terminal strip is one device with one tag
@@ -32,8 +31,8 @@ pub struct TerminalBlocksParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pe: Option<bool>,
     /// The terminal block type (its offer code, key word or `Feedthrough`).
-    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
-    pub ty: Option<Said<&'static BlockType>>,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<TypeWord>,
     /// The level: a level name, a level number, or All.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<String>,
@@ -44,14 +43,6 @@ pub struct TerminalBlocksParams {
     pub from: Point,
     /// The other end of the line.
     pub to: Point,
-}
-
-/// A type written as its type word, which reads back as the same type.
-fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Result<S::Ok, S::Error> {
-    match ty {
-        Some(t) => s.serialize_str(&t.0.type_word()),
-        None => s.serialize_none(),
-    }
 }
 
 /// A terminal placed on a crossed wire.
@@ -123,7 +114,7 @@ impl Generic for TerminalBlocks {
 /// # Errors
 /// The command's refusals.
 pub fn place(p: TerminalBlocksParams, tag: Option<tag::Entry>, cx: &mut Cx<'_>) -> Result<Outcome<TerminalBlocksReply>, CmdError> {
-    let ty = block_type(p.ty.map(|t| t.0), p.pe.unwrap_or(false))?;
+    let ty = block_type(cx.doc, p.ty.map(|t| t.find(cx.doc)).transpose()?, p.pe.unwrap_or(false));
     let (from, to) = (p.from.0, p.to.0);
     let bad = |q: Pt| !(q.x.abs() <= MAX_COORD && q.y.abs() <= MAX_COORD);
     if bad(from) || bad(to) {

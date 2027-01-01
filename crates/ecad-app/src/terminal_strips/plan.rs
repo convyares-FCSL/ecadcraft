@@ -15,9 +15,7 @@ use ecad_text_macros::{en, tr};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use ecad_electrical::commands::input::Said;
 use ecad_electrical::reports::kept::ReportModels;
-use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::terminal_strips::commands::accessories::{JumperBarParam, JumperParams, Jumperbar, WordsParam};
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
@@ -169,6 +167,8 @@ pub struct TerminalStripPlanSource {
     cols: Vec<Column>,
     /// What a user field with a list offers.
     lists: Lists,
+    /// The terminal types of the project.
+    pub(crate) types: &'static [tt::Choice],
     keys: Vec<BlockKey>,
     rows: HashMap<BlockKey, PlanRow>,
     /// Each strip's keys, in plan order.
@@ -202,6 +202,7 @@ impl Default for TerminalStripPlanSource {
         Self {
             cols: columns(&Names::new(), &Lists::new()),
             lists: Lists::new(),
+            types: &[],
             keys: Vec::new(),
             rows: HashMap::new(),
             by_strip: BTreeMap::new(),
@@ -482,7 +483,7 @@ impl TerminalStripPlanSource {
             TerminalsRun::Number | TerminalsRun::Type | TerminalsRun::Promote | TerminalsRun::Demote if mixed => {
                 Some(tr!("workspace.rows.pick_terminals_alone"))
             }
-            TerminalsRun::Promote if labels.len() > 1 && terminals.iter().any(|r| r.ty.key == StarterKey::TerminalBlockFuse) => {
+            TerminalsRun::Promote if labels.len() > 1 && terminals.iter().any(|r| r.ty.is_fuse()) => {
                 Some(tr!("terminal_strips.edit.one_fuse_at_a_time"))
             }
             TerminalsRun::Promote if terminals.iter().any(|r| Some(r.level) != terminals.first().map(|r| r.level)) => {
@@ -515,7 +516,7 @@ impl TerminalStripPlanSource {
     pub(crate) fn level_to(&self, rows: &[BlockKey]) -> Option<(&'static str, TerminalsRun)> {
         let Some(PlanRow::Block { row, .. }) = self.rows.get(rows.first()?) else { return None };
         // A fuse terminal has one level; it becomes a device from the ribbon and the menu.
-        if row.ty.key == StarterKey::TerminalBlockFuse {
+        if row.ty.is_fuse() {
             return None;
         }
         let (words, run) = parted(row);
@@ -524,7 +525,7 @@ impl TerminalStripPlanSource {
 
     /// Why the level at `row` of strip `strip` can't be made a terminal ([`TerminalsRun::Promote`]) or a level.
     fn stays_as_it_is(&self, run: TerminalsRun, strip: DeviceId, row: &BlockRow) -> Option<&'static str> {
-        let fuse = row.ty.key == StarterKey::TerminalBlockFuse;
+        let fuse = row.ty.is_fuse();
         if run == TerminalsRun::Promote {
             let parts = ecad_electrical::terminal_strips::commands::levels_apart::parts_at(row.ty, row.level);
             return match (fuse, parts) {
@@ -685,7 +686,7 @@ impl TableSource for TerminalStripPlanSource {
             LABEL => set(own_label(row), true),
             LEVEL => set(row.level.to_string(), self.level_to(&[key]).is_some()),
             TYPE => set(crate::text::label(row.ty.name).to_string(), true),
-            RATING if row.ty.key != StarterKey::TerminalBlockFuse => Cell::NotApplicable,
+            RATING if !row.ty.is_fuse() => Cell::NotApplicable,
             RATING => set(row.rating.clone().unwrap_or_default(), row.connection_point.is_some()),
             JUMPER_BARS => Cell::Lanes(lanes.clone()),
             OUT_WIRE => Cell::read(side(row.side(2), number)),
@@ -734,7 +735,7 @@ impl TableSource for TerminalStripPlanSource {
         let item = |text: String, value: &str| PickItem { group: String::new(), text, value: value.into(), swatch: None, off: None };
         match col {
             TYPE => PickList {
-                items: tt::TYPES.iter().map(|t| item(crate::text::label(t.name).to_string(), t.key_word())).collect(),
+                items: self.types.iter().map(|(word, name)| item(crate::text::label(name).to_string(), word)).collect(),
                 find: tr!("plc.offers.find_a_type").into(),
                 ..PickList::default()
             },
@@ -790,7 +791,7 @@ impl TableSource for TerminalStripPlanSource {
 fn parted(row: &BlockRow) -> (&'static str, TerminalsRun) {
     if row.ty.multi() {
         (tr!("terminal_strips.plan.make_it_a_terminal"), TerminalsRun::Promote)
-    } else if row.ty.key == StarterKey::TerminalBlockFuse {
+    } else if row.ty.is_fuse() {
         (tr!("terminal_strips.plan.make_it_a_device"), TerminalsRun::Promote)
     } else {
         (tr!("terminal_strips.plan.make_it_a_level"), TerminalsRun::Demote)
@@ -869,7 +870,7 @@ pub(crate) fn number_line(strip: DeviceId, at: Vec<String>, first: &str) -> Opti
 
 /// The line that makes the terminals `at` of strip `strip` terminals of type `word`.
 pub(crate) fn type_line(strip: DeviceId, at: Vec<String>, word: &str) -> Option<String> {
-    let ty = Some(Said(tt::by_word(word)?));
+    let ty = Some(tt::TypeWord::written(word));
     let params = StrippositionParams { strip, edit: PositionEdit::Type, at: Some(WordsParam::List(at)), to: None, level: None, ty, user: None };
     ecad_engine::commands::line::<Stripposition>(&params).ok()
 }
@@ -1044,6 +1045,7 @@ impl TerminalStripPlanView {
         }
         self.read = o.build_id;
         self.source.lists = crate::reports::report::lists(doc);
+        self.source.types = tt::choices(doc);
         let cols = columns(o.field_names(), &self.source.lists);
         if cols != self.source.cols {
             self.source.cols = cols;

@@ -114,6 +114,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::terminal_strips::commands::paste::Strippaste>(),
     Entry::of::<strip_edit::Stripnew>(),
     Entry::of::<strip_edit::Stripposition>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::types::Terminaltype>(),
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
     Entry::of::<device_link::Link>().undoable(),
     Entry::of::<device_link::Unlink>().undoable(),

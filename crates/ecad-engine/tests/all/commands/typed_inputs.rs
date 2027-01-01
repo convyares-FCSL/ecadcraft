@@ -143,7 +143,7 @@ fn every_terminal_block_type_has_its_listed_word() {
     use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, TYPES, by_word};
     assert_eq!(TYPE_WORDS.len(), TYPES.len());
     for (w, t) in TYPE_WORDS.iter().zip(TYPES.iter()) {
-        assert!(by_word(w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
+        assert!(by_word(&ecad_model::Document::default(), w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
     }
 }
 
@@ -815,7 +815,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": 2}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
+            r#""nope" is no type of terminal: write Feedthrough, PE, x2, x2B, x3, x3B, LNPE, SEN, SEN2, DIS, FUSE."#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "No device -ZZ."),
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (pin name or hex id) is required"),
@@ -837,7 +837,7 @@ fn the_terminal_block_commands_keep_their_rule_words() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": "nope"}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
+            r#""nope" is no type of terminal: write Feedthrough, PE, x2, x2B, x3, x3B, LNPE, SEN, SEN2, DIS, FUSE."#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [0, 0]}), "`from` and `to` must differ"),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9]}), "The line crosses no wire. Draw it across the wires to land."),

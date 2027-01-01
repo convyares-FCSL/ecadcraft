@@ -83,8 +83,8 @@ pub struct StrippartParams {
 
 impl StrippartParams {
     /// The slot it names.
-    fn slot(&self) -> Result<Slot<'_>, CmdError> {
-        Slot::read(self.item.as_deref(), self.jumper_bar, self.at.as_deref())
+    fn slot(&self, doc: &Document) -> Result<Slot<'_>, CmdError> {
+        Slot::read(doc, self.item.as_deref(), self.jumper_bar, self.at.as_deref())
     }
 }
 
@@ -256,12 +256,12 @@ impl Generic for Strippart {
     fn run(p: StrippartParams, cx: &mut Cx<'_>) -> Result<Outcome<StrippartReply>, CmdError> {
         let doc = cx.doc;
         let owner = owner_of(doc, p.strip, p.project)?;
-        let slot = p.slot()?;
+        let slot = p.slot(doc)?;
         let line = edited(&p, parts::own(doc, owner, &slot))?;
         let Some(op) = parts::set_op(doc, owner, slot.clone(), line)? else {
             return Ok(Outcome::answer(reply(doc, owner, &slot, false)).echo_message());
         };
-        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, &p.slot()?, true))).echo_message())
+        Ok(Outcome::edit_then_try("Strip part", vec![op], move |doc| Ok(reply(doc, owner, &p.slot(doc)?, true))).echo_message())
     }
 }
 
@@ -369,7 +369,7 @@ impl Generic for Strip {
                 if let Some(o) = &p.offer {
                     s.offer = match o.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
                         None => Vec::new(),
-                        Some(t) => crate::terminal_strips::parse_offer(t)?.entries(),
+                        Some(t) => crate::terminal_strips::parse_offer(doc, t)?.entries(),
                     };
                 }
                 if let Some(b) = bar {

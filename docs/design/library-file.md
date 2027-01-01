@@ -370,7 +370,17 @@ copy has: one that came later, or one whose group is off in every layer that say
 
 **A terminal type** is copied when a strip first names it, in the same step, and its copy goes with the last strip that does, unless it was edited in
 the project. Its ID is made from the library's and the type's key, so two branches that take one type have one copy. What a strip does with a type
-(its levels and bridges) is still read from the library in the program, by that ID.
+(its levels, bridges, symbol, ratings and wire sizes) is read from that copy, so a type of another library or of the project's own works as one of
+ISO does. The list of types to pick from is the types of the program and those the project has.
+
+**What is read, and what is only offered.** The project has a copy of what its drawing is read by. Nothing else of a library goes in.
+
+| Thing | Once it is picked | In the project's copy |
+| --- | --- | --- |
+| Terminal types | Read: levels, bridges, symbol | Yes, each one that is used |
+| Connector families | Read: pin names, the earth pin, the widest count, the coding | Not yet: they are read from the program (TER-52) |
+| Supplies | Only offered: its voltages are written on the supply | No |
+| Wire sizes | Only offered: the size is written on the wire | No |
 
 **The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
 style is changed in the project, in the company's layer. The values change by

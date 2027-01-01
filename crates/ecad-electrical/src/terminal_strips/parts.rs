@@ -49,7 +49,7 @@ impl<'a> Slot<'a> {
     ///
     /// # Errors
     /// A word that names no slot, or more than one of the three.
-    pub fn read(item: Option<&str>, jumper_bar: Option<u32>, at: Option<&'a str>) -> Result<Slot<'a>, CmdError> {
+    pub fn read(doc: &Document, item: Option<&str>, jumper_bar: Option<u32>, at: Option<&'a str>) -> Result<Slot<'a>, CmdError> {
         let at = at.map(str::trim).filter(|l| !l.is_empty());
         match (item.map(str::trim).filter(|w| !w.is_empty()), jumper_bar, at) {
             (None, Some(n), None) => Ok(Slot::Jumper(n)),
@@ -63,7 +63,7 @@ impl<'a> Slot<'a> {
                 if let Some(p) = StripPart::parse(w) {
                     return Ok(Slot::Part(p));
                 }
-                if let Some(t) = tt::by_word(w) {
+                if let Some(t) = tt::by_word(doc, w) {
                     return Ok(Slot::Type(t));
                 }
                 let words: Vec<&str> = StripPart::BUILT_IN.iter().map(|(_, w)| *w).collect();
@@ -71,7 +71,7 @@ impl<'a> Slot<'a> {
                     "\"{}\" is no strip part. Write {}, custom: and an accessory's name, or a terminal type ({}).",
                     w.chars().take(24).collect::<String>(),
                     words.join(", "),
-                    tt::TYPE_WORDS.join(", ")
+                    tt::words(doc).join(", ")
                 )))
             }
         }
@@ -111,7 +111,7 @@ fn default_of(doc: &Document, c: DeviceId, slot: &Slot<'_>) -> PartLine {
     match slot {
         Slot::Jumper(_) => resolved(doc, c, &Slot::Part(StripPart::JumperBar)),
         Slot::Terminal(l) => {
-            let ty = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.block(l)).and_then(|b| tt::by_type_ref(b.terminal_type));
+            let ty = crate::terminal_strips::strip_of(doc, c).and_then(|s| s.block(l)).and_then(|b| tt::by_type_ref(doc, b.terminal_type));
             match (doc.devices().get(&c), ty) {
                 (Some(d), Some(ty)) => crate::terminal_strips::strip_model::type_part(doc, d, ty),
                 _ => PartLine::default(),
@@ -132,7 +132,7 @@ pub fn inherited(doc: &Document, c: DeviceId, slot: &Slot<'_>) -> Vec<PartField>
 }
 
 /// `strip` with the slot's own line set to `line` (blank: removed).
-pub(crate) fn put(strip: &mut TerminalStrip, slot: &Slot<'_>, line: PartLine) {
+pub(crate) fn put(doc: &Document, strip: &mut TerminalStrip, slot: &Slot<'_>, line: PartLine) {
     match slot {
         Slot::Part(p) => {
             if line.is_blank() {
@@ -146,7 +146,9 @@ pub(crate) fn put(strip: &mut TerminalStrip, slot: &Slot<'_>, line: PartLine) {
             strip.terminal_parts.retain(|x| x.terminal_type != r);
             if !line.is_blank() {
                 strip.terminal_parts.push(TypePart { terminal_type: r, part: line });
-                strip.terminal_parts.sort_by_key(|x| tt::by_type_ref(x.terminal_type).map_or(usize::MAX, tt::index_of));
+                strip
+                    .terminal_parts
+                    .sort_by_key(|x| tt::by_type_ref(doc, x.terminal_type).map_or((u16::MAX, true, x.terminal_type), tt::BlockType::place));
             }
         }
         Slot::Jumper(n) => {
@@ -195,7 +197,7 @@ pub fn set_ops(doc: &Document, owner: Owner, edits: Vec<(Slot<'_>, PartLine)>) -
                 if let Slot::Terminal(_) = slot {
                     return Err(CmdError::refused("A terminal's own part is its strip's; give the strip."));
                 }
-                put(&mut holder, &slot, line);
+                put(doc, &mut holder, &slot, line);
             }
             let mut after = before.clone();
             after.strips.parts = holder.parts;
@@ -223,7 +225,7 @@ pub(crate) fn put_all(doc: &Document, c: DeviceId, device: &mut ecad_model::Devi
             Slot::Terminal(l) if strip.block(l).is_none() => {
                 return Err(refused(format!("has no position {}", l.chars().take(tt::MAX_POSITION_CHARS).collect::<String>())));
             }
-            _ => put(strip, &slot, line),
+            _ => put(doc, strip, &slot, line),
         }
     }
     Ok(())
@@ -242,7 +244,7 @@ pub(crate) fn own_kinds(s: &TerminalStrip) -> BTreeSet<StripPart> {
 /// Every slot of strip `c`: each accessory part, each terminal type, each jumper bar's own part, and each terminal with a
 /// part of its own.
 pub fn slots_of(doc: &Document, c: DeviceId) -> Vec<Slot<'_>> {
-    let mut v: Vec<Slot<'_>> = tt::TYPES.iter().map(Slot::Type).collect();
+    let mut v: Vec<Slot<'_>> = tt::types(doc).iter().copied().map(Slot::Type).collect();
     v.extend(StripPart::BUILT_IN.into_iter().map(|(p, _)| Slot::Part(p)));
     if let Some(s) = crate::terminal_strips::strip_of(doc, c) {
         v.extend(own_kinds(s).into_iter().map(Slot::Part));
@@ -254,7 +256,7 @@ pub fn slots_of(doc: &Document, c: DeviceId) -> Vec<Slot<'_>> {
 
 /// Every project slot: each accessory part, each accessory of one's own that has a default, and each terminal type.
 pub fn project_slots(doc: &Document) -> Vec<Slot<'static>> {
-    let mut v: Vec<Slot<'_>> = tt::TYPES.iter().map(Slot::Type).collect();
+    let mut v: Vec<Slot<'_>> = tt::types(doc).iter().copied().map(Slot::Type).collect();
     v.extend(StripPart::BUILT_IN.into_iter().map(|(p, _)| Slot::Part(p)));
     v.extend(doc.settings().strips.parts.keys().filter(|p| p.own_name().is_some()).cloned().map(Slot::Part));
     v
@@ -305,13 +307,9 @@ pub fn panel_slots(doc: &Document, c: DeviceId) -> Vec<Slot<'static>> {
     let shown = |p: &StripPart| !matches!(p, StripPart::TestPlug | StripPart::ShieldClamp) || has(p);
     let mut v: Vec<Slot<'_>> = StripPart::BUILT_IN.into_iter().map(|(p, _)| p).filter(shown).map(Slot::Part).collect();
     v.extend(own.into_iter().flat_map(own_kinds).map(Slot::Part));
-    let offered = crate::terminal_strips::offer_of(doc, c).map(|o| o.counts).unwrap_or([0; tt::TYPE_COUNT]);
-    let drawn: std::collections::BTreeSet<usize> = tt::positions(doc, c).iter().map(|p| tt::index_of(p.ty)).collect();
-    for (i, t) in tt::TYPES.iter().enumerate() {
-        if offered.get(i).is_some_and(|n| *n > 0) || drawn.contains(&i) {
-            v.push(Slot::Type(t));
-        }
-    }
+    let offered = crate::terminal_strips::offer_of(doc, c).map(|o| o.counts).unwrap_or_default();
+    let drawn: tt::Counts = tt::positions(doc, c).into_iter().map(|p| p.ty).collect();
+    v.extend(tt::types(doc).iter().copied().filter(|t| offered.of(t) + drawn.of(t) > 0).map(Slot::Type));
     v
 }
 
@@ -362,7 +360,7 @@ pub fn type_part(
 ) -> ecad_model::objects::parts::PartLine {
     let r = crate::terminal_strips::terminal_blocks::type_ref(ty);
     let mut line = strip.device_type.as_strip().and_then(|s| s.terminal_part(r)).cloned().unwrap_or_default();
-    if ty.key == crate::symbols::StarterKey::TerminalBlock
+    if *ty == *tt::feedthrough()
         && let Some(main) = &strip.main
     {
         line = main.over(&line);

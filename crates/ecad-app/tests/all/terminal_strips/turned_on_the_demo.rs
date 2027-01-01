@@ -252,7 +252,9 @@ fn a_whole_multi_level_terminal_on_wires_down_the_page_is_turned_with_them() {
         wires(&mut h, &xs.map(|x| [x, 110, x, 210]));
         let s = terminals(&mut h, [90, 160], [170, 160], json!({"type": ty, "level": "All"}));
         // And one placed by itself, on the strip that is there.
-        let symbol = ecad_model::Word::word(ecad_electrical::terminal_strips::terminal_blocks::by_word(ty).unwrap().starter_key(None));
+        let symbol = ecad_model::Word::word(
+            ecad_electrical::terminal_strips::terminal_blocks::by_word(&ecad_model::Document::default(), ty).unwrap().starter_key(None),
+        );
         assert_eq!(place(&mut h, json!({"symbol": symbol, "at": [220, 160], "device": s.hex()})), s, "{ty}");
         h.state_mut().cad.run("jumperbar", json!({"strip": s.hex(), "positions": "1-3"})).unwrap();
         h.run_steps(2);

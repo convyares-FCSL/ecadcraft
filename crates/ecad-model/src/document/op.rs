@@ -1192,6 +1192,9 @@ impl Op {
                 doc.book.forget();
             }
             Op::SetStyle { layer, catalogue, id, before, after } => {
+                if *catalogue == crate::StyleCatalogue::TerminalType {
+                    doc.terminal_types_changed();
+                }
                 let cats = match layer {
                     StyleLayer::Project => &mut doc.styles,
                     StyleLayer::Standard => {

@@ -3,12 +3,10 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use ecad_electrical::symbols::StarterKey;
 use ecad_electrical::terminal_strips::commands::accessories::WordsParam;
 use ecad_electrical::terminal_strips::commands::edit::{PositionEdit, Stripposition, StrippositionParams};
 use ecad_electrical::terminal_strips::commands::levels::{Terminalblocklabel, TerminalblocklabelParams};
 use ecad_electrical::terminal_strips::strip_model::BlockRow;
-use ecad_electrical::terminal_strips::terminal_blocks as tt;
 use ecad_model::DeviceId;
 use ecad_text_macros::tr;
 
@@ -16,9 +14,6 @@ use super::plan::{BlockKey, PlanRow, TerminalStripPlanSource, level_word, number
 use crate::commands::ribbon::TerminalsRun;
 use crate::shell::app::App;
 use crate::workspace::detail::*;
-
-/// The terminal types, each by its word and its English name.
-static TYPES: LazyLock<Vec<(&'static str, &'static str)>> = LazyLock::new(|| tt::TYPES.iter().map(|t| (t.key_word(), t.name)).collect());
 
 /// The levels a terminal can have, as they are written.
 const LEVELS: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
@@ -97,11 +92,11 @@ fn identity(source: &TerminalStripPlanSource, k: BlockKey, rows: &[(BlockKey, &B
         Some(choices) => first.push(field(tr!("terminal_strips.detail.level"), LEVEL, level, choices, String::new())),
         None => props.push(read(tr!("terminal_strips.detail.level"), level)),
     }
-    let mut fields = vec![field(tr!("terminal_strips.detail.terminal_type"), TYPE, shared(&types), TYPES.as_slice(), String::new())];
+    let mut fields = vec![field(tr!("terminal_strips.detail.terminal_type"), TYPE, shared(&types), source.types, String::new())];
     if let Some(r) = one {
         let shown = if r.label_overridden { String::new() } else { r.shown.clone() };
         fields.push(field(tr!("terminal_strips.plan.label"), LABEL, own_label(r), &[], shown));
-        if r.ty.key == StarterKey::TerminalBlockFuse && r.connection_point.is_some() {
+        if r.ty.is_fuse() && r.connection_point.is_some() {
             fields.push(field(tr!("devices.rating"), RATING, r.rating.clone().unwrap_or_default(), &[], String::new()));
         }
     }

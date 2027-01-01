@@ -572,6 +572,10 @@ impl Scope {
             }
             Effect::Prop { object: ObjectRef::Device(c), key, before, after } => {
                 let key = key.raw;
+                // What a terminal type says, the sizes of wire it takes too, comes as a value of each strip that has it.
+                if key.starts_with("terminal_block.") {
+                    self.wires.extend(between_enclosures::wires_at(doc, *c));
+                }
                 if key == ecad_model::naming::tag::TAG_KEY {
                     // The op names the text only: the holders of it in either state.
                     use ecad_model::naming::tag::{Key, TagState};

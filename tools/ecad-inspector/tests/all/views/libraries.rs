@@ -68,6 +68,12 @@ fn where_a_copy_came_from_is_shown_raw_and_readable() {
     let mut l = history();
     let origin = |key: &str, hash: u8| Some(LibraryOrigin { library: LibraryId(0x11), key: key.parse().unwrap(), hash: ContentHash([hash; 32]) });
     let body = TerminalType { levels: vec!["1".parse().unwrap(), "2".parse().unwrap()], breaks: true, ..TerminalType::default() };
+    let body = TerminalType {
+        rated_current: Some(ecad_model::geometry::units::Amps(6.3)),
+        rated_voltage: Some(ecad_model::geometry::units::Volts(800.0)),
+        wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.14-4"),
+        ..body
+    };
     let record = StyleRecord { origin: origin("fuse_terminal", 0xab), ..StyleRecord::new("Fuse terminal", StyleBody::TerminalType(body)) };
     let id = TerminalTypeRef::of(LibraryId(0x11), "fuse_terminal").style();
     let report = Report { name: "Our wires".parse().unwrap(), origin: origin("wire_list", 0xcd), ..ready_made(WIRE_LIST).unwrap() };
@@ -85,7 +91,21 @@ fn where_a_copy_came_from_is_shown_raw_and_readable() {
     let last = rows("transactions").last().and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last step");
     let says = |t: &str| {
         let hashes = [[0xab_u8; 32], [0xcd; 32]].map(|h| ContentHash(h).hex());
-        ["terminal_type", "Fuse terminal", "fuse_terminal", "wire_list", "Our wires"].iter().all(|w| t.contains(w))
+        [
+            "terminal_type",
+            "Fuse terminal",
+            "fuse_terminal",
+            "wire_list",
+            "Our wires",
+            "rated_current",
+            "6.3",
+            "rated_voltage",
+            "800",
+            "wire_sizes",
+            "0.14-4",
+        ]
+        .iter()
+        .all(|w| t.contains(w))
             && t.contains(&id.text())
             && hashes.iter().all(|h| t.contains(h.as_str()))
     };

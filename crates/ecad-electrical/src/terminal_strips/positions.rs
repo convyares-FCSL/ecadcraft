@@ -3,42 +3,50 @@
 //!
 //! # Semantics
 //! - A position's **type** is that of the symbols that draw it: built-in ones, or ones drawn from a built-in one. The first drawn
-//!   level (lowest terminal ID) decides when they differ (`position-mixed`). A symbol that says no type draws what the strip has there.
+//!   level (lowest terminal ID) decides when they differ (`position-mixed`). A symbol that says no type draws what the strip has there, and so
+//!   does one that the type on the strip is drawn by: two types may share a symbol.
 //! - The **shown label** of level n of position p is the strip's own level label
 //!   (`TerminalBlock::levels`), else `p` for a one-level type, else `p` + separator + level name (`1.L`).
 //!   Separator and level names are registry entries (`crate::defaults::terminal_blocks`), resolved strip → project →
 //!   built-in.
 
 use super::terminal_blocks::{
-    BlockType, CLAMPS, MAX_POSITION_CHARS, by_type_ref, derived_label, feedthrough, jumper_bar_end, level_name, level_names, level_of, of_symbol,
-    rating_key, short,
+    BlockType, CLAMPS, MAX_POSITION_CHARS, as_kept, by_type_ref, derived_label, feedthrough, jumper_bar_end, level_name, level_names, level_of,
+    of_symbol, rating_key, short,
 };
 use crate::CmdError;
-use crate::symbols::StarterKey;
 use ecad_model::connectivity::jumper_bars::natural_key;
 use ecad_model::{ConnectionPointId, DeviceId, Document, RepresentationId, Subject};
 use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------- terminals and positions
 
+/// The type the strip has where terminal `t` is.
+fn type_on_strip(doc: &Document, t: ConnectionPointId) -> Option<&'static BlockType> {
+    let p = doc.connection_points().get(&t)?;
+    by_type_ref(doc, crate::terminal_strips::strip_of(doc, p.device()?)?.block(p.label.as_ref()?.as_str())?.terminal_type)
+}
+
+/// What a terminal drawn as `drawn` is where its strip has an `on`: that one when its symbol draws it.
+pub(crate) fn settled(drawn: &'static BlockType, on: Option<&'static BlockType>) -> &'static BlockType {
+    on.filter(|on| on.key == drawn.key).unwrap_or(drawn)
+}
+
 /// The type the symbols of terminal `t` say: that of the first one that says any. One that no symbol shows has that of its strip's own symbol.
+/// Which of the types that share its symbol it is, its strip says ([`settled`]).
 pub(crate) fn drawn_type(doc: &Document, t: ConnectionPointId) -> Option<&'static BlockType> {
     let mut shown = doc.representations_showing(t).peekable();
     if shown.peek().is_some() {
-        return shown.find_map(|(_, r)| rep_type(doc, r)).map(|(ty, _)| ty);
+        return shown.find_map(|(_, r)| symbol_type(doc, r)).map(|(ty, _)| ty);
     }
     let d = doc.devices().get(&doc.connection_points().get(&t)?.device()?)?.definition?;
-    of_symbol(doc.definitions().get(&d)?).map(|(ty, _)| ty)
+    of_symbol(doc.definitions().get(&d)?).map(|(ty, _)| as_kept(doc, ty))
 }
 
 /// The type of terminal `t`: the one it is drawn as, else the one its strip has for its position.
 pub(crate) fn type_of_connection_point(doc: &Document, t: ConnectionPointId) -> &'static BlockType {
-    let on_strip = || {
-        let p = doc.connection_points().get(&t)?;
-        let block = crate::terminal_strips::strip_of(doc, p.device()?)?.block(p.label.as_ref()?.as_str())?;
-        by_type_ref(block.terminal_type)
-    };
-    drawn_type(doc, t).or_else(on_strip).unwrap_or_else(feedthrough)
+    let on = type_on_strip(doc, t);
+    drawn_type(doc, t).map(|drawn| settled(drawn, on)).or(on).unwrap_or_else(|| as_kept(doc, feedthrough()))
 }
 
 /// The shown label of a strip terminal; `None` for a terminal with no label.
@@ -129,12 +137,12 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
         .into_iter()
         .map(|(label, ts)| {
             let first = ts.iter().min().copied();
-            let ty = first.map_or_else(feedthrough, |t| type_of_connection_point(doc, t));
+            let ty = first.map_or_else(|| as_kept(doc, feedthrough()), |t| type_of_connection_point(doc, t));
             let mut levels: BTreeMap<u32, Vec<ConnectionPointId>> = BTreeMap::new();
             let mut mixed = Vec::new();
             for t in ts {
                 levels.entry(level_of(doc, t).0).or_default().push(t);
-                if !std::ptr::eq(type_of_connection_point(doc, t), ty) {
+                if type_of_connection_point(doc, t) != ty {
                     mixed.push(t);
                 }
             }
@@ -148,7 +156,7 @@ pub fn positions(doc: &Document, c: DeviceId) -> Vec<Position> {
 
 /// The labels of strip `c`'s fuse positions (the positions a `rating.<p>` names).
 pub(crate) fn fuse_positions(doc: &Document, c: DeviceId) -> BTreeSet<String> {
-    positions(doc, c).into_iter().filter(|p| p.ty.key == StarterKey::TerminalBlockFuse).map(|p| p.label).collect()
+    positions(doc, c).into_iter().filter(|p| p.ty.is_fuse()).map(|p| p.label).collect()
 }
 
 /// The position groups the numbering planner numbers: terminals with one
@@ -188,13 +196,14 @@ pub(crate) fn drawings(doc: &Document, ts: &[ConnectionPointId]) -> Vec<Vec<Conn
 /// The spare positions of strip `c`, in rail order.
 pub(crate) fn spares(doc: &Document, c: DeviceId) -> Vec<(String, &'static BlockType)> {
     use crate::terminal_strips::strip_model::{listed, spare_positions};
-    let Some((s, offer)) = crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?)))
+    let Some((s, offer)) =
+        crate::terminal_strips::strip_of(doc, c).and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(doc, &s.offer)?)))
     else {
         return Vec::new();
     };
     let drawn = positions(doc, c);
     let at: Vec<(&str, &'static BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
-    let mut out = spare_positions(&offer, &at, &listed(s));
+    let mut out = spare_positions(&offer, &at, &listed(doc, s));
     let rail = crate::terminal_strips::items::rail(doc, c);
     out.sort_by_cached_key(|(l, _)| rail.key(l));
     out
@@ -234,7 +243,7 @@ impl Chooser {
 
     /// The spare of type `t` a new terminal takes; none when the strip has none left.
     fn spare_of(&self, t: &BlockType) -> Option<String> {
-        let mut free = self.spare.iter().filter(|(l, ty)| std::ptr::eq(*ty, t) && !self.made.contains_key(l)).map(|(l, _)| l);
+        let mut free = self.spare.iter().filter(|(l, ty)| *ty == t && !self.made.contains_key(l)).map(|(l, _)| l);
         let first = free.clone().next()?;
         let after = |l: &&String| l.parse::<u64>().is_ok_and(|n| n >= self.next);
         Some(free.find(after).unwrap_or(first).clone())
@@ -278,11 +287,11 @@ impl Chooser {
             }
             return Ok(new(self));
         };
-        let free = |me: &Chooser, label: &str, ty: &BlockType, has: bool| std::ptr::eq(ty, t) && !has && !me.taken.contains(&(label.to_string(), n));
+        let free = |me: &Chooser, label: &str, ty: &BlockType, has: bool| ty == t && !has && !me.taken.contains(&(label.to_string(), n));
         let label = match named.map(str::trim).filter(|x| !x.is_empty()) {
             Some(name) => {
                 if let Some(p) = ps.iter().find(|p| p.label == name) {
-                    if !std::ptr::eq(p.ty, t) {
+                    if p.ty != t {
                         return Err(CmdError::refused(format!(
                             "{tag}:{name} is a {} and this is a {}. Pick another position, or Enter for the next free one.",
                             p.ty.name.to_lowercase(),
@@ -305,7 +314,7 @@ impl Chooser {
                     }
                     name.to_string()
                 } else if let Some(ty) = self.made.get(name) {
-                    if !std::ptr::eq(*ty, t) || self.taken.contains(&(name.to_string(), n)) {
+                    if *ty != t || self.taken.contains(&(name.to_string(), n)) {
                         return Err(CmdError::refused(format!(
                             "{tag}:{name} is taken in this placement. Pick another position, or Enter for the next free one."
                         )));
@@ -407,11 +416,16 @@ pub(crate) fn dotted_position_words(doc: &Document, c: DeviceId, text: &str) -> 
     (!words.is_empty()).then(|| format!("Jumper bar {} {}.", crate::devices::tags::tag_words(doc, c), words.join("; ")))
 }
 
-/// Where each level of a symbol of strip `c` sits, keyed by the definition keys it shows (the
-/// whole terminal: every level).
-pub fn rep_type(doc: &Document, r: &ecad_model::Representation) -> Option<(&'static BlockType, Option<u32>)> {
+/// The type and level that the symbol of `r` says, whatever its strip has there.
+fn symbol_type(doc: &Document, r: &ecad_model::Representation) -> Option<(&'static BlockType, Option<u32>)> {
     let Subject::Device(_) = r.subject else { return None };
-    of_symbol(crate::devices::tags::rep_definition(doc, r)?.0)
+    of_symbol(crate::devices::tags::rep_definition(doc, r)?.0).map(|(ty, level)| (as_kept(doc, ty), level))
+}
+
+/// The type and level that `r` draws (`None` for its level: the whole terminal).
+pub fn rep_type(doc: &Document, r: &ecad_model::Representation) -> Option<(&'static BlockType, Option<u32>)> {
+    let (ty, level) = symbol_type(doc, r)?;
+    Some((settled(ty, r.connection_points.keys().next().and_then(|t| type_on_strip(doc, *t))), level))
 }
 
 /// A terminal's name: its label, or `terminal <first 8 hex digits>`.

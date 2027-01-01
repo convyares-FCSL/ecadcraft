@@ -290,7 +290,7 @@ impl crate::shell::app::App {
         let source = self.dialogs.reports.as_ref().map(|r| &r.connection_points.source);
         let Some(PlanRow::Block { row: r, .. }) = source.zip(row).and_then(|(s, k)| s.row(k)) else { return };
         let (label, level) = (r.label.clone(), r.level);
-        if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+        if r.ty.is_fuse() {
             match self.call::<Todevice>(TodeviceParams { strip, position: label }) {
                 // Its row goes, so the ribbon says where it went.
                 Ok(done) => self.ribbon.said = Some(done.message),

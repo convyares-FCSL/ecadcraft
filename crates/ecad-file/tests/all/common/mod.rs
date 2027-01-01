@@ -2287,6 +2287,9 @@ pub(crate) fn terminal_type() -> ecad_model::StyleRecord {
         breaks: true,
         pe_level: Some(2),
         order: Some(3),
+        rated_current: Some(ecad_model::geometry::units::Amps(32.0)),
+        rated_voltage: Some(ecad_model::geometry::units::Volts(800.0)),
+        wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.14-4, 26-12 AWG"),
     };
     ecad_model::StyleRecord {
         origin: Some(origin_of("terminal_block")),

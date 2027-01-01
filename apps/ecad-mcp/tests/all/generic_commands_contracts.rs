@@ -388,6 +388,7 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),
+    ("terminaltype", |_, _| json!({"type": "x2", "rated_current": 24})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "fields", "at": "1", "user": {"1": "Shop"}})),
     ("terminalblocklabel", |_, f| json!({"connection_point": f.strip_points[0], "text": "1L"})),
     ("terminalblocks", |_, _| json!({"from": [90, 120], "to": [170, 120]})),
