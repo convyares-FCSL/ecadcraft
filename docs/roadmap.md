@@ -44,12 +44,12 @@ on, ask in Discussions › Proposals first.
 | 0.5.1 | Parts and their data: choose a part and the rest fills in |
 | 0.5.2 | **The US way** (symbols, sheets, ladder pages, inches), and the Standard Company library |
 | 0.5.3 | Samples and lessons |
-| **0.6.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed at its end |
+| **0.6.0** | **Makers' data,** a library for each maker, PLC cards included; the project file is fixed with the first public release, most likely this one |
 | **0.7.0** | **Plugins:** the app opened to others, and what is tied to one vendor |
 | **0.8.0** | **Everything else:** more makers, other systems (old drawings, other CAD), and what was waiting |
 | 0.8.1 | Proof for the finished machine: fault protection and the test sheet |
 | 0.8.2 | Wires on the panel: routes, trunking fill, the workshop's cut list |
-| [First public release](#the-first-public-release-when-the-owner-says-so) | The installer, the packages, the website and the videos: not tied to a version, it starts when the owner says so |
+| [First public release](#the-first-public-release-when-the-owner-says-so) | The installer, the packages, the website and the videos: not tied to a version, most likely with 0.6 |
 | [Deferred](#deferred) | Agreed ideas for after that |
 
 **What decides where an item goes:**
@@ -127,7 +127,7 @@ What follows from it:
 - **Right before broad.** A drawing that is wired wrong and looks right is the worst fault the app can have. Circuit
   checks are a main feature.
 - **Real jobs lead.** The owner draws real jobs in it, and what slows them down goes to the top of this list.
-- **The first public release has no version yet,** most likely after 0.6.0: the owner says when, and it goes out with the release that is ready then. From it on, every version opens the files of every earlier public one. Before it there is no
+- **The first public release is most likely 0.6:** the owner says when, and it goes out with the release that is ready then. From it on, every version opens the files of every earlier public one. Before it there is no
   backward compatibility, so the base stays clean.
 
 ## What we aim for
@@ -457,8 +457,25 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 
 ## The first public release: when the owner says so
 
-Not tied to a version: it goes out with whichever release the owner picks. Nothing here starts, or is prepared, before the owner says so,
-and no numbered release waits for it.
+The owner picks the release, most likely 0.6. The website goes live with it, and its **Get it** button downloads the latest stable
+installer. The project file is fixed in that same release ([below](#when-the-format-is-fixed)). The rows here are built during 0.6.0.
+
+**In this order:** the plan for the new repository (TOOL-33), as every link and download hangs on it; the licences (TOOL-39), then the installer
+(TOOL-7) and the Linux package (TOOL-40); the move; the GitHub releases (TOOL-74); then the website (TOOL-8).
+
+**What could hold it up**
+
+| What | Why |
+| --- | --- |
+| The new repository (TOOL-33) | The website and the download address point at it, and how much history goes along is not settled |
+| The installer and its licences (TOOL-7, TOOL-39) | Without them there is nothing to get. It has to be tried on PCs with no developer tools |
+| The fixed file ([what is left](#when-the-format-is-fixed)) | From this release on every version opens its files, so a mistake in it stays |
+| Single-line drawings (DRW-24) | Needed for this release, and not designed yet |
+| The right to ship makers' data (SYM-34) | It depends on others. It holds up a maker's library, not the program: one that is not settled stays out |
+| Three outside people (TOOL-17) | They need the installer first, and time to put right what they find |
+
+Signing (TOOL-31) depends on a scheme that may say no, so the release does not wait for it: the website then says what Windows will show. The videos
+(TOOL-37) and the learning path (UI-36) can follow.
 
 **The program to download**
 
@@ -467,6 +484,7 @@ and no numbered release waits for it.
 | TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
 | TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
 | TOOL-40 | **A package for Linux,** one file that runs on the usual desktops with nothing to build. It adds the launcher entry, without which GNOME shows a plain icon in the taskbar | Built from source only | Reading the roadmap |
+| TOOL-74 | **Each version as a GitHub release:** the installer and the Linux package under file names that never change, so one address always gets the newest, and a checksum for each file. Every test version is marked as a pre-release, so that **latest** is always a stable one; until the first public release all of them are | Versions are tags alone, with no files | Website |
 | TOOL-31 | The installer signed, if a free signing scheme accepts it, and the downloads put on the website | The installer itself is TOOL-7. Windows Defender reads a program it has not seen before it lets it start: 3.8 to 27 s on one PC, and 0.03 s on later starts. The program is not signed; whether signing shortens that is not known | Review |
 
 **What people see**
@@ -599,6 +617,7 @@ can be put right in the builder on the spot, and its schematic side, panel side 
 | --- | --- | --- | --- |
 | SYM-37 | **The ISO library,** whose symbols are files since SYM-69, is the first `.ecadlib` there is, made from what is built into the program now: symbols with their panel symbols and how they work, terminal and connector types, tag letters, wire and cable types, title blocks, texts, reports, and every default value. After it, none of this is in the program's code: the library is a folder at the top of this repository with a small crate of its own that brings it in, and it is the default | Begun: the 170 symbols with their tag letters, the 11 terminal types, the 18 glands, the text styles, the 41 connector families, the conductor colours, the core schemes, the supplies, the potentials, the wire sizes, the papers and sheets, the line types, the ready-made reports and every default value are in two library files inside the program, made of `library/iso` and `library/base` by the crate `ecad-iso` and read as any other. 5 kinds of thing on [the list](design/library-file.md#12-what-still-has-to-leave-the-code) are still part of the program | Owner |
 | SYM-66 | **The other libraries have a repository of their own,** so each goes at its own pace: US, UK and EU, the Standard Company pattern, and the makers'. Only ISO stays here, and each library lives in one place only. A release names the version of the libraries it was tried with; the program is complete with ISO and made-up test data: the other libraries are more of the same and bring no function of their own. What one needs that the program can't do is built here first, with a made-up sample. A maker's data stays in a private place until SYM-34 is settled for that maker, and a real company's library is that company's own | Not made | Owner |
+| SYM-70 | **Timer symbols:** on-delay and off-delay coils, each with its delayed contacts, and the contact that gives a pulse. The Basic lesson (UI-36) needs them | No timer among the built-in symbols; the simulation knows timers once a symbol is given that kind | Website |
 | SYM-60 | A symbol on a page changed to another variant of it, keeping its tag, its wires and its texts, where the library has one | Not built. The library does not say that one symbol is a variant of another: each of the 152 built-in symbols stands alone, and so does each of a project's. It needs a value on a symbol that names the symbol it is a variant of, and a name for the variant; for a project's own symbol that is stored | Design |
 | SYM-1 ✓ | The everyday symbols still missing: emergency stop, safety relay, drive and plain earth | Built ([how](user/library.md#built-in-symbols)), and they work in the simulation. With them a selector with three positions, power supplies with DC OK, and a black box for what has no symbol yet | Review |
 | SYM-23 ✓ | An earth rail, and an earth point with several screws | Built ([how](user/library.md#built-in-symbols)): earth bars with 5, 10 or 20 screws. There is no coaxial connector, and none is planned | Use |
@@ -861,7 +880,7 @@ It needs the panel symbols of 0.5.0, where each terminal has its place.
 
 ## When the format is fixed
 
-From 0.6.0 the project file is fixed: a release opens every file an earlier release from 0.6.0 on wrote. Until
+The project file is fixed in the first public release, most likely 0.6: from then on a release opens every file that it or a later one wrote. Until
 then it may change, and older files need not open. After it a row may only **add** to the file, and never changes what is there. These
 will: DRW-16, REP-30 and PLC-15 in 0.8.0, CHK-52 and REP-20 in 0.8.1, PAN-36, PAN-48, PAN-19 and PAN-39
 in 0.8.2. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
