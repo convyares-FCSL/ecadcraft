@@ -4,23 +4,26 @@
 //!   programs told apart from those used only to build or test. Each declares a licence expression, which must hold
 //!   with the licences of [`LIST`]. A package may use another licence only as an exception by name, with its reason
 //!   and whether it is agreed. A licence of the GPL family is never accepted, also not by the list.
-//! - **The list only holds what is needed:** a licence or an exception no package needs fails.
+//! - **Their texts:** every package in the programs brings its licence text, or has it in `licenses/`; `--write` puts them
+//!   in one file beside the programs, as a release build does ([`mod@crate::licence_texts`]).
+//! - **The list only holds what is needed:** a licence, an exception or a text by hand no package needs fails.
 //! - **Copied things:** each row of `ATTRIBUTION.md` for another author's work names a notice file that is there.
 //!
 //! It reads only what is on this machine: `cargo fetch --locked` brings the packages of the other platforms.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::Value;
 
-use crate::{ecad_root, release};
+use crate::licence_texts::{self, gather};
+use crate::{ecad_root, release, release_dir};
 
 /// The platforms the programs are built for.
 const PLATFORMS: [&str; 3] = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
 /// The licences allowed, and the exceptions, from the checkout's folder.
-const LIST: &str = "licenses/allowed.json";
+pub(crate) const LIST: &str = "licenses/allowed.json";
 /// The table of things copied from others.
 const ATTRIBUTION: &str = "ATTRIBUTION.md";
 /// The author of our own work in [`ATTRIBUTION`].
@@ -28,21 +31,34 @@ const OURS: &str = "ECADCraft contributors";
 /// The one licence there that asks for no notice.
 const NO_NOTICE: &str = "CC0-1.0";
 
+/// Writes the file of licences as well, for the programs built on this computer.
+const WRITE: &str = "--write";
+
 /// Checks the packages and the notices, and prints what was found.
 pub(crate) fn licences(args: &[String]) -> Result<(), String> {
-    if !args.is_empty() {
-        return Err("usage: cargo xtask licences".into());
-    }
     let root = ecad_root()?;
+    match args {
+        [] => {}
+        [write] if write == WRITE => return write_texts(&root, &[], &release_dir(&root)),
+        _ => return Err(format!("usage: cargo xtask licences [{WRITE}]")),
+    }
     let read = |file: &str| std::fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"));
     let list = List::read(&read(LIST)?)?;
     let mut found: BTreeMap<String, Package> = BTreeMap::new();
+    let mut with_all = BTreeMap::new();
     for platform in PLATFORMS {
-        add_packages(&mut found, &metadata(&root, platform)?, &release::PROGRAMS)?;
+        add_packages(&mut found, &metadata(&root, platform, &[])?, &release::PROGRAMS)?;
+        // A release may be built with OPC UA, and its texts are asked for then.
+        add_packages(&mut with_all, &metadata(&root, platform, &release::OPC_UA)?, &release::PROGRAMS)?;
     }
     let packages: Vec<Package> = found.into_values().collect();
     let mut faults = package_faults(&packages, &list);
-    faults.extend(notice_faults(&read(ATTRIBUTION)?, &root));
+    let attribution = read(ATTRIBUTION)?;
+    faults.extend(notice_faults(&attribution, &root));
+    let with_all: Vec<Package> = with_all.into_values().collect();
+    let texts = gather(&root, &with_all, &list, &rows_of_others(&attribution), &licence_texts::standard_library(&root)?);
+    faults.extend(texts.faults);
+    faults.extend(texts.unused);
 
     for (shipped, title) in [(true, "in the programs"), (false, "only to build or test")] {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
@@ -54,6 +70,8 @@ pub(crate) fn licences(args: &[String]) -> Result<(), String> {
             println!("  {n:4}  {licence}");
         }
     }
+    let (things, different) = texts.document.counts();
+    println!("licences: {different} different texts of {things} things in the programs");
     for e in list.exceptions.iter().filter(|e| e.waiting) {
         println!("waiting for the owner's yes: {} ({}): {}", e.package, e.licences.join(", "), e.reason);
     }
@@ -65,11 +83,40 @@ pub(crate) fn licences(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// Writes [`licence_texts::FILE`] in the folder `to`, for programs built on this computer with `features`.
+///
+/// # Errors
+/// This is no platform we ship for, a package's licence is not accepted or brings no text, or the file cannot be written.
+pub(crate) fn write_texts(root: &Path, features: &[&str], to: &Path) -> Result<(), String> {
+    let here = format!("{}-", std::env::consts::ARCH);
+    let here = PLATFORMS.iter().find(|p| p.starts_with(&here) && p.contains(std::env::consts::OS));
+    let platform = here.ok_or("the programs are not given out for this system, so it has no file of licences")?;
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"));
+    let list = List::read(&read(LIST)?)?;
+    let mut found = BTreeMap::new();
+    add_packages(&mut found, &metadata(root, platform, features)?, &release::PROGRAMS)?;
+    let packages: Vec<Package> = found.into_values().filter(|p| p.shipped).collect();
+    let mut faults = licence_faults(&packages, &list);
+    let attribution = read(ATTRIBUTION)?;
+    faults.extend(notice_faults(&attribution, root));
+    let texts = gather(root, &packages, &list, &rows_of_others(&attribution), &licence_texts::standard_library(root)?);
+    faults.extend(texts.faults);
+    if !faults.is_empty() {
+        return Err(format!("licence problems:\n  {}", faults.join("\n  ")));
+    }
+    let version = packages.iter().find(|p| p.name == release::PROGRAMS[0]).map_or("", |p| &p.version);
+    let file = to.join(licence_texts::FILE);
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    std::fs::write(&file, texts.document.write(version, platform)?).map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("licences: {} things and their texts in {}", texts.document.counts().0, file.display());
+    Ok(())
+}
+
 /// `cargo metadata` with everything resolved for `platform`, as the lock file has it and without the network. One platform
 /// at a time: asked for several, cargo follows a package of one into its dependencies on another, which no build has.
-fn metadata(root: &Path, platform: &str) -> Result<Value, String> {
+fn metadata(root: &Path, platform: &str, features: &[&str]) -> Result<Value, String> {
     let mut cargo = Command::new(env!("CARGO"));
-    cargo.args(["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", platform]).current_dir(root);
+    cargo.args(["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", platform]).args(features).current_dir(root);
     let out = cargo.output().map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {
         let said = String::from_utf8_lossy(&out.stderr);
@@ -145,6 +192,31 @@ fn is_gpl(licence: &str) -> bool {
     licence.to_ascii_uppercase().contains("GPL")
 }
 
+/// Whether `text` is a licence of that family, by the title it starts with.
+pub(crate) fn is_gpl_title(text: &str) -> bool {
+    let start: Vec<String> = text.split_whitespace().take(12).map(str::to_ascii_uppercase).collect();
+    let start = start.join(" ");
+    ["GNU GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE", "GNU LIBRARY GENERAL PUBLIC LICENSE", "GNU AFFERO GENERAL PUBLIC LICENSE"]
+        .iter()
+        .any(|title| start.contains(title))
+}
+
+/// The licence texts of packages that bring none, from their authors' own repository.
+#[derive(Debug)]
+pub(crate) struct ByHand {
+    /// Each with its version, as the texts were read for that one: `name 1.0.0`.
+    pub(crate) packages: Vec<String>,
+    /// The folder in `licenses/`.
+    pub(crate) folder: String,
+}
+
+/// A file of a package that is not given out with its texts.
+#[derive(Debug)]
+pub(crate) struct LeftOut {
+    pub(crate) package: String,
+    pub(crate) file: String,
+}
+
 /// A package that may use licences not on the list.
 #[derive(Debug)]
 struct Exception {
@@ -156,10 +228,12 @@ struct Exception {
 }
 
 /// What [`LIST`] holds.
-#[derive(Debug)]
-struct List {
+#[derive(Debug, Default)]
+pub(crate) struct List {
     allowed: Vec<String>,
     exceptions: Vec<Exception>,
+    pub(crate) texts: Vec<ByHand>,
+    pub(crate) left_out: Vec<LeftOut>,
 }
 
 impl List {
@@ -187,20 +261,43 @@ impl List {
             };
             exceptions.push(Exception { package: package.into(), licences: names(&e["licences"], package)?, reason: reason.into(), waiting });
         }
-        Ok(Self { allowed: names(&json["allowed"], "the allowed list")?, exceptions })
+        let rows = |key: &str| json[key].as_array().into_iter().flatten();
+        let word = |e: &Value, key: &str, of: &str| {
+            let word = e[key].as_str().map(str::trim).filter(|w| !w.is_empty());
+            word.map(str::to_string).ok_or_else(|| wrong(&format!("a row of {of} has no {key}")))
+        };
+        let mut texts = Vec::new();
+        for e in rows("texts") {
+            word(e, "source", "texts")?;
+            let packages: Option<Vec<String>> = e["packages"].as_array().and_then(|a| a.iter().map(|n| n.as_str().map(str::to_string)).collect());
+            let packages = packages.filter(|p| !p.is_empty()).ok_or_else(|| wrong("a row of texts names no packages"))?;
+            texts.push(ByHand { packages, folder: word(e, "folder", "texts")? });
+        }
+        let mut left_out = Vec::new();
+        for e in rows("left_out") {
+            word(e, "reason", "left_out")?;
+            left_out.push(LeftOut { package: word(e, "package", "left_out")?, file: word(e, "file", "left_out")? });
+        }
+        Ok(Self { allowed: names(&json["allowed"], "the allowed list")?, exceptions, texts, left_out })
     }
 }
 
 /// A package of the workspace or one it uses.
 #[derive(Debug)]
-struct Package {
-    name: String,
-    version: String,
-    licence: Option<String>,
+pub(crate) struct Package {
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) licence: Option<String>,
     /// Compiled into a program we ship, on at least one platform.
-    shipped: bool,
+    pub(crate) shipped: bool,
+    /// Where it is taken from, as cargo writes it; `None` for one of ours.
+    pub(crate) source: Option<String>,
+    /// The address it gives for its code.
+    pub(crate) repository: Option<String>,
+    /// Where it is on this computer.
+    pub(crate) folder: PathBuf,
     /// The shortest way to it, from a crate of ours.
-    way: Vec<String>,
+    pub(crate) way: Vec<String>,
 }
 
 /// Adds to `found`, by id, every package of `meta` that is used, those reached from `programs` as shipped.
@@ -247,15 +344,22 @@ fn add_packages(found: &mut BTreeMap<String, Package>, meta: &Value, programs: &
             if found.get(&id).is_none_or(|p| shipped && !p.shipped) {
                 let text = |key: &str| package[key].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
                 let (name, version) = (text("name").unwrap_or_default(), text("version").unwrap_or_default());
-                found.insert(id, Package { name, version, licence: text("license"), shipped, way });
+                let folder = text("manifest_path").and_then(|m| Path::new(&m).parent().map(Path::to_path_buf)).unwrap_or_default();
+                let (licence, source, repository) = (text("license"), text("source"), text("repository"));
+                found.insert(id, Package { name, version, licence, shipped, source, repository, folder, way });
             }
         }
     }
     Ok(())
 }
 
-/// What is wrong with the licences of `packages`, and what `list` holds that none of them needs.
-fn package_faults(packages: &[Package], list: &List) -> Vec<String> {
+/// What is wrong with the licences of `packages`.
+fn licence_faults(packages: &[Package], list: &List) -> Vec<String> {
+    read_licences(packages, list).1
+}
+
+/// The licences of `packages` that can be read, and what is wrong with them.
+fn read_licences<'a>(packages: &'a [Package], list: &List) -> (Vec<(&'a Package, Expression)>, Vec<String>) {
     let mut out = Vec::new();
     let mut read: Vec<(&Package, Expression)> = Vec::new();
     for p in packages {
@@ -278,6 +382,12 @@ fn package_faults(packages: &[Package], list: &List) -> Vec<String> {
             }
         }
     }
+    (read, out)
+}
+
+/// What is wrong with the licences of `packages`, and what `list` holds that none of them needs.
+fn package_faults(packages: &[Package], list: &List) -> Vec<String> {
+    let (read, mut out) = read_licences(packages, list);
     // Needed: with this one licence taken out, a package that uses it is refused.
     let needed = |only: Option<&str>, licence: &str| {
         let mut of = read.iter().filter(|(p, _)| only.is_none_or(|name| p.name == name));
@@ -300,23 +410,72 @@ fn accepted(list: &List, package: &Package, licence: &str) -> bool {
     list.allowed.iter().chain(exceptions).any(|l| l == licence)
 }
 
+/// A row of [`ATTRIBUTION`].
+pub(crate) struct Row<'a> {
+    /// Its line in the file.
+    pub(crate) line: usize,
+    text: &'a str,
+    asset: &'a str,
+    author: &'a str,
+    source: &'a str,
+    licence: &'a str,
+}
+
+impl<'a> Row<'a> {
+    /// Whether it is about a package the programs use, which brings its own texts.
+    pub(crate) fn of_a_package(&self) -> bool {
+        self.asset.contains("(dependency") || self.asset.trim_matches('`').starts_with("licenses/")
+    }
+
+    /// The name and the address of the first link to where it is from.
+    pub(crate) fn link(&self) -> Option<(&'a str, &'a str)> {
+        let (name, rest) = self.source.split_once('[')?.1.split_once("](")?;
+        Some((name, rest.split_once(')')?.0))
+    }
+
+    /// Its licence, without where the text is.
+    pub(crate) fn licence_name(&self) -> &'a str {
+        self.licence.split_once(" (").map_or(self.licence, |(name, _)| name)
+    }
+
+    /// The notice files it names.
+    pub(crate) fn notices(&self) -> Vec<&'a str> {
+        self.text.split('`').skip(1).step_by(2).filter(|p| is_notice(p)).collect()
+    }
+}
+
+/// The rows of `table`, those without their five cells as the number of their line.
+fn rows(table: &str) -> impl Iterator<Item = Result<Row<'_>, usize>> {
+    table.lines().enumerate().filter(|(_, l)| l.starts_with('|')).skip(2).map(|(n, text)| {
+        let cells: Vec<&str> = text.trim().trim_matches('|').split('|').map(str::trim).collect();
+        let [asset, author, source, licence, _] = cells[..] else { return Err(n + 1) };
+        Ok(Row { line: n + 1, text, asset, author, source, licence })
+    })
+}
+
+/// The rows of `table` for another author's work.
+pub(crate) fn rows_of_others(table: &str) -> Vec<Row<'_>> {
+    rows(table).flatten().filter(|r| r.author != OURS).collect()
+}
+
 /// The rows of `table` for another author's work whose notice is not named, or not under `root`.
 fn notice_faults(table: &str, root: &Path) -> Vec<String> {
     let mut out = Vec::new();
-    let rows = table.lines().enumerate().filter(|(_, l)| l.starts_with('|')).skip(2);
     let mut any = false;
-    for (n, line) in rows {
+    for row in rows(table) {
         any = true;
-        let place = format!("{ATTRIBUTION}:{}", n + 1);
-        let cells: Vec<&str> = line.trim().trim_matches('|').split('|').map(str::trim).collect();
-        let [asset, author, _, licence, _] = cells[..] else {
-            out.push(format!("{place}: a row has five cells"));
-            continue;
+        let row = match row {
+            Ok(row) => row,
+            Err(line) => {
+                out.push(format!("{ATTRIBUTION}:{line}: a row has five cells"));
+                continue;
+            }
         };
-        if author == OURS || licence == NO_NOTICE {
+        let (place, asset) = (format!("{ATTRIBUTION}:{}", row.line), row.asset);
+        if row.author == OURS || row.licence == NO_NOTICE {
             continue;
         }
-        let notices: Vec<&str> = line.split('`').skip(1).step_by(2).filter(|p| is_notice(p)).collect();
+        let notices = row.notices();
         if notices.is_empty() {
             out.push(format!("{place}: {asset} names no notice file"));
         }

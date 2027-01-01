@@ -812,6 +812,7 @@ impl App {
             }
         } else {
             self.shell.home.samples = None;
+            self.shell.home.about = Default::default();
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();

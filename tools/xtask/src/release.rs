@@ -4,13 +4,16 @@
 //! The compiler writes each source file's full path into a program (panic messages name it), and most of ECAD's
 //! dependencies are compiled from cargo's folder, which is in the user's own folder. A plain release build therefore
 //! holds the builder's user name. This build gives those folders neutral names, then reads the programs back and fails
-//! when one still holds the user's folder or the checkout's. The sample projects go in a folder beside them.
+//! when one still holds the user's folder or the checkout's. The sample projects go in a folder beside them, and so do our
+//! own licence, the notices and the licences of everything in the programs ([`mod@crate::licence_texts`]): a licence that is
+//! missing or not accepted stops the build before it starts.
 //!
 //! `cargo xtask release-plugin` does the same for the SolidCraft plugin and makes its package.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::licences::write_texts;
 use crate::{ecad_root, exe, release_dir, run};
 
 /// The programs a person installs.
@@ -65,16 +68,27 @@ impl Private {
 
 /// What builds the desktop program with the way to OPC UA servers, which is left out else.
 const WITH_OPC_UA: &str = "--opcua";
+/// What cargo is asked then.
+pub(crate) const OPC_UA: [&str; 2] = ["--features", "ecad-desktop/opcua"];
+/// Our own licence and the notices, from the checkout's folder to the programs'.
+const OWN_LICENCE: [&str; 3] = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"];
 
 /// Build [`PROGRAMS`] in release without the user's folder or the checkout's in them, and check them.
 pub(crate) fn release(args: &[String]) -> Result<(), String> {
     let features: &[&str] = match args {
         [] => &[],
-        [with] if with == WITH_OPC_UA => &["--features", "ecad-desktop/opcua"],
+        [with] if with == WITH_OPC_UA => &OPC_UA,
         _ => return Err(format!("usage: cargo xtask release [{WITH_OPC_UA}]")),
     };
     let root = ecad_root()?;
     let private = Private::of(&root)?;
+    let to = release_dir(&root);
+    // The licences are read from the packages, which a computer that never built ECAD does not have yet.
+    run(Command::new(env!("CARGO")).args(["fetch", "--locked"]).current_dir(&root))?;
+    write_texts(&root, features, &to)?;
+    for file in OWN_LICENCE {
+        std::fs::copy(root.join(file), to.join(file)).map_err(|e| format!("{file}: {e}"))?;
+    }
     let mut build = private.build(&root);
     build.args(features);
     for p in PROGRAMS {
@@ -82,9 +96,10 @@ pub(crate) fn release(args: &[String]) -> Result<(), String> {
     }
     run(&mut build)?;
     for p in PROGRAMS {
-        private.check(&release_dir(&root).join(exe(p)))?;
+        private.check(&to.join(exe(p)))?;
     }
-    let to = release_dir(&root).join(SAMPLES);
+    private.check(&to.join(crate::licence_texts::FILE))?;
+    let to = to.join(SAMPLES);
     let copied = copy_samples(&root.join(SAMPLES), &to)?;
     println!("release: {copied} sample projects in {}", to.display());
     Ok(())

@@ -96,7 +96,10 @@ releases**. **What comes next** opens the roadmap in your browser.
 The version, the day it was built, your system and screen, the language, the standard and the projects folder.
 
 - **Copy details** copies the first five for a report. Nothing of your project and no folder is in it.
-- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu. **Licences** has the licence of ECADCraft, of each font and of what it is built with.
+- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu.
+- **Licences** has the notices and ECADCraft's own licence. Under them is everything the program holds from others: libraries, fonts and code. Pick one
+  to read its licence and see where it is from. The same list is the file `licences.txt` beside the program. A program you built yourself has no list
+  until `cargo xtask licences --write` makes it.
 
 ## New, open, close
 

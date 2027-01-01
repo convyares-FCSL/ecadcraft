@@ -309,6 +309,8 @@ pub struct Files {
     pub(crate) opening_sample: bool,
     /// The folder of the sample projects ([`crate::shell::host::Host::samples`] by default).
     pub samples: Option<PathBuf>,
+    /// Reads the licences of what the program holds from others ([`crate::shell::host::Host::licences`] by default).
+    pub licences: fn() -> std::io::Result<String>,
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
@@ -636,6 +638,7 @@ impl App {
                 opening: None,
                 opening_sample: false,
                 samples: crate::shell::host::host().samples.clone(),
+                licences: crate::shell::host::host().licences,
                 open_job: Default::default(),
                 open_serial: 0,
                 copy_due: false,
