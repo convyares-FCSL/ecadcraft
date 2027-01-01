@@ -12,10 +12,14 @@ pub mod builder;
 pub mod details;
 pub mod draft;
 pub mod images;
+pub mod panel_side;
 pub mod parts;
 pub mod review;
 pub mod search;
+pub mod sides;
+pub mod smart;
 pub(crate) mod view;
+pub mod works;
 
 use crate::AppError;
 use ecad_electrical::commands::input::Bounded;
@@ -24,6 +28,7 @@ use ecad_electrical::symbols;
 use ecad_electrical::symbols::builder::{ImpactReply, Symbolimpact, Symbolupdate, UpdateParams};
 use ecad_electrical::symbols::commands::{Content, SymbolVersion};
 use ecad_model::{DefinitionId, Form, ItemKind, Subject};
+use ecad_simulation::give::{Givekind, GivekindParams, GivenForm};
 use ecad_text_macros::tr;
 use serde_json::{Value, json};
 
@@ -353,6 +358,15 @@ impl App {
         self.saved(r);
     }
 
+    /// Stores how the symbol in the builder works, once it is saved, where a person said it. The refusal, or none.
+    fn say_how_it_works(&mut self) -> Option<String> {
+        let b = self.library.builder.as_ref()?;
+        let key = b.draft.key.trim().to_string();
+        let kind = works::given(&b.draft.shape, &key).ok()??;
+        let params = GivekindParams { symbol: Some(key), kind: Some(GivenForm::of(&kind)), ..GivekindParams::default() };
+        self.run_typed::<Givekind>(&params)
+    }
+
     /// After a write from the builder or the review: done (back to the browser with the new tile
     /// selected), or the refusal shown at Save.
     fn saved(&mut self, r: Result<Value, AppError>) {
@@ -361,6 +375,9 @@ impl App {
                 // Every save answers with the version written (and more, as each command has it).
                 let lineage = serde_json::from_value::<SymbolVersion>(v).ok().and_then(|v| v.lineage);
                 let name = self.library.builder.as_ref().map(|b| b.draft.shown_name().to_string()).unwrap_or_default();
+                if let Some(why) = self.say_how_it_works() {
+                    self.cad.session.echo(why);
+                }
                 self.close_builder(true);
                 self.library.browser.selected = lineage.map(browser::Tile::Project);
                 self.library.browser.placed_next = Some(name);

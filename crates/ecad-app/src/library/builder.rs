@@ -16,6 +16,7 @@ use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, 
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
 use crate::library::review::Review;
+use crate::library::sides::{self, Side};
 use crate::sketch::{Board, Drawn, Grid, Inks, Place, paint_shape, paint_text};
 use ecad_electrical::symbols::offers::{Offer, on_point_grid};
 
@@ -132,6 +133,14 @@ pub struct Builder {
     pub flyout: Option<&'static str>,
     /// A Details field to focus next frame (a Missing row's button).
     pub focus: Option<&'static str>,
+    /// Which side of the symbol is shown.
+    pub side: Side,
+    /// The position How it works shows it in.
+    pub position: usize,
+    /// The terminal Panel places with a click, by its place.
+    pub terminal: usize,
+    /// Numbers as they are typed, until they read.
+    pub typed: std::collections::BTreeMap<&'static str, String>,
     fitted: bool,
 }
 
@@ -156,6 +165,10 @@ impl Builder {
             intent: String::new(),
             flyout: None,
             focus: None,
+            side: Side::Symbol,
+            position: 0,
+            terminal: 0,
+            typed: Default::default(),
             fitted: false,
         }
     }
@@ -166,6 +179,8 @@ impl Builder {
             self.at_cursor = Some((tr!("library.builder.a_promoted_drawing_keeps_its_shapes").into(), Pt::new(0.0, 0.0)));
             return;
         }
+        // A tool draws the symbol.
+        self.side = Side::Symbol;
         self.tool = tool;
         if tool.is_draw() {
             self.draw_tool = tool;
@@ -306,6 +321,15 @@ impl Builder {
             return;
         }
         let take = |m: egui::Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if self.side != Side::Symbol {
+            if take(egui::Modifiers::COMMAND, Key::Z) {
+                self.draft.undo();
+            }
+            if take(egui::Modifiers::COMMAND, Key::Y) {
+                self.draft.redo();
+            }
+            return;
+        }
         // A slot turns about its own place, and steps its alignment.
         if let Some(Picked::Slot(i)) = self.draft.selected_one().filter(|_| self.tool == Tool::Select) {
             if take(egui::Modifiers::NONE, Key::R) {
@@ -360,7 +384,8 @@ fn text_size(value: &str, height: f64) -> (f64, f64) {
 
 /// The draft's extent, if it has anything.
 fn bounds(d: &Draft) -> Option<(Pt, Pt)> {
-    let shapes: Vec<Primitive> = d.pieces().into_iter().map(|p| p.shape).collect();
+    let made = d.made().graphics.into_iter().map(|g| g.shape);
+    let shapes: Vec<Primitive> = d.pieces().into_iter().map(|p| p.shape).chain(made).collect();
     ecad_model::geometry::geom::extents(&shapes)
 }
 
@@ -388,6 +413,75 @@ fn dashed_ring(p: &egui::Painter, c: Pos2, r: f32, stroke: Stroke) {
     p.extend(Shape::dashed_line(&pts, stroke, 2.5, 2.0));
 }
 
+/// What is being made, and where from.
+fn title(b: &Builder) -> (String, String) {
+    match &b.draft.source {
+        draft::Source::Edit { version, builtin, .. } => (
+            tr!("library.builder.editing_draft", draft = b.draft.shown_name().to_string()),
+            if *builtin {
+                tr!("library.builder.a_built_in_your_edit_is").to_string()
+            } else {
+                tr!("library.builder.library_draft_v_version", draft = b.draft.shown_name().to_string(), version = version.to_string())
+            },
+        ),
+        draft::Source::Make { page_number, .. } => (
+            tr!("library.builder.make_symbol_from_a_selection").to_string(),
+            tr!("library.builder.from_page_page_number_nothing_is", page_number = page_number.to_string()),
+        ),
+        draft::Source::Promote { tag, .. } => {
+            (tr!("commands.actions.make_symbol").to_string(), tr!("library.builder.from_the_drawing_of_tag_its", tag = tag.to_string()))
+        }
+        draft::Source::New => {
+            (tr!("commands.actions.new_symbol").to_string(), tr!("library.builder.library_draft", draft = b.draft.shown_name().to_string()))
+        }
+    }
+}
+
+/// The card at the top left: what is being made, where from, and Back. Where it is.
+fn card(ui: &mut egui::Ui, rect: Rect, b: &Builder, acts: &mut Vec<Act>) -> Rect {
+    let shell = ecad_widgets::SHELL;
+    let (title, crumb) = title(b);
+    let back = matches!(b.draft.source, draft::Source::Make { .. } | draft::Source::Promote { .. })
+        || matches!(&b.draft.source, draft::Source::Edit { rep: Some(_), .. });
+    let card = Rect::from_min_size(rect.min + vec2(space::L, space::L), vec2(HINT_CARD.x.min(rect.width() - 2.0 * space::L), HINT_CARD.y));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
+        egui::Frame::new()
+            .fill(c32(shell.panel))
+            .stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)))
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::same(space::M as i8))
+            .show(ui, |ui| {
+                ui.set_width(card.width() - 2.0 * space::M);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(&title)
+                            .font(ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::TITLE.size))
+                            .strong()
+                            .color(c32(shell.text)),
+                    );
+                    if back {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let r = ui.add(
+                                ecad_widgets::prim::Button::new(tr!("library.builder.back_to_the_page"))
+                                    .kind(ecad_widgets::prim::Kind::Quiet)
+                                    .small(),
+                            );
+                            ecad_widgets::prim::author_id(&r, BACK);
+                            if r.clicked() {
+                                acts.push(Act::Back);
+                            }
+                        });
+                    }
+                });
+                let r = ui.label(egui::RichText::new(&crumb).color(c32(shell.text_2)));
+                ecad_widgets::prim::author_id(&r, BREADCRUMB);
+            })
+            .response
+            .rect
+    })
+    .inner
+}
+
 /// The paper square the symbol is drawn on, centred in the canvas `rect`.
 pub(crate) fn paper_rect(rect: Rect) -> Rect {
     let side = (rect.width().min(rect.height()) - 2.0 * PAPER_MARGIN).max(160.0);
@@ -404,6 +498,15 @@ pub fn show(
 ) -> Vec<Act> {
     let _ = writable;
     let mut acts = Vec::new();
+    if b.side != Side::Symbol {
+        sides::show(ui, rect, b, sheet);
+        let card = card(ui, rect, b, &mut acts);
+        sides::tabs(ui, rect, card, b);
+        return acts;
+    }
+    let whole = rect;
+    let rect = sides::drawing_rect(rect, &b.draft);
+    sides::results(ui, whole, rect, b, sheet);
     if !b.fitted {
         b.fit(rect);
     }
@@ -465,9 +568,11 @@ pub fn show(
     let preview = c32(sheet.placement_preview);
     let outline = Stroke::new(((OUTLINE_MM as f32) * b.scale).max(1.0), ink);
     for (i, g) in b.draft.shape.graphics.iter().enumerate() {
-        let st = if b.draft.is_selected(Picked::Graphic(i)) { Stroke::new(outline.width + 1.0, sel) } else { outline };
+        let st = Stroke::new(outline.width, sides::ink_of(&b.draft.shape, i, ink));
+        let st = if b.draft.is_selected(Picked::Graphic(i)) { Stroke::new(outline.width + 1.0, sel) } else { st };
         paint_shape(&p, b.place(rect), g, st, false);
     }
+    sides::paint_smart(&p, b.place(rect), &b.draft.shape, sheet);
 
     // Connection points: ring and key, then their labels in ink where the page writes them.
     let cp = c32(sheet.connection_point);
@@ -577,68 +682,12 @@ pub fn show(
         p.galley(q, galley, c32(shell.text));
     }
 
-    // The card at the top left: what is being made, where from, and Back.
-    let (title, crumb) = match &b.draft.source {
-        draft::Source::Edit { version, builtin, .. } => (
-            tr!("library.builder.editing_draft", draft = b.draft.shown_name().to_string()),
-            if *builtin {
-                tr!("library.builder.a_built_in_your_edit_is").to_string()
-            } else {
-                tr!("library.builder.library_draft_v_version", draft = b.draft.shown_name().to_string(), version = version.to_string())
-            },
-        ),
-        draft::Source::Make { page_number, .. } => (
-            tr!("library.builder.make_symbol_from_a_selection").to_string(),
-            tr!("library.builder.from_page_page_number_nothing_is", page_number = page_number.to_string()),
-        ),
-        draft::Source::Promote { tag, .. } => {
-            (tr!("commands.actions.make_symbol").to_string(), tr!("library.builder.from_the_drawing_of_tag_its", tag = tag.to_string()))
-        }
-        draft::Source::New => {
-            (tr!("commands.actions.new_symbol").to_string(), tr!("library.builder.library_draft", draft = b.draft.shown_name().to_string()))
-        }
-    };
+    let title = title(b).0;
     // The canvas is named by the card's title: what is being made.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, &title));
-    let back = matches!(b.draft.source, draft::Source::Make { .. } | draft::Source::Promote { .. })
-        || matches!(&b.draft.source, draft::Source::Edit { rep: Some(_), .. });
-    let card = Rect::from_min_size(rect.min + vec2(space::L, space::L), vec2(HINT_CARD.x.min(rect.width() - 2.0 * space::L), HINT_CARD.y));
-    let card_resp = ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
-        egui::Frame::new()
-            .fill(c32(shell.panel))
-            .stroke(Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)))
-            .corner_radius(8.0)
-            .inner_margin(egui::Margin::same(space::M as i8))
-            .show(ui, |ui| {
-                ui.set_width(card.width() - 2.0 * space::M);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(&title)
-                            .font(ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::TITLE.size))
-                            .strong()
-                            .color(c32(shell.text)),
-                    );
-                    if back {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let r = ui.add(
-                                ecad_widgets::prim::Button::new(tr!("library.builder.back_to_the_page"))
-                                    .kind(ecad_widgets::prim::Kind::Quiet)
-                                    .small(),
-                            );
-                            ecad_widgets::prim::author_id(&r, BACK);
-                            if r.clicked() {
-                                acts.push(Act::Back);
-                            }
-                        });
-                    }
-                });
-                let r = ui.label(egui::RichText::new(&crumb).color(c32(shell.text_2)));
-                ecad_widgets::prim::author_id(&r, BREADCRUMB);
-            })
-            .response
-            .rect
-    });
-    let head = Rect::from_min_size(pos2(card.left(), card_resp.inner.bottom() + space::XS), vec2(card.width(), 0.0));
+    let card = card(ui, rect, b, &mut acts);
+    let tabs = sides::tabs(ui, rect, card, b);
+    let head = Rect::from_min_size(pos2(card.left(), card.bottom() + space::XS), vec2(card.width(), 0.0));
     // The grid's words at the top right.
     let words = tr!("library.builder.grid_grid_mm_mm_drawn_at", GRID_MM = GRID_MM.to_string());
     let g = p.layout_no_wrap(words, ecad_widgets::style::ui_font(ecad_widgets::tokens::ui_type::SMALL.size), c32(shell.text_2));
@@ -646,7 +695,7 @@ pub fn show(
         pos2(rect.right() - space::L - g.size().x - 2.0 * space::M, rect.top() + space::L),
         vec2(g.size().x + 2.0 * space::M, ecad_widgets::tokens::size::CONTROL),
     );
-    if pill.left() > card.right() + space::M {
+    if pill.left() > tabs.right() + space::M {
         p.rect_filled(pill, 6.0, c32(shell.panel));
         p.rect_stroke(pill, 6.0, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)), egui::StrokeKind::Inside);
         p.galley(pos2(pill.left() + space::M, pill.center().y - g.size().y / 2.0), g, c32(shell.text_2));
@@ -823,7 +872,7 @@ pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
         } else {
             None
         };
-        let on = group.as_ref().map_or(b.tool == tool, |(all, ..)| all.contains(&b.tool));
+        let on = b.side == Side::Symbol && group.as_ref().map_or(b.tool == tool, |(all, ..)| all.contains(&b.tool));
         let resp = strip_button(ui, r, tool.icon(), words.get(i).copied().unwrap_or(""), sb.name, on);
         if group.is_some() {
             let c = if on { c32(shell.on_accent) } else { c32(shell.text_3) };

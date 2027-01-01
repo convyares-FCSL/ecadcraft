@@ -12,6 +12,7 @@ use eframe::egui::{self, Color32, RichText};
 
 use crate::library::builder::{Builder, Tool};
 use crate::library::draft::{self, Missing, Picked, Source};
+use crate::library::sides::{self, Side};
 
 /// The check mark: a tick's points (from the box's left centre, bottom centre and right top) and stroke, px.
 const TICK: [egui::Vec2; 3] = [egui::vec2(1.0, 0.0), egui::vec2(-1.0, -2.0), egui::vec2(-1.0, 2.0)];
@@ -91,7 +92,7 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
 }
 
 /// A section's title (a hairline, then the title in the panel's text).
-fn section(ui: &mut egui::Ui, title: &str) {
+pub(crate) fn section(ui: &mut egui::Ui, title: &str) {
     let s = ecad_widgets::SHELL;
     ui.add_space(space::M);
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ecad_widgets::tokens::line::HAIRLINE_PX), egui::Sense::hover());
@@ -217,6 +218,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     ecad_widgets::prim::author_id(&l, SOURCE);
     if let Some(v) = &info.versions {
         ui.label(RichText::new(v).small().color(c32(s.text_3)));
+    }
+    if b.side != Side::Symbol {
+        ui.add_space(space::S);
+        sides::details(ui, b);
+        finish(ui, b, info, &mut acts);
+        return acts;
     }
     section(ui, tr!("commands.actions.symbol"));
     field(ui, b, tr!("history.panel.name"), NAME, 0, crate::text::label(draft::NEW_NAME), false);
@@ -396,6 +403,10 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         }
     }
 
+    if !fixed {
+        sides::smart_options(ui, b);
+    }
+
     // Before it can be placed: the rules' Missing list as a checklist.
     section(ui, tr!("library.details.before_it_can_be_placed"));
     let has = |item: ProblemItem| info.missing.iter().any(|m| m.item == item);
@@ -474,6 +485,13 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         .show(ui);
         ecad_widgets::prim::author_id(&r, REPLACE);
     }
+    finish(ui, b, info, &mut acts);
+    acts
+}
+
+/// What was refused, and Save, Save as new and Cancel, which every side has.
+fn finish(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
+    let s = ecad_widgets::SHELL;
     if let Some(e) = &b.refusal {
         ui.add_space(space::S);
         let l = ui.label(RichText::new(e).small().color(c32(s.error)));
@@ -495,7 +513,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
                 b.ask_discard = false;
             }
         });
-        return acts;
+        return;
     }
     let offers = !b.draft.shape.offers.is_empty();
     let why: Option<String> = if !info.writable {
@@ -548,8 +566,10 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
             }
         }
     });
+    if let Some(why) = why.as_ref().filter(|_| b.side != Side::Symbol) {
+        ui.label(RichText::new(why).small().color(c32(s.warning)));
+    }
     if why.is_none() {
         ui.label(RichText::new(tr!("library.details.the_draft_is_kept_while_you")).small().color(c32(s.text_3)));
     }
-    acts
 }

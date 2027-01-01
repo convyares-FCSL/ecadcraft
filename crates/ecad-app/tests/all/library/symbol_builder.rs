@@ -22,16 +22,16 @@ use serde_json::{Value, json};
 
 use crate::pages::project_panel::{doc, head, new_app};
 
-type H = Harness<'static, App>;
+pub(crate) type H = Harness<'static, App>;
 
 /// Save in the builder, which a symbol with several points puts below the panel's edge.
-fn press_save(h: &mut H) {
+pub(crate) fn press_save(h: &mut H) {
     h.get_by_id(details::SAVE).scroll_to_me();
     h.run_steps(4);
     h.get_by_id(details::SAVE).click();
 }
 
-fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
+pub(crate) fn shell(deltas: Option<crate::canvas::mouse::Deltas>) -> H {
     let mut b =
         Harness::builder().with_context_setup(ecad_app::shell::runtime::install_headless).with_size(vec2(1920.0, 1080.0)).with_step_dt(1.0 / 60.0);
     if let Some(d) = deltas {
@@ -54,7 +54,7 @@ fn mm(h: &H, x: f64, y: f64) -> Pos2 {
     h.state().library.builder.as_ref().expect("the builder").to_screen(main, Pt::new(x, y))
 }
 
-fn click_at(h: &mut H, at: Pos2) {
+pub(crate) fn click_at(h: &mut H, at: Pos2) {
     h.event(Event::PointerMoved(at));
     h.run_steps(1);
     h.event(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
@@ -84,7 +84,7 @@ fn tool(h: &mut H, t: Tool) {
 }
 
 /// Fill a Details field by its element name.
-fn fill(h: &mut H, name: &str, text: &str) {
+pub(crate) fn fill(h: &mut H, name: &str, text: &str) {
     h.get_by_id(name).click();
     h.run_steps(2);
     type_text(h, text);
