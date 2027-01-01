@@ -3,14 +3,16 @@
 //!
 //! - Each change made while the project is open is kept with the screen it was made on ([`Screen`]), here and not in the
 //!   project. An undo and a redo keep the screen of the change they are of.
-//! - [`App::note_steps`] reads the new changes once a frame, before the frame's input does anything: they were made on the
-//!   screen of the frame before.
+//! - [`App::note_steps`] reads the new changes at the start of a frame, before its input does anything. A change belongs to the
+//!   screen that the command making it leads to, so one that is followed by another screen in its frame or the next moves there. Where the
+//!   person went there ([`App::walks`]), or wrote it by leaving Settings, it stays with the screen that was left.
+//! - Undo and Redo go back and forth over the steps just taken without a question, until something else is done.
 //! - The key, the button and a typed command all go through the engine's one undo, which asks [`Steps::ask`] while the person is
 //!   at it ([`App::by_hand`]). What an agent undoes, and a dialog that undoes for itself, is not asked about.
 //! - A question, and the answer that lets the steps after it go without one, lasts until something else is done
 //!   ([`App::watch_actions`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ecad_file::schema::BranchId;
@@ -101,17 +103,26 @@ struct Steps {
     here: Screen,
     made: HashMap<TxId, Origin>,
     question: Option<Question>,
+    /// The undos and redos the person made with nothing else in between: taking one back needs no question.
+    run: HashSet<TxId>,
     /// An undo or a redo was asked for since the last look: what it did is no action in between.
     stepped: bool,
 }
 
 impl Steps {
-    /// Where `t` comes from, for one that is new; `log` holds the step it takes back, if it is an undo or a redo.
-    fn origin_of_new(&self, t: &Transaction, log: &[Transaction]) -> Origin {
+    /// Something else was done.
+    fn forget(&mut self) {
+        self.question = None;
+        self.run.clear();
+    }
+
+    /// Where `t` comes from, for one that is new and was made on `screen`; `log` holds the step it takes back, if it is an undo or
+    /// a redo.
+    fn origin_of_new(&self, t: &Transaction, screen: Screen, log: &[Transaction]) -> Origin {
         if let Author::Agent(name) = &t.author {
             return Origin::Agent(name.clone());
         }
-        let (TxKind::Undo { of } | TxKind::Redo { of }) = t.kind else { return Origin::Screen(self.here) };
+        let (TxKind::Undo { of } | TxKind::Redo { of }) = t.kind else { return Origin::Screen(screen) };
         self.made.get(&of).cloned().or_else(|| log.iter().rev().find(|x| x.id == of).map(|x| self.origin(x))).unwrap_or_default()
     }
 
@@ -129,6 +140,10 @@ impl Steps {
             return None;
         }
         self.stepped = true;
+        if self.run.contains(&step.id) {
+            self.question = self.question.take().filter(|q| q.undo == undo && q.answered);
+            return None;
+        }
         let from = self.origin(step);
         if from == Origin::Screen(self.here) {
             self.question = self.question.take().filter(|q| q.undo == undo && q.answered);
@@ -156,6 +171,12 @@ pub(crate) struct Undoing {
     branch: Option<BranchId>,
     head: u64,
     done: Done,
+    /// The screen at the start of the frame.
+    began: Option<Screen>,
+    /// The person went to another screen in this frame.
+    walked: bool,
+    /// The changes made since the start of this frame, and those of the frame before: the screen may still follow.
+    fresh: [Vec<TxId>; 2],
     /// The names of the next undo and the next redo, without their places.
     next: [Option<(String, Origin)>; 2],
     /// The buttons that a press on is no action in between: Undo and Redo, and those that zoom.
@@ -194,29 +215,49 @@ impl App {
         }
         let counting = self.cad.session.running.as_ref().is_some_and(|r| matches!(r.id.as_str(), "undo" | "mredo"));
         let started = self.cad.session.commands_started;
+        // What is written by leaving Settings was made there.
+        let left = u.began.filter(|s| u.walked || *s == Screen::Settings);
         let _ = p.read(&mut self.cad.session, |p, _| {
             let mut steps = lock(&u.steps);
             let (branch, head) = (Some(ecad_engine::history::current(p)), p.ledger.head());
             let is_same = u.branch == branch;
+            let done = (branch, head, started, here);
+            if !std::mem::take(&mut steps.stepped) && !counting && done != u.done {
+                steps.forget();
+            }
+            u.done = done;
+            let is_followed = left.is_none() && here != steps.here && !u.fresh.iter().all(Vec::is_empty);
+            if is_followed {
+                for id in u.fresh.iter().flatten() {
+                    steps.made.insert(*id, Origin::Screen(here));
+                }
+            }
             if is_same && head > u.head {
                 let log = p.ledger.log();
                 let new = log.len() - log.iter().rev().take_while(|t| t.seq > u.head).count();
                 for t in &log[new..] {
-                    let from = steps.origin_of_new(t, log);
+                    let from = steps.origin_of_new(t, left.unwrap_or(here), log);
                     steps.made.insert(t.id, from);
+                    if t.author == Author::User {
+                        if matches!(t.kind, TxKind::Undo { .. } | TxKind::Redo { .. }) {
+                            steps.run.insert(t.id);
+                        } else {
+                            u.fresh[0].push(t.id);
+                        }
+                    }
                 }
             }
-            if !is_same || head != u.head {
+            if !is_same || head != u.head || is_followed {
                 u.next = [true, false].map(|undo| p.next_step(undo).map(|t| (crate::history::words::step(&t.label), steps.origin(t))));
             }
             (u.branch, u.head) = (branch, head);
             steps.here = here;
-            let done = (branch, head, started, here);
-            if !std::mem::take(&mut steps.stepped) && !counting && done != u.done {
-                steps.question = None;
-            }
-            u.done = done;
         });
+    }
+
+    /// The person goes to another screen: what was changed before stays with the one that is left.
+    pub(crate) fn walks(&mut self) {
+        self.shell.undoing.walked = true;
     }
 
     /// Take the question back when this frame's input does something else. Typed text and what follows from a press show in
@@ -224,7 +265,15 @@ impl App {
     pub(crate) fn watch_actions(&mut self, ctx: &egui::Context) {
         let is_typed = crate::shell::keys::text_box_has_keyboard(ctx);
         let answers = self.cad.session.prompting();
-        let passive = self.shell.undoing.passive;
+        let here = Screen::of(self);
+        let u = &mut self.shell.undoing;
+        u.fresh[1] = std::mem::take(&mut u.fresh[0]);
+        // From here on the person does something else.
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::PointerButton { pressed: true, .. } | Event::Key { pressed: true, .. }))) {
+            u.fresh[1].clear();
+        }
+        (u.began, u.walked) = (Some(here), false);
+        let passive = u.passive;
         let acts = |e: &Event| match e {
             Event::PointerButton { pos, button, pressed: true, .. } => {
                 *button != egui::PointerButton::Middle && !passive.iter().flatten().any(|r| r.contains(*pos))
@@ -239,11 +288,11 @@ impl App {
             _ => false,
         };
         let mut steps = lock(&self.shell.undoing.steps);
-        if steps.question.is_none() {
+        if steps.question.is_none() && steps.run.is_empty() {
             return;
         }
         if crate::shell::keys::escape_pressed(ctx) || ctx.input(|i| i.events.iter().any(acts)) {
-            steps.question = None;
+            steps.forget();
         } else if steps.question.as_ref().is_some_and(|q| !q.answered) {
             // A key held down has not been pressed again.
             let held = |e: &Event| matches!(e, Event::Key { repeat: true, .. }) && ["action.undo", "action.redo"].iter().any(|id| keymap::is(e, id));

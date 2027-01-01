@@ -93,7 +93,7 @@ fn the_tabs_over_one_page_are_one_screen() {
 }
 
 /// By the key, the button and a typed command: the first press says what was changed and where, and changes nothing; the
-/// second does it and the screen stays. Redo does the same.
+/// second does it and the screen stays. Redo does the same, after something else was done.
 #[test]
 fn a_change_made_on_another_screen_is_asked_about_first() {
     let (_tmp, mut h) = changed_elsewhere("undo-there");
@@ -106,6 +106,8 @@ fn a_change_made_on_another_screen_is_asked_about_first() {
     ];
     for (way, undo, redo) in ways {
         for (step, before, after) in [(undo, "one", ""), (redo, "", "one")] {
+            h.key_press(Key::Escape);
+            h.run_steps(3);
             let (project, was) = (doc(&mut h), head(&mut h));
             step(&mut h);
             let said = question(&h).unwrap_or_else(|| panic!("{way}: nothing was asked"));
@@ -359,4 +361,86 @@ fn a_key_that_is_waited_for_undoes_nothing() {
     h.run_steps(3);
     press(&mut h, Key::Z);
     assert_eq!((question(&h), description(&mut h)), (None, "one".into()));
+}
+
+/// Back and forth over the steps just taken nothing is asked; a step beyond them from another screen is, and so is one of them after
+/// something else was done.
+#[test]
+fn back_and_forth_over_the_same_steps_asks_nothing() {
+    let (_tmp, mut h, _) = demo("undo-back-and-forth");
+    go(&mut h, Workspace::Wiring, Tab::Cables);
+    for text in ["one", "two", "three"] {
+        describe(&mut h, text);
+    }
+    go(&mut h, Workspace::Devices, Tab::Structure);
+    press(&mut h, Key::Z);
+    assert!(question(&h).is_some());
+    for (key, left) in [(Key::Z, "two"), (Key::Z, "one"), (Key::Y, "two"), (Key::Y, "three"), (Key::Z, "two"), (Key::Z, "one")] {
+        press(&mut h, key);
+        assert_eq!((question(&h), description(&mut h).as_str()), (None, left), "{key:?}");
+    }
+    press(&mut h, Key::Y);
+    press(&mut h, Key::Z);
+    assert_eq!(description(&mut h), "one");
+    press(&mut h, Key::Z);
+    assert!(question(&h).is_some(), "the step beyond them");
+    press(&mut h, Key::Z);
+    assert_eq!(description(&mut h), "");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    press(&mut h, Key::Y);
+    assert_eq!((question(&h).is_some(), description(&mut h).as_str()), (true, ""), "something else was done");
+}
+
+/// A page added in PLC is shown in Draw: it is undone at once there, and asked about in PLC.
+#[test]
+fn a_command_that_leads_to_another_screen_counts_there() {
+    let (_tmp, mut h, _) = demo("undo-led");
+    let pages = doc(&mut h).page_order().len();
+    let added = |h: &mut H| {
+        h.state_mut().show_list(ecad_app::shell::ListsView::Plc);
+        h.run_steps(4);
+        super::on_the_demo::in_plc(h, "Node", ecad_app::workspace::frame::ADD_TO_PROJECT);
+        h.get_by_id(ecad_app::pages::add_page::ADD).click();
+        h.run_steps(4);
+        assert_eq!(at(h).0, Workspace::Draw, "the page is shown");
+        assert_eq!(doc(h).page_order().len(), pages + 1);
+    };
+    added(&mut h);
+    press(&mut h, Key::Z);
+    assert_eq!((question(&h), doc(&mut h).page_order().len()), (None, pages));
+    added(&mut h);
+    h.state_mut().choose_workspace(Workspace::Plc);
+    h.run_steps(4);
+    press(&mut h, Key::Z);
+    assert!(question(&h).is_some_and(|q| q.contains(", in Draw")), "{:?}", question(&h));
+    assert_eq!(doc(&mut h).page_order().len(), pages + 1);
+}
+
+/// A screen the person chose takes no change along, nor one
+/// written by leaving Settings.
+#[test]
+fn a_change_stays_where_it_was_made_when_the_person_goes() {
+    let (_tmp, mut h, _) = demo("undo-walked");
+    go(&mut h, Workspace::Wiring, Tab::Cables);
+    // In one frame, as when a key both writes a cell and leads away.
+    h.state_mut().cad.run("cableedit", cable("one")).unwrap();
+    h.state_mut().choose_workspace(Workspace::Devices);
+    h.run_steps(4);
+    press(&mut h, Key::Z);
+    assert!(question(&h).is_some_and(|q| q.contains("Wiring ▸ Cables")), "{:?}", question(&h));
+    h.state_mut().open_settings_where_left();
+    h.run_steps(4);
+    h.state_mut().cad.run("cableedit", cable("two")).unwrap();
+    h.state_mut().close_settings();
+    h.run_steps(4);
+    press(&mut h, Key::Z);
+    assert!(question(&h).is_some_and(|q| q.contains(", in Settings")), "{:?}", question(&h));
+    // And a command that leads to a page in the same frame takes its change along.
+    go(&mut h, Workspace::Wiring, Tab::Cables);
+    h.state_mut().cad.run("cableedit", cable("three")).unwrap();
+    h.state_mut().set_workspace(Workspace::Draw);
+    h.run_steps(4);
+    press(&mut h, Key::Z);
+    assert_eq!((question(&h), description(&mut h).as_str()), (None, "two"));
 }

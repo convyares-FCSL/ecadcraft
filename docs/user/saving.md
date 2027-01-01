@@ -66,6 +66,8 @@ or the drive is back, the bar says **Saved** again. Click **Not in the file yet*
 - **Undo and Redo ask first when the change was made on another screen.** A line under the two buttons says what it was and where, such as
   `Last change: Edit cable: -W01, in Wiring ▸ Cables. Press again to undo it.` Nothing has changed yet; press again and it is undone, and you stay where you are. Several
   from that same screen then go one by one without another question. Do anything else, such as a click or Esc, and the question is gone; the wheel and zooming leave it.
+- **Going back and forth** over the steps you have just undone or redone asks nothing. What takes you to another screen, such as a page added in PLC and shown in
+  Draw, counts as made on the screen you end on.
 - **A change by an agent, or from before you opened the project,** is asked about too.
 - **Point at Undo or Redo** to read what it would take back or bring back, and where.
 - **Back to the start of this session** in History puts the project back as it was when you opened it. It is one

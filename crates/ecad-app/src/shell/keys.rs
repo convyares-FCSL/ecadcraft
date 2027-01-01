@@ -131,6 +131,7 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     let take = |id: &str| keymap::take(ctx, id) && is_free;
     if take("home") && t.project_open() {
         let shown = t.home_shown();
+        t.walks();
         t.set_home(!shown);
     }
     if take("agent_panel") && t.project_open() {
@@ -151,6 +152,7 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     } else if open {
         t.panel_action(crate::pages::project_panel::Action::OpenProject);
     } else if settings {
+        t.walks();
         t.open_settings_where_left();
     } else if print {
         t.open_print_here();

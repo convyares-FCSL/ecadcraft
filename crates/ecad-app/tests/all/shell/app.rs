@@ -534,7 +534,7 @@ fn the_quick_start_runs_headless() {
     asked(&mut t, "u");
     ok(&mut t, "u");
     assert_eq!(doc(&mut t).page_order().len(), 2, "undo reaches back into the saved history");
-    asked(&mut t, "redo");
+    // The step just undone is done again without a question.
     ok(&mut t, "redo");
     assert_eq!(doc(&mut t), saved);
 }

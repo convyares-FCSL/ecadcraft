@@ -587,6 +587,12 @@ impl App {
     /// A workspace chosen by the person (the switcher, Ctrl+1 to Ctrl+9, Ctrl+0): Draw and Panels each show
     /// their own kind of page, the last one shown there, else the book's first, else their empty screen.
     pub fn choose_workspace(&mut self, w: Workspace) {
+        self.walks();
+        self.lead_to(w);
+    }
+
+    /// Show workspace `w` with its own kind of page, for a command that leads there.
+    pub(crate) fn lead_to(&mut self, w: Workspace) {
         self.enter(w);
         self.shell.left_empty = None;
         self.shell.opened_in = None;
@@ -1138,6 +1144,7 @@ impl App {
 
     /// Go back (or forward) one visit.
     pub fn go_back(&mut self, forward: bool) {
+        self.walks();
         let (from, to) = if forward { (&mut self.shell.forward, &mut self.shell.back) } else { (&mut self.shell.back, &mut self.shell.forward) };
         let Some(v) = from.pop() else { return };
         if let Some(cur) = self.shell.last_visit {

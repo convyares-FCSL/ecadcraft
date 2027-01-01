@@ -37,7 +37,11 @@ A project has one history, in the order things were done, and it is undone in th
   undo it"), and the next press undoes it. Any other action in between takes the question back.
 
 - **Several in a row from the same other screen:** one question, then each press undoes one. It asks again after any other action, or when the next
-  change was made on a third screen. Undo and Redo are each another action to the other. A change made on the active screen is undone at once and ends nothing.
+  change was made on a third screen. A change made on the active screen is undone at once and ends nothing.
+- **Back and forth:** Redo right after Undo, and Undo right after Redo, never ask, over all the steps just taken. A step beyond them from another screen is
+  asked about, and after any other action so are they.
+- **A command that takes you to another screen** counts as made on the one it ends on: a page added in PLC is shown in Draw, and is undone there at once. Back in
+  PLC, Undo asks. Going to another screen yourself leaves the change where it was made.
 - **A change whose screen is not known** asks too. One by an agent names the agent; one made before the project was opened says only what it was. Those of one
   agent count as from one screen, and so do those from before.
 - **Tabs that show the same page** are one screen: all of Draw's, 2D Layout and 3D in Panels, and each View tab over a page.

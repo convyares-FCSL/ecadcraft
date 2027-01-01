@@ -954,5 +954,5 @@ A way to try the basics by typing. Type each line in the command window and pres
 8. **A second page:** `newpage {"title":"2"}`, then `wire {"points":[[0,0],[30,0]]}`. Its ends are free, so it is a line with no wire yet. Page 2
    still holds it after you go to page 1 and back.
 9. **Close and reopen:** the drawing, the connections and the undo history are as they were. The first `u` asks, as the change is from before you opened the
-   project; `u` again undoes it. `redo` asks the same way.
+   project; `u` again undoes it. `redo` then brings it back without asking.
 10. **The ID is the same:** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is accepted.
