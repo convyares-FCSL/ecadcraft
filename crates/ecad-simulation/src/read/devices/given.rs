@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Amps;
-use ecad_model::objects::behaviour::{Figures, Springs};
+use ecad_model::objects::behaviour::{Figures, Springs, TimerFunction};
 use ecad_model::objects::devices::Breaker as Rating;
 
 use super::super::super::held::Held;
@@ -212,11 +212,16 @@ impl<'s> Drawn<'s, '_> {
                 ways = self.drawn_ways(function.is, &mut unknown);
                 ways.retain(|w| !w.ends.iter().all(|p| of_others.contains(p)));
             }
+            let follows = matches!(function.timing, Some(TimerFunction::Pulse | TimerFunction::Flashing)) && function.is == FunctionKind::Timer;
             if stored && i == 0 {
                 let more = self.contacts(self.contacts_move(function.is), &mut unknown);
                 let is_new = |w: &Way| !w.ends.iter().all(|p| of_others.contains(p)) && !ways.iter().any(|own| own.ends == w.ends);
                 let more: Vec<Way> = more.into_iter().filter(is_new).collect();
                 ways.extend(more);
+            }
+            // A pulse or a flash is all such a timer gives, so every contact of it moves with that and none with the coil alone.
+            for way in ways.iter_mut().filter(|w| follows && w.moves == Moves::WithDevice) {
+                way.moves = Moves::AfterItsTime;
             }
             if ways.is_empty() && function.is.needs_ways() {
                 return Err(vec![no_ways()]);
@@ -283,7 +288,7 @@ impl<'s> Drawn<'s, '_> {
         if wrong.is_empty() { Ok(at) } else { Err(wrong) }
     }
 
-    /// When its contacts move that say nothing of it. A timer that is drawn as one has symbols for its delayed contacts, so the others
+    /// When its contacts move that say nothing of it, before [`Self::made_of`] has those of a pulse or a flash follow that. A timer that is drawn as one has symbols for its delayed contacts, so the others
     /// move with its coil; one that is drawn as a relay has no others, so all move after its time.
     fn contacts_move(&self, is: FunctionKind) -> Moves {
         let is_drawn_timer = || {

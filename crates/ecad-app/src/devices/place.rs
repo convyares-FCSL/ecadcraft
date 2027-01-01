@@ -47,6 +47,7 @@ impl CannotPlace {
         match self {
             CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
             CannotPlace::Contact(NoSymbol::NoFunction(_)) => tr!("devices.place.no_timer_function").to_string(),
+            CannotPlace::Contact(NoSymbol::NoDelay(_)) => tr!("devices.place.its_contacts_are_plain").to_string(),
             CannotPlace::Contact(NoSymbol::NoTimer(_)) => tr!("devices.place.it_is_no_timer").to_string(),
             CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
             CannotPlace::Page => tr!("devices.place.open_a_drawn_page").to_string(),

@@ -91,9 +91,6 @@ pub(crate) fn delay_mark(kind: PoleKind, delay: Option<TimerFunction>) -> Vec<(P
     const LOW: f64 = 1.55;
     const RADIUS: f64 = 0.7;
     let line = |a: (f64, f64), b: (f64, f64)| (Pt::new(a.0, a.1), Pt::new(b.0, b.1));
-    if delay == Some(TimerFunction::Pulse) {
-        return vec![line((1.5, 0.0), (2.4, 0.9))];
-    }
     // How steeply the built-in row's blade leaves its pivot at (-1.5, 0).
     let slope = match kind {
         PoleKind::No => 0.5,

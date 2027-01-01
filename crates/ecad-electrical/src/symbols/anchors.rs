@@ -254,7 +254,6 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::NcOnDelay
         | K::NoOffDelay
         | K::NcOffDelay
-        | K::NoPulse
         | K::CoOnDelay
         | K::CoOffDelay
         | K::TerminalBlock2L1

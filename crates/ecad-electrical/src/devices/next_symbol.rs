@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::objects::behaviour::FunctionKind;
+use ecad_model::objects::behaviour::{FunctionKind, TimerFunction};
 use ecad_model::objects::devices::{Operator, PoleKind};
 use ecad_model::{DeviceId, DeviceType, Document, Representation, Subject};
 
@@ -70,7 +70,7 @@ pub enum NoneLeft {
     Strip,
     /// A busbar: it is drawn on the terminals it joins.
     Busbar,
-    /// Only contacts are left that no built-in symbol draws: a delayed one that opens, of a timer that gives a pulse.
+    /// Only delayed contacts are left, and its timer has none: it gives a pulse or flashes, or the device is no timer.
     NoSymbol,
 }
 
@@ -85,7 +85,7 @@ impl NoneLeft {
             NoneLeft::Strip => {
                 format!("Every terminal {tag} offers is drawn: place one more with `symbol` (`terminal_block`), or raise its offer.")
             }
-            NoneLeft::NoSymbol => format!("No built-in symbol draws the contacts that {tag} has left."),
+            NoneLeft::NoSymbol => format!("Only delayed contacts of {tag} are left to draw, and it has no on-delay or off-delay."),
             NoneLeft::Busbar => format!("{tag} is a busbar: it is drawn on the terminals it joins (`busbar`)."),
         }
     }
@@ -289,6 +289,8 @@ pub enum NoSymbol {
     Taken(String),
     /// It is delayed, and nothing says what the timer of its device does: one of these draws it, and the one chosen says that too.
     NoFunction(Vec<K>),
+    /// It is delayed, and its timer gives a pulse or flashes, which plain contacts do.
+    NoDelay(TimerFunction),
     /// It is delayed, and its device is said to be something else than a timer.
     NoTimer(FunctionKind),
 }
@@ -306,6 +308,10 @@ impl NoSymbol {
                     timers::FUNCTION_KEY
                 )
             }
+            NoSymbol::NoDelay(does) => format!(
+                "The timer of {tag} is {}, and its plain contacts follow it: only an on-delay or off-delay timer has delayed contacts like {contact}.",
+                timers::words(*does)
+            ),
             NoSymbol::NoTimer(kind) => {
                 format!("{tag} is a {}, not a timer, so no symbol draws its delayed contact {contact}.", kind.name().to_lowercase())
             }
@@ -344,7 +350,7 @@ pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
             (false, kind) if row.delayed => match (timer, delayed_symbols(kind, timer).as_slice()) {
                 (Timer::Other(is), _) => return Err(NoSymbol::NoTimer(is)),
                 (Timer::Does(_), [key]) => (*key, row.labels.clone()),
-                (Timer::Does(_), _) => return Err(NoSymbol::Kind),
+                (Timer::Does(does), _) => return Err(NoSymbol::NoDelay(does)),
                 (Timer::Unset | Timer::NotSaid, keys) => {
                     return Err(taken(&row.labels).map_or_else(|| NoSymbol::NoFunction(keys.to_vec()), NoSymbol::Taken));
                 }

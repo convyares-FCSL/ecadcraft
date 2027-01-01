@@ -96,7 +96,7 @@ library** are grey, and say why when you rest on them.
 | Kind | Symbols |
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
-| Timers | The coil of an on-delay and of an off-delay timer; NO, NC and change-over contacts for each, and an NO contact that gives a pulse |
+| Timers | The coil of an on-delay and of an off-delay timer; NO, NC and change-over contacts for each |
 | Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
 | Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
 | Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |

@@ -44,6 +44,16 @@ impl Timer {
     pub fn does(self) -> Option<TimerFunction> {
         if let Timer::Does(does) = self { Some(does) } else { None }
     }
+
+    /// Whether it can have delayed contacts: an on-delay or off-delay timer, or one of which nothing says yet what it does. What gives a
+    /// pulse, flashes or latches moves its plain contacts.
+    pub(crate) fn may_delay(self) -> bool {
+        match self {
+            Timer::Does(does) => matches!(does, TimerFunction::OnDelay | TimerFunction::OffDelay),
+            Timer::Unset => true,
+            Timer::NotSaid | Timer::Other(_) => false,
+        }
+    }
 }
 
 /// What the device and its part say of it, the device first.
@@ -76,7 +86,8 @@ pub(crate) fn known(doc: &Document, c: DeviceId, device: &Device) -> Timer {
     match whole.main.kind {
         Some(FunctionKind::Timer) => whole.main.figures.timing.map_or(Timer::Unset, Timer::Does),
         Some(FunctionKind::SafetyRelay) => Timer::Does(TimerFunction::OffDelay),
-        _ => said.main.kind.map_or(Timer::NotSaid, Timer::Other),
+        Some(other) => Timer::Other(other),
+        None => Timer::NotSaid,
     }
 }
 

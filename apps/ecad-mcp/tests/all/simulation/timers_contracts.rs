@@ -110,16 +110,17 @@ fn an_off_delay_moves_at_once_and_goes_back_after_its_time() {
     );
 }
 
+/// A pulse and a flash are all that such a timer gives: its plain contacts follow that, and not its coil.
 #[test]
-fn a_coil_that_is_set_to_a_pulse_closes_its_contact_for_its_time() {
-    let mut c = timer("coil", &["no_pulse", "no"]);
-    // Nothing says yet that it is a timer: the delayed contact never moves, and that is said.
-    let worked = vec![json!({"do": "press", "what": OVER}), json!({"wait_ms": 100})];
-    let r = passes(&mut c, steps(&[worked.clone(), lamps("01", 2_000)]));
-    assert!(r.unknown.iter().any(|u| u.device == "-K01" && u.what.iter().any(|w| w.contains("a timer"))), "{:?}", r.unknown);
-
+fn the_plain_contacts_of_a_pulse_or_a_flashing_timer_follow_what_it_gives() {
+    let worked = || vec![json!({"do": "press", "what": OVER}), json!({"wait_ms": 100})];
+    let mut c = timer("coil", &["no", "nc"]);
     c.exec("givekind", json!({"device": "-K01", "kind": {"is": "timer", "timing": "pulse", "time_ms": 1000}}));
-    passes(&mut c, steps(&[lamps("00", 100), worked, lamps("11", 700), vec![json!({"wait_ms": 300})], lamps("01", 2_000)]));
+    let later = vec![json!({"wait_ms": 300})];
+    passes(&mut c, steps(&[lamps("01", 100), worked(), lamps("10", 700), later.clone(), lamps("01", 2_000), worked(), lamps("01", 2_000)]));
+    // On for the first half of its time, off for the second.
+    c.exec("givekind", json!({"device": "-K01", "kind": {"is": "timer", "timing": "flashing", "time_ms": 1000}}));
+    passes(&mut c, steps(&[lamps("01", 100), worked(), lamps("10", 200), later.clone(), lamps("01", 200), later, lamps("10", 100)]));
 }
 
 /// The points of a placed symbol, as `17/18`.
@@ -270,7 +271,7 @@ fn while_nothing_says_what_the_timer_does_the_symbol_has_to_be_named_and_says_it
     place(&mut c, "coil", "K01", [50.0, 200.0]);
     listed(&mut c, "1NO+1NO delayed+1NC delayed");
     let said = refused(&mut c, "place", json!({"device": "-K01", "pin": "27/28", "at": [80, 200]}));
-    for word in ["no_on_delay", "no_off_delay", "no_pulse", "timer.function"] {
+    for word in ["no_on_delay", "no_off_delay", "timer.function"] {
         assert!(said.contains(word), "{said}");
     }
     // Another kind of contact is not one that could draw it.
@@ -362,6 +363,26 @@ fn a_delayed_contact_that_does_not_fit_its_timer_is_a_finding() {
     place(&mut c, "coil", "K03", [150.0, 100.0]);
     c.exec("setprop", json!({"device": "-K03", "key": "contacts", "value": "1NO+1CO delayed"}));
     assert_eq!(differs(&mut c)[1..], ["-K03: its list has the delayed contact 25/26/28, and the device is no timer"]);
+}
+
+/// What gives a pulse, flashes or latches has plain contacts: a delayed one does not fit it, drawn or listed.
+#[test]
+fn a_delayed_contact_on_a_timer_without_a_delay_is_a_finding() {
+    let mut c = writer(0x51_007b);
+    place(&mut c, "coil_on_delay", "K01", [50.0, 200.0]);
+    listed(&mut c, "1NO+1NO delayed+1NO delayed");
+    place(&mut c, "no_on_delay", "K01", [80.0, 200.0]);
+    for (function, says) in [("pulse", "pulse"), ("flashing", "flashing")] {
+        prop(&mut c, "timer.function", json!(function));
+        let drawn = format!("-K01: contact 27/28 is drawn on-delay, and its timer is {says}");
+        assert_eq!(differs(&mut c), [drawn, format!("-K01: its list has the delayed contact 37/38, and its timer is {says}")]);
+        let said = refused(&mut c, "place", json!({"device": "-K01", "pin": "37/38", "at": [110, 200]}));
+        assert!(said.contains(says) && said.contains("plain contacts"), "{said}");
+    }
+    place(&mut c, "coil", "K02", [50.0, 100.0]);
+    place(&mut c, "no_on_delay", "K02", [80.0, 100.0]);
+    c.exec("givekind", json!({"device": "-K02", "kind": {"is": "pulse_relay"}}));
+    assert_eq!(differs(&mut c).last().unwrap(), "-K02: contact 17/18 is drawn on-delay, and the device is no timer");
 }
 
 /// The sign of a delay stands in the table beside the contact, on the same row, in the same place for each.

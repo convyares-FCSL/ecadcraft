@@ -286,7 +286,8 @@ the device: that comes before both.
 wrong relay is ordered or a fault is looked for in the wrong place.
 
 **The rule.** One row for each delayed contact that is drawn for something else than the **Timer function** of its device: an off-delay contact on an on-delay coil, or any
-delayed contact on a plain relay. One row too for a device that is no timer and whose list has a contact that is `delayed` and not drawn.
+delayed contact on a plain or latching relay, or on a timer that gives a pulse or flashes: those have plain contacts. One row too for such a device when its list has a
+contact that is `delayed` and not drawn.
 
 **What it leaves out.** Plain contacts on a timer: they move with its coil. And a contact that has the numbers of a delayed one, 17/18, and is drawn plain: numbers say
 nothing of a delay.

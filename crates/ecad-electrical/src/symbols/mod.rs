@@ -365,7 +365,6 @@ ecad_model::word_enum! {
         NcOnDelay,
         NoOffDelay,
         NcOffDelay,
-        NoPulse,
         CoOnDelay,
         CoOffDelay,
     }
@@ -418,7 +417,6 @@ impl StarterKey {
             | K::NcOnDelay
             | K::NoOffDelay
             | K::NcOffDelay
-            | K::NoPulse
             | K::CoOnDelay
             | K::CoOffDelay
             | K::No
@@ -653,7 +651,6 @@ impl StarterKey {
             | K::NcOnDelay
             | K::NoOffDelay
             | K::NcOffDelay
-            | K::NoPulse
             | K::CoOnDelay
             | K::CoOffDelay
             | K::Socket2

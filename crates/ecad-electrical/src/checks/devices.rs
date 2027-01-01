@@ -356,19 +356,22 @@ fn delays_differ(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>) {
         let at = crate::references::devices::classify::anchor(doc, r);
         out.push(Check { kind: Kind::DelayDiffers, page: Some(r.page), at, object: Object::Device(c), said, fix: None });
     }
-    let Some(listed) = listed_on_no_timer(doc, c) else { return };
-    let said =
-        Sentence::new("{tag}: its list has the delayed contact {contact}, and the device is no timer").with("tag", tag()).with("contact", listed);
+    let Some(listed) = listed_with_no_delay(doc, c) else { return };
+    let said = if let Timer::Does(does) = timer() {
+        Sentence::new("{tag}: its list has the delayed contact {contact}, and its timer is {timer}").with("timer", Fill::Word(words(does)))
+    } else {
+        Sentence::new("{tag}: its list has the delayed contact {contact}, and the device is no timer")
+    };
+    let said = said.with("tag", tag()).with("contact", listed);
     let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
     out.push(Check { kind: Kind::DelayDiffers, page, at, object: Object::Device(c), said, fix: None });
 }
 
-/// The first delayed contact in the list of device `c` that is not drawn, when its main symbol is and nothing says that it is a timer.
-fn listed_on_no_timer(doc: &Document, c: DeviceId) -> Option<String> {
-    use crate::devices::timers::{self, Timer};
+/// The first delayed contact in the list of device `c` that is not drawn, when its main symbol is and nothing says that it has a delay.
+fn listed_with_no_delay(doc: &Document, c: DeviceId) -> Option<String> {
     use crate::references::devices::{classify, parse, table};
     let (_, offer) = parse::offer_of(doc, c)?;
-    if !offer.iter().any(|o| o.delayed) || !matches!(timers::of(doc, c), Timer::NotSaid | Timer::Other(_)) {
+    if !offer.iter().any(|o| o.delayed) || crate::devices::timers::of(doc, c).may_delay() {
         return None;
     }
     let device = classify::device(doc, c);

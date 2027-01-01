@@ -204,7 +204,6 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("nc_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0616),
     ("no_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0617),
     ("nc_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0618),
-    ("no_pulse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0619),
     ("co_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_061a),
     ("co_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_061b),
 ];
@@ -255,8 +254,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18), and timers (9).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 9);
+    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18), and timers (8).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -404,7 +403,6 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("nc_on_delay", 5.0, 10.0, "15/16"),
     ("no_off_delay", 3.0, 10.0, "17/18"),
     ("nc_off_delay", 5.0, 10.0, "15/16"),
-    ("no_pulse", 2.0, 10.0, "17/18"),
     ("co_on_delay", 5.0, 10.0, "15/16/18"),
     ("co_off_delay", 5.0, 10.0, "15/16/18"),
 ];
@@ -575,7 +573,6 @@ fn search_table() {
             "nc_on_delay",
             "no_off_delay",
             "nc_off_delay",
-            "no_pulse",
             "co_on_delay",
             "co_off_delay"
         ]

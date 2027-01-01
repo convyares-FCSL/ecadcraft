@@ -244,8 +244,8 @@ it is 1 s.
   on-delay coil is tried as an on-delay one, and Checks lists it
   ([Delayed contact that does not fit its timer](checks/devices.md#delayed-contact-that-does-not-fit-its-timer)).
 - **Change it** at **Timer function**, above the time. The delayed contacts of that timer and its coil are drawn anew with it, in one step to undo.
-- **A pulse:** place the plain coil and **NO contact, pulse**. Choose **pulse** at **Timer function**, and type its time.
-  The contact closes with the coil and opens when the time is over, or before that when the coil goes off.
+- **A pulse, or flashing:** it has plain NO, NC and change-over contacts only, and they follow the pulse or the flash, not the coil. Choose **pulse** or **flashing** at
+  **Timer function**, and type its time. A pulse begins with the coil and ends when the time is over, or before that when the coil goes off.
 - **A delayed contact on a plain coil** never moves, and **Check** says so: nothing says yet that it is a timer.
 
 `examples/two-pumps` has a circuit to try: its second pump starts 5 s after the first.

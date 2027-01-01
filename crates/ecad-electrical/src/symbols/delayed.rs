@@ -8,15 +8,14 @@ use ecad_model::objects::devices::contacts::DELAYED;
 
 use super::{Kind, Starter, StarterKey as K};
 
-/// Every delayed contact that has a symbol. A pulse has one for a contact that closes, and a timer that flashes has none.
-const CONTACTS: [(K, PoleKind, TimerFunction); 7] = [
+/// Every delayed contact that has a symbol: on-delay and off-delay. What gives a pulse or flashes has plain contacts.
+const CONTACTS: [(K, PoleKind, TimerFunction); 6] = [
     (K::NoOnDelay, PoleKind::No, TimerFunction::OnDelay),
     (K::NcOnDelay, PoleKind::Nc, TimerFunction::OnDelay),
     (K::CoOnDelay, PoleKind::Co, TimerFunction::OnDelay),
     (K::NoOffDelay, PoleKind::No, TimerFunction::OffDelay),
     (K::NcOffDelay, PoleKind::Nc, TimerFunction::OffDelay),
     (K::CoOffDelay, PoleKind::Co, TimerFunction::OffDelay),
-    (K::NoPulse, PoleKind::No, TimerFunction::Pulse),
 ];
 
 /// The kind of contact that symbol `key` draws and the delay it is drawn with; `None` for one that is no delayed contact.
@@ -29,7 +28,7 @@ pub fn symbol_of(kind: PoleKind, does: TimerFunction) -> Option<K> {
     CONTACTS.iter().find(|(_, k, d)| (*k, *d) == (kind, does)).map(|(key, ..)| *key)
 }
 
-/// The symbols that draw a delayed contact of `kind`, one for each thing a timer can do that has one.
+/// The symbols that draw a delayed contact of `kind`, one for each delay there is.
 pub fn symbols_of(kind: PoleKind) -> impl Iterator<Item = K> {
     CONTACTS.iter().filter(move |(_, k, _)| *k == kind).map(|(key, ..)| *key)
 }

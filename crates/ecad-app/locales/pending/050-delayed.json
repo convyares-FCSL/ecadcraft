@@ -2,7 +2,7 @@
   "en": {
     "symbols.name.co_on_delay": "Change-over contact, on-delay",
     "symbols.name.co_off_delay": "Change-over contact, off-delay",
-    "devices.place.no_symbol_draws_the_rest": "No built-in symbol draws the contacts it has left.",
+    "devices.place.no_symbol_draws_the_rest": "Only delayed contacts are left, and this device has no on-delay or off-delay.",
     "devices.place.no_timer_function": "Nothing says what its timer does. Choose the Timer function in Device properties, under Rating.",
     "devices.place.it_is_no_timer": "A delayed contact, and this device is no timer.",
     "devices.place.choose_what_the_timer_does": "Place {tag}: delayed contact {contact}. Nothing says yet what its timer does: click to choose",
@@ -19,12 +19,14 @@
     "checks.word.delayed": "delayed",
     "checks.word.as_its_part_or_symbol_says": "as its part or symbol says",
     "devices.timer.function": "Timer function",
-    "devices.timer.time": "Timer time"
+    "devices.timer.time": "Timer time",
+    "devices.place.its_contacts_are_plain": "Its timer gives a pulse or flashes, and plain contacts follow that. Take delayed off this contact in Contacts offered.",
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: its list has the delayed contact {contact}, and its timer is {timer}"
   },
   "fr": {
     "symbols.name.co_on_delay": "Contact inverseur, retard à l'appel",
     "symbols.name.co_off_delay": "Contact inverseur, retard à la retombée",
-    "devices.place.no_symbol_draws_the_rest": "Aucun symbole intégré ne représente les contacts restants.",
+    "devices.place.no_symbol_draws_the_rest": "Il ne reste que des contacts temporisés, et cet appareil n'a pas de retard.",
     "devices.place.no_timer_function": "Rien ne dit ce que fait son temporisateur. Choisissez la Fonction du temporisateur dans les propriétés de l'appareil, sous Calibre.",
     "devices.place.it_is_no_timer": "Contact temporisé, et cet appareil n'est pas un temporisateur.",
     "devices.place.choose_what_the_timer_does": "Placer {tag} : contact temporisé {contact}. Rien ne dit encore ce que fait son temporisateur : cliquez pour choisir",
@@ -41,12 +43,14 @@
     "checks.word.delayed": "temporisé",
     "checks.word.as_its_part_or_symbol_says": "selon son article ou son symbole",
     "devices.timer.function": "Fonction du temporisateur",
-    "devices.timer.time": "Temporisation"
+    "devices.timer.time": "Temporisation",
+    "devices.place.its_contacts_are_plain": "Son temporisateur donne une impulsion ou clignote, et ses contacts ordinaires le suivent. Retirez delayed de ce contact dans Contacts proposés.",
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag} : sa liste a le contact temporisé {contact}, et son temporisateur est {timer}"
   },
   "de": {
     "symbols.name.co_on_delay": "Wechsler, anzugverzögert",
     "symbols.name.co_off_delay": "Wechsler, abfallverzögert",
-    "devices.place.no_symbol_draws_the_rest": "Kein eingebautes Symbol zeichnet die übrigen Kontakte.",
+    "devices.place.no_symbol_draws_the_rest": "Es sind nur verzögerte Kontakte übrig, und dieses Gerät hat keine Verzögerung.",
     "devices.place.no_timer_function": "Nichts sagt, was das Zeitrelais tut. Wählen Sie die Zeitfunktion in den Geräteeigenschaften, unter Bemessungswert.",
     "devices.place.it_is_no_timer": "Ein verzögerter Kontakt, und dieses Gerät ist kein Zeitrelais.",
     "devices.place.choose_what_the_timer_does": "{tag} platzieren: verzögerter Kontakt {contact}. Noch sagt nichts, was das Zeitrelais tut: Klicken zum Auswählen",
@@ -63,6 +67,8 @@
     "checks.word.delayed": "verzögert",
     "checks.word.as_its_part_or_symbol_says": "wie Artikel oder Symbol sagt",
     "devices.timer.function": "Zeitfunktion",
-    "devices.timer.time": "Zeit des Zeitrelais"
+    "devices.timer.time": "Zeit des Zeitrelais",
+    "devices.place.its_contacts_are_plain": "Das Zeitrelais gibt einen Impuls oder blinkt, und gewöhnliche Kontakte folgen dem. Nehmen Sie delayed bei diesem Kontakt in Angebotene Kontakte weg.",
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: seine Liste hat den verzögerten Kontakt {contact}, und das Zeitrelais ist {timer}"
   }
 }
