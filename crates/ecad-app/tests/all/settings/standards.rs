@@ -102,9 +102,9 @@ fn standards_lists_every_default_read_only_and_opens_its_place() {
     );
     assert!(h.query_by_id(standards::STANDARD_LINE).is_some());
     // The chain: each layer of the standard by its name, the lowest first.
-    assert!(h.query_by_id(&format!("{}.0", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("Base "))));
+    assert!(h.query_by_id(&format!("{}.0", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("Base"))));
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
-    assert!(h.query_by_id(&format!("{}.1", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("ISO "))));
+    assert!(h.query_by_id(&format!("{}.1", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("ISO"))));
     // The project's value shows in the chain and in the row, whoever sets it.
     ok(&mut h, r#"setdefault {"key":"symbol.coil.prefix","value":"Q"}"#);
     h.run_steps(3);

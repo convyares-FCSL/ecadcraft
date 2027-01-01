@@ -280,7 +280,7 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
         // The standard is in use where no nearer level says it: then the nearest of its layers that has a value.
         let of_standard = matches!(r.from, Source::Builtin | Source::Standard);
         let layers: Vec<(String, Option<String>)> =
-            says::levels(doc, entry.key).into_iter().map(|(l, v)| (l.named(), v.and_then(|v| entry.parse_in(doc, v)).map(shown))).collect();
+            says::levels(doc, entry.key).into_iter().map(|(l, v)| (l.name.to_string(), v.and_then(|v| entry.parse_in(doc, v)).map(shown))).collect();
         let nearest = layers.iter().rposition(|(_, v)| v.is_some());
         let mut chain = Vec::new();
         // The program's own, for what no layer has.
