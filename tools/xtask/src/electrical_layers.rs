@@ -257,6 +257,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "continuations/commands.rs",
             "devices/commands",
             "images/commands.rs",
+            "libraries/commands.rs",
             "lists",
             "locations/commands",
             "merge.rs",
