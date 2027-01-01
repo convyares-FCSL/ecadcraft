@@ -20,16 +20,25 @@ pub static SYMBOL_LEGEND: Entry = toggle("front.cover.symbol_legend", "Symbol le
 pub static REVISIONS: Entry = toggle("front.cover.revisions", "Revisions");
 pub static STRUCTURE_TAGS: Entry = toggle("front.cover.structure_tags", "Structure tags");
 pub static CUSTOMER_SITE: Entry = toggle("front.cover.customer_site", "Customer and site");
-/// The order of the cover's blocks, line by line, with the share each has of its line ([`crate::pages::front::order::Order`]).
+/// The order of the cover's blocks, line by line, with the share each has of its line ([`crate::defaults::cover::Order`]).
 pub static COVER_BLOCKS: Entry = look(
     "front.cover.blocks",
     "Order of the cover's blocks",
     "Cover",
-    Kind::Parsed { max_chars: 200, parse: |t| crate::pages::front::order::Order::parse(t).is_some() },
+    Kind::Parsed { max_chars: 200, parse: |t| crate::defaults::cover::Order::parse(t).is_some() },
 );
-/// The side of the cover its logo is on: [`RIGHT`], or at the left.
-pub static COVER_LOGO_SIDE: Entry = look("front.cover.logo_side", "Cover logo side", "Cover", Kind::Choice(&["left", RIGHT]));
-pub(crate) const RIGHT: &str = "right";
+/// The side of the cover its logo is on.
+pub static COVER_LOGO_SIDE: Entry = look("front.cover.logo_side", "Cover logo side", "Cover", Kind::Choice(<LogoSide as ecad_model::Word>::WORDS));
+
+ecad_model::word_enum! {
+    /// A side of the cover.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LogoSide {
+        Left,
+        Right,
+    }
+}
+
 /// What an empty cover heading is stored as: the cover shows the title alone.
 pub const NO_HEADING: &str = "none";
 

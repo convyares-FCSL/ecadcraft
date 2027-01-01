@@ -1,10 +1,10 @@
 //! The order of the cover's blocks and the side of its logo, for a project and for its company (docs/user/pages.md, "The cover"): on the
 //! page, with the widths each share gives, and what a wrong order is told.
 
-use ecad_electrical::pages::front::Block;
-use ecad_electrical::pages::front::order::Order;
+use ecad_electrical::defaults::cover::Block;
+use ecad_electrical::defaults::cover::Order;
 use ecad_engine::pages::preview::{CoverPicture, cover_picture};
-use ecad_model::PageId;
+use ecad_model::{PageId, Word};
 use serde_json::{Value, json};
 
 use crate::common::{H, id};
@@ -35,6 +35,14 @@ fn of(c: &CoverPicture, b: Block) -> [f64; 4] {
 
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
+}
+
+/// A block is stored in the order by the last word of the key that turns it on.
+#[test]
+fn a_block_has_one_word() {
+    for block in Block::ALL {
+        assert_eq!(block.entry().key, format!("front.cover.{}", block.word()));
+    }
 }
 
 #[test]

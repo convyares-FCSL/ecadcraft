@@ -7,16 +7,15 @@
 //!   each a note, numbered when drawn; at most [`MAX_NOTES`] of [`MAX_NOTE_CHARS`] characters (a
 //!   hostile file's excess is cut and reported by Checks).
 //! - Each block has a registry toggle (`front.cover.*`, standard and project), and its place in the order of the blocks
-//!   ([`order::Order`]). A block that is off keeps its place empty beside the others on its line; a line with none on takes no height,
+//!   ([`cover::Order`]). A block that is off keeps its place empty beside the others on its line; a line with none on takes no height,
 //!   and the symbol legend takes the height freed.
 //! - Distances are millimetres on A3 and scale with the drawing area's width.
 //! - On screen only, each derived block has a dashed outline with its source caption, and the
 //!   notes block its own; they are drawn on a layer that does not print.
 
-pub mod order;
-
 use std::collections::BTreeSet;
 
+use crate::defaults::cover::{self, Block};
 use ecad_model::document::effect::Effect;
 use ecad_model::geometry::colour::ColourTable;
 use ecad_model::{DefinitionId, Document};
@@ -195,29 +194,7 @@ fn arrange(generated: Vec<(String, String)>, ov: &[RowOverride]) -> Vec<(usize, 
     out
 }
 
-/// The cover's parts that can be turned off, in the Page tab's order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Block {
-    Notes,
-    WireColours,
-    SymbolLegend,
-    Revisions,
-    StructureTags,
-    CustomerSite,
-}
-
 impl Block {
-    pub const ALL: [Block; 6] = [Block::Notes, Block::WireColours, Block::SymbolLegend, Block::Revisions, Block::StructureTags, Block::CustomerSite];
-
-    /// Those with a place in the order of the blocks ([`order::Order`]): all but the customer and the site, which are under the heading.
-    pub const PLACED: [Block; 5] = [Block::Notes, Block::WireColours, Block::SymbolLegend, Block::Revisions, Block::StructureTags];
-
-    /// The word it is stored by in the order of the blocks: the end of its entry's key.
-    pub fn word(self) -> &'static str {
-        let key = self.entry().key;
-        key.rsplit_once('.').map_or(key, |(_, word)| word)
-    }
-
     /// Its registry entry.
     pub fn entry(self) -> &'static ecad_model::registry::Entry {
         use crate::defaults::pages as d;
@@ -235,6 +212,14 @@ impl Block {
     pub fn on(self, doc: &Document) -> bool {
         ecad_model::naming::words::flag(ecad_model::registry::resolve(doc, self.entry(), ecad_model::registry::Scope::project()).word())
             != Some(false)
+    }
+}
+
+impl cover::Order {
+    /// The order `doc` has.
+    pub fn of(doc: &Document) -> cover::Order {
+        let value = ecad_model::registry::resolve(doc, &crate::defaults::pages::COVER_BLOCKS, ecad_model::registry::Scope::project());
+        cover::Order::parse(&value.text()).unwrap_or_default()
     }
 }
 
@@ -515,7 +500,7 @@ fn layout_of(doc: &Document, input: &FrameInput, cover_mm: f64, draws: &WireDraw
         Block::StructureTags => tags_h,
         Block::SymbolLegend | Block::CustomerSite => 0.0,
     };
-    let mut lines: Vec<BlockLine> = order::Order::of(doc).lines().iter().map(|line| block_line(line, (bl, br), gap, &on, &high)).collect();
+    let mut lines: Vec<BlockLine> = cover::Order::of(doc).lines().iter().map(|line| block_line(line, (bl, br), gap, &on, &high)).collect();
     lines.retain(|l| !l.blocks.is_empty());
     let legend: Vec<(Cell, EditedRow)> =
         if on(Block::SymbolLegend) { legend_rows(doc).into_iter().filter(|(_, r)| r.shown).collect() } else { Vec::new() };
@@ -544,7 +529,8 @@ fn layout_of(doc: &Document, input: &FrameInput, cover_mm: f64, draws: &WireDraw
     }
     let fit = LegendFit { shown: if on(Block::SymbolLegend) { take } else { 0 }, all: cells.len() };
     let logo_w = mm(&look::COVER_LOGO_WIDTH);
-    let at_right = ecad_model::registry::resolve(doc, &look::COVER_LOGO_SIDE, ecad_model::registry::Scope::project()).word() == look::RIGHT;
+    let at_right =
+        ecad_model::registry::resolve(doc, &look::COVER_LOGO_SIDE, ecad_model::registry::Scope::project()).choice() == Some(look::LogoSide::Right);
     let logo_l = if at_right { br - logo_w } else { bl };
     Layout {
         area: (l, b, r, t),
@@ -572,18 +558,18 @@ fn layout_of(doc: &Document, input: &FrameInput, cover_mm: f64, draws: &WireDraw
 }
 
 /// `line` between `from` and `to`, with the blocks that are `on`, each as `high` as it is. The last one ends where the line does.
-fn block_line(line: &[order::Placed], (from, to): (f64, f64), gap: f64, on: &impl Fn(Block) -> bool, high: &impl Fn(Block) -> f64) -> BlockLine {
+fn block_line(line: &[cover::Placed], (from, to): (f64, f64), gap: f64, on: &impl Fn(Block) -> bool, high: &impl Fn(Block) -> f64) -> BlockLine {
     let shares: Vec<u8> = line.iter().map(|p| p.share).collect();
-    let (mut x, mut out) = (from, BlockLine { height: 0.0, blocks: Vec::new() });
-    for (i, (placed, wide)) in line.iter().zip(order::widths(&shares, to - from, gap)).enumerate() {
+    let (mut x, mut height, mut blocks) = (from, 0.0_f64, Vec::new());
+    for (i, (placed, wide)) in line.iter().zip(cover::widths(&shares, to - from, gap)).enumerate() {
         let right = if i + 1 == line.len() { to } else { x + wide };
         if on(placed.block) {
-            out.height = out.height.max(high(placed.block));
-            out.blocks.push((placed.block, x, right));
+            height = height.max(high(placed.block));
+            blocks.push((placed.block, x, right));
         }
         x = right + gap;
     }
-    out
+    BlockLine { height, blocks }
 }
 
 /// The cover's Checks rows: `cover-legend-cut` when the legend shows fewer cells

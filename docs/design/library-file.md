@@ -487,7 +487,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The title block | 1 | the library file of the base: `library/base/title_blocks/house.toml`, read from the text by `ecad-model` ([below](#the-title-block)) | SET-20, SYM-37 |
-| The arrangement of the cover | 1, in 2 values | the library file of the base: `library/base/defaults.toml`, read by `pages/front/order.rs` ([below](#the-cover)) | SET-20 |
+| The arrangement of the cover | 1, in 2 values | the library file of the base: `library/base/defaults.toml`, read by `defaults/cover.rs` ([below](#the-cover)) | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 68 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
 | Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |

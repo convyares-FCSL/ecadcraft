@@ -17,14 +17,15 @@ use crate::AppError;
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
 
+use ecad_electrical::defaults::cover::Block;
 use ecad_electrical::pages::commands::props::{Projectprops, ProjectpropsParams};
-use ecad_electrical::pages::front::Block;
 use ecad_electrical::reports::commands::report::{ReportCmd as Report, ReportParams};
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
 use ecad_engine::pages::commands::page_types::{Deletepage, DeletepageParams};
 use ecad_engine::pages::commands::pages::{Newpage, NewpageParams, Openpage, OpenpageParams};
 use ecad_model::GenKind;
 use ecad_model::PageId;
+use ecad_model::Word as _;
 use ecad_model::registry::Level;
 use ecad_widgets::tokens::{space, ui_type};
 use eframe::egui;

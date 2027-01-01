@@ -9,6 +9,7 @@ use ecad_model::{DefinitionId, Document, Primitive, Pt};
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::checks::Sentence;
+use ecad_electrical::defaults::cover::Block;
 use ecad_electrical::defaults::pages as look;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;

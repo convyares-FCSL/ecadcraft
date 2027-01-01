@@ -172,7 +172,7 @@ pub struct CoverPicture {
     pub drawing: Drawing,
     pub sheet: SheetSpec,
     /// Each block that is on: left, bottom, right and top, in paper millimetres.
-    pub blocks: Vec<(ecad_electrical::pages::front::Block, [f64; 4])>,
+    pub blocks: Vec<(ecad_electrical::defaults::cover::Block, [f64; 4])>,
 }
 
 /// The cover of `p` without what a person drew on it. Where the project has no cover yet, as it would be in the frame of the first page;

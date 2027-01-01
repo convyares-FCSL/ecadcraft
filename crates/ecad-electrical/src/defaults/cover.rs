@@ -1,4 +1,4 @@
-//! The order of the cover's blocks: which stand side by side, and what share of their line each has.
+//! The cover's blocks and their order: which stand side by side, and what share of their line each has.
 //!
 //! It is one value of a standard or a project (`front.cover.blocks`), a text: lines apart by `;`, the blocks of a line by `,`, each block its
 //! word and its share, `notes 1, wire_colours 1; symbol_legend`. Every block stands in it once, whether the cover shows it or not. The symbol
@@ -6,10 +6,25 @@
 
 use std::fmt;
 
-use ecad_model::Document;
-use ecad_model::registry::{Scope, resolve};
+use ecad_model::Word;
 
-use super::Block;
+ecad_model::word_enum! {
+    /// The cover's parts that can be turned off, in the Page tab's order, each by the last word of its default's key.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Block {
+        Notes,
+        WireColours,
+        SymbolLegend,
+        Revisions,
+        StructureTags,
+        CustomerSite,
+    }
+}
+
+impl Block {
+    /// Those with a place in the order of the blocks ([`Order`]): all but the customer and the site, which are under the heading.
+    pub const PLACED: [Block; 5] = [Block::Notes, Block::WireColours, Block::SymbolLegend, Block::Revisions, Block::StructureTags];
+}
 
 /// The largest share of its line a block can have.
 pub const MAX_SHARE: u8 = 9;
@@ -53,7 +68,7 @@ impl Order {
     ///
     /// # Example
     /// ```
-    /// use ecad_electrical::pages::front::order::Order;
+    /// use ecad_electrical::defaults::cover::Order;
     /// let text = "revisions 2, structure_tags 1; symbol_legend; wire_colours 1, notes 2";
     /// assert_eq!(Order::parse(text).map(|o| o.to_string()).as_deref(), Some(text));
     /// assert_eq!(Order::parse("notes 1; symbol_legend"), None);
@@ -68,11 +83,6 @@ impl Order {
         let whole = Block::PLACED.iter().all(|b| order.blocks().filter(|p| p.block == *b).count() == 1);
         let alone = order.lines.iter().all(|l| l.len() == 1 || l.iter().all(|p| p.block != Block::SymbolLegend));
         (whole && alone).then_some(order)
-    }
-
-    /// The order `doc` has.
-    pub fn of(doc: &Document) -> Order {
-        Order::parse(&resolve(doc, &crate::defaults::pages::COVER_BLOCKS, Scope::project()).text()).unwrap_or_default()
     }
 
     /// Its lines, from the top, each from the left.
@@ -159,7 +169,7 @@ impl Order {
 fn placed(text: &str) -> Option<Placed> {
     let mut words = text.split_whitespace();
     let word = words.next()?;
-    let block = *Block::PLACED.iter().find(|b| b.word().eq_ignore_ascii_case(word))?;
+    let block = Block::parse(word).filter(|b| Block::PLACED.contains(b))?;
     let share = match words.next() {
         Some(_) if block == Block::SymbolLegend => return None,
         Some(n) => n.parse().ok().filter(|n| (1..=MAX_SHARE).contains(n))?,
@@ -171,7 +181,7 @@ fn placed(text: &str) -> Option<Placed> {
 /// How wide the blocks of a line are, which have these `shares` of its `width` with `gap` between two of them. Equal shares are equally wide.
 /// A block with more than an even share is wider by a part of the gaps too, so two thirds reach past where the second of three even blocks
 /// would end; never so much that the smallest loses more than half of its share.
-pub(super) fn widths(shares: &[u8], width: f64, gap: f64) -> Vec<f64> {
+pub(crate) fn widths(shares: &[u8], width: f64, gap: f64) -> Vec<f64> {
     let n = shares.len().max(1) as f64;
     let room = (width - gap * (n - 1.0)).max(0.0);
     let all = shares.iter().map(|s| f64::from(*s)).sum::<f64>().max(1.0);

@@ -7,11 +7,12 @@
 
 use std::collections::BTreeMap;
 
+use ecad_electrical::defaults::cover::Block;
+use ecad_electrical::defaults::cover::{MAX_SHARE, Order, Placed};
 use ecad_electrical::defaults::pages::{COVER_BLOCKS, COVER_LOGO_SIDE, CUSTOMER_SITE, HEADING};
-use ecad_electrical::pages::front::Block;
-use ecad_electrical::pages::front::order::{MAX_SHARE, Order, Placed};
 use ecad_engine::pages::preview::{CoverPicture, cover_picture, sheet_view};
 use ecad_model::LengthUnit;
+use ecad_model::Word as _;
 use ecad_model::naming::words::flag;
 use ecad_model::registry::{Entry, Kind, Source};
 use ecad_text_macros::tr;
