@@ -15,13 +15,15 @@
     "checks.word.on_delay": "on-delay",
     "checks.word.off_delay": "off-delay",
     "checks.word.pulse": "pulse",
-    "checks.word.flashing": "flashing",
     "checks.word.delayed": "delayed",
     "checks.word.as_its_part_or_symbol_says": "as its part or symbol says",
     "devices.timer.function": "Timer function",
     "devices.timer.time": "Timer time",
     "devices.place.its_contacts_are_plain": "Its timer gives a pulse or flashes, and plain contacts follow that. Take delayed off this contact in Contacts offered.",
-    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: its list has the delayed contact {contact}, and its timer is {timer}"
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: its list has the delayed contact {contact}, and its timer is {timer}",
+    "symbols.name.coil_pulse": "Timer coil, pulse",
+    "symbols.name.coil_latching": "Latching relay coil",
+    "symbols.name.coil_ac": "AC relay coil"
   },
   "fr": {
     "symbols.name.co_on_delay": "Contact inverseur, retard à l'appel",
@@ -39,13 +41,15 @@
     "checks.word.on_delay": "retardé à l'appel",
     "checks.word.off_delay": "retardé à la retombée",
     "checks.word.pulse": "à impulsion",
-    "checks.word.flashing": "clignotant",
     "checks.word.delayed": "temporisé",
     "checks.word.as_its_part_or_symbol_says": "selon son article ou son symbole",
     "devices.timer.function": "Fonction du temporisateur",
     "devices.timer.time": "Temporisation",
     "devices.place.its_contacts_are_plain": "Son temporisateur donne une impulsion ou clignote, et ses contacts ordinaires le suivent. Retirez delayed de ce contact dans Contacts proposés.",
-    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag} : sa liste a le contact temporisé {contact}, et son temporisateur est {timer}"
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag} : sa liste a le contact temporisé {contact}, et son temporisateur est {timer}",
+    "symbols.name.coil_pulse": "Bobine de temporisateur, impulsion",
+    "symbols.name.coil_latching": "Bobine de relais à accrochage",
+    "symbols.name.coil_ac": "Bobine de relais à courant alternatif"
   },
   "de": {
     "symbols.name.co_on_delay": "Wechsler, anzugverzögert",
@@ -63,12 +67,14 @@
     "checks.word.on_delay": "anzugverzögert",
     "checks.word.off_delay": "abfallverzögert",
     "checks.word.pulse": "mit Wischkontakt",
-    "checks.word.flashing": "blinkend",
     "checks.word.delayed": "verzögert",
     "checks.word.as_its_part_or_symbol_says": "wie Artikel oder Symbol sagt",
     "devices.timer.function": "Zeitfunktion",
     "devices.timer.time": "Zeit des Zeitrelais",
     "devices.place.its_contacts_are_plain": "Das Zeitrelais gibt einen Impuls oder blinkt, und gewöhnliche Kontakte folgen dem. Nehmen Sie delayed bei diesem Kontakt in Angebotene Kontakte weg.",
-    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: seine Liste hat den verzögerten Kontakt {contact}, und das Zeitrelais ist {timer}"
+    "checks.which.tag_its_list_has_the_delayed_contact_timer": "{tag}: seine Liste hat den verzögerten Kontakt {contact}, und das Zeitrelais ist {timer}",
+    "symbols.name.coil_pulse": "Zeitrelaisspule, Impuls",
+    "symbols.name.coil_latching": "Spule eines Haftrelais",
+    "symbols.name.coil_ac": "Wechselstrom-Relaisspule"
   }
 }

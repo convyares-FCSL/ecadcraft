@@ -55,7 +55,8 @@ pub(crate) fn coil_of(does: TimerFunction) -> Option<K> {
     match does {
         TimerFunction::OnDelay => Some(K::CoilOnDelay),
         TimerFunction::OffDelay => Some(K::CoilOffDelay),
-        TimerFunction::Pulse | TimerFunction::Flashing => None,
+        TimerFunction::Pulse => Some(K::CoilPulse),
+        TimerFunction::Flashing => None,
     }
 }
 

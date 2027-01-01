@@ -61,7 +61,7 @@ fn a_delayed_contact_asks_once_what_the_timer_does() {
 fn a_timers_function_and_time_are_in_device_properties() {
     let deltas: Deltas = std::sync::Arc::default();
     let (tmp, mut h) = relay(&deltas, "1NO+1NC delayed+1NO delayed+1CO delayed+1CO+1NO delayed");
-    let mut set = |h: &mut H, key: &str, value: &str| {
+    let set = |h: &mut H, key: &str, value: &str| {
         h.state_mut().cad.run("setprop", json!({"device": "-K12", "key": key, "value": value})).unwrap();
         h.run_steps(4);
     };
@@ -81,6 +81,10 @@ fn a_timers_function_and_time_are_in_device_properties() {
         let Some(dir) = shots() else { return };
         h.state_mut().cad.run("printbook", json!({"path": dir.join(name).to_string_lossy(), "replace": true})).unwrap();
     };
+    // The coils there are, side by side, for the picture of the page.
+    for (i, symbol) in ["coil", "coil_on_delay", "coil_off_delay", "coil_pulse", "coil_latching", "coil_ac"].into_iter().enumerate() {
+        h.state_mut().cad.run("place", json!({"symbol": symbol, "at": [100 + 30 * i, 240]})).unwrap();
+    }
     print(&mut h, "on-delay.pdf");
     set(&mut h, "timer.function", "off_delay");
     let names: Vec<String> = drawn(&mut h, "-K12").into_iter().map(|(name, _)| name).collect();

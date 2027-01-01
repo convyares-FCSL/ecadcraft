@@ -389,7 +389,7 @@ pub(crate) fn duplicate_words(doc: &Document, t: &str, holder: DeviceId, way: &s
 /// The noun of an exclusive kind, for "already has a …".
 pub(super) fn noun(s: &Starter) -> &'static str {
     match s.key {
-        K::Coil | K::CoilOnDelay | K::CoilOffDelay => "coil",
+        key if key.is_coil() => "coil",
         K::Mcb1 | K::Mcb2 => "MCB",
         K::Fuse => "fuse",
         K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 => "power supply",
@@ -403,7 +403,7 @@ pub(super) fn noun(s: &Starter) -> &'static str {
 /// The plural of [`noun`].
 pub(super) fn noun_plural(s: &Starter) -> &'static str {
     match s.key {
-        K::Coil | K::CoilOnDelay | K::CoilOffDelay => "coils",
+        key if key.is_coil() => "coils",
         K::Mcb1 | K::Mcb2 => "MCBs",
         K::Fuse => "fuses",
         K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 => "power supplies",

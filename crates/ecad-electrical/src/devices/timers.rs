@@ -180,7 +180,7 @@ pub(crate) fn rows(doc: &Document, c: DeviceId) -> Vec<Row> {
     let Some(d) = doc.devices().get(&c).filter(|_| has_rows(doc, c)) else { return Vec::new() };
     let all = whole(doc, c, d);
     let own = d.behaviour.as_deref().map(|b| &b.main.figures);
-    let reads = |(word, shown): (&str, &'static str)| (word.to_string(), Sentence::new("{timer}").with("timer", Fill::Word(shown)));
+    let reads = |(word, shown): (&str, &'static str)| (word.to_string(), Sentence::new("{subject}").with("subject", Fill::Word(shown)));
     let function = Row {
         place: DevicePlace::Rating,
         inherited: own.is_none_or(|f| f.timing.is_none()),

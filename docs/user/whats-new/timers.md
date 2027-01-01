@@ -4,6 +4,7 @@
 - Delayed change-over contacts, on-delay and off-delay, numbered 15/16/18.
 - A device's list of contacts can say that one is [delayed](../references.md#say-what-contacts-a-device-has): `17/18 NO delayed`, `1CO delayed`. Placed from the list, it is drawn with
   the symbol for what the timer does, and the contact table shows its delay.
+- Three more coils: a timer that gives a pulse, a latching relay and an AC relay. They take the plain contacts.
 - **Timer function** and **Timer time** in Device properties. Change the function, and the contacts of that timer are drawn anew.
 
 ## Checks, power and simulation

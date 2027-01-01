@@ -26,7 +26,7 @@ pub fn redrawn(doc: &Document, ids: &mut IdAllocator, c: DeviceId, after: &Devic
         let Some(s) = crate::devices::tags::rep_starter(doc, r) else { continue };
         let new = match delayed::delayed_contact(s.key) {
             Some((kind, _)) => delayed::symbol_of(kind, does),
-            None if matches!(s.key, K::CoilOnDelay | K::CoilOffDelay) => delayed::coil_of(does),
+            None if matches!(s.key, K::CoilOnDelay | K::CoilOffDelay | K::CoilPulse) => delayed::coil_of(does),
             None => None,
         };
         let item = r.items.first().and_then(|i| doc.items().get(i));

@@ -22,9 +22,14 @@ fn wire(c: &mut Client, potential: &str, points: &[[f64; 2]]) {
 
 /// A switch -S01 that feeds a coil -K01, and contacts of -K01 that each light a lamp: -H01, -H02 and so on.
 fn timer(coil: &str, contacts: &[&str]) -> Client {
+    fed(["24V", "0V"], coil, contacts)
+}
+
+/// As [`timer`], between two potentials.
+fn fed([plus, zero]: [&str; 2], coil: &str, contacts: &[&str]) -> Client {
     let mut c = writer(0x51_0070);
     let right = 50.0 + 30.0 * contacts.len() as f64;
-    for (y, potential) in [(250.0, "24V"), (150.0, "0V")] {
+    for (y, potential) in [(250.0, plus), (150.0, zero)] {
         place(&mut c, "terminal_block", "X01", [20.0, y]);
         wire(&mut c, potential, &[[20.0, y], [right, y]]);
     }
@@ -37,9 +42,9 @@ fn timer(coil: &str, contacts: &[&str]) -> Client {
     }
     for i in 0..=contacts.len() {
         let x = 50.0 + 30.0 * i as f64;
-        wire(&mut c, "24V", &[[x, 250.0], [x, 230.0]]);
-        wire(&mut c, "24V", &[[x, 220.0], [x, 185.0]]);
-        wire(&mut c, "0V", &[[x, 175.0], [x, 150.0]]);
+        wire(&mut c, plus, &[[x, 250.0], [x, 230.0]]);
+        wire(&mut c, plus, &[[x, 220.0], [x, 185.0]]);
+        wire(&mut c, zero, &[[x, 175.0], [x, 150.0]]);
     }
     c
 }
@@ -114,13 +119,37 @@ fn an_off_delay_moves_at_once_and_goes_back_after_its_time() {
 #[test]
 fn the_plain_contacts_of_a_pulse_or_a_flashing_timer_follow_what_it_gives() {
     let worked = || vec![json!({"do": "press", "what": OVER}), json!({"wait_ms": 100})];
-    let mut c = timer("coil", &["no", "nc"]);
-    c.exec("givekind", json!({"device": "-K01", "kind": {"is": "timer", "timing": "pulse", "time_ms": 1000}}));
+    let mut c = timer("coil_pulse", &["no", "nc"]);
+    prop(&mut c, "timer.time", json!("1 s"));
     let later = vec![json!({"wait_ms": 300})];
     passes(&mut c, steps(&[lamps("01", 100), worked(), lamps("10", 700), later.clone(), lamps("01", 2_000), worked(), lamps("01", 2_000)]));
     // On for the first half of its time, off for the second.
     c.exec("givekind", json!({"device": "-K01", "kind": {"is": "timer", "timing": "flashing", "time_ms": 1000}}));
     passes(&mut c, steps(&[lamps("01", 100), worked(), lamps("10", 200), later.clone(), lamps("01", 200), later, lamps("10", 100)]));
+}
+
+/// The contacts of a relay that changes over at each pulse stay where the last one put them; an AC coil moves its contacts as any does.
+#[test]
+fn the_plain_contacts_of_other_relays_follow_what_they_do() {
+    let worked = || vec![json!({"do": "press", "what": OVER}), json!({"wait_ms": 200})];
+    let mut c = timer("coil", &["no", "nc"]);
+    c.exec("givekind", json!({"device": "-K01", "kind": {"is": "pulse_relay"}}));
+    passes(&mut c, steps(&[lamps("01", 100), worked(), lamps("10", 500), worked(), lamps("10", 500), worked(), lamps("01", 500)]));
+    let mut c = fed(["L1", "N"], "coil_ac", &["no", "nc"]);
+    let test =
+        json!({"format": "ecad-test/1", "test": "ac", "steps": steps(&[lamps("01", 100), worked(), lamps("10", 500), worked(), lamps("01", 500)])});
+    let r: SimulateReply = as_reply(c.exec("simulate", json!({"setup": {"supply": "1~ 230 V"}, "test": test})));
+    assert!(r.outcome.as_ref().is_some_and(|o| o.passed), "{:#?}", r.outcome);
+}
+
+/// The coil of a latching relay says which one sets it. What resets it is another, so the relay is not tried with it alone, and that is said.
+#[test]
+fn a_latching_relay_with_no_coil_that_resets_it_is_said_to_be_untried() {
+    let mut c = timer("coil_latching", &["no", "nc"]);
+    let r = passes(&mut c, json!([{"do": "press", "what": OVER}, {"wait_ms": 500}, {"check": "-H01", "is": "off"}]));
+    assert!(r.unknown.iter().any(|u| u.device == "-K01"), "{:?}", r.unknown);
+    let said = refused(&mut c, "setprop", json!({"device": "-K01", "key": "timer.function", "value": "pulse"}));
+    assert!(said.contains("latching relay, not a timer"), "{said}");
 }
 
 /// The points of a placed symbol, as `17/18`.
@@ -375,7 +404,7 @@ fn a_delayed_contact_on_a_timer_without_a_delay_is_a_finding() {
     for (function, says) in [("pulse", "pulse"), ("flashing", "flashing")] {
         prop(&mut c, "timer.function", json!(function));
         let drawn = format!("-K01: contact 27/28 is drawn on-delay, and its timer is {says}");
-        assert_eq!(differs(&mut c), [drawn, format!("-K01: its list has the delayed contact 37/38, and its timer is {says}")]);
+        assert_eq!(differs(&mut c), [format!("-K01: its list has the delayed contact 37/38, and its timer is {says}"), drawn]);
         let said = refused(&mut c, "place", json!({"device": "-K01", "pin": "37/38", "at": [110, 200]}));
         assert!(said.contains(says) && said.contains("plain contacts"), "{said}");
     }

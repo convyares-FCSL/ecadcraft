@@ -929,33 +929,34 @@ fn every_built_in_symbol_has_its_kind() {
     let want = [
         ("PLC card", 14),
         ("breaker", 22),
-        ("coil", 10),
+        ("coil", 11),
         ("disconnect", 2),
         ("drawing only", 5),
         ("drive", 2),
         ("fed sensor", 2),
         ("load", 9),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
-        // drive without its power, and the black box, which a person says the kind of.
-        ("not yet", 12),
+        // drive without its power, the black box, which a person says the kind of, and the coil that sets a latching relay, which needs
+        // one that resets it.
+        ("not yet", 13),
         ("passthrough", 66),
         ("safety relay", 2),
         ("sensor", 10),
         ("springs back", 2),
         ("stays", 5),
         ("supply", 6),
-        ("timer", 8),
+        ("timer", 9),
         ("turns", 1),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.len(), 178);
+    assert_eq!(STARTERS.len(), 181);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
         "mcb1 mcb2 fuse rcbo2 rcd2 rcd4 fuse_terminal_block fusebank4 fusebank6 fusebank8 fusebank10 fusebank12 mcb3 mpcb3 overload3 \
          ecp2 ecp4 ecp8 ecpfeed ecpchannel ecpreset terminal_block_fuse"
     );
-    assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout");
+    assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout coil_ac");
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect");
     assert_eq!(of("load"), "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim");
     assert_eq!(of("fed sensor"), "prox3 photo3");
@@ -966,8 +967,8 @@ fn every_built_in_symbol_has_its_kind() {
         ("pbno pbnc".into(), "sel swco estop1 estop2 estop3".into(), "psu trafo plcps psuok1 psuok3 psu3".into())
     );
     assert_eq!((of("safety relay"), of("drive"), of("turns")), ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3".into()));
-    // What is not tried yet is a PLC or a sensor, never something else that was forgotten.
-    for key in by_kind["not yet"].iter().filter(|key| !["drivectl", "blackbox"].contains(&key.as_str())) {
+    // What is not tried yet is a PLC, a sensor or one of those named above, never something else that was forgotten.
+    for key in by_kind["not yet"].iter().filter(|key| !["drivectl", "blackbox", "coil_latching"].contains(&key.as_str())) {
         let group = catalogue::by_key(key).unwrap().key.device_group();
         assert!(matches!(group, DeviceGroup::PlcSlot | DeviceGroup::Sensor), "{key}");
     }

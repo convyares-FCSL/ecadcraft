@@ -256,6 +256,9 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::NcOffDelay
         | K::CoOnDelay
         | K::CoOffDelay
+        | K::CoilPulse
+        | K::CoilLatching
+        | K::CoilAc
         | K::TerminalBlock2L1
         | K::TerminalBlock2L2
         | K::TerminalBlock2

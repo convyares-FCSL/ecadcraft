@@ -198,6 +198,9 @@ prefixes! {
     NC_OFF_DELAY = NcOffDelay "nc_off_delay", "NC contact, off-delay";
     CO_ON_DELAY = CoOnDelay "co_on_delay", "Change-over contact, on-delay";
     CO_OFF_DELAY = CoOffDelay "co_off_delay", "Change-over contact, off-delay";
+    COIL_PULSE = CoilPulse "coil_pulse", "Timer coil, pulse";
+    COIL_LATCHING = CoilLatching "coil_latching", "Latching relay coil";
+    COIL_AC = CoilAc "coil_ac", "AC relay coil";
 }
 
 // ---------------------------------------------------------------- the builder
