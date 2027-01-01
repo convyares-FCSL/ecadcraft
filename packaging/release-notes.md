@@ -9,6 +9,7 @@
 | Windows 10 and 11, x64 | `ecadcraft-windows-x64.msi` | Installs for you alone, with no administrator. A newer one replaces an older one. Your projects and settings stay when you uninstall |
 | The same, without installing | `ecadcraft-windows-x64-portable.zip` | Unpack it and start `ecad-desktop.exe` |
 | Debian 12, Ubuntu 22.04 or newer | `ecadcraft-linux-x86_64.deb` or `ecadcraft-linux-aarch64.deb` | Installs for everybody on the computer |
-| Another Linux with glibc 2.35 or newer | `ecadcraft-linux-x86_64.tar.gz` or `ecadcraft-linux-aarch64.tar.gz` | Unpack it and start `ecadcraft`; `ecadcraft --install` adds it to your launcher |
+| Any Linux with glibc 2.35 or newer, as one file | `ecadcraft-linux-x86_64.AppImage` or `ecadcraft-linux-aarch64.AppImage` | Make it executable and start it; with `--install` it is in your launcher |
+| The same, as a folder | `ecadcraft-linux-x86_64.tar.gz` or `ecadcraft-linux-aarch64.tar.gz` | Unpack it and start `ecadcraft`; `ecadcraft --install` adds it to your launcher |
 
 The same files are here with the version in their names. On an Arm computer take `aarch64`.

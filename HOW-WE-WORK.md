@@ -321,6 +321,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   change of its own. Code copied from another project keeps its notice, and gets a row in `ATTRIBUTION.md`.
 - **Licences of dependencies.** `cargo xtask licences` checks every package against `licenses/allowed.json`. A licence not on it is an
   exception for one package, with its reason, and says `waiting` until the owner says yes. GPL, LGPL and AGPL are never accepted.
+  **One thing that is no package (owner decision):** every AppImage starts with the AppImage project's loader, type2-runtime, which holds
+  libfuse (LGPL-2.1). It is a separate program in front of ours, so it may be given out, unmodified, with the texts in
+  `licenses/appimage-runtime-20251108/`. This covers that loader alone: nothing of ours may hold or link libfuse.
 - Rust only for product code. **Exception (owner decisions, 2026-10-12 and 2026-11-12):** developer
   tools under `tools/` may be written in HTML, CSS and JavaScript (for example the read-only
   inspector page, `tools/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never

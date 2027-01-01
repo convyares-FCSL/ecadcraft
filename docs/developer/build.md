@@ -89,7 +89,9 @@ run where the C library is as new as on the computer that built them, or newer.
 
 - **The installer** is for the person who starts it. For everybody, from a terminal of an administrator: `msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""`.
   Silently: add `/qn`. WiX's own windows are not used: they would put its code, which is under the Microsoft Reciprocal License, in the file.
-- **AppImage:** the part every AppImage starts with holds libfuse, which is under the LGPL. None is given out until that is agreed.
+- **AppImage:** it starts with a small program of the AppImage project, the loader, which holds libfuse, under the LGPL. The licences of the loader and
+  what is in it are added to the AppImage's own `licences.txt`, so About lists them there. Only the release they were read for is taken
+  (`licenses/appimage-runtime-20251108/holds.json`): for a newer one, read its licences and make its folder first.
 - **The start script** `ecadcraft` of the `.tar.gz` and the AppImage takes `--install`, `--uninstall` and `--mcp`, which starts `ecad-mcp`.
 - **A program's icon, name and version** in Windows come from `apps/windows_resources.rs`.
 

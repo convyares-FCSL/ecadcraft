@@ -53,6 +53,13 @@ Dependency of the library that finds the user's folders: option-ext 0.2.0
 By Simon Ochsenreither, under the Mozilla Public License 2.0 (licenses/option-ext-0.2.0/LICENSE.txt). The programs hold it
 unmodified. Its source code is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext, free of charge.
 
+The loader of the AppImage: type2-runtime 20251108
+
+Only in the AppImage, which starts with it: a separate program of the AppImage project, under the MIT License, unmodified. It holds libfuse 3.15.0,
+under the GNU Lesser General Public License, version 2.1. The texts are in licences.txt in the AppImage, and in licenses/appimage-runtime-20251108.
+Their source code is, free of charge, at https://github.com/AppImage/type2-runtime/tree/20251108 and
+https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz
+
 The library that talks to OPC UA servers: async-opcua 0.20.1
 
 Only in a program that was built with OPC UA: About says so where it is.

@@ -15,7 +15,8 @@
 //!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
-//!   (see [`mod@licences`]), with every licence text of what is in the programs (see [`mod@licence_texts`]).
+//!   (see [`mod@licences`]), with every licence text of what is in the programs (see [`mod@licence_texts`]) and of what the
+//!   loader of an AppImage holds (see [`mod@appimage`]).
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
 //! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, licences. ECAD is
@@ -43,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use drawn_text::*;
 use errors::*;
@@ -51,6 +53,7 @@ use readme::*;
 use readme_shots::{exe, release_dir};
 use ui_style::*;
 
+mod appimage;
 mod bench_gate;
 mod clean;
 mod defaults_guards;
@@ -100,6 +103,12 @@ fn checkout_around(folder: &Path) -> Option<&Path> {
         p.join("Cargo.toml").is_file() && package.is_ok_and(|t| t.lines().any(|l| l.trim() == "name = \"ecad-xtask\""))
     };
     folder.ancestors().find(is_ours)
+}
+
+/// The SHA-256 of `file`, in small letters.
+fn sha256(file: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {

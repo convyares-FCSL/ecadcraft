@@ -91,6 +91,7 @@ Somebody gave you a file of ECAD. No file? [Build it from source](#install-and-r
 | `.msi`, Windows | Double-click it. A small window with a bar closes by itself, and **ECADCraft** is in the Start menu. It installs for you alone and asks for no administrator. A newer file goes over an older one. To take it away: Windows' **Settings ▸ Apps ▸ Installed apps** |
 | `-portable.zip`, Windows | Unpack it where you like and start `ecad-desktop.exe` |
 | `.deb`, Debian and Ubuntu | `sudo apt install ./<file>.deb`; to take it away, `sudo apt remove ecadcraft` |
+| `.AppImage`, any Linux, one file | `chmod +x <file>.AppImage`, then start it. `./<file>.AppImage --install` adds it to your launcher, and `--uninstall` takes that away |
 | `.tar.gz`, other Linux | Unpack it and start `ecadcraft` in it. `./ecadcraft --install` adds it to your launcher and opens projects with it, and `./ecadcraft --uninstall` takes that away |
 
 With the `.msi` and the `.deb`, and after `--install`, a double-click on a project opens it. Your projects and settings stay when ECAD is taken away.

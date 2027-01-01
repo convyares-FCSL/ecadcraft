@@ -8,6 +8,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::appimage::check_loader;
+use crate::licences::of_the_loader;
 use crate::release::{OWN_LICENCE, PROGRAMS, Private, SAMPLES, release};
 use crate::{ecad_root, exe, licence_texts, release_dir, run};
 
@@ -141,10 +143,14 @@ impl Job<'_> {
         files.push(tar);
 
         if let Some((tool, runtime)) = appimage {
+            check_loader(self.root, runtime)?;
             let inside = self.work.join("AppDir");
             copy_tree(folder, &inside)?;
             std::fs::rename(inside.join(NAME), inside.join("AppRun")).map_err(|e| said(&inside, &e))?;
             copy(&share.join("applications").join(&entry), &inside.join(&entry))?;
+            let listed = inside.join(licence_texts::FILE);
+            let list = std::fs::read_to_string(&listed).map_err(|e| said(&listed, &e))?;
+            write(&listed, &licence_texts::with_more(&list, of_the_loader(self.root)?)?)?;
             copy(&self.root.join("assets").join("icon").join("icon-256.png"), &inside.join(format!("{APP_ID}.png")))?;
             let file = self.out.join(format!("{name}.AppImage"));
             let mut make = Command::new(tool);
