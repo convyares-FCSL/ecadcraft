@@ -110,24 +110,24 @@ fn a_bad_file_does_not_stop_the_others() {
         .with(".git/config", "")
         .with("LICENSE", "")
         .with("Parts/a.csv", "")
-        .with("supplies.toml", "not = settled yet")
+        .with("papers.toml", "not = settled yet")
         .with("parts/a.xlsx", "")
         .with("parts/c.csv", "manufacturer_part_no\nEX-1\n")
         .with("glands.csv", "key,size,weight (stone)\nm20,M20,1\nm20,M20,1\n")
-        .with("core_colours.toml", "a = \n")
+        .with("snippets/a.toml", "a = \n")
         .with("images/logo.png", "GIF89a..");
     l.files.insert("parts/b.csv".into(), b"description\nK\xfchler\n".to_vec());
     let got = found(&l);
     let want = [
         "note: Parts: it is not one of a library's files, and is not read.",
+        "note: papers.toml: it has its place in a library, and is not read yet.",
         "left out: parts/a.xlsx: a file of this kind is not read here. Save it as .csv.",
-        "note: supplies.toml: it has its place in a library, and is not read yet.",
-        "left out: core_colours.toml, line 1: ",
         "left out: glands.csv, column 3: weight: `stone` is not a unit that is known. Write another unit.",
         "left out: images/logo.png: it is no PNG or JPEG picture, and no PDF. Save it as one of them.",
         "left out: parts/b.csv: it is not in UTF-8. Save it as UTF-8 (a spreadsheet calls it CSV UTF-8).",
-        "note: core_colours.toml: only its form is checked: the program does not use what stands in it yet.",
+        "left out: snippets/a.toml, line 1: ",
         "note: glands.csv: only its form is checked: the program does not use what stands in it yet.",
+        "note: snippets: only its form is checked: the program does not use what stands in it yet.",
         "left out: glands.csv, row 3: the key `m20` is in glands.csv, row 2 already, and neither is used. Take one out, or change its key.",
     ];
     assert_eq!(got.len(), want.len(), "{got:#?}");

@@ -31,7 +31,7 @@ fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
 fn whole_example() -> Memory {
     let mut l = example()
         .with("cables.csv", "key;cores\r\nex_cable;3\r\n")
-        .with("core_colours.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
+        .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
         .with("title_blocks/ex_a4.toml", "a = 1.50\n");
     l.files.insert("images/relay.png".into(), PNG.to_vec());
     l.files.insert("images/sheets/relay.pdf".into(), PDF.to_vec());
@@ -51,6 +51,18 @@ fn said(bytes: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(bytes).lines().map(without).filter(|l| !l.is_empty()).collect()
 }
 
+/// The lists, which are written out in the program's own way.
+const LISTS: [&str; 8] = [
+    "terminal_types.csv",
+    "connector_families.csv",
+    "supplies.csv",
+    "potentials.csv",
+    "conductor_colours.csv",
+    "core_schemes.csv",
+    "wire_sizes.csv",
+    "channel_points.csv",
+];
+
 /// Whether two folders say the same, line for line, comments and blank lines apart. Names the first line that differs.
 fn same_text(from: &Memory, back: &Memory) {
     let for_people = |name: &str| name.ends_with(".md");
@@ -59,7 +71,7 @@ fn same_text(from: &Memory, back: &Memory) {
     for name in names(from) {
         let (a, b) = (&from.files[&name], &back.files[&name]);
         let agreed =
-            name == "library.toml" || name == "defaults.toml" || name == "terminal_types.csv" || name.contains("symbols/") || name.contains("part");
+            name == "library.toml" || name == "defaults.toml" || LISTS.contains(&name.as_str()) || name.contains("symbols/") || name.contains("part");
         if !agreed {
             assert!(a == b, "{name} is not as it was read");
             continue;
@@ -83,6 +95,13 @@ fn plain(mut c: Contents) -> Contents {
     }
     at(&mut c.symbols, |s| s.about.key.clone());
     at(&mut c.terminal_types, |t| t.key.clone());
+    at(&mut c.connector_families, |f| f.row.key.clone());
+    at(&mut c.supplies, |s| s.row.key.clone());
+    at(&mut c.potentials, |p| p.row.key.clone());
+    at(&mut c.conductor_colours, |c| c.row.key.clone());
+    at(&mut c.core_schemes, |s| s.row.key.clone());
+    at(&mut c.wire_sizes, |s| s.row.key.clone());
+    at(&mut c.channel_points, |p| p.row.key.clone());
     at(&mut c.parts, |p| format!("{:?}", p.line));
     at(&mut c.part_terminals, |t| format!("{:?}{:?}{}", t.manufacturer, t.manufacturer_part_no, t.terminal));
     at(&mut c.defaults, |d| d.key.clone());

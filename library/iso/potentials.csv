@@ -1,0 +1,11 @@
+name,kind,prefix,numbered,wire_type,colours,smallest_size,line_colour,line_weight (mm),order
+L,phase,L-,yes,panel,BN,2.5,ink,0.35,1
+L1,phase,L1-,yes,panel,BN,2.5,ink,0.35,2
+L2,phase,L2-,yes,panel,BK,2.5,ink,0.35,3
+L3,phase,L3-,yes,panel,GY,2.5,ink,0.35,4
+N,neutral,N-,yes,panel,BU,2.5,ink,0.35,5
+PE,earth,PE,no,panel,GN/YE,2.5,,,6
+24V,,24V-,yes,panel,BU,0.5,,,7
+0V,,0V-,yes,panel,BU,0.5,,,8
+FE,earth,,,,,,,,
+PEN,pen,,,,,,,,

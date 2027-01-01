@@ -18,6 +18,7 @@ pub mod contents;
 pub mod disk;
 pub mod file;
 pub mod findings;
+pub mod lists;
 mod read;
 mod records;
 mod rules;

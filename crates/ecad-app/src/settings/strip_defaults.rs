@@ -497,7 +497,7 @@ pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
     let view = &mut t.settings.strip_defaults;
     let mut todo = None;
     let s = ecad_widgets::SHELL;
-    let default_bar = ecad_electrical::terminal_strips::accessories::DEFAULT_BAR.to_string();
+    let default_bar = ecad_electrical::terminal_strips::accessories::usual_bar().to_string();
     ui.scope(|ui| {
         for (size, label, unit, now, hint) in [
             (Size::BarLength, tr!("settings.strip_defaults.bar_length"), tr!("settings.strip_defaults.positions"), snap.bar, default_bar.as_str()),

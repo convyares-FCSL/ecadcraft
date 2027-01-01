@@ -140,10 +140,10 @@ impl DataSet {
         entries.chain(self.fields().map(|(c, f)| format!("fields.{}.{}", c.catalogue, f.key)))
     }
 
-    /// The fields whose built-ins stand in the files. One of a catalogue of typed records does not.
+    /// The fields of the styles, whose built-ins stand in the files.
     fn fields(&self) -> impl Iterator<Item = (&'static Catalogue, &'static Field)> + use<> {
         let of = |c: &'static Catalogue| c.fields.iter().map(move |f| (c, f));
-        self.catalogues.iter().copied().filter(|c| c.typed.is_none()).flat_map(of)
+        self.catalogues.iter().copied().flat_map(of)
     }
 
     /// The registry entries of this set, in list order.
@@ -177,9 +177,6 @@ impl DataSet {
     /// `f`'s built-in value from the data (what [`Field::builtin`] caches).
     pub fn field_builtin(&'static self, f: &Field) -> Value<'static> {
         let Some(cat) = self.catalogue_of_field(f) else { return safe_value(f.kind) };
-        if let Some(typed) = cat.typed {
-            return (typed.field)(f);
-        }
         self.values.loaded().iter().find_map(|file| file.field_value(cat, None, f.key)).unwrap_or_else(|| safe_value(f.kind))
     }
 
@@ -189,9 +186,6 @@ impl DataSet {
         let Some(cat) = self.catalogues.iter().copied().find(|c| c.builtins.iter().any(|x| std::ptr::eq(x, b))) else {
             return Vec::new();
         };
-        if let Some(typed) = cat.typed {
-            return (typed.values)(b);
-        }
         let mut out: Vec<(&'static str, Value<'static>)> = cat
             .fields
             .iter()
@@ -221,8 +215,6 @@ impl DataSet {
             let last = files.last().map(|f| f.file.as_str()).unwrap_or_default();
             let mut missing = |key: String| out.push(DefaultsError::Missing { file: last.to_string(), key });
             self.valued().filter(|e| !files.iter().chain(later).any(|f| f.has(e.key))).for_each(|e| missing(e.key.to_string()));
-            // A typed catalogue's missing default is a field its struct leaves `None`, which the
-            // field's safe value covers; a damaged typed file fails its own read test.
             let gone = |c: &Catalogue, f: &Field| !files.iter().any(|file| file.has_field(crate::Word::word(c.catalogue), f.key));
             self.fields().filter(|(c, f)| gone(c, f)).for_each(|(c, f)| missing(format!("fields.{}.{}", c.catalogue, f.key)));
             out
@@ -476,9 +468,13 @@ enum Fault {
     OutOfRange,
 }
 
-/// A TOML value as a value of `kind`. `empty` allows `""` for a text kind (a style field with no
-/// text, such as a wire type's manufacturer) and for a yes/no nobody has answered.
+/// A TOML value as a value of `kind`. `empty` allows `""` where a style field may say nothing: a text
+/// (a wire type's manufacturer), a yes/no nobody has answered, and a figure nobody has given (a wire type's
+/// temperature). A length is always there.
 fn convert<'a>(kind: Kind, v: &'a DeValue<'_>, empty: bool) -> Result<Value<'a>, Fault> {
+    if empty && !matches!(kind, Kind::Length { .. } | Kind::Style(_)) && matches!(v, DeValue::String(s) if s.is_empty()) {
+        return Ok(Value::Text(""));
+    }
     match kind {
         Kind::Length { min, max } | Kind::Number { min, max } => {
             let x = match v {
@@ -500,9 +496,6 @@ fn convert<'a>(kind: Kind, v: &'a DeValue<'_>, empty: bool) -> Result<Value<'a>,
                 }));
             };
             let s: &'a str = s.as_ref();
-            if empty && s.is_empty() && matches!(kind, Kind::Text { .. } | Kind::Parsed { .. } | Kind::Choice(_) | Kind::Flag) {
-                return Ok(Value::Text(""));
-            }
             // A built-in is written exactly; a stored project value is trimmed, a data value is not.
             match parse_value(kind, s) {
                 Some(Value::Text(t)) if t.len() == s.len() => Ok(Value::Text(t)),

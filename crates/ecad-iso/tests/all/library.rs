@@ -30,6 +30,22 @@ fn the_files_in_the_program_say_what_their_text_says() {
         assert_eq!(values(file), values(text));
         assert_eq!(file.contents.header, text.contents.header);
     }
+    let rows = |l: &Opened| {
+        let c = &l.contents;
+        let mut all = Vec::new();
+        all.extend(c.connector_families.iter().map(|f| format!("{:?}", f.is)));
+        all.extend(c.supplies.iter().map(|s| format!("{:?}", s.is)));
+        all.extend(c.potentials.iter().map(|p| format!("{:?}", p.is)));
+        all.extend(c.conductor_colours.iter().map(|c| format!("{:?}", c.is)));
+        all.extend(c.core_schemes.iter().map(|s| format!("{:?}", s.is)));
+        all.extend(c.wire_sizes.iter().map(|s| format!("{:?}", s.is)));
+        all.extend(c.channel_points.iter().map(|p| format!("{:?}", p.is)));
+        all
+    };
+    for (text, file) in text.iter().zip(&file) {
+        assert!(rows(text).len() > 9);
+        assert_eq!(rows(file), rows(text), "the rows stand in one order in both");
+    }
     let [text, _] = text;
     let file = file.swap_remove(0);
     let types = |l: &Opened| l.contents.terminal_types.iter().map(|t| (t.is.key.clone(), t.is.clone())).collect::<BTreeMap<_, _>>();
@@ -106,4 +122,20 @@ fn the_default_values_are_those_of_the_folders() {
 fn the_terminal_types_stand_in_their_order() {
     let order: Vec<_> = ecad_iso::terminal_types().iter().map(|t| t.order.map(usize::from)).collect();
     assert_eq!(order, (1..=order.len()).map(Some).collect::<Vec<_>>());
+}
+
+/// The colours and the potentials that the model reads from the text by itself are those of the library files.
+#[test]
+fn the_model_reads_the_colours_and_the_potentials_as_the_library_does() {
+    use ecad_model::connectivity::potential_names;
+    use ecad_model::geometry::colour::{COLOURS, ConductorColour, load};
+    let [iso, base] = ecad_iso::libraries().unwrap() else { panic!("there are two libraries") };
+    let (colours, findings) = base.conductor_colours().unwrap();
+    assert!(findings.kept().is_empty());
+    let mut of_model = load(COLOURS).to_vec();
+    of_model.sort_by_key(|r| r.colour.map(ConductorColour::key));
+    assert_eq!(colours.into_iter().map(|c| c.is).collect::<Vec<_>>(), of_model);
+    let (potentials, findings) = iso.potentials().unwrap();
+    assert!(findings.kept().is_empty());
+    assert_eq!(potentials.into_iter().map(|p| p.is).collect::<Vec<_>>(), potential_names::table());
 }

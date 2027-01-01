@@ -74,15 +74,6 @@ pub type ProjectField = for<'a> fn(&'a Document, &StyleRef, &str) -> Option<Valu
 /// The value field `key` of a typed record body holds, before the field's range check.
 pub(crate) type BodyField = for<'a> fn(&'a Document, &'a StyleBody, &str) -> Option<Value<'a>>;
 
-/// A catalogue whose built-ins are typed records rather than data-file tables.
-#[derive(Clone, Copy)]
-pub struct Typed {
-    /// A field's built-in value.
-    pub field: fn(&Field) -> Value<'static>,
-    /// A built-in style's field values.
-    pub values: fn(&Builtin) -> Vec<(&'static str, Value<'static>)>,
-}
-
 /// One kind of style.
 pub struct Catalogue {
     /// Which catalogue it is (its stored word: `text`, `location`, `frame`, …).
@@ -99,8 +90,6 @@ pub struct Catalogue {
     pub project_field: Option<ProjectField>,
     /// The value a record's typed body holds for a field.
     pub body: BodyField,
-    /// Built-ins read from typed records instead of the data files.
-    pub typed: Option<Typed>,
     /// A change to a built-in style's values read from the data files.
     pub adjust: Option<fn(&Builtin, &mut Vec<(&'static str, Value<'static>)>)>,
     /// Write field `key` of a record body of this catalogue (`None` clears it). A value the

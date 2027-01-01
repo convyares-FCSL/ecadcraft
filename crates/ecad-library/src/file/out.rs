@@ -18,8 +18,9 @@ use ecad_store::disk;
 use toml::{Table, Value};
 
 use super::{Kind, LIST, LibraryError, LibraryFile, TERMINALS, THINGS, VALUE, cells, terminals};
-use crate::contents::{Cells, PartTerminal, TerminalType};
+use crate::contents::{Cells, PartTerminal};
 use crate::findings::{Findings, Place, Weight};
+use crate::lists::{self, Listed, Listing, each_list};
 use crate::rules::{clip, is_key};
 use crate::source::{self, Entry, Folder, HEADER, MAX_ALL, MAX_CSV, Opened, What, is_kept_at};
 use crate::table::{MAX_ROWS, Record};
@@ -48,8 +49,9 @@ pub(super) fn terminals_text(rows: &[&Cells]) -> String {
     text::table(rows, rank::<PartTerminal>)
 }
 
-pub(super) fn types_text(rows: &[&Cells]) -> String {
-    text::table(rows, rank::<TerminalType>)
+/// The text of the list with `rows`.
+pub(super) fn rows_text<T: Listing>(rows: &[&Cells]) -> String {
+    text::table(rows, rank::<T>)
 }
 
 /// `defaults.toml` with `values`.
@@ -156,7 +158,7 @@ impl<'f> Folded<'f> {
         let listed = self.keys(LIST, "list");
         let mut again: Option<LibraryFile> = None;
         let mut opened = 0;
-        let (mut types, mut parts) = (Vec::new(), Parts::default());
+        let (mut lists, mut parts) = (BTreeMap::new(), Parts::default());
         let before = self.library.count.unpacked.load(Ordering::Relaxed);
         for key in &listed {
             let library = again.as_ref().unwrap_or(self.library);
@@ -171,7 +173,7 @@ impl<'f> Folded<'f> {
                 again = self.library.again().ok();
             }
             let put = match read {
-                Ok(Some(says)) => self.thing(key, says, &mut types, &mut parts),
+                Ok(Some(says)) => self.thing(key, says, &mut lists, &mut parts),
                 Ok(None) => Err(LibraryError::Damaged("it is listed, and is not there".into())),
                 Err(e) => Err(e),
             };
@@ -184,15 +186,19 @@ impl<'f> Folded<'f> {
                 self.left_out(&key, "it is damaged: it is there, and is not listed");
             }
         }
-        if !types.is_empty() {
-            let rows: Vec<&Cells> = types.iter().collect();
-            self.files.insert("terminal_types.csv".into(), Text::Whole(types_text(&rows)));
+        for list in Listed::ALL {
+            let Some(rows) = lists.get_mut(list.word()).filter(|r| !r.is_empty()) else { continue };
+            let text = each_list!(list, T => {
+                rows.sort_by_key(lists::place::<T>);
+                rows_text::<T>(&rows.iter().collect::<Vec<_>>())
+            });
+            self.files.insert(list.file().into(), Text::Whole(text));
         }
         parts.write(&mut self.files);
     }
 
     /// Puts what `key` says in its file.
-    fn thing(&mut self, key: &str, says: Table, types: &mut Vec<Cells>, parts: &mut Parts) -> Result<(), LibraryError> {
+    fn thing(&mut self, key: &str, says: Table, lists: &mut BTreeMap<&'static str, Vec<Cells>>, parts: &mut Parts) -> Result<(), LibraryError> {
         let odd = |why: &str| LibraryError::Damaged(why.to_string());
         let (kind, name) = Kind::of(key).ok_or_else(|| odd("nobody knows what it is"))?;
         let word = |k: &str| says.get(k).and_then(Value::as_str);
@@ -204,7 +210,7 @@ impl<'f> Folded<'f> {
                 }
                 self.files.insert(format!("symbols/{group}/{name}.toml"), Text::Whole(text::symbol(&says)));
             }
-            Kind::TerminalType => types.push(cells(&says, "")?),
+            Kind::Row(list) => lists.entry(list.word()).or_default().push(cells(&says, "")?),
             Kind::Part => {
                 let own = cells(&says, TERMINALS)?;
                 let of = terminals(&says, &own)?;

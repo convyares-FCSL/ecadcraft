@@ -41,7 +41,7 @@ pub(crate) fn pick(
     let listed = families::families();
     let typed = families::read(current).ok().filter(|f| matches!(f, ConnectorFamily::Custom(_)));
     let custom = typed.as_ref().map(|f| f.name());
-    let mut stored: Vec<String> = own.iter().map(|t| t.id.clone()).chain(listed.iter().map(|f| f.word.clone())).collect();
+    let mut stored: Vec<String> = own.iter().map(|t| t.id.clone()).chain(listed.iter().map(|f| f.row.key.clone())).collect();
     let mut shown: Vec<&str> = own.iter().map(|t| t.name.as_str()).chain(listed.iter().map(|f| crate::text::label(&f.name))).collect();
     if let Some(name) = custom {
         stored.push(current.to_string());

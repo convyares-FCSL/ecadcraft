@@ -77,3 +77,39 @@ fn a_wrong_value_and_a_wrong_terminal_type_are_named() {
         "{levels:?}"
     );
 }
+
+/// A figure of a style may be left open, as nobody has given it; a thickness is always there.
+#[test]
+fn a_figure_of_a_style_may_be_blank_and_a_length_may_not() {
+    assert_eq!(found("base/defaults.toml", "rated_at = 30", "rated_at = \"\""), Vec::<String>::new());
+    let weight = found("base/defaults.toml", "border_weight = 0.35", "border_weight = \"\"");
+    assert!(weight.iter().any(|f| f.contains("`fields.frame.border_weight` should be a number")), "{weight:?}");
+}
+
+/// A row of a list of the program that can't be what it says is named with its file, its row and its column.
+#[test]
+fn a_wrong_colour_family_and_supply_of_the_program_are_named() {
+    for (file, from, to, row, want) in [
+        ("base/conductor_colours.csv", "blue,Blue,", "mauve,Mauve,", "mauve", ", column 1: key: `mauve` is not a colour that is known. Write black,"),
+        (
+            "base/connector_families.csv",
+            "m8b,M8 B-coded,M8,5,",
+            "m8b,M8 B-coded,M8,,",
+            "m8b",
+            ": the connector family `m8b` has no pins. Fill in pins, or one_piece.",
+        ),
+        (
+            "iso/supplies.csv",
+            "3,400,230,50,,1,",
+            "3,230,400,50,,1,",
+            "three_phase_400",
+            ": A supply's line-to-neutral voltage is below its line-to-line voltage.",
+        ),
+        ("iso/supplies.csv", "3,400,230,50,,1,", "3,0,230,50,,1,", "three_phase_400", ": A supply's voltage is more than 0 and at most"),
+    ] {
+        let said = found(file, from, to);
+        let before = if row == "mauve" { "blue," } else { row };
+        let at = format!("{file}, row {}{want}", line(file, before));
+        assert!(said.iter().any(|f| f.starts_with(&at)), "{at}\n{said:#?}");
+    }
+}

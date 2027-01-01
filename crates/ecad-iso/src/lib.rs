@@ -4,8 +4,9 @@
 //! # Semantics
 //! - The files are made by the Build of `ecad-library` and opened by its [`LibraryFile`], over bytes that are part of the program. Nothing
 //!   here knows how a library is written or stored.
-//! - Both files are opened when something of one is first wanted. The symbols and the terminal types are each listed once and the list is kept
-//!   ([`symbols`], [`terminal_types`]), the default values are read once, all together ([`values`]), and a symbol is read alone ([`symbol`]).
+//! - Both files are opened when something of one is first wanted. The symbols and each list, such as [`terminal_types`] or [`supplies`], are
+//!   read once and kept, the default values are read once, all together ([`values`]), and a symbol is read alone ([`symbol`]).
+//! - A list has the rows of ISO first, then those of the base.
 //! - A file that does not read gives an error, or an empty list. A test reads all of it, so a built program does not meet that.
 //!
 //! Excluded: what a symbol is in a project, its identity and keeping it once it is read, and what a default value may be (`ecad-electrical`).
@@ -14,6 +15,8 @@ use std::sync::OnceLock;
 
 use ecad_library::contents::{About, Symbol, TerminalType};
 use ecad_library::file::{LibraryError, LibraryFile};
+use ecad_library::findings::Findings;
+use ecad_library::lists::{ChannelPoints, ConnectorFamily, ListedSize, ListedSupply, Scheme};
 
 /// The library files, the nearest layer first.
 static BYTES: [&[u8]; 2] = [include_bytes!(concat!(env!("OUT_DIR"), "/iso.ecadlib")), include_bytes!(concat!(env!("OUT_DIR"), "/base.ecadlib"))];
@@ -42,14 +45,38 @@ pub fn symbols() -> &'static [About] {
     LIST.get_or_init(|| library().and_then(LibraryFile::symbols).map(|(list, _)| list).unwrap_or_default())
 }
 
-/// The types of terminal, in the order a list shows them. They are read once. What does not read is not in it.
-pub fn terminal_types() -> &'static [TerminalType] {
-    static LIST: OnceLock<Vec<TerminalType>> = OnceLock::new();
-    LIST.get_or_init(|| {
-        let mut list = library().and_then(LibraryFile::terminal_types).map(|(list, _)| list).unwrap_or_default();
-        list.sort_by_key(|t| (t.order.is_none(), t.order));
-        list
-    })
+/// The rows that `read` gives of each library.
+fn rows<T>(read: impl Fn(&LibraryFile) -> Result<(Vec<T>, Findings), LibraryError>) -> Vec<T> {
+    libraries().unwrap_or_default().iter().flat_map(|l| read(l).map(|(rows, _)| rows).unwrap_or_default()).collect()
+}
+
+macro_rules! lists {
+    ($($(#[$doc:meta])* $name:ident: $row:ty,)*) => {
+        $(
+            $(#[$doc])*
+            ///
+            /// They are read once, and come in the order a list shows them. What does not read is not in it.
+            pub fn $name() -> &'static [$row] {
+                static LIST: OnceLock<Vec<$row>> = OnceLock::new();
+                LIST.get_or_init(|| rows(LibraryFile::$name))
+            }
+        )*
+    };
+}
+
+lists! {
+    /// The types of terminal.
+    terminal_types: TerminalType,
+    /// The families of connectors.
+    connector_families: ConnectorFamily,
+    /// The supplies that are offered.
+    supplies: ListedSupply,
+    /// The colour schemes of cores.
+    core_schemes: Scheme,
+    /// The wire sizes that are offered.
+    wire_sizes: ListedSize,
+    /// The points of a PLC channel, by how it is wired.
+    channel_points: ChannelPoints,
 }
 
 /// The default values: of each library the name of its file and its text, the nearest layer first. They are read once. What does not read

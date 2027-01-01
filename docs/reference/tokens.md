@@ -526,7 +526,7 @@ Text sizes and weights come from the project's text styles.
 
 ## Wire codes
 
-`ecad.wire_colour.<code>`, IEC 60757 codes, paper and dark (`ecad_electrical::cables::words::CODE_COLOURS`):
+`ecad.wire_colour.<code>`, IEC 60757 codes, paper and dark (`library/base/conductor_colours.csv`, `ConductorColour::drawn`):
 
 | Code | Paper | Dark |
 | --- | --- | --- |

@@ -362,9 +362,11 @@ const READ_BY: &[(&str, &str)] = &[
     // The libraries in the program.
     ("library/iso/", "ecad-iso"),
     ("library/base/", "ecad-iso"),
-    // The few default values that the model computes with.
+    // The few default values and the two lists that the model computes with.
     ("library/iso/defaults.toml", "ecad-model"),
     ("library/base/defaults.toml", "ecad-model"),
+    ("library/iso/potentials.csv", "ecad-model"),
+    ("library/base/conductor_colours.csv", "ecad-model"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.

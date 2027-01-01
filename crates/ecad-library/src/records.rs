@@ -31,11 +31,11 @@ fn typed<T, E: Display>(text: &str, read: Result<T, E>) -> Result<Option<T>, Wro
 }
 
 /// `read`, or that `text` is not what `example` is.
-fn one_of<T>(text: &str, read: Option<T>, example: &str) -> Result<Option<T>, Wrong> {
+pub(crate) fn one_of<T>(text: &str, read: Option<T>, example: &str) -> Result<Option<T>, Wrong> {
     if read.is_none() { Wrong::new(format!("`{}` can't be read", clip(text)), format!("Write {example}")) } else { Ok(read) }
 }
 
-fn key(text: &str) -> Result<String, Wrong> {
+pub(crate) fn key(text: &str) -> Result<String, Wrong> {
     if is_key(text) { Ok(text.to_string()) } else { Wrong::new(format!("`{}` is not a key", clip(text)), format!("Write another: {KEY_WORDS}")) }
 }
 
@@ -43,12 +43,12 @@ fn keys(text: &str) -> Result<Vec<String>, Wrong> {
     text.split(',').map(|k| key(k.trim())).collect()
 }
 
-fn link(text: &str) -> Result<Option<Link>, Wrong> {
+pub(crate) fn link(text: &str) -> Result<Option<Link>, Wrong> {
     one_of(text, Link::read(text), "the key of a symbol, or the word of a library, a colon and the key")
 }
 
 /// A value that is no figure. A column hands on what [`Record::column`] says of it, so another kind does not come here.
-fn words(value: Value<'_>) -> &str {
+pub(crate) fn words(value: Value<'_>) -> &str {
     match value {
         Value::Words(t) | Value::Rating { text: t, .. } => t,
         Value::Figure { .. } => "",

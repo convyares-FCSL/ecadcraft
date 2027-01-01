@@ -5,7 +5,8 @@ use ecad_model::registry::Entry;
 use ecad_model::registry::data::{DataSet, Values};
 
 use crate::defaults::{
-    bom, connectors, continuations, pages, panel, plc, power, print, rating, settings, strip_pages, styles, symbols, terminal_blocks, text, wires,
+    bom, connectors, continuations, pages, panel, plc, power, print, rating, settings, strip_pages, styles, symbols, terminal_blocks, text, unlisted,
+    wires,
 };
 
 /// The default values of the libraries in the program: ISO, then the base it stands on. Every set of entries reads these.
@@ -38,6 +39,6 @@ pub static LISTS: &[&[&Entry]] = &[
     panel::ENTRIES,
 ];
 
-/// The electrical rules' data set: the values of the entries of [`LISTS`] and of the style catalogues. The sheet of a project is not listed:
-/// it is set as a sheet, not as one value.
-pub static DATA: DataSet = DataSet::new(&VALUES, LISTS, &[&settings::SHEET], crate::styles::CATALOGUES).with_later(&OF_THINGS);
+/// The electrical rules' data set: the values of the entries of [`LISTS`] and of the style catalogues. Those of
+/// [`unlisted`] are in no list.
+pub static DATA: DataSet = DataSet::new(&VALUES, LISTS, unlisted::ENTRIES, crate::styles::CATALOGUES).with_later(&OF_THINGS);

@@ -21,6 +21,7 @@ use crate::ISO;
 use crate::contents::{Contents, From, Header, Link, Number, Other, Placed, Symbol, TerminalType};
 use crate::file::LibraryFile;
 use crate::findings::{Findings, Place, Weight};
+use crate::lists::{Listed, Listing, each_list};
 use crate::rules::clip;
 use crate::source::Opened;
 use crate::text;
@@ -53,7 +54,7 @@ pub fn check(libraries: &mut [Opened], with: &With) {
         }
     }
     same_id(libraries, with);
-    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: with.built_in, read: RefCell::default(), types: OnceCell::new() };
+    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: with.built_in, read: RefCell::default(), listed: OnceCell::new() };
     let layers: Vec<Vec<At>> = libraries.iter_mut().enumerate().map(|(i, l)| layers(&open, i, &mut l.findings)).collect();
     for (own, (library, layers)) in libraries.iter_mut().zip(&layers).enumerate().filter(|(_, (l, _))| !l.findings.refused()) {
         never_count(library, &open);
@@ -103,7 +104,10 @@ fn alone(c: &mut Contents, findings: &mut Findings) {
     });
     twice(&mut c.symbols, findings, |s| Some(s.is.about.key.clone()), |s| format!("the symbol `{}`", s.about.key));
     twice(&mut c.symbols, findings, |s| Some(s.is.about.number), |s| format!("the number {:#x}", s.about.number));
-    twice(&mut c.terminal_types, findings, |t| Some(t.is.key.clone()), |t| format!("the terminal type `{}`", t.key));
+    for list in Listed::ALL {
+        let named = |key: &str| format!("the {} `{}`", list.called(), clip(key));
+        each_list!(list, T => twice(T::of_mut(c), findings, |t| Some(t.is.key().to_string()), |t| named(t.key())));
+    }
     let code = |t: &Placed<TerminalType>| Some(t.is.code.to_lowercase()).filter(|c| !c.is_empty());
     twice(&mut c.terminal_types, findings, code, |t| format!("the code `{}`", t.code));
     c.terminal_types.retain(|t| {
@@ -246,8 +250,15 @@ struct Known {
     stands_on: Option<LibraryId>,
     uses: BTreeMap<String, LibraryId>,
     symbols: HashMap<String, Points>,
-    terminal_types: HashSet<String>,
+    /// The rows of its lists, as `supply/dc_24`.
+    listed: HashSet<String>,
     values: HashSet<String>,
+}
+
+/// The keys of the rows of every list.
+fn listed(c: &Contents) -> HashSet<String> {
+    let of = |list: Listed| each_list!(list, T => T::of(c).iter().map(|t| format!("{}/{}", list.word(), t.is.key())).collect::<Vec<_>>());
+    Listed::ALL.into_iter().flat_map(of).collect()
 }
 
 impl Known {
@@ -259,7 +270,7 @@ impl Known {
             stands_on: header.and_then(|h| h.stands_on),
             uses: header.map(|h| h.uses.clone()).unwrap_or_default(),
             symbols: l.contents.symbols.iter().map(|s| (s.is.about.key.clone(), points(&s.is.definition))).collect(),
-            terminal_types: l.contents.terminal_types.iter().map(|t| t.is.key.clone()).collect(),
+            listed: listed(&l.contents),
             values: l.contents.defaults.iter().map(|d| d.is.key.clone()).collect(),
         }
     }
@@ -278,8 +289,8 @@ struct Open {
     built_in: &'static [LibraryFile],
     /// The points of the built-in symbols that were asked for, by library and key, `None` for one that is not there: each is read once.
     read: RefCell<HashMap<(usize, String), Option<Points>>>,
-    /// The keys of the terminal types of each built-in library.
-    types: OnceCell<Vec<HashSet<String>>>,
+    /// The rows of the lists of each built-in library, as [`Known::listed`].
+    listed: OnceCell<Vec<HashSet<String>>>,
 }
 
 impl Open {
@@ -296,11 +307,12 @@ impl Open {
         }
     }
 
-    fn has_type(&self, at: At, key: &str) -> bool {
-        let keys = |b: &LibraryFile| b.terminal_types().map(|(all, _)| all.into_iter().map(|t| t.key).collect()).unwrap_or_default();
+    /// Whether the library `at` has the row `key` in a list, as [`Known::listed`].
+    fn has_row(&self, at: At, key: &str) -> bool {
+        let keys = |b: &LibraryFile| b.listed_keys().unwrap_or_default();
         match at {
-            At::Given(i) => self.given.get(i).is_some_and(|k| k.terminal_types.contains(key)),
-            At::BuiltIn(i) => self.types.get_or_init(|| self.built_in.iter().map(keys).collect()).get(i).is_some_and(|t| t.contains(key)),
+            At::Given(i) => self.given.get(i).is_some_and(|k| k.listed.contains(key)),
+            At::BuiltIn(i) => self.listed.get_or_init(|| self.built_in.iter().map(keys).collect()).get(i).is_some_and(|t| t.contains(key)),
         }
     }
 
@@ -424,15 +436,17 @@ fn over_the_lower(library: &mut Opened, open: &Open, layers: &[At]) {
         }
         true
     });
-    contents.terminal_types.retain(|t| {
-        let is: &TerminalType = &t.is;
-        let clash = is.replaces.is_none() && layers.iter().any(|l| open.has_type(*l, &is.key));
-        if clash {
-            let what = format!("a library below has the terminal type `{}`, which stays in use", is.key);
-            says(findings, Weight::LeftOut, t.at(), what, REPLACE);
-        }
-        !clash
-    });
+    for list in Listed::ALL {
+        let there = |key: &str| layers.iter().any(|l| open.has_row(*l, &format!("{}/{key}", list.word())));
+        each_list!(list, T => T::of_mut(contents).retain(|t| {
+            let clash = t.is.replaces().is_none() && there(t.is.key());
+            if clash {
+                let what = format!("a library below has the {} `{}`, which stays in use", list.called(), clip(t.is.key()));
+                says(findings, Weight::LeftOut, t.at(), what, REPLACE);
+            }
+            !clash
+        }));
+    }
 }
 
 /// What a link leads to.
@@ -458,8 +472,9 @@ fn links(library: &mut Opened, open: &Open, own: usize, layers: &[At]) {
     let mut found: HashMap<&Link, Found> = HashMap::new();
     let mut lost: BTreeMap<&Link, (usize, (&Arc<str>, Place))> = BTreeMap::new();
     let of_types = c.terminal_types.iter().flat_map(|t| t.is.symbol.iter().map(|l| (l, t.at())));
+    let of_families = c.connector_families.iter().flat_map(|f| f.is.one_piece.iter().map(|l| (l, f.at())));
     let of_parts = c.parts.iter().flat_map(|p| p.is.symbols.iter().map(|l| (l, p.at())));
-    for (link, place) in of_types.chain(of_parts) {
+    for (link, place) in of_types.chain(of_families).chain(of_parts) {
         if matches!(found.entry(link).or_insert_with(|| open.follow(own, layers, link)), Found::No | Found::NoWord) {
             lost.entry(link).or_insert((0, place)).0 += 1;
         }

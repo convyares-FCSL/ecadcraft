@@ -1,5 +1,5 @@
 //! The project's incoming supply: what the mains potentials of the potentials table are fed with, picked from the
-//! usual ones (`defaults/supplies.toml`) or typed.
+//! usual ones (`library/iso/supplies.csv`) or typed.
 //!
 //! # Semantics
 //! - It is the default `wiring.incoming_supply` ([`INCOMING_SUPPLY`]): the project's own, else its standard's, else none.
@@ -7,7 +7,7 @@
 //! - A row follows it when the row says so (`PotentialDef::follows_incoming`), never because the voltages are the same:
 //!   a voltage typed in a row is the row's own.
 //! - Whenever an edit changes it, the rows that follow it change in the same transaction ([`follow`]), and the mains
-//!   potentials ([`MAINS`]) with no supply start following it. A row with a supply of its own keeps it. With none chosen
+//!   potentials ([`mains`]) with no supply start following it. A row with a supply of its own keeps it. With none chosen
 //!   any more, the rows that follow it have none, and follow the next one chosen.
 //! - What it is **protected at** is a default of its own ([`INCOMING_PROTECTED_AT`]), blank until typed: the rating of the
 //!   protective device ahead of it, which is on no page. Wires and cables from it, up to the first protective device drawn,
@@ -35,8 +35,10 @@ use crate::error::CmdError;
 pub use crate::wires::supplies::{NONE, UsualSupply, for_a_trial, usual};
 pub(crate) use crate::wires::supplies::{read, read_amps, stored, stored_amps};
 
-/// The names the lines and neutral of an incoming supply have (IEC 60445).
-const MAINS: &[&str] = &["L", "L1", "L2", "L3", "N"];
+/// Whether `name` is one that a line or the neutral of an incoming supply has: the names ISO's table of potentials gives those kinds.
+fn mains(name: &str) -> bool {
+    matches!(ecad_model::connectivity::potential_names::listed(name), Some(PotentialKind::Phase | PotentialKind::Neutral))
+}
 
 /// The project's incoming supply, and the level that says so.
 pub(crate) fn chosen(doc: &Document) -> (Option<Supply>, Source) {
@@ -53,7 +55,7 @@ pub(crate) fn protected_at(doc: &Document) -> (Option<Amps>, Source) {
 /// Whether `p` is fed by the incoming supply: it follows it, or would start to once one is chosen, as a row of a mains name
 /// or a PEN with no supply does. An earth never is.
 fn on_incoming(p: &PotentialDef) -> bool {
-    let mains = MAINS.iter().any(|m| m.eq_ignore_ascii_case(p.name.as_str()));
+    let mains = mains(p.name.as_str());
     p.kind != Some(PotentialKind::Earth) && (p.follows_incoming || (p.supply.is_none() && (mains || p.kind == Some(PotentialKind::Pen))))
 }
 

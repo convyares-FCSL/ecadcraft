@@ -16,6 +16,7 @@ use ecad_model::objects::parts::PartLine;
 use ecad_model::{Definition, DeviceType, Language, LibraryId, SymbolFamily};
 
 use crate::findings::Place;
+use crate::lists::{ChannelPoints, Colour, ConnectorFamily, ListedSize, ListedSupply, Potential, Scheme};
 use crate::rules::{self, Joins, STANDARD};
 use crate::units::Unit;
 
@@ -351,6 +352,13 @@ pub struct Contents {
     pub defaults: Vec<Placed<DefaultValue>>,
     pub symbols: Vec<Placed<Symbol>>,
     pub terminal_types: Vec<Placed<TerminalType>>,
+    pub connector_families: Vec<Placed<ConnectorFamily>>,
+    pub supplies: Vec<Placed<ListedSupply>>,
+    pub potentials: Vec<Placed<Potential>>,
+    pub conductor_colours: Vec<Placed<Colour>>,
+    pub core_schemes: Vec<Placed<Scheme>>,
+    pub wire_sizes: Vec<Placed<ListedSize>>,
+    pub channel_points: Vec<Placed<ChannelPoints>>,
     pub parts: Vec<Placed<Part>>,
     pub part_terminals: Vec<Placed<PartTerminal>>,
     /// The rows of the tables among [`Contents::kept`].

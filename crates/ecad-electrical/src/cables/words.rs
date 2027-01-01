@@ -7,6 +7,8 @@ use ecad_model::geometry::colour::ConductorColour;
 use ecad_model::objects::wire::Colours;
 use ecad_model::{Document, PageId, Pt, WireId};
 
+use crate::defaults::unlisted;
+
 pub use crate::cables::cores::MAX_CORE_CHARS;
 
 pub use crate::cables::cores::core_colour;
@@ -14,45 +16,14 @@ pub(crate) use crate::cables::cores::read_code;
 pub use crate::phrases::shorten;
 pub use crate::wires::WIRE_WEIGHT;
 
-/// `ecad.wire_colour.*`: the colour each conductor colour draws in, on the
-/// paper and the dark sheet, in [`ConductorColour::ALL`]'s order (so a colour's index is
-/// `colour as usize`). Black draws in ink, so it shows on both sheets; white draws as a warm grey
-/// on paper. A colour's words come from [`ConductorColour::forms`], never from here.
-pub const CODE_COLOURS: [(ConductorColour, ecad_model::palette::Color, ecad_model::palette::Color); 14] = {
-    use ConductorColour as K;
-    use ecad_model::palette::Color as C;
-    [
-        (K::Black, ecad_model::palette::sheet::PAPER.ink, ecad_model::palette::sheet::DARK.ink),
-        (K::Brown, C::hex(0x8A4B1F), C::hex(0xC9895A)),
-        (K::Red, C::hex(0xC62828), C::hex(0xFF7A70)),
-        (K::Orange, C::hex(0xD96800), C::hex(0xFFA34D)),
-        (K::Yellow, C::hex(0xE3B800), C::hex(0xF2D34B)),
-        (K::Green, C::hex(0x2F8F3A), C::hex(0x6FD67A)),
-        (K::Blue, C::hex(0x23408F), C::hex(0x8FB0FF)),
-        (K::Violet, C::hex(0x7B3FA0), C::hex(0xC392F0)),
-        (K::Grey, C::hex(0x7C8591), C::hex(0xA3ABB6)),
-        (K::White, C::hex(0xB9B4A6), C::hex(0xF2F3F5)),
-        (K::Pink, C::hex(0xD9528F), C::hex(0xFF9CC8)),
-        (K::Gold, C::hex(0xA8851C), C::hex(0xE3C463)),
-        (K::Turquoise, C::hex(0x14948F), C::hex(0x54D3CC)),
-        (K::Silver, C::hex(0x98A0A8), C::hex(0xC9CED4)),
-    ]
-};
-
-/// The colours most wires and cores have, a click each: eight alone, and green/yellow.
-const USUAL: [&[ConductorColour]; 9] = {
-    use ConductorColour as C;
-    [&[C::Black], &[C::Brown], &[C::Grey], &[C::Blue], &[C::Red], &[C::Orange], &[C::White], &[C::Violet], &[C::Green, C::Yellow]]
-};
-
-/// The colours offered first for a wire or a core.
+/// The colours offered first for a wire or a core: the ones most have.
 pub fn usual_colours() -> Vec<Colours> {
-    USUAL.iter().filter_map(|c| Colours::new(c.to_vec())).collect()
+    unlisted::text(&unlisted::USUAL_COLOURS).split(',').filter_map(Colours::parse).collect()
 }
 
 /// The colours of a colour code: one colour (`BU`, `BLU`, `blue`), or two, the first solid and
 /// the second laid over it as dashes (`GNYE`, `GN/YE`, `GRN/YEL`, `RDBU`, `YEBN`), as indexes into
-/// [`CODE_COLOURS`]. Read by [`Colours::parse`], the one reader of colour words. `None` for a code
+/// [`ConductorColour::ALL`]. Read by [`Colours::parse`], the one reader of colour words. `None` for a code
 /// the app does not know (it draws in ink and raises an information check), for an empty one and
 /// for three colours.
 ///
@@ -76,25 +47,24 @@ pub fn wire_colours(colours: &Colours, sheet: &ecad_model::palette::Sheet) -> Op
     ecad_model::palette::wire::WireColors::of(colours.list().iter().map(|c| drawn(*c, sheet)))
 }
 
-/// The colour `c` is drawn in on `sheet`.
+/// `ecad.wire_colour.*`: the colour `c` is drawn in on `sheet`, its shade for the dark sheet ([`ecad_model::palette::Sheet::dark`]) or for the
+/// paper.
 pub fn drawn(c: ConductorColour, sheet: &ecad_model::palette::Sheet) -> ecad_model::palette::Color {
-    code_drawn(c as usize, sheet).unwrap_or(sheet.ink)
+    c.drawn(sheet.dark)
 }
 
-/// The colour the conductor colour at `index` in [`CODE_COLOURS`] is drawn in on `sheet`: its
-/// on-dark shade on the dark sheet ([`ecad_model::palette::Sheet::dark`]), its paper shade
-/// otherwise. `None` past the table.
+/// [`drawn`] for the conductor colour at `index` in [`ConductorColour::ALL`]; `None` past the last.
 ///
 /// # Example
 /// ```
-/// use ecad_electrical::cables::words::{code_drawn, CODE_COLOURS};
-/// use ecad_model::palette::sheet::{DARK, PAPER};
-/// assert_eq!(code_drawn(1, &PAPER), Some(CODE_COLOURS[1].1));
-/// assert_eq!(code_drawn(1, &DARK), Some(CODE_COLOURS[1].2));
+/// use ecad_electrical::cables::words::{code_drawn, drawn};
+/// use ecad_model::geometry::colour::ConductorColour;
+/// use ecad_model::palette::sheet::DARK;
+/// assert_eq!(code_drawn(1, &DARK), Some(drawn(ConductorColour::Brown, &DARK)));
 /// assert_eq!(code_drawn(99, &DARK), None);
 /// ```
 pub fn code_drawn(index: usize, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::Color> {
-    CODE_COLOURS.get(index).map(|(_, paper, on_dark)| if sheet.dark { *on_dark } else { *paper })
+    ConductorColour::ALL.get(index).map(|c| drawn(*c, sheet))
 }
 
 /// The colour code a conductor's route is drawn in: its wire

@@ -26,6 +26,7 @@ pub(crate) mod styles;
 pub mod symbols;
 pub(crate) mod terminal_blocks;
 pub mod text;
+pub(crate) mod unlisted;
 pub mod wires;
 
 /// The electrical rules' entry with this key (the whole registry's is

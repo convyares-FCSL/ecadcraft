@@ -3,17 +3,96 @@
 //! # Semantics
 //! - It fills in a potential when it is made ([`said_by`]) and is never asked again: what is stored is what counts, and a
 //!   person changes it freely.
-//! - `L`, `L1`, `L2` and `L3` are phases, `N` a neutral, `PE` and `FE` earths, `PEN` a PEN (IEC 60445).
+//! - A name that ISO's table of potentials gives a kind (`library/iso/potentials.csv`) is of that kind: `L1` a phase, `N` a neutral, `PE`
+//!   an earth, `PEN` a PEN (IEC 60445). [`listed`] says it, in upper or lower case.
 //! - A voltage (`24V`, `+24`, `-10V`, `24V DC`, `24V1`) is DC + of that voltage, DC − with a minus, and 0 V is DC 0 V. One
 //!   with no sign and no `DC` above 60 V (`230V`) is a phase of a voltage not known, as it is AC more often than not, and so
 //!   is one that says `AC`.
 //! - Any other name says nothing.
 //!
-//! This module reads names; it holds nothing.
+//! The same table says which potentials a new project has, and how each is numbered and wired ([`PotentialRow`]). What a cell of it may be
+//! is said here, for the reader of libraries too.
+
+use std::sync::OnceLock;
 
 use super::supply::Supply;
-use super::wiring::PotentialKind;
-use crate::geometry::units::Volts;
+use super::wiring::{NumberPrefix, PotentialKind, PotentialName};
+use crate::StyleRef;
+use crate::geometry::units::{Mm, Volts};
+use crate::naming::csv::WrongCell;
+use crate::naming::words::{Word, flag};
+use crate::objects::styles::wire::LineColour;
+use crate::objects::wire::{Colours, WireSize};
+
+/// ISO's table of potentials.
+pub const POTENTIALS: &str = include_str!("../../../../library/iso/potentials.csv");
+
+/// A row of the table of potentials: a name, and what a potential of that name is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PotentialRow {
+    /// `None` until it was read.
+    pub name: Option<PotentialName>,
+    /// `None`: what the name says by itself, such as a voltage.
+    pub kind: Option<PotentialKind>,
+    /// Its place in the table of a new project; `None` for a name that is only known.
+    pub order: Option<u16>,
+    pub prefix: Option<NumberPrefix>,
+    pub numbered: bool,
+    pub wire_type: Option<StyleRef>,
+    pub colours: Option<Colours>,
+    pub smallest_size: Option<WireSize>,
+    pub line_colour: Option<LineColour>,
+    pub line_weight: Option<Mm>,
+}
+
+impl PotentialRow {
+    /// Takes in the cell `text` of column `word`, a weight in mm.
+    ///
+    /// # Errors
+    /// It is not what the column has: what that is.
+    pub fn set(&mut self, word: &str, text: &str) -> Result<(), WrongCell> {
+        fn read<T>(got: Option<T>, what: &str) -> Result<Option<T>, WrongCell> {
+            got.map(Some).ok_or_else(|| what.into())
+        }
+        match word {
+            "name" => self.name = Some(text.parse().map_err(|e| WrongCell(format!("the name of a potential: {e}")))?),
+            "kind" => self.kind = read(PotentialKind::parse(text), &format!("one of {}", PotentialKind::WORDS.join(", ")))?,
+            "order" => self.order = read(text.parse().ok(), "a whole number")?,
+            "prefix" => self.prefix = Some(text.parse().map_err(|e| WrongCell(format!("what its wire numbers start with: {e}")))?),
+            "numbered" => self.numbered = flag(text).ok_or("yes or no")?,
+            "wire_type" => self.wire_type = read(StyleRef::builtin(text), "the key of a wire type")?,
+            "colours" => self.colours = read(Colours::parse(text), "the code of a colour, or up to three with / between (GN/YE)")?,
+            "smallest_size" => self.smallest_size = read(WireSize::parse(text), "a wire size (2.5, 14 AWG)")?,
+            "line_colour" => self.line_colour = read(LineColour::parse(text), "wire, ink or the code of a colour")?,
+            "line_weight" => {
+                let weight = text.parse().ok().filter(|w| (0.13..=2.11).contains(w)).map(Mm);
+                self.line_weight = read(weight, "a line weight, 0.13 to 2.11 mm")?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The rows of ISO's table, read once. A cell that does not read is left out (not reachable in a tested build).
+pub fn table() -> &'static [PotentialRow] {
+    static ROWS: OnceLock<Vec<PotentialRow>> = OnceLock::new();
+    ROWS.get_or_init(|| {
+        let read = |cells: Vec<(String, String)>| {
+            let mut row = PotentialRow::default();
+            for (word, cell) in &cells {
+                let _ = row.set(word, cell);
+            }
+            row
+        };
+        crate::naming::csv::own_table(POTENTIALS).into_iter().map(read).collect()
+    })
+}
+
+/// The kind the table gives the potential named `name`; `None` for a name it does not have, and for one that says its voltage.
+pub fn listed(name: &str) -> Option<PotentialKind> {
+    table().iter().find(|r| r.name.as_ref().is_some_and(|n| n.as_str().eq_ignore_ascii_case(name))).and_then(|r| r.kind)
+}
 
 /// The highest voltage a name with no sign and no `DC` is taken as DC, in volts: extra-low voltage.
 const DC_BY_ITSELF: f64 = 60.0;
@@ -39,12 +118,8 @@ pub struct Said {
 pub fn said_by(name: &str) -> Said {
     let name = name.trim().to_uppercase().replace('\u{2212}', "-").replace(',', ".");
     let kind = |k| Said { kind: Some(k), ..Said::default() };
-    match name.as_str() {
-        "L" | "L1" | "L2" | "L3" => return kind(PotentialKind::Phase),
-        "N" => return kind(PotentialKind::Neutral),
-        "PE" | "FE" => return kind(PotentialKind::Earth),
-        "PEN" => return kind(PotentialKind::Pen),
-        _ => {}
+    if let Some(k) = listed(&name) {
+        return kind(k);
     }
     let Some((volts, dc)) = voltage(&name) else { return Said::default() };
     if volts == 0.0 {

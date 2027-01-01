@@ -19,6 +19,7 @@ use ecad_model::{
 };
 
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
+use crate::defaults::unlisted;
 use crate::devices;
 use crate::error::CmdError;
 
@@ -96,12 +97,12 @@ pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSetti
 /// Set (with `None` remove) the project's busbar prefix in `s`: the built-in one, or text that is not a prefix, is
 /// stored as none.
 pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
-    s.busbar_prefix = prefix.filter(|p| *p != devices::tags::BUSBAR_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
+    s.busbar_prefix = prefix.filter(|p| *p != unlisted::text(&unlisted::BUSBAR_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 /// Set (with `None` remove) the project's cable prefix in `s`, as [`set_busbar_prefix`] does the busbar's.
 pub(crate) fn set_cable_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
-    s.cable_prefix = prefix.filter(|p| *p != devices::tags::CABLE_PREFIX).and_then(ecad_model::naming::prefix::TagPrefix::stored);
+    s.cable_prefix = prefix.filter(|p| *p != unlisted::text(&unlisted::CABLE_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 // ---------------------------------------------------------------- ecaddelete

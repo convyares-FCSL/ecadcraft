@@ -4,7 +4,7 @@
 use ecad_electrical::cables::words::{drawn, usual_colours};
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::connectors::FamilyRules;
-use ecad_electrical::connectors::families::{families, read};
+use ecad_electrical::connectors::families::{families, read, stored};
 use ecad_electrical::devices::tags::{busbar_prefix, cable_prefix};
 use ecad_electrical::plc::points::Wiring;
 use ecad_electrical::styles::cable::scheme_colours;
@@ -30,8 +30,8 @@ fn joined<T: ToString>(all: impl IntoIterator<Item = T>) -> String {
 fn now() -> Vec<String> {
     let mut out = Vec::new();
     for f in families() {
-        let of = f.stored();
-        out.push(format!("family {} | {:?} | {} | pins {:?} | one piece {:?}", f.word, f.name, f.group, of.sizes(), of.bulkhead()));
+        let of = stored(f);
+        out.push(format!("family {} | {:?} | {} | pins {:?} | one piece {:?}", f.row.key, f.name, f.group, of.sizes(), of.bulkhead()));
         out.extend((0..PINS).filter_map(|n| of.usual_names(n).map(|names| format!("  {n} pins {}", joined(names)))));
         for (side, called) in [(Side::Socket, "socket"), (Side::Plug, "plug")] {
             let says = |n| Sentence::english(&of.description(side, n));
@@ -50,7 +50,7 @@ fn now() -> Vec<String> {
     for s in <CoreScheme as Word>::ALL {
         for earth in [true, false] {
             for n in (0..8).chain([35, 36, 37, 38, 60, 61, 62, MAX_CORES]) {
-                let cores = scheme_colours(*s, n, earth).map(|all| joined::<Colours>(all));
+                let cores = scheme_colours(*s, n, earth).map(joined::<Colours>);
                 out.push(format!("scheme {} {n}{} {}", s.word(), if earth { "G" } else { "X" }, cores.as_deref().unwrap_or("none")));
             }
         }

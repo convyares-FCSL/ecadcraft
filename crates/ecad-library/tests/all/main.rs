@@ -2,6 +2,7 @@
 
 mod common;
 mod file;
+mod lists;
 mod source;
 mod tables;
 mod together;

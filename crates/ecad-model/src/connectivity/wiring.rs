@@ -40,6 +40,7 @@
 //! This module reads the document and returns ops; it changes nothing itself.
 
 use crate::connectivity::number_pattern::NumberPattern;
+use crate::connectivity::potential_names::PotentialRow;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -408,13 +409,16 @@ fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
     crate::naming::id::PotentialId(h)
 }
 
-fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDef {
+/// The potential of a new project that `row` of the table gives; `None` for a name that is only known.
+fn row(row: &PotentialRow) -> Option<PotentialDef> {
+    row.order?;
+    let name = row.name.clone()?;
     let said = super::potential_names::said_by(name.as_str());
-    PotentialDef {
+    Some(PotentialDef {
         id: named_id(name.as_str(), 0),
         name,
-        prefix: Some(prefix),
-        numbered,
+        prefix: row.prefix.clone(),
+        numbered: row.numbered,
         supply: said.supply,
         follows_incoming: said.kind == Some(PotentialKind::Pen),
         checked: true,
@@ -422,47 +426,28 @@ fn row(name: PotentialName, prefix: NumberPrefix, numbered: bool) -> PotentialDe
         kind: said.kind,
         fed_by: None,
         protected_at: None,
-        wire_type: None,
-        colours: None,
-        smallest_size: None,
-        look: LineLook::default(),
+        wire_type: row.wire_type.clone(),
+        colours: row.colours.clone(),
+        smallest_size: row.smallest_size,
+        look: LineLook { line_colour: row.line_colour, line_weight: row.line_weight, ..LineLook::default() },
         test_pulse: None,
         description: None,
-    }
+    })
 }
 
 /// The wire type the potentials of a new project name: the built-in one, with no figures.
 pub const PANEL_WIRE: &str = "panel";
 
-/// The default potentials table (IEC 60445 and 60204-1 practice), each with the kind and the voltage its name says, and the
-/// wire its nets take: the panel wire ([`PANEL_WIRE`]) in the usual colour and size, a mains line drawn thicker and in ink.
+/// The potentials of a new project: those of ISO's table that have a place there (`library/iso/potentials.csv`), each with the kind and the
+/// voltage its name says.
 pub fn default_potentials() -> Vec<PotentialDef> {
-    use crate::geometry::colour::ConductorColour::{Black, Blue, Brown, Green, Grey, Yellow};
-    use crate::geometry::units::{Mm, Mm2};
-    use crate::objects::styles::wire::LineColour;
-    use crate::objects::wire::WireSize;
-    let wired = |row: PotentialDef, colours: Vec<_>, mm2: f64, look: LineLook| PotentialDef {
-        wire_type: Some(crate::StyleRef::Builtin(PANEL_WIRE.into())),
-        colours: Colours::new(colours),
-        smallest_size: Some(WireSize::Mm2(Mm2(mm2))),
-        look,
-        ..row
+    static ROWS: std::sync::OnceLock<Vec<PotentialDef>> = std::sync::OnceLock::new();
+    let read = || {
+        let mut rows: Vec<&PotentialRow> = super::potential_names::table().iter().collect();
+        rows.sort_by_key(|r| r.order);
+        rows.into_iter().filter_map(row).collect()
     };
-    let mains = |row, colour| {
-        let look = LineLook { line_colour: Some(LineColour::Ink), line_weight: Some(Mm(0.35)), ..LineLook::default() };
-        wired(row, vec![colour], 2.5, look)
-    };
-    let fine = |row| wired(row, vec![Blue], 0.5, LineLook::default());
-    vec![
-        mains(row(crate::text!(PotentialName, "L"), crate::text!(NumberPrefix, "L-"), true), Brown),
-        mains(row(crate::text!(PotentialName, "L1"), crate::text!(NumberPrefix, "L1-"), true), Brown),
-        mains(row(crate::text!(PotentialName, "L2"), crate::text!(NumberPrefix, "L2-"), true), Black),
-        mains(row(crate::text!(PotentialName, "L3"), crate::text!(NumberPrefix, "L3-"), true), Grey),
-        mains(row(crate::text!(PotentialName, "N"), crate::text!(NumberPrefix, "N-"), true), Blue),
-        wired(row(crate::text!(PotentialName, "PE"), crate::text!(NumberPrefix, "PE"), false), vec![Green, Yellow], 2.5, LineLook::default()),
-        fine(row(crate::text!(PotentialName, "24V"), crate::text!(NumberPrefix, "24V-"), true)),
-        fine(row(crate::text!(PotentialName, "0V"), crate::text!(NumberPrefix, "0V-"), true)),
-    ]
+    ROWS.get_or_init(read).clone()
 }
 
 impl Default for WiringSettings {

@@ -46,7 +46,9 @@ It stands between `ecad-file` and `ecad-iso` and uses `ecad-model`, `ecad-store`
 - `src/read.rs`: one symbol's file read into a definition, with an error that names the file and the line.
 - `src/source.rs`: a source folder read: which file holds what, the limits, and `Folder`, which reaches the files.
 - `src/disk.rs`: `Disk`, a folder on the disk that nothing leads out of.
-- `src/table.rs`, `src/records.rs`: a CSV read into rows, and what its columns mean.
+- `src/table.rs`, `src/records.rs`: a CSV read into rows, and what the columns of parts and terminals mean.
+- `src/lists.rs`: the lists at the top of a library (terminal types, connector families, supplies and others), each read, checked, built and written out
+  by the same code: a new one is a type of row and one line in each table there.
 - `src/text.rs`: what a library says as text, in the program's own order.
 - `src/file/mod.rs`: the library file opened, and one thing or a list read. `src/file/build.rs` makes one, `src/file/out.rs` turns one into its
   source folder, and `src/file/show.rs` shows its rows to whoever looks into one.

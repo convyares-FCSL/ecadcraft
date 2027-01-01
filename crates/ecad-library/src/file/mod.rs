@@ -34,6 +34,7 @@ use toml::{Spanned, Table, Value};
 
 use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
+use crate::lists::{self, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Potential, Scheme};
 use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
 
@@ -84,7 +85,8 @@ impl From<FileError> for LibraryError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Symbol,
-    TerminalType,
+    /// A row of a list.
+    Row(Listed),
     Part,
     /// The terminals of a part that is not in the library.
     PartTerminals,
@@ -94,12 +96,12 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 6] = [Kind::Symbol, Kind::TerminalType, Kind::Part, Kind::PartTerminals, Kind::File, Kind::Picture];
+    const OTHERS: [Kind; 5] = [Kind::Symbol, Kind::Part, Kind::PartTerminals, Kind::File, Kind::Picture];
 
     fn word(self) -> &'static str {
         match self {
             Kind::Symbol => "symbol",
-            Kind::TerminalType => "terminal_type",
+            Kind::Row(list) => list.word(),
             Kind::Part => "part",
             Kind::PartTerminals => "part_terminals",
             Kind::File => "file",
@@ -114,7 +116,7 @@ impl Kind {
     /// The kind and the name of `key`.
     fn of(key: &str) -> Option<(Kind, &str)> {
         let (word, name) = key.split_once('/')?;
-        Kind::ALL.into_iter().find(|k| k.word() == word).map(|k| (k, name))
+        Kind::OTHERS.into_iter().chain(Listed::ALL.map(Kind::Row)).find(|k| k.word() == word).map(|k| (k, name))
     }
 }
 
@@ -368,25 +370,42 @@ impl LibraryFile {
         Ok(Some(read.is))
     }
 
-    /// Every type of terminal, by its key. A row that does not read is named in the findings.
-    ///
-    /// # Errors
-    /// The rows can't be read.
-    pub fn terminal_types(&self) -> Result<(Vec<TerminalType>, Findings), LibraryError> {
+    /// The rows of a list, in the order of the list. One that does not read is named in the findings.
+    fn list<T: Listing>(&self) -> Result<(Vec<T>, Findings), LibraryError> {
         let (mut out, mut findings) = (Vec::new(), Findings::default());
-        self.rows()?.text_rows_from(LIST, &Kind::TerminalType.key(""), &mut |key, row| {
+        self.rows()?.text_rows_from(LIST, &Kind::Row(T::IS).key(""), &mut |key, row| {
             self.count.add(false, row.len());
             let read = hashed(row).and_then(|(hash, row)| {
                 let says = unpacked(row)?;
                 if hash_of(key, &says)? != hash { Err(LibraryError::Damaged("it does not match its hash".into())) } else { cells(&says, "") }
             });
             match read {
-                Ok(own) => out.extend(table::rows(&key.into(), &out::types_text(&[&own]), &mut findings, &mut 0).into_iter().map(|t| t.is)),
+                Ok(own) => {
+                    let read = table::rows(&key.into(), &out::rows_text::<T>(&[&own]), &mut findings, &mut 0);
+                    out.extend(read.into_iter().map(|t| (lists::place::<T>(&own), t.is)));
+                }
                 Err(e) => out::left_out(&mut findings, key, &e.to_string()),
             }
             Ok(())
         })?;
-        Ok((out, findings))
+        out.sort_by_key(|(place, _)| *place);
+        Ok((out.into_iter().map(|(_, t)| t).collect(), findings))
+    }
+
+    /// The keys of everything in its lists, as `supply/dc_24`.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub(crate) fn listed_keys(&self) -> Result<HashSet<String>, LibraryError> {
+        let (rows, mut out) = (self.rows()?, HashSet::new());
+        for list in Listed::ALL {
+            rows.text_rows_from(LIST, &Kind::Row(list).key(""), &mut |key, row| {
+                self.count.add(false, row.len());
+                out.insert(key.to_string());
+                Ok(())
+            })?;
+        }
+        Ok(out)
     }
 
     /// The default values as the text of their file, `defaults.toml`; empty when it has none. A row that does not read is named in the
@@ -493,6 +512,43 @@ impl LibraryFile {
     pub fn write_out(&self, folder: &Path) -> Result<Findings, LibraryError> {
         out::write(self, folder)
     }
+}
+
+macro_rules! lists {
+    ($($(#[$doc:meta])* $name:ident: $row:ty,)*) => {
+        impl LibraryFile {
+            $(
+                $(#[$doc])*
+                ///
+                /// They come in the order of the list. A row that does not read is named in the findings.
+                ///
+                /// # Errors
+                /// The rows can't be read.
+                pub fn $name(&self) -> Result<(Vec<$row>, Findings), LibraryError> {
+                    self.list()
+                }
+            )*
+        }
+    };
+}
+
+lists! {
+    /// The types of terminal.
+    terminal_types: TerminalType,
+    /// The families of connectors.
+    connector_families: ConnectorFamily,
+    /// The supplies that are offered.
+    supplies: ListedSupply,
+    /// The names of potentials, and the potentials of a new project.
+    potentials: Potential,
+    /// The colours of conductors.
+    conductor_colours: Colour,
+    /// The colour schemes of cores.
+    core_schemes: Scheme,
+    /// The wire sizes that are offered.
+    wire_sizes: ListedSize,
+    /// The points of a PLC channel, by how it is wired.
+    channel_points: ChannelPoints,
 }
 
 /// The header `rows` have.

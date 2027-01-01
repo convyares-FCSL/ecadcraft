@@ -104,7 +104,6 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: Some(project_field),
     body,
-    typed: None,
     adjust: Some(wire_label_height),
     set: set_body,
     implicit,

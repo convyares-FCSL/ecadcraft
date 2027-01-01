@@ -82,10 +82,9 @@ project's choice resolves to it, every page; nothing rescans the project on an o
 ## Wire types
 
 A **wire type** is a library entry a wire refers to: the potential it is the default for, its size,
-colours and insulation, its BOM part and allowance, its datasheet rating and its drawn line. The
-built-in types (power L, L1–L3, neutral, protective earth, 230 V AC L and N, 24 V DC, 0 V DC, signal
-and analogue) are our own data in
-`ecad-electrical/defaults/wire_types.toml`.
+colours and insulation, its BOM part and allowance, its datasheet rating and its drawn line. The one
+built-in type is a panel wire with no figures. What a field is when no type says it stands in the
+base library (`[fields.wire]` of `library/base/defaults.toml`).
 
 A wire's type is its own `wire_type`, else the type whose potential is its net's potential, else the
 registry's default choice, else none. Its colours and size are its own when it has them, else the

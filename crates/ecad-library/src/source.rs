@@ -22,6 +22,7 @@ use toml::de::{DeTable, DeValue};
 
 use crate::contents::{About, Contents, DefaultValue, Header, Kept, Other, Picture, Placed, Symbol, Version};
 use crate::findings::{Findings, Place, Weight, line};
+use crate::lists::{Listed, Listing, each_list};
 use crate::rules::{self, Head, Top, clip};
 use crate::table::rows;
 use crate::text;
@@ -91,7 +92,7 @@ enum Holds {
     Header,
     Defaults,
     Symbols,
-    TerminalTypes,
+    List(Listed),
     Parts,
     PartTerminals,
     /// A table, or a TOML file, of which only the form is checked: what stands in it has no meaning in the program yet.
@@ -104,7 +105,7 @@ impl Holds {
     fn endings(self) -> &'static [&'static str] {
         match self {
             Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText => &["toml"],
-            Holds::TerminalTypes | Holds::Parts | Holds::PartTerminals | Holds::OtherTable => &["csv"],
+            Holds::List(_) | Holds::Parts | Holds::PartTerminals | Holds::OtherTable => &["csv"],
             Holds::Pictures => &["png", "jpg", "jpeg", "pdf"],
         }
     }
@@ -112,17 +113,13 @@ impl Holds {
 
 pub(crate) const HEADER: &str = "library.toml";
 
-/// The files at the top and the folders, a folder with a `/` after its name.
+/// The files at the top and the folders, a folder with a `/` after its name. The lists stand beside them ([`Listed::file`]).
 const PLACES: &[(&str, Holds)] = &[
     (HEADER, Holds::Header),
     ("defaults.toml", Holds::Defaults),
     ("symbols/", Holds::Symbols),
-    ("terminal_types.csv", Holds::TerminalTypes),
-    ("connector_families.toml", Holds::OtherText),
-    ("core_colours.toml", Holds::OtherText),
     ("cables.csv", Holds::OtherTable),
     ("wire_types.csv", Holds::OtherTable),
-    ("wire_sizes.csv", Holds::OtherTable),
     ("glands.csv", Holds::OtherTable),
     ("parts/", Holds::Parts),
     ("part_terminals/", Holds::PartTerminals),
@@ -131,8 +128,14 @@ const PLACES: &[(&str, Holds)] = &[
     ("snippets/", Holds::OtherText),
     ("images/", Holds::Pictures),
 ];
+/// What the file or the folder `name` holds.
+fn holds(name: &str) -> Option<Holds> {
+    let list = || Listed::ALL.into_iter().find(|l| l.file() == name).map(Holds::List);
+    PLACES.iter().find(|(n, _)| *n == name).map(|(_, holds)| *holds).or_else(list)
+}
+
 /// What a library will also hold. How it is written is not settled, so a file of that name is not read, and that is said.
-const NOT_READ_YET: &[&str] = &["supplies", "potentials", "papers", "line_weights", "rails", "trunking"];
+const NOT_READ_YET: &[&str] = &["papers", "line_weights", "rails", "trunking"];
 /// Files for people.
 const FOR_PEOPLE: &[&str] = &["README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "CHANGELOG.md"];
 
@@ -199,9 +202,9 @@ impl Walk<'_> {
     fn top(&mut self) {
         for (path, e) in self.list("") {
             let name = if e.is == What::Folder { format!("{path}/") } else { path.clone() };
-            match (PLACES.iter().find(|(n, _)| *n == name), e.is) {
-                (Some((_, holds)), What::Folder) => self.below(&path, *holds, 1),
-                (Some((_, holds)), What::File(bytes)) => self.file(path, bytes, *holds),
+            match (holds(&name), e.is) {
+                (Some(holds), What::Folder) => self.below(&path, holds, 1),
+                (Some(holds), What::File(bytes)) => self.file(path, bytes, holds),
                 _ if FOR_PEOPLE.contains(&path.as_str()) => {}
                 _ if NOT_READ_YET.contains(&path.split('.').next().unwrap_or_default()) => {
                     let at: Arc<str> = path.into();
@@ -329,7 +332,7 @@ impl Opened {
         let Opened { contents, findings, tally } = self;
         let mut count = 0;
         match holds {
-            Holds::TerminalTypes => contents.terminal_types.extend(rows(file, text, findings, &mut count)),
+            Holds::List(list) => each_list!(list, T => T::of_mut(contents).extend(rows(file, text, findings, &mut count))),
             Holds::Parts => contents.parts.extend(rows(file, text, findings, &mut count)),
             Holds::PartTerminals => contents.part_terminals.extend(rows(file, text, findings, &mut count)),
             Holds::OtherTable => {

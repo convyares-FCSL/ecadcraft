@@ -24,8 +24,8 @@ fn colour_codes_are_one_or_two_colours() {
     let one = |c: &str| {
         ecad_electrical::cables::words::colour_code(c).map(|(a, b)| {
             (
-                ecad_electrical::cables::words::CODE_COLOURS[a].0.forms().code2.as_str(),
-                b.map(|i| ecad_electrical::cables::words::CODE_COLOURS[i].0.forms().code2.as_str()),
+                ecad_model::geometry::colour::ConductorColour::ALL[a].forms().code2.as_str(),
+                b.map(|i| ecad_model::geometry::colour::ConductorColour::ALL[i].forms().code2.as_str()),
             )
         })
     };

@@ -2,6 +2,10 @@
 # A length is in millimetres.
 
 [values]
+# The letters that tags of busbars and cables start with (IEC 81346-2).
+"busbar.prefix" = "WB"
+"cable.prefix" = "W"
+
 # Pages, the title block and the rows of reports.
 "page.sheet" = "A3"  # A3 landscape, columns 1–8, rows A–F
 
@@ -24,6 +28,7 @@
 
 # Wire numbers and labels, and how cables are drawn.
 "wiring.colour_style" = "code2"  # IEC 60757 two-letter codes (BN, BU, GN/YE); code3, name
+"wiring.usual_colours" = "BK,BN,GY,BU,RD,OG,WH,VT,GN/YE"  # the colours offered first
 
 [fields.cable]
 conductor_class = "5"

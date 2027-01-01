@@ -337,9 +337,9 @@ fn types(ui: &mut egui::Ui, own: &[String], default: Option<&str>, send: &mut Op
             let Some(first) = group.first() else { continue };
             ui.horizontal_top(|ui| {
                 row_label(ui, crate::text::label(&first.group));
-                let rows: Vec<(String, &str)> = group.iter().map(|f| (crate::text::label(&f.name).to_string(), f.word.as_str())).collect();
-                let on = group.iter().find(|f| default == Some(f.name.as_str())).map(|f| f.word.as_str());
-                pick_word(ui, &format!("ecad.connector.types.{}", first.word), &rows, on, send);
+                let rows: Vec<(String, &str)> = group.iter().map(|f| (crate::text::label(&f.name).to_string(), f.row.key.as_str())).collect();
+                let on = group.iter().find(|f| default == Some(f.name.as_str())).map(|f| f.row.key.as_str());
+                pick_word(ui, &format!("ecad.connector.types.{}", first.row.key), &rows, on, send);
             });
         }
     });

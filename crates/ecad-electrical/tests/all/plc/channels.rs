@@ -38,14 +38,14 @@ fn pin_layouts() {
 #[test]
 fn slot_points_data_reads() {
     use ecad_electrical::plc::points;
-    let data = points::read(points::DATA_TEXT).unwrap_or_else(|e| panic!("plc_slots.toml: {e}"));
-    assert_eq!(&data, points::table(), "the table is the data");
+    let rows: BTreeSet<&str> = ecad_iso::channel_points().iter().map(|p| p.row.key.as_str()).collect();
+    assert_eq!(rows, points::Wiring::ALL.iter().map(|w| w.word()).collect(), "a row for each way, and no other");
     for w in points::Wiring::ALL {
         let cell = w.cell();
         assert_eq!(points::cell_of(cell), Some(w), "{w:?} is drawn by a cell of another wiring");
         let (width, at) = points::cell_shape(cell).unwrap_or_else(|| panic!("{cell} has no shape"));
         let drawn: Vec<ChannelRole> = at.iter().map(|(r, _)| *r).collect();
-        assert_eq!(drawn, data.of(w), "{cell} draws its channel's points in order");
+        assert_eq!(drawn, w.points(), "{cell} draws its channel's points in order");
         assert!(at.windows(2).all(|p| (p[1].1 - p[0].1 - points::POINT_PITCH).abs() < 1e-9), "{cell}: one pitch apart");
         assert!(at.iter().all(|(_, x)| x.abs() < width / 2.0), "{cell}: points inside the cell");
     }
@@ -54,15 +54,5 @@ fn slot_points_data_reads() {
         for s in kind.signals() {
             assert!(points::Wiring::of(&s).is_none_or(|w| w.kind() == *kind), "{s:?}");
         }
-    }
-    for bad in [
-        "[ai]\npoints = [\"U+\", \"U+\"]",
-        "[ai]\npoints = [\"V+\"]",
-        "[xx]\npoints = [\"in\"]",
-        "[rtd]\npoints = [\"+\"]\n[rtd.other]\ncold = [\"+\"]",
-        "[ai]\npoints = []",
-        "[ai]\nroles = [\"in\"]",
-    ] {
-        assert!(points::read(bad).is_err(), "{bad}");
     }
 }

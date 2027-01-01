@@ -1,0 +1,15 @@
+key,name,code,code3,swatch,on_paper,on_dark
+black,Black,BK,BLK,#000000,ink,ink
+blue,Blue,BU,BLU,#0000FF,#23408F,#8FB0FF
+brown,Brown,BN,BRN,#8B4513,#8A4B1F,#C9895A
+gold,Gold,GD,GLD,#D4AF37,#A8851C,#E3C463
+green,Green,GN,GRN,#008000,#2F8F3A,#6FD67A
+grey,Grey,GY,GRY,#808080,#7C8591,#A3ABB6
+orange,Orange,OG,ORG,#FF8C00,#D96800,#FFA34D
+pink,Pink,PK,PNK,#FF69B4,#D9528F,#FF9CC8
+red,Red,RD,RED,#E00000,#C62828,#FF7A70
+silver,Silver,SR,SLV,#C0C0C0,#98A0A8,#C9CED4
+turquoise,Turquoise,TQ,TRQ,#40E0D0,#14948F,#54D3CC
+violet,Violet,VT,VIO,#8A2BE2,#7B3FA0,#C392F0
+white,White,WH,WHT,#FFFFFF,#B9B4A6,#F2F3F5
+yellow,Yellow,YE,YEL,#FFD700,#E3B800,#F2D34B

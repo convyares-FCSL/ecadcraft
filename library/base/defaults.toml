@@ -162,6 +162,9 @@
 "revisions.page.order" = "newest"
 "revisions.pending" = "star"
 
+# Terminal strips.
+"strip.jumper_bar" = 10
+
 # Terminal strip pages.
 "strippage.band_y" = 110
 "strippage.bar" = 6
@@ -376,6 +379,28 @@ colour = "none"
 font = "project"
 height = 2.5
 weight = "regular"
+
+[fields.wire]
+allowance = 0
+amps_are = ""
+conductor_class = ""
+datasheet = ""
+description = ""
+insulation = ""
+label_form = "project"
+label_rule = "project"
+line_colour = "wire"
+line_type = "continuous"
+line_weight = 0.25
+link = ""
+manufacturer = ""
+material = ""
+max_temperature = ""
+on_bom = ""
+pack_size = ""
+rated_at = ""
+rated_voltage = ""
+supplier = ""
 
 [styles.page.front]
 holds = "front"
