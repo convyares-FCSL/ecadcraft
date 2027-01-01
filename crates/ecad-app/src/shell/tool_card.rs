@@ -265,7 +265,7 @@ impl App {
 
     /// Enter: what was typed is the answer, or Enter itself, as on the page.
     fn enter_answer(&mut self) {
-        self.cad.enter();
+        self.by_hand(|t| t.cad.enter());
         self.command.focus_drawing = true;
         self.after_logic();
     }

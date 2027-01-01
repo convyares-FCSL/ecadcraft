@@ -475,7 +475,7 @@ fn frame_stale_after(doc: &Document, page: PageId, ops: &[Op]) -> bool {
 /// Contents and Revisions pages' own maps (a schematic frame ignores both).
 #[test]
 fn the_frame_view_follows_the_rest_of_its_map() {
-    use ecad_model::{Page, PageNo, PageTitle, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
+    use ecad_model::{LibraryId, Page, PageNo, PageTitle, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
     use serde_json::json;
     let b = ecad_engine::dev::test_support::ProjectBuilder::new(645).page().page().page().build();
     let (first, second, third) = (b.added_pages[0], b.added_pages[1], b.added_pages[2]);
@@ -493,20 +493,14 @@ fn the_frame_view_follows_the_rest_of_its_map() {
         before: None,
         after: Some(StyleRecord::empty(catalogue)),
     };
-    let current = doc.standard().map(|s| s.header.clone());
-    let other = Some(StandardHeader {
-        id: StandardId(99),
-        name: ecad_model::objects::styles::StyleName::new("S").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    });
+    let (current, other) = (doc.standard(), Some(LibraryId(99)));
     let note = Op::SetProperty { object: ObjectRef::Project, key: "note".into(), before: None, after: Some("x".into()) };
     let cases: Vec<(&str, PageId, Vec<Op>, bool)> = vec![
         ("a frame style record", first, vec![style(StyleCatalogue::Frame)], true),
         ("a text style record", first, vec![style(StyleCatalogue::Text)], true),
         ("a wire type record", first, vec![style(StyleCatalogue::Wire)], false),
-        ("the standard switched", first, vec![Op::SetStandard { before: current.clone(), after: other }], true),
-        ("the standard unchanged", first, vec![Op::SetStandard { before: current.clone(), after: current.clone() }], false),
+        ("the standard switched", first, vec![Op::SetStandard { before: current, after: other }], true),
+        ("the standard unchanged", first, vec![Op::SetStandard { before: current, after: current }], false),
         ("the next page renumbered", first, vec![renumber(second)], true),
         ("a later page renumbered", first, vec![renumber(third)], false),
         // A generated page is worked out again when it is looked at, not by the edit.

@@ -1,0 +1,13 @@
+# The base: the values that every standard shares. It stands on nothing, and gives the last answer.
+format = 1
+id = "0000ecad00185ea10000000000000002"   # its own for good: a standard names it by this
+short = "base"
+name = "Base"
+version = "1"
+made_by = "The ECADCraft contributors"
+language = "english"
+licence = "MIT OR Apache-2.0"
+
+[source]
+from = "Chosen for ECADCraft"
+may_be_shared = "yes"

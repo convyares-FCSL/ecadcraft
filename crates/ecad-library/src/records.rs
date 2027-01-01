@@ -31,11 +31,11 @@ fn typed<T, E: Display>(text: &str, read: Result<T, E>) -> Result<Option<T>, Wro
 }
 
 /// `read`, or that `text` is not what `example` is.
-fn one_of<T>(text: &str, read: Option<T>, example: &str) -> Result<Option<T>, Wrong> {
+pub(crate) fn one_of<T>(text: &str, read: Option<T>, example: &str) -> Result<Option<T>, Wrong> {
     if read.is_none() { Wrong::new(format!("`{}` can't be read", clip(text)), format!("Write {example}")) } else { Ok(read) }
 }
 
-fn key(text: &str) -> Result<String, Wrong> {
+pub(crate) fn key(text: &str) -> Result<String, Wrong> {
     if is_key(text) { Ok(text.to_string()) } else { Wrong::new(format!("`{}` is not a key", clip(text)), format!("Write another: {KEY_WORDS}")) }
 }
 
@@ -43,12 +43,12 @@ fn keys(text: &str) -> Result<Vec<String>, Wrong> {
     text.split(',').map(|k| key(k.trim())).collect()
 }
 
-fn link(text: &str) -> Result<Option<Link>, Wrong> {
+pub(crate) fn link(text: &str) -> Result<Option<Link>, Wrong> {
     one_of(text, Link::read(text), "the key of a symbol, or the word of a library, a colon and the key")
 }
 
 /// A value that is no figure. A column hands on what [`Record::column`] says of it, so another kind does not come here.
-fn words(value: Value<'_>) -> &str {
+pub(crate) fn words(value: Value<'_>) -> &str {
     match value {
         Value::Words(t) | Value::Rating { text: t, .. } => t,
         Value::Figure { .. } => "",
@@ -346,7 +346,8 @@ impl Record for PartTerminal {
 }
 
 impl Record for TerminalType {
-    const COLUMNS: &'static [&'static str] = &["key", "name", "symbol", "levels", "bridged", "breaks", "pe_level", "replaces", "was"];
+    const COLUMNS: &'static [&'static str] =
+        &["key", "name", "short_name", "code", "symbol", "levels", "decks", "bridged", "breaks", "pe_level", "order", "replaces", "was"];
     const TRANSLATED: Option<&'static str> = Some("name");
 
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
@@ -355,7 +356,15 @@ impl Record for TerminalType {
         match word {
             "key" => self.key = key(t)?,
             "name" => self.name = t.to_string(),
+            "short_name" => self.short_name = t.to_string(),
+            "code" => {
+                let sound = t.chars().all(|c| c.is_ascii_alphanumeric()) && t.starts_with(|c: char| c.is_ascii_alphabetic());
+                let read = (sound && t.len() <= 8).then_some(t);
+                self.code = one_of(t, read, "up to 8 letters and digits, a letter first")?.unwrap_or_default().to_string();
+            }
             "symbol" => self.symbol = link(t)?,
+            "decks" => self.decks = one_of(t, level(t), "a whole number, from 1 to 255")?,
+            "order" => self.order = one_of(t, t.parse().ok(), "a whole number")?,
             "levels" => self.levels = t.split(',').map(|l| l.trim().to_string()).collect(),
             "bridged" => {
                 let read: Option<Vec<Vec<u8>>> = t.split('/').map(|g| g.split(',').map(level).collect()).collect();

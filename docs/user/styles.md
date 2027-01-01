@@ -198,6 +198,8 @@ In **Settings ▸ Standard**:
 - **Copy from project…** takes the standard of another project's file, which is only read.
 - **Back to IEC** takes it off.
 
+When two [branches](history.md) changed the standard differently, the merge asks once which of the two to keep, and says what differs.
+
 Each says what it will do before anything is written. No company file is read from the computer, so a project looks the same everywhere.
 
 ## Style catalogues
@@ -254,8 +256,15 @@ has.
 | Page of Settings | What you set |
 | --- | --- |
 | **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
-| **Lists and release ▸ Reports** | The rows, heading and line weight of report tables |
-| **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, and the box of a cable |
+| **Sheets ▸ Frames**, under **Sizes**: **Line weights of computed pages** | Five weights: see [below](#the-five-line-weights) |
+| **Sheets ▸ Contact tables**, under **Sizes** | The height of a row, and the room between power and auxiliary contacts |
+| **Lists and release ▸ Reports** | The rows, heading and line weight of report tables; under **Sizes**, the boxes of the network page and the room between them |
+| **Lists and release ▸ Revisions**, under **Sizes** | How large the arcs of a cloud are, for the clouds **Cloud what changed** draws from then on |
+| **Lists and release ▸ Printing**, under **Sizes** | The height of the watermark, as a share of the page's shorter side |
+| **Panel and power ▸ Panel layout**, under **Sizes** | The room between views, the room round a rail shown by itself, and the distance between the hatch lines of trunking |
+| **PLC ▸ Slots**, under **Sizes** | A slot's tile on the PLC nodes page and in a node's overview, and the room between tiles |
+| **PLC ▸ Channels**, under **Sizes** | On the I/O test sheet, the height of a line to sign on and the least height of a channel's row, in rows of text |
+| **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, the box of a cable and of an end device, and the room for the text at a lead |
 | **Wires and cables ▸ Wires**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 
 - The built-in title block stays 40 mm high: its bottom row takes what the two above it leave. A block of your own is drawn as you made it.
@@ -263,6 +272,19 @@ has.
 - Taller table rows put fewer on a sheet, so a report may take more sheets. Look at the numbers of the pages after it.
 - A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A size outside its range is
   refused, and the range is said.
+- With more room between views, a panel layout may need a smaller scale. **Checks** says when one no longer fits its page.
+
+#### The five line weights
+
+| Weight | Built in | Drawn in it |
+| --- | --- | --- |
+| **Fine** | 0.13 mm | Rails, trunking, dimensions and hatching of a panel layout; hidden and thin lines of a background drawing; rules in test results |
+| **Thin** | 0.25 mm | Terminal strip drawings, the views of a layout, the triangle of a revision cloud, symbols in the cover's legend, frames in test results |
+| **Medium** | 0.35 mm | Devices of a layout, visible lines of a background drawing |
+| **Thick** | 0.5 mm | The lines of a graph in test results |
+| **Heavy** | 0.7 mm | The bridge inside a terminal, a failed result |
+
+The lines of symbols on a drawing have no setting yet. They print at 0.25 mm.
 
 ## Limits
 

@@ -2,7 +2,7 @@
 //! [`ENTRIES`].
 //!
 //! Read them through `crate::wires::commands::wires::join_by_default`, `wires::label_rule::label_rule`, `wires::label_rule::label_rule_word` and
-//! `wires::label_rule::label_min_length`, not by key. Their built-ins are data (`defaults/wires.toml`, brief;
+//! `wires::label_rule::label_min_length`, not by key. Their built-ins are values of the base library;
 //! a project's chosen value is its `settings.wiring` field, absent when it chose none; `wiring.label_form` is a project
 //! property, read through [`label_form`].
 

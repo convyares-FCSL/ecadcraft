@@ -152,7 +152,7 @@ pub enum ColumnEdit<'a> {
 pub fn edit_columns(doc: &Document, edit: ColumnEdit<'_>) -> Result<Vec<(ecad_model::registry::Level, String)>, CmdError> {
     use ecad_model::registry::Level;
     let own = doc.display().get(COLUMNS_KEY).map(|t| parse_columns(t)).transpose()?;
-    let standard = doc.standard().map(|s| s.values.get(COLUMNS_KEY).map_or_else(|| Ok(builtin_specs()), |t| parse_columns(t))).transpose()?;
+    let standard = doc.company().map(|s| s.values.get(COLUMNS_KEY).map_or_else(|| Ok(builtin_specs()), |t| parse_columns(t))).transpose()?;
     let mut lists: Vec<(Level, Vec<ColumnSpec>)> = Vec::new();
     lists.extend(standard.map(|l| (Level::Standard, l)));
     if own.is_some() || lists.is_empty() {

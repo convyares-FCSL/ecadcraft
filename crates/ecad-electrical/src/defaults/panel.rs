@@ -70,8 +70,11 @@ pub(crate) static PLACEHOLDER: Entry =
     entry("panel.placeholder", "Size of a device with no size, W \u{d7} H", Kind::Parsed { max_chars: 40, parse: |s| size2(s).is_some() });
 pub(crate) static SIZES: Entry =
     entry("panel.trunking.sizes", "Trunking sizes, W \u{d7} D", Kind::Parsed { max_chars: 400, parse: |s| trunking_sizes(s).is_some() });
+static VIEW_GAP: Entry = entry("panel.view_gap", "Room between views", Kind::Length { min: 5.0, max: 30.0 });
+static RAIL_MARGIN: Entry = entry("panel.rail_margin", "Room round a rail shown by itself", Kind::Length { min: 0.0, max: 100.0 });
+static HATCH_GAP: Entry = entry("panel.hatch_gap", "Distance between hatch lines", Kind::Length { min: 2.5, max: 30.0 });
 /// Every entry of this file.
-pub static ENTRIES: &[&Entry] = &[&ENCLOSURE_SIZE, &PLATE_MARGIN, &SNAP, &PLACEHOLDER, &SIZES];
+pub static ENTRIES: &[&Entry] = &[&ENCLOSURE_SIZE, &PLATE_MARGIN, &SNAP, &PLACEHOLDER, &SIZES, &VIEW_GAP, &RAIL_MARGIN, &HATCH_GAP];
 
 fn text(doc: &Document, e: &Entry) -> String {
     ecad_model::registry::resolve(doc, e, Scope::project()).text()
@@ -94,6 +97,21 @@ pub fn plate_margin(doc: &Document) -> f64 {
 /// The snap step on a panel layout page's faces (`panel.snap`).
 pub fn snap(doc: &Document) -> f64 {
     length(doc, &SNAP)
+}
+
+/// The room between two views side by side on a panel layout page, paper millimetres (`panel.view_gap`).
+pub fn view_gap(doc: &Document) -> f64 {
+    length(doc, &VIEW_GAP)
+}
+
+/// How far the view of one rail reaches past the rail and the devices on it, millimetres of the panel (`panel.rail_margin`).
+pub fn rail_margin(doc: &Document) -> f64 {
+    length(doc, &RAIL_MARGIN)
+}
+
+/// The distance between the hatch lines of a trunking run, paper millimetres (`panel.hatch_gap`).
+pub fn hatch_gap(doc: &Document) -> f64 {
+    length(doc, &HATCH_GAP)
 }
 
 /// The size a device with no datasheet size is placed at (`panel.placeholder`).

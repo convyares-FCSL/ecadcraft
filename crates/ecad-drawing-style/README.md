@@ -37,7 +37,7 @@ itself, or the built-in one, worked out for the width of the sheet.
 - `src/title_blocks/`: the block a frame draws (its own, or the built-in house block computed for
   the sheet) and the title block commands (`titleblocks`, `titleblock`).
 - `src/defaults/`: the look's registry entries (font, Shown settings, style choices) and its data
-  set, built from `defaults/text.toml` and `defaults/styles.toml`.
+  set, whose values come from the libraries in the program.
 
 ## Must not depend on
 No canvas, no UI toolkit and no UI kit. It holds neither the screen's own appearance

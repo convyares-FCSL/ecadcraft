@@ -180,7 +180,10 @@ fn floating(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
         match ask {
             Ask::Run(run) => t.ribbon_run(run),
             Ask::Tool(a) => t.start_from_ribbon(a),
-            Ask::Tab(tab) => t.shell.state.set_tab(tab),
+            Ask::Tab(tab) => {
+                t.walks();
+                t.shell.state.set_tab(tab);
+            }
             Ask::Workspace(w) => t.choose_workspace(w),
         }
     }

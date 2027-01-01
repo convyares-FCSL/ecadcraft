@@ -26,6 +26,7 @@ use ecad_canvas::doc::color::{Color, Rgb};
 use ecad_canvas::doc::{Drawing, EntityStore, Fill, FillPattern, Handle, PictureFiles};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
+use ecad_model::document::papers::papers;
 use ecad_model::document::sheet::{paper_for, paper_mm, unit_scale};
 use ecad_model::objects::output_set::{LeftOut, OutputSet, OutputSettings, PrintLayer};
 use ecad_model::{CableId, Document, FolderId, OutputSetId, PageId, Pt};
@@ -188,56 +189,51 @@ fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportPage
     out
 }
 
-/// A paper a printer takes.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Paper {
-    A4,
-    A3,
-    A2,
-    A1,
-    A0,
-    Letter,
-    Legal,
-    Tabloid,
-    #[serde(rename = "ANSI C")]
-    AnsiC,
-    #[serde(rename = "ANSI D")]
-    AnsiD,
-    #[serde(rename = "ANSI E")]
-    AnsiE,
-}
+/// A paper a printer takes: one of [`papers`], known by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Paper(&'static str);
 
 impl Paper {
-    pub const ALL: [Paper; 11] = [
-        Paper::A4,
-        Paper::A3,
-        Paper::A2,
-        Paper::A1,
-        Paper::A0,
-        Paper::Letter,
-        Paper::Legal,
-        Paper::Tabloid,
-        Paper::AnsiC,
-        Paper::AnsiD,
-        Paper::AnsiE,
-    ];
+    /// Every paper, in the order of a list.
+    pub fn all() -> impl Iterator<Item = Paper> {
+        papers().iter().map(|p| Paper(&p.name))
+    }
 
-    /// Its name, as [`paper_mm`] knows it.
+    /// The paper of this name.
+    pub fn named(name: &str) -> Option<Paper> {
+        Paper::all().find(|p| p.0 == name)
+    }
+
     #[must_use]
     pub const fn name(self) -> &'static str {
-        match self {
-            Paper::A4 => "A4",
-            Paper::A3 => "A3",
-            Paper::A2 => "A2",
-            Paper::A1 => "A1",
-            Paper::A0 => "A0",
-            Paper::Letter => "Letter",
-            Paper::Legal => "Legal",
-            Paper::Tabloid => "Tabloid",
-            Paper::AnsiC => "ANSI C",
-            Paper::AnsiD => "ANSI D",
-            Paper::AnsiE => "ANSI E",
-        }
+        self.0
+    }
+}
+
+impl Serialize for Paper {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Paper {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(d)?;
+        Paper::named(&name).ok_or_else(|| {
+            let names: Vec<&str> = Paper::all().map(Paper::name).collect();
+            serde::de::Error::custom(format!("unknown paper `{name}`; write one of {}", names.join(", ")))
+        })
+    }
+}
+
+impl JsonSchema for Paper {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Paper".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let names: Vec<&str> = Paper::all().map(Paper::name).collect();
+        schemars::json_schema!({"description": "A paper a printer takes.", "type": "string", "enum": names})
     }
 }
 

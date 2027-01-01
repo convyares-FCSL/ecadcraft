@@ -1,6 +1,6 @@
 //! **New title block**: its name, the title block it starts from, picked by its picture, or an empty one, and its paper.
 
-use ecad_model::document::sheet::PRESETS;
+use ecad_model::document::papers::presets;
 use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -37,7 +37,7 @@ pub struct NewBlock {
     name: String,
     /// The title block it starts from, or [`EMPTY`].
     from: String,
-    /// 0 is the project's paper, then the [`PRESETS`].
+    /// 0 is the project's paper, then the [`presets`].
     paper: usize,
     /// Why it could not be made.
     refused: Option<String>,
@@ -63,7 +63,7 @@ impl NewBlock {
         });
         let label = tr!("title_blocks.new.paper");
         prim::property_row(ui, label, |ui| {
-            let sizes: Vec<String> = PRESETS.iter().map(|p| crate::settings::sheets::size_words(p.0)).collect();
+            let sizes: Vec<String> = presets().iter().map(|p| crate::settings::sheets::size_words(&p.name)).collect();
             let options: Vec<&str> = [tr!("title_blocks.new.the_projects")].into_iter().chain(sizes.iter().map(String::as_str)).collect();
             Select::new(&mut self.paper, &options, label).author_id(PAPER).width(NAME_W).show(ui);
         });
@@ -113,7 +113,7 @@ impl App {
         }
         if create {
             let name = Some(new.name.trim().to_string()).filter(|n| !n.is_empty());
-            let sheet = new.paper.checked_sub(1).and_then(|i| PRESETS.get(i)).map(|p| p.0.to_string());
+            let sheet = new.paper.checked_sub(1).and_then(|i| presets().get(i)).map(|p| p.name.clone());
             self.tb_run(TbWrite::New { from: new.from.clone(), sheet, name });
             // What the command said against it is said here, and the dialog stays.
             new.refused = self.library.tb.notice.take();

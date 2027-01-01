@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::document::index::Delta;
 use crate::error::{ModelError, Result};
-use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
+use crate::naming::id::{
+    CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, LibraryId, PageId, RepresentationId, RouteId, WireId,
+};
+use crate::objects::library::Library;
 use crate::objects::route::Route;
-use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
+use crate::objects::styles::{StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use crate::{Cable, ConnectionPoint, Definition, Device, Document, Folder, Item, Layer, Page, ProjectSettings, Representation, Wire};
 
 /// An object that carries properties.
@@ -24,13 +27,13 @@ pub enum ObjectRef {
     Page(PageId),
     /// The project's own properties.
     Project,
-    /// The standard's registry values: a value at the Standard level. Refused
-    /// while the project has no standard.
+    /// The registry values of the company's layer: a value at the Standard level. Refused
+    /// while the project's standard has none ([`Document::company`]).
     Standard,
 }
 
 impl ObjectRef {
-    /// The kind of holder it is; `None` for the standard's registry values.
+    /// The kind of holder it is; `None` for the company's registry values.
     pub fn holder(self) -> Option<crate::naming::keys::Holder> {
         use crate::naming::keys::Holder;
         match self {
@@ -379,7 +382,7 @@ pub enum Op {
         after: crate::document::project::Project,
     },
     /// Write one whole style record: `None` is no record. A `Standard` layer
-    /// write is refused while the project has no standard.
+    /// write goes to the company's layer, and is refused while there is none.
     SetStyle {
         layer: StyleLayer,
         catalogue: StyleCatalogue,
@@ -387,23 +390,28 @@ pub enum Op {
         before: Option<StyleRecord>,
         after: Option<StyleRecord>,
     },
-    /// Set, change or remove the standard's header. `None → Some` makes an
-    /// empty standard; `Some → None` removes one, which must hold no values or styles by then
-    /// (the command clears them with ops before it, so undo restores them).
+    /// A library the project uses added, changed or taken out, with its copy when it is a layer of the standard. A file records
+    /// the fields that changed.
+    SetLibrary {
+        id: LibraryId,
+        before: Option<Box<Library>>,
+        after: Option<Box<Library>>,
+    },
+    /// Pick the library that is the project's standard.
     SetStandard {
-        before: Option<StandardHeader>,
-        after: Option<StandardHeader>,
+        before: Option<LibraryId>,
+        after: Option<LibraryId>,
     },
     /// Set, change or remove one level's rule for a field (`None`: no rule). At the Standard level
-    /// the project must have a standard.
+    /// it is the company's.
     SetFieldRule {
         at: crate::objects::fields::RuleLevel,
         field: crate::objects::fields::FieldId,
         before: Option<crate::objects::fields::FieldRule>,
         after: Option<crate::objects::fields::FieldRule>,
     },
-    /// Switch a check on or off at one level (`None`: the level below decides). At the Standard level the project
-    /// must have a standard.
+    /// Switch a check on or off at one level (`None`: the level below decides). At the Standard level it is
+    /// the company's.
     SetCheckSwitch {
         at: crate::objects::fields::RuleLevel,
         check: crate::objects::checks::CheckKind,
@@ -629,6 +637,7 @@ impl Op {
             Op::RemoveFolder { id, folder, index } => Op::AddFolder { id, folder, index },
             Op::ModifyFolder { id, before, after } => Op::ModifyFolder { id, before: after, after: before },
             Op::SetStyle { layer, catalogue, id, before, after } => Op::SetStyle { layer, catalogue, id, before: after, after: before },
+            Op::SetLibrary { id, before, after } => Op::SetLibrary { id, before: after, after: before },
             Op::SetStandard { before, after } => Op::SetStandard { before: after, after: before },
             Op::SetFieldRule { at, field, before, after } => Op::SetFieldRule { at, field, before: after, after: before },
             Op::SetCheckSwitch { at, check, before, after } => Op::SetCheckSwitch { at, check, before: after, after: before },
@@ -1075,7 +1084,7 @@ impl Op {
                     ObjectRef::Cable(_) => None,
                     ObjectRef::Page(id) => doc.pages.get_mut(id).map(|p| &mut p.display),
                     ObjectRef::Project => Some(&mut doc.display),
-                    ObjectRef::Standard => doc.standard.as_mut().map(|s| &mut s.values),
+                    ObjectRef::Standard => doc.company_mut().map(|s| &mut s.values),
                 }
                 .ok_or_else(|| pre(format!("{object:?} does not exist")))?;
                 if checked && props.get(key) != before.as_ref() {
@@ -1186,7 +1195,7 @@ impl Op {
                 let cats = match layer {
                     StyleLayer::Project => &mut doc.styles,
                     StyleLayer::Standard => {
-                        &mut doc.standard.as_mut().ok_or_else(|| pre(format!("style {catalogue}/{id}: the project has no standard")))?.styles
+                        &mut doc.company_mut().ok_or_else(|| pre(format!("style {catalogue}/{id}: the project has no standard of its own")))?.styles
                     }
                 };
                 if let Some(r) = after.as_ref().filter(|r| r.catalogue() != *catalogue) {
@@ -1203,24 +1212,20 @@ impl Op {
                     doc.index.style(*layer, id, r, Delta::Add);
                 }
             }
+            Op::SetLibrary { id, before, after } => {
+                if checked && doc.libraries.get(id) != before.as_deref() {
+                    return Err(pre(format!("library {id} differs from the recorded value")));
+                }
+                doc.change_layers(|d| match after {
+                    Some(l) => drop(d.libraries.insert(*id, (**l).clone())),
+                    None => drop(d.libraries.remove(id)),
+                });
+            }
             Op::SetStandard { before, after } => {
-                let current = doc.standard.as_ref().map(|s| &s.header);
-                if checked && current != before.as_ref() {
-                    return Err(pre("the standard's header differs from the recorded value".into()));
+                if checked && doc.standard != *before {
+                    return Err(pre("the project's standard differs from the recorded value".into()));
                 }
-                match (after, doc.standard.as_mut()) {
-                    (Some(h), Some(s)) => s.header = h.clone(),
-                    (Some(h), None) => doc.standard = Some(Standard::new(h.clone())),
-                    (None, Some(s)) => {
-                        // Removing a standard that still holds values or styles could not be
-                        // undone from the op alone: the command clears them first.
-                        if !s.values.is_empty() || !s.styles.is_empty() || !s.fields.is_empty() || !s.checks.is_empty() {
-                            return Err(pre("the standard still holds values, styles, field rules or check switches".into()));
-                        }
-                        doc.standard = None;
-                    }
-                    (None, None) => {}
-                }
+                doc.change_layers(|d| d.standard = *after);
             }
             Op::SetFieldRule { at, field, before, after } => {
                 if let Some(p) = after.as_ref().and_then(|r| crate::objects::fields::rule_problem(*field, r)) {
@@ -1228,9 +1233,9 @@ impl Op {
                 }
                 let rules = match at {
                     crate::objects::fields::RuleLevel::Project => &mut doc.settings.fields,
-                    crate::objects::fields::RuleLevel::Standard => match doc.standard.as_mut() {
+                    crate::objects::fields::RuleLevel::Standard => match doc.company_mut() {
                         Some(s) => &mut s.fields,
-                        None => return Err(pre("the project has no standard to hold field rules".into())),
+                        None => return Err(pre("the project has no standard of its own to hold field rules".into())),
                     },
                 };
                 if checked && rules.get(field) != before.as_ref() {
@@ -1248,9 +1253,9 @@ impl Op {
             Op::SetCheckSwitch { at, check, before, after } => {
                 let switches = match at {
                     crate::objects::fields::RuleLevel::Project => &mut doc.settings.checks,
-                    crate::objects::fields::RuleLevel::Standard => match doc.standard.as_mut() {
+                    crate::objects::fields::RuleLevel::Standard => match doc.company_mut() {
                         Some(s) => &mut s.checks,
-                        None => return Err(pre("the project has no standard to hold check switches".into())),
+                        None => return Err(pre("the project has no standard of its own to hold check switches".into())),
                     },
                 };
                 if checked && switches.get(check) != before.as_ref() {
@@ -1436,6 +1441,7 @@ impl Op {
             Op::RemoveFolder { .. } => "RemoveFolder",
             Op::ModifyFolder { .. } => "ModifyFolder",
             Op::SetStyle { .. } => "SetStyle",
+            Op::SetLibrary { .. } => "SetLibrary",
             Op::SetStandard { .. } => "SetStandard",
             Op::SetFieldRule { .. } => "SetFieldRule",
             Op::SetCheckSwitch { .. } => "SetCheckSwitch",

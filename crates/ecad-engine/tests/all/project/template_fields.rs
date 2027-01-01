@@ -116,7 +116,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("DiversityGroup", "name on"),
     ("Document", "\
         aids attachments bom_groups bom_places cables connection_points definitions device_links devices display enclosures folder_order folders \
-        images items layers loose_parts output_sets page_order pages panel_items placed_images project reports representations routes settings \
+        images items layers libraries loose_parts output_sets page_order pages panel_items placed_images project reports representations routes settings \
         standard styles underlays wires"),
     ("Drive", "axes kind"),
     ("ElectronicProtector", "channels contacts current_range poles rated_voltage settings"),
@@ -169,7 +169,9 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("LabelPlace", "ByHand"),
     ("Labelled", "Footprint Item"),
     ("Layer", "name"),
+    ("LayerCopy", "checks field_values fields lists styles values"),
     ("LetterSet", "0"),
+    ("Library", "copy name off short stands_on version"),
     ("LineColour", "Colour"),
     ("LineLook", "label_form label_rule line_colour line_type line_weight"),
     ("ListEntry", "descriptions id parent tag"),
@@ -293,9 +295,6 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("SortLine", "descending field"),
     ("Spring", "from to"),
     ("Springs", "Back"),
-    ("Standard", "checks fields header styles values"),
-    ("StandardHeader", "based_on id name origin"),
-    ("StandardOrigin", "library"),
     ("StateWhen", "Position"),
     ("StripDefaults", "bar_length marker_card parts terminal_parts"),
     ("StripItem", "id kind"),

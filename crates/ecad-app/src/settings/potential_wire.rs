@@ -9,7 +9,7 @@
 
 use std::rc::Rc;
 
-use ecad_electrical::styles::wire::{CATALOGUE, LineShown, LookFrom, size_lines};
+use ecad_electrical::styles::wire::{CATALOGUE, LineShown, LookFrom, offered_thicknesses, size_lines};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, PulseParam};
 use ecad_electrical::wires::pulses;
 use ecad_model::connectivity::wiring::{LabelForm, PotentialKind};
@@ -52,9 +52,6 @@ pub fn author(col: ColumnId) -> String {
     };
     format!("{DETAIL_FIELD}.potential.{key}")
 }
-
-/// The thicknesses offered, in millimetres; any other is typed.
-const THICKNESSES: [f64; 9] = [0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0];
 
 /// Between a pulse's name and its device in a pick's value.
 const OF: char = ',';
@@ -125,7 +122,7 @@ impl Offers {
                 PickList { items: std::iter::once(as_type).chain(all).collect(), find: find(), ..PickList::default() }
             }
             THICKNESS => {
-                let all = THICKNESSES.map(|mm| item(thickness(mm), thickness(mm)));
+                let all = offered_thicknesses().iter().map(|&mm| item(thickness(mm), thickness(mm)));
                 let now = r.look.line_weight.map(|v| thickness(v.0)).unwrap_or_default();
                 typed(std::iter::once(as_type).chain(all).collect(), tr!("settings.potential_wire.type_a_thickness"), now)
             }

@@ -13,7 +13,7 @@
 //! Narrowest level first, only the levels the entry allows: object (a symbol's
 //! `text.<rep>.<rest>` key on its component, then the component's or conductor's own `key`) →
 //! page → project (the project property `key`, or [`ProjectSource::Settings`]) → standard (the
-//! project's standard's values) → the built-in. A stored value that does not parse or
+//! values of the company's layer, when the project's standard is one) → the built-in. A stored value that does not parse or
 //! is out of range counts as absent, so a hostile file never gives a value outside the entry's
 //! range. A style choice ([`Kind::Style`]) also counts as absent when no style of that ID exists
 //! in its catalogue.
@@ -109,6 +109,26 @@ pub enum Value<'a> {
 }
 
 impl Value<'_> {
+    /// The value as text: a word, a text, or a number as written.
+    pub fn text(&self) -> String {
+        match *self {
+            Value::Length(x) | Value::Number(x) => format!("{x}"),
+            Value::Choice(w) => w.to_string(),
+            Value::Flag(b) => crate::naming::words::flag_word(b).to_string(),
+            Value::Text(t) => t.to_string(),
+            Value::OwnStyle(id) => crate::StyleRef::Own(id).text(),
+            Value::Size(s) => s.to_string(),
+            Value::Colours(c) => c.to_string(),
+            Value::Colour(c) => c.to_string(),
+            Value::Sheet(s) => s.text(),
+            Value::Margins(m) => crate::document::sheet::margins_text(&m),
+            Value::CoreColours(c) => c.to_string(),
+            Value::CoreOffer(c) => c.to_string(),
+            Value::CableVoltage(v) => v.to_string(),
+            Value::Packs(p) => p.to_string(),
+        }
+    }
+
     /// The style a [`Kind::Style`] value names: a built-in word or an own style's ID.
     pub fn style(&self) -> Option<crate::StyleRef> {
         match *self {
@@ -142,7 +162,7 @@ impl Value<'_> {
 /// A level that may override an entry's built-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Level {
-    /// The project's standard: its values, `Document.standard.values`.
+    /// The project's standard: the values of the company's layer ([`Document::company`]).
     Standard,
     Project,
     Page,
@@ -306,24 +326,9 @@ impl Resolved<'_> {
         }
     }
 
-    /// The value as text: a word, a text, or a number as written.
+    /// The value as text ([`Value::text`]).
     pub fn text(&self) -> String {
-        match self.value {
-            Value::Length(x) | Value::Number(x) => format!("{x}"),
-            Value::Choice(w) => w.to_string(),
-            Value::Flag(b) => crate::naming::words::flag_word(b).to_string(),
-            Value::Text(t) => t.to_string(),
-            Value::OwnStyle(id) => crate::StyleRef::Own(id).text(),
-            Value::Size(s) => s.to_string(),
-            Value::Colours(c) => c.to_string(),
-            Value::Colour(c) => c.to_string(),
-            Value::Sheet(s) => s.text(),
-            Value::Margins(m) => crate::document::sheet::margins_text(&m),
-            Value::CoreColours(c) => c.to_string(),
-            Value::CoreOffer(c) => c.to_string(),
-            Value::CableVoltage(v) => v.to_string(),
-            Value::Packs(p) => p.to_string(),
-        }
+        self.value.text()
     }
 }
 
@@ -534,7 +539,7 @@ pub fn wire_value<'a>(doc: &Document, entry: &Entry, w: &'a crate::Wire) -> Opti
 
 /// The standard's valid value of `entry`, if the project has a standard that sets one.
 pub(crate) fn standard_value<'a>(doc: &'a Document, entry: &Entry) -> Option<Value<'a>> {
-    doc.standard()?.values.get(entry.key).and_then(|v| entry.parse_in(doc, v.as_str()))
+    doc.company()?.values.get(entry.key).and_then(|v| entry.parse_in(doc, v.as_str()))
 }
 
 /// The chain of `entry` at `at`, broadest first: the built-in, then each

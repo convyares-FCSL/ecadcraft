@@ -510,6 +510,17 @@ fn project(d: &Document) -> Value {
             "parent": f.parent.and_then(|p| d.folders().get(&p)).map(|p| p.name.clone()),
             "start": f.start,
         }))).collect::<Vec<_>>(),
+        // Each library, and how much its copy says.
+        "libraries": d.libraries().iter().map(|(id, l)| json!({
+            "id": id.to_string(),
+            "name": l.name,
+            "short": l.short,
+            "version": l.version,
+            "stands_on": l.stands_on.map(|b| d.libraries().get(&b).map_or_else(|| b.to_string(), |b| b.name.to_string())),
+            "standard": d.standard() == Some(*id),
+            "off": l.off,
+            "values": l.copy.as_ref().map(|c| c.values.len()),
+        })).collect::<Vec<_>>(),
         "locations": locations,
         "functions": functions,
         "location": d.project().location.map(|l| location_tag(d, l)),

@@ -10,6 +10,7 @@ use ecad_model::{Document, Image, LengthUnit, ObjectRef, Op, PageId};
 
 use ecad_model::objects::title_block::{Binding, BlockItem, PrintField, TitleBlockLayout};
 
+use crate::defaults::lines::THIN;
 use crate::defaults::print;
 use crate::language::{Language, Prints};
 use crate::releases::revisions::Column;
@@ -23,9 +24,6 @@ pub const FRAME_ACI: u8 = 7;
 
 /// `ecad.frame-label` and `ecad.sheet-edge`: ACI 8.
 pub const LABEL_ACI: u8 = 8;
-
-/// `ecad.wire-weight`.
-pub const THIN_WEIGHT: u16 = 25;
 
 /// Refusal of an edit of the frame.
 pub const DERIVED: &str = "The sheet frame is derived; change it in Project settings or the page's Sheet.";
@@ -104,8 +102,12 @@ pub struct FrameInput {
     pub pending: bool,
     /// The words across a page that is not released, light and under the drawing ([`FrameInput::as_of`]).
     pub watermark: Option<String>,
+    /// The height of those words, as a share of the frame's shorter side.
+    pub watermark_height: f64,
     /// The day it is printed, in the words of its foot ([`FrameInput::as_of`]).
     pub printed: Option<String>,
+    /// The weight of the thin lines of a computed page, in hundredths of a millimetre: the triangle of a cloud.
+    pub thin: u16,
     /// The triangles of the revision clouds it shows ([`FrameInput::as_of`]).
     pub clouds: Vec<crate::releases::clouds::Triangle>,
     /// The frame's text styles, from the look.
@@ -187,6 +189,8 @@ impl FrameInput {
             rev_columns,
             pending: false,
             watermark: None,
+            watermark_height: print::draft_height(doc),
+            thin: crate::defaults::line_weight(doc, &THIN),
             printed: None,
             clouds: Vec::new(),
             text,
@@ -285,7 +289,7 @@ impl FrameInput {
     /// (the built-in's 40 mm), never more than the frame's height. As
     /// `ecad_model::document::sheet::keep_out`.
     pub fn keep_out(&self) -> f64 {
-        let h = self.block.layout.height().unwrap_or(ecad_model::document::sheet::TITLE_BLOCK_MM);
+        let h = self.block.layout.height().unwrap_or_else(ecad_model::document::sheet::title_block_height);
         let m = self.draw.margins;
         h.min((f64::from(self.sheet.height) - m.bottom - m.top).max(0.0))
     }
@@ -319,9 +323,9 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         {
             true
         }
-        // The watermark, the print date, how dates read and which clouds are shown.
+        // The watermark, the print date, how dates read, which clouds are shown and the lines of their triangles.
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. }
-            if [&print::DRAFT, &print::DRAFT_TEXT, &print::PRINT_DATE, &print::DATE_FORMAT, &print::CURRENT_CLOUDS]
+            if [&print::DRAFT, &print::DRAFT_TEXT, &print::DRAFT_HEIGHT, &print::PRINT_DATE, &print::DATE_FORMAT, &print::CURRENT_CLOUDS, &THIN]
                 .iter()
                 .any(|e| e.key == key.raw) =>
         {
@@ -335,7 +339,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         }
         // Switching one standard for another may change its frame records and
         // its `print.frame.style`.
-        Effect::Standard { before, after } => before != after,
+        Effect::Standard { changed } => *changed,
         // A user field the block shows gets a name or loses it.
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => {
             shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())

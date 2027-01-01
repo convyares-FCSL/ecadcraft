@@ -5,6 +5,7 @@
 use ecad_canvas::doc::EntityKind;
 use ecad_engine::pages::frame::{self, FrameInput};
 use ecad_model::document::book::Book;
+use ecad_model::document::papers;
 use ecad_model::document::sheet::{self, SheetSpec};
 use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Rect, TextDraw, TitleBlockLayout};
 use ecad_model::registry::Kind;
@@ -68,7 +69,7 @@ fn the_house_block_is_on_every_page() {
     assert_eq!(status.1, Some(ecad_engine::title_blocks::layout::RED_ACI), "the status is red");
     // Nothing moves: the keep-out strip is still 40 mm.
     let doc = h.doc();
-    assert_eq!(sheet::keep_out(&doc, page), sheet::TITLE_BLOCK_MM);
+    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
 }
 
 /// Each of the project's own fields has a place in the house block; a blank one prints its caption and nothing more.
@@ -104,11 +105,11 @@ fn the_house_block_fits_every_preset() {
     let doc = ecad_model::Document::default();
     let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
     let mut last = (0.0, 0.0);
-    let mut presets = sheet::PRESETS;
-    presets.sort_by_key(|p| p.1);
+    let mut presets: Vec<_> = papers::presets().iter().collect();
+    presets.sort_by_key(|p| p.width);
     let whole = house::house(400.0, &text, &sizes).items.len();
     let mut without = Vec::new();
-    for (name, ..) in presets {
+    for papers::Preset { name, .. } in presets {
         let spec = SheetSpec::preset(name).unwrap();
         let w = sheet::frame_width(&spec, &sheet::Margins::default());
         let l = house::house(w, &text, &sizes);
@@ -152,7 +153,7 @@ fn the_house_block_holds_together_at_the_ends_of_every_range() {
         }
         let doc = h.doc();
         let (text, sizes) = (frame::FrameText::of(&doc), house::Sizes::of(&doc));
-        for (name, ..) in sheet::PRESETS {
+        for papers::Preset { name, .. } in papers::presets() {
             let w = sheet::frame_width(&SheetSpec::preset(name).unwrap(), &sheet::Margins::default());
             let l = house::house(w, &text, &sizes);
             l.check().unwrap_or_else(|e| panic!("{name} {mix:b}: {e}"));
@@ -523,18 +524,7 @@ fn references_follow_the_frames_sheet() {
 #[test]
 fn a_standard_switch_redraws_the_frame() {
     let page = PageId(0);
-    let a = ecad_model::StandardHeader {
-        id: ecad_model::StandardId(1),
-        name: ecad_model::objects::styles::StyleName::new("A").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    };
-    let b = ecad_model::StandardHeader {
-        id: ecad_model::StandardId(2),
-        name: ecad_model::objects::styles::StyleName::new("B").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    };
+    let (a, b) = (ecad_model::LibraryId(1), ecad_model::LibraryId(2));
     let doc = ecad_model::Document::default();
     let shown = FrameInput::of(&doc, page, Book::of(&doc));
     let op = ecad_model::Op::SetStandard { before: Some(a), after: Some(b) };

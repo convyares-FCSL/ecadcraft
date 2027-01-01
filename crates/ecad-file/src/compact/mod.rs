@@ -10,7 +10,7 @@
 //! - **Names.** An object's keys and the words of its types are numbered in the order they are first used. The first use
 //!   carries the name with its number, each later one only the number. **Sessions** of IDs ([`ids`]) are numbered the same
 //!   way. What is known before a value ([`Names`]) is given by its reader and its writer: a step goes on from the names of
-//!   the steps before it, a snapshot chunk starts with none.
+//!   the steps before it, a snapshot chunk starts with none. A new name in a [`Once`] stays text.
 //! - **Damaged and hostile bytes** give an error: every length is checked against the bytes that are there, the nesting and
 //!   the text that names stand for are capped, and nothing is taken for a count before its items are read.
 //!
@@ -24,7 +24,7 @@ mod write;
 
 pub use names::{Carried, Names, NewName};
 pub use read::{carried, first_value, read};
-pub use write::write;
+pub use write::{Once, write};
 
 /// The kinds of value, in the low four bits of its first byte.
 pub mod kind {

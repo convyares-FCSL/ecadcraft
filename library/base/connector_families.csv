@@ -1,0 +1,42 @@
+key,name,group,pins,pin_names,earth,socket,plug,picture,one_piece,also,order
+plain,Plain,Plain,"2,3,4,6,8,12",,,,,,,,1
+m8,M8,M8,"3,4,6,8","1,3,4",,,,,,,2
+m8b,M8 B-coded,M8,5,,,,,,,,3
+m8d,M8 D-coded,M8,4,,,,,,,,4
+m12,M12,M12,"4,5,8",,,,,m12,,,5
+m12a,M12 A-coded,M12,"3,4,5,8,12,17","1,3,4",,,,m12,,,6
+m12b,M12 B-coded,M12,5,,,,,m12,,,7
+m12d,M12 D-coded,M12,4,,,,,m12,,,8
+m12x,M12 X-coded,M12,8,,,,,m12,,,9
+m12s,M12 S-coded,M12,4,,yes,,,m12,,,10
+m12t,M12 T-coded,M12,4,,,,,m12,,,11
+m12k,M12 K-coded,M12,5,,yes,,,m12,,,12
+m12l,M12 L-coded,M12,"4,5","1,2,3,4,FE",,,,m12,,,13
+seven_eighths,"7/8""",Circular,"3,4,5",,,,,,,,14
+m16,M16,Circular,"3,4,5,6,7,8,12,14",,,,,,,,15
+m23,M23 signal,Circular,"12,16,17,19",,,,,,,,16
+m23_power,M23 power,Circular,"6,8","1,2,4,5,6,PE;1,3,4,PE,A,B,C,D",,,,,,,17
+push_pull,Circular push-pull,Circular,"2,3,4,5,6,7,8,10,14",,,,,,,,18
+heavy_duty,Heavy-duty,Heavy-duty,"4,5,7,11,17,25",,yes,"Heavy-duty socket, {n} contacts including PE","Heavy-duty plug, {n} contacts including PE",,,,19
+heavy_duty_modular,Heavy-duty modular,Heavy-duty,"2,3,4,6,8,12,17,20",,,,,,,,20
+automotive,Sealed automotive,Automotive,"2,3,4,6,8,12",,,,,,,,21
+terminal_plug,Plug-in terminal block,Panel,"2,3,4,5,6,8,10,12,16",,,"Plug-in terminal block, {n}-way","Header for a plug-in terminal block, {n}-way",,,,22
+rail_bus,DIN rail bus,Panel,"4,5,8,16",,,,,,,,23
+iec_60309,IEC 60309,Power,"3,4,5","L,N,PE;L1,L2,L3,PE;L1,L2,L3,N,PE",,,,,,,24
+iec_c13,IEC 60320 C13/C14,Power,3,"L,N,PE",,IEC 60320 C13 connector,IEC 60320 C14 inlet,,,"c13,c14",25
+iec_c19,IEC 60320 C19/C20,Power,3,"L,N,PE",,IEC 60320 C19 connector,IEC 60320 C20 inlet,,,"c19,c20",26
+domestic,Domestic mains,Power,"2,3","L,N;L,N,PE",,,,,,,27
+dsub,D-sub,D-sub,"9,15,25,37,50",,,"D-sub socket, {n}-way","D-sub plug, {n}-way",dsub,,subd,28
+dsub_hd,D-sub high-density,D-sub,"15,26,44,62",,,"D-sub high-density socket, {n}-way","D-sub high-density plug, {n}-way",,,,29
+rj45,RJ45,Data,,,,,,,standard:rj45,,30
+rj45_mated,RJ45 plug and socket,Data,8,,,RJ45 socket,RJ45 plug,,,,31
+usba,USB-A,Data,,,,,,,standard:usba,,32
+usbb,USB-B,Data,,,,,,,standard:usbb,,33
+usbc,USB-C,Data,24,"A1,A2,A3,A4,A5,A6,A7,A8,A9,A10,A11,A12,B1,B2,B3,B4,B5,B6,B7,B8,B9,B10,B11,B12",,USB-C socket,USB-C plug,,,,34
+coaxial,Coaxial,Coaxial,2,"C,SH",,Coaxial socket,Coaxial plug,,,,35
+bnc,BNC,Coaxial,2,"C,SH",,BNC socket,BNC plug,,,,36
+sma,SMA,Coaxial,2,"C,SH",,SMA socket,SMA plug,,,,37
+fibre_lc,Fibre LC,Fibre,"1,2","A,B",,"Fibre LC adapter, {n}-fibre","Fibre LC plug, {n}-fibre",,,,38
+fibre_sc,Fibre SC,Fibre,"1,2","A,B",,"Fibre SC adapter, {n}-fibre","Fibre SC plug, {n}-fibre",,,,39
+fibre_st,Fibre ST,Fibre,1,,,Fibre ST adapter,Fibre ST plug,,,,40
+fibre_mpo,Fibre MPO,Fibre,"12,24",,,"Fibre MPO adapter, {n}-fibre","Fibre MPO plug, {n}-fibre",,,,41

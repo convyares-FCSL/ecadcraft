@@ -1,0 +1,11 @@
+key,phases,line_to_line (V AC),line_to_neutral (V AC),frequency (Hz),direct (V DC),incoming,simulation,source
+three_phase_400_230_50,3,400,230,50,,1,1,"IEC 60038, Table 1: 230/400 V, 50 Hz"
+three_phase_415_240_50,3,415,240,50,,2,,"IEC 60038, note to Table 1: 240/415 V, 50 Hz, the system 230/400 V replaces and still in use"
+three_phase_480_277_60,3,480,277,60,,3,,"IEC 60038, Table 1: 277/480 V, 60 Hz"
+three_phase_208_120_60,3,208,120,60,,4,,"IEC 60038, Table 1: 120/208 V, 60 Hz"
+single_phase_230_50,1,,230,50,,5,2,"IEC 60038, Table 1: 230 V, 50 Hz, a line and the neutral of 230/400 V"
+single_phase_240_120_60,1,240,120,60,,6,,"IEC 60038, Table 1: 120/240 V, 60 Hz, single-phase three-wire"
+single_phase_200_100_50,1,200,100,50,,7,,"IEC 60038, note d to Table 1: 100/200 V, 50 Hz, single-phase three-wire, in use in some countries"
+single_phase_200_100_60,1,200,100,60,,8,,"IEC 60038, note d to Table 1: 100/200 V, 60 Hz, single-phase three-wire, in use in some countries"
+single_phase_110_55_50,1,110,55,50,,9,,"BS 7671, regulation 411.8.1.2: reduced low voltage, 110 V between lines and 55 V to the earthed midpoint (site supplies)"
+dc_24,,,,,24,,3,

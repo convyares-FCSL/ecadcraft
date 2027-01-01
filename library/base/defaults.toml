@@ -1,0 +1,561 @@
+# The values that every standard shares. What a value may be, its kind and range, is in the program, so nothing here can widen it.
+# [values] are by their key. [fields.<catalogue>] is what a field of a style is when no style says it, and [styles.<catalogue>.<key>] is what a
+# style that comes with the program says. A length is in millimetres. What only a standard can say is in the library of that standard.
+
+[values]
+# Parts list.
+"bom.cables" = "premade"
+"bom.item.unit" = "each"
+"bom.lines" = "flat"
+"bom.saw_cut" = 0
+"bom.wires" = "out"
+
+# Connectors.
+"connector.builder.family" = "plain"
+"connector.builder.halves" = "both"
+"connector.builder.layout" = "row"
+"connector.builder.names" = "usual"
+"connector.builder.pins" = 4
+"connector.dsub.plug.description" = "D-sub plug, {n}-way"
+"connector.dsub.socket.description" = "D-sub socket, {n}-way"
+"connector.half.separator" = "."
+"connector.m12.plug.description" = "M12 plug, {n}-pin"
+"connector.m12.socket.description" = "M12 socket, {n}-pin"
+"connector.pin.descriptions" = "no"
+"connector.plain.plug.description" = "Plug, {n}-pin"
+"connector.plain.socket.description" = "Socket, {n}-pin"
+"connector.side.plug" = "P"
+"connector.side.socket" = "S"
+
+# Arrows from page to page.
+"continuation.caption.gap" = 1.5
+"continuation.caption.run_gap" = 20
+"continuation.caption.tick" = 1.5
+"continuation.places.max" = 3
+"continuation.reference.gap" = 0.75
+"continuation.symbol" = "continuation"
+
+# The cover.
+"front.cover.block_gap" = 8  # a length on an A3 sheet
+"front.cover.block_title" = 0.5  # of the height of the text style of the cover
+"front.cover.body" = 0.35  # of the height of the text style of the cover
+"front.cover.column_head" = 0.24  # of the height of the text style of the cover
+"front.cover.customer" = 0.38  # of the height of the text style of the cover
+"front.cover.customer_site" = "yes"
+"front.cover.heading" = "Electrical documentation"
+"front.cover.line_height" = 7  # a length on an A3 sheet
+"front.cover.logo_width" = 65  # a length on an A3 sheet
+"front.cover.notes" = "yes"
+"front.cover.revisions" = "yes"
+"front.cover.structure_tags" = "no"
+"front.cover.symbol_height" = 13  # a length on an A3 sheet
+"front.cover.symbol_legend" = "yes"
+"front.cover.symbol_width" = 18  # a length on an A3 sheet
+"front.cover.wire_colours" = "yes"
+
+# Line types: a dash and the gap after it, in millimetres. A dash-dot line has the gap on both sides of its dot.
+"line.busbar" = "3, 1.5"
+"line.dashdot" = "1.2, 0.4"
+"line.dashed" = "2, 0.8"
+
+# The box of a location.
+"location.style" = "box"
+
+# Pages, the title block and the rows of reports.
+"page.line.fine" = 0.13  # rails, trunking, dimensions and hatches of a layout, hidden lines, rules of test results
+"page.line.heavy" = 0.7  # the bridge in a terminal, a failed result
+"page.line.medium" = 0.35  # devices of a layout, visible lines of a background drawing
+"page.line.thick" = 0.5  # graphs
+"page.line.thin" = 0.25  # strip drawings, faces of a layout, the triangle of a cloud, frames of test results
+"page.network.box_gap" = 34
+"page.network.box_height" = 22
+"page.network.box_width" = 50
+"page.network.row_gap" = 8
+"page.number_step" = 1  # what a new page's number adds to the one before it
+"page.report.header_height" = 7  # ecad.table-header
+"page.report.line_weight" = 0.25
+"page.report.row_height" = 5  # ecad.table-row: rows per A3 sheet are computed from these
+"page.title_block.drawing_column" = 90
+"page.title_block.height" = 40
+"page.title_block.middle_row" = 12.5  # the bottom row takes what is left of the height
+"page.title_block.page_column" = 30
+"page.title_block.project_column" = 80
+"page.title_block.rev_box" = 25
+"page.title_block.revision_rows" = 7
+"page.title_block.top_row" = 15
+"page.type" = "schematic"
+
+# Panel layout.
+"panel.hatch_gap" = 10
+"panel.plate.margin" = 35
+"panel.rail_margin" = 15  # of the panel, not of the page
+"panel.snap" = 5
+"panel.view_gap" = 20
+
+# PLC.
+"plc.address.analog.bytes" = 2
+"plc.address.iol.bytes" = 2
+"plc.address.start.input" = 0
+"plc.address.start.output" = 0
+"plc.address.style" = "byte.bit"
+"plc.ai.channels" = 4
+"plc.ai.colour" = "blue"
+"plc.ao.channels" = 4
+"plc.ao.colour" = "purple"
+"plc.channel.first" = "0"
+"plc.cm.colour" = "grey"
+"plc.cpu.colour" = "grey"
+"plc.di.channels" = 16
+"plc.di.colour" = "green"
+"plc.dq.channels" = 16
+"plc.dq.colour" = "orange"
+"plc.frame.show" = "yes"
+"plc.im.colour" = "grey"
+"plc.iol.channels" = 4
+"plc.iol.colour" = "yellow"
+"plc.mod.colour" = "none"
+"plc.node.prefix" = "N"
+"plc.not_used.text" = "Not used"
+"plc.page.title" = "{tag} {plc_type} {channels}"
+"plc.pins" = "role"
+"plc.pm.colour" = "brown"
+"plc.points.inputs" = "top"
+"plc.points.outputs" = "bottom"
+"plc.ps.colour" = "brown"
+"plc.safe.ao" = "hold"
+"plc.safe.dq" = "off"
+"plc.slot.caption" = "{node} slot {slot_number}"
+"plc.slot.first" = "1"
+"plc.slot.first.show" = "yes"
+"plc.slot.name" = "S{slot_number:02}"
+"plc.slot.tag" = "slot"
+"plc.slots" = 32
+"plc.spare.text" = "Spare"
+"plc.test.spares" = "yes"
+"plc.test_sheet.least_row" = 1.4  # in rows of one line
+"plc.test_sheet.sign_row" = 2  # in rows of one line
+"plc.test_sheet.signed_by" = "Tested by, Checked by, Accepted by"
+"plc.text.address.show" = "yes"
+"plc.text.caption.show" = "yes"
+"plc.text.channel.rotation" = "90"
+"plc.tile.gap" = 2
+"plc.tile.height" = 46
+"plc.tile.row_gap" = 6
+"plc.tile.width" = 40
+
+# Load budgets and the heat of enclosures. Each is a choice of engineering, and from no table of a standard or a maker.
+"power.ambient" = 35
+"power.inside_limit" = 40
+"power.starts" = "one"
+"power.warn_level" = 80
+
+# Print and what is drawn for it.
+"print.colour" = "mono"
+"print.contact_table_descriptions" = "hidden"
+"print.contact_table_gap" = 10
+"print.contact_table_group_gap" = 2
+"print.contact_table_row_height" = 4
+"print.contact_table_rows" = "all"
+"print.current_clouds" = "no"
+"print.date" = "no"
+"print.draft" = "no"
+"print.draft_height" = 0.22  # of the shorter side of the frame
+"print.draft_text" = "DRAFT"
+"print.frame.style" = "sheet"
+"print.language" = "english"
+"print.missing_box_inset" = 0.5
+"print.sheets_per_file" = 0
+
+# Wire and cable rating.
+"rating.ambient" = 30
+"rating.bundling" = "none"
+"rating.cable_basis" = "table"
+"rating.panel_temperature" = 40
+"rating.supply_tolerance" = 5
+"rating.table" = "none"
+"rating.template.busbar" = "poles, current"
+"rating.template.indicator" = "colour, signal, voltage, power"
+"rating.template.load" = "power, voltage, current, phases"
+"rating.template.motor" = "power, voltage, current, frequency, speed, power_factor, efficiency, efficiency_class, connection, duty, insulation_class, ip_rating, starting"
+"rating.template.power_supply" = "voltages, current, power, apparent_power, phases, frequency, impedance_voltage"
+"rating.template.protection" = "settings, curve, current, current_range, trip_class, class, size, residual, residual_type, breaking, conditional_short_circuit, poles, voltage, outputs"
+"rating.template.sensor" = "supply"
+"rating.template.switching" = "control, ac3_current, ac3_power, operational_voltage, thermal_current, insulation_voltage"
+"rating.wire_basis" = "datasheet"
+
+# Revisions.
+"revisions.cloud_arc" = 5
+"revisions.columns" = "rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22"
+"revisions.custom_width" = 20
+"revisions.page.columns" = "same"
+"revisions.page.order" = "newest"
+"revisions.pending" = "star"
+
+# Terminal strips.
+"strip.jumper_bar" = 10
+
+# Terminal strip pages.
+"strippage.band_y" = 110
+"strippage.bar" = 6
+"strippage.body" = 22
+"strippage.cable_box" = "yes"
+"strippage.cable_box_height" = 24
+"strippage.cable_box_width" = 8
+"strippage.cable_gap" = 2.5
+"strippage.core_colours" = "yes"
+"strippage.end_box_height" = 8
+"strippage.end_devices" = "no"
+"strippage.jumper_bar_gap" = 2
+"strippage.lead" = 25
+"strippage.margin" = 10
+"strippage.pitch" = 11
+"strippage.tag_scale" = 2
+"strippage.tagbox" = 18
+"strippage.target_above" = 45
+"strippage.target_below" = 26
+
+# The symbol builder.
+"symbol.point_grid" = 5  # the terminals of a symbol stand on it
+
+# Tags.
+"tags.box_shows" = "both"
+"tags.case" = "upper"  # tags written in upper case
+"tags.padding" = 2  # digits an automatic tag number is padded to
+"tags.sub.separator" = "space"
+
+# Terminals. The names of the levels and the description of each type are in its row of `terminal_types.csv`.
+"terminal_block.level.separator" = "."
+"terminal_block.plan.style" = "table"
+"terminal_block.rule.between_potentials" = "no"
+"terminal_block.rule.between_types" = "no"
+"terminal_block.rule.end_plates" = "no"
+"terminal_block.rule.end_stops" = "no"
+
+# Texts: which are shown, their styles, and where those of a symbol go.
+"text.address.style" = "address"
+"text.bold_stroke_weight" = 0.35
+"text.cable_length.show" = "yes"
+"text.cable_length.style" = "cable_length"
+"text.cable_text.style" = "cable_text"
+"text.channel_number.show" = "yes"
+"text.channel_number.style" = "channel_number"
+"text.channel_text.style" = "channel_text"
+"text.continuation_caption.show" = "yes"
+"text.continuation_caption.style" = "continuation_caption"
+"text.continuation_name.show" = "yes"
+"text.continuation_name.style" = "continuation_name"
+"text.cover.style" = "cover"
+"text.description.show" = "yes"
+"text.description.style" = "description"
+"text.device_location.show" = "differs"
+"text.font" = "Barlow Semi Condensed"
+"text.free.style" = "free"
+"text.function.show" = "differs"
+"text.grid.style" = "grid"
+"text.label.gap" = 0.6
+"text.line_pitch" = 1.4
+"text.location.show" = "yes"
+"text.location.style" = "location"
+"text.manufacturer.show" = "yes"
+"text.manufacturer_part_no.show" = "yes"
+"text.manufacturer_part_no.style" = "manufacturer_part_no"
+"text.offset" = 1.5
+"text.panel_tag.style" = "panel_tag"
+"text.place.side" = "under"
+"text.point_label.show" = "yes"
+"text.point_label.style" = "point_label"
+"text.reference.show" = "yes"
+"text.reference.style" = "reference"
+"text.run.align" = 1
+"text.run.gap" = 15
+"text.table.style" = "table"
+"text.table_header.show" = "yes"
+"text.table_header.style" = "table_header"
+"text.table_heading.style" = "table_heading"
+"text.tag.form" = "tag"
+"text.tag.show" = "yes"
+"text.tag.show.plc" = "first"
+"text.tag.show.strip" = "first"
+"text.tag.style" = "tag"
+"text.terminal_text.style" = "terminal_text"
+"text.title_caption.style" = "title_caption"
+"text.title_main.style" = "title_main"
+"text.title_page.style" = "title_page"
+"text.title_rev.style" = "title_rev"
+"text.title_value.style" = "title_value"
+"text.user_1.show" = "no"  # a user field prints beside a symbol only where someone asks for it
+"text.user_2.show" = "no"
+"text.user_3.show" = "no"
+"text.user_4.show" = "no"
+"text.user_5.show" = "no"
+"text.wire_clearance" = 0.3
+"text.wire_label.height" = 1.5
+"text.wire_label.show" = "yes"
+"text.wire_label.style" = "wire_label"
+
+# Wires: how they join, and their type.
+"wire.cable_text.leg_min" = 60
+"wire.join" = "yes"
+"wire.set_spacing" = 10
+"wire.type" = "none"
+
+# Wire numbers and labels, and how cables are drawn.
+"wiring.busbar_weight" = 0.7
+"wiring.cable_core_size" = "yes"
+"wiring.cable_drain_label" = "SLD"
+"wiring.cable_form" = "slash"
+"wiring.cable_length" = "show"
+"wiring.cable_line" = "dashed"
+"wiring.cable_type" = "yes"
+"wiring.cable_weight" = 0.7
+"wiring.digits" = 2  # digits a wire number is padded to
+"wiring.incoming_protected_at" = "none"
+"wiring.incoming_supply" = "none"
+"wiring.junction_dot" = 1
+"wiring.label_box" = "no"
+"wiring.label_colour" = "yes"
+"wiring.label_copy_colour" = "BU"
+"wiring.label_ends" = "no"
+"wiring.label_form" = "above"
+"wiring.label_min_length" = 0
+"wiring.label_potential" = "yes"
+"wiring.label_row" = "yes"
+"wiring.label_rule" = "net"
+"wiring.label_size" = "yes"
+"wiring.number_auto" = "no"
+"wiring.number_cores" = "no"
+"wiring.number_order" = "columns"
+"wiring.number_pattern" = "none"
+"wiring.tee_form" = "dot"
+
+[fields.cable]
+approval = ""
+armoured = "no"
+core_colours = ""
+core_scheme = ""
+cores = ""
+datasheet = ""
+description = ""
+link = ""
+manufacturer = ""
+manufacturer_part_no = ""
+material = "cu"
+on_bom = ""
+outer_diameter = ""
+pack_size = ""
+rated_at = 30
+rated_current = ""
+rated_voltage = ""
+sheath = ""
+shield = "none"
+size = ""
+supplied = ""
+supplier = ""
+supplier_part_no = ""
+
+[fields.frame]
+block = "bottom_full"
+border_weight = 0.35
+centre_marks = "yes"
+grid_labels = "yes"
+inner_weight = 0.25
+line_colour = "none"
+margins = "10,10,10,7"
+sheet = "page"
+
+[fields.gland]
+consumable = "no"
+datasheet = ""
+description = ""
+diameter_from = ""
+diameter_to = ""
+for_armoured = "no"
+for_shielded = "no"
+link = ""
+manufacturer = ""
+manufacturer_part_no = ""
+on_bom = "yes"
+size = ""
+supplier = ""
+supplier_part_no = ""
+
+[fields.heattransfer]
+k = ""
+source = ""
+
+[fields.location]
+fill = "none"
+label_style = "location"
+line_colour = "none"
+line_type = "dashdot"
+line_weight = 0.25
+
+[fields.page]
+checks = "yes"
+frame = "project"
+holds = "none"
+scale = "1:4"
+sheet = "project"
+title_block = "frame"
+zones = "yes"
+
+[fields.plcpart]
+manufacturer = ""
+
+[fields.ratingtable]
+rows = ""
+source = ""
+
+[fields.text]
+colour = "none"
+font = "project"
+height = 2.5
+weight = "regular"
+
+[fields.wire]
+allowance = 0
+amps_are = ""
+conductor_class = ""
+datasheet = ""
+description = ""
+insulation = ""
+label_form = "project"
+label_rule = "project"
+line_colour = "wire"
+line_type = "continuous"
+line_weight = 0.25
+link = ""
+manufacturer = ""
+material = ""
+max_temperature = ""
+on_bom = ""
+pack_size = ""
+rated_at = ""
+rated_voltage = ""
+supplier = ""
+
+[styles.page.front]
+holds = "front"
+zones = "no"
+
+[styles.page.plain]
+checks = "no"
+zones = "no"
+
+[styles.page.report]
+holds = "report"
+zones = "no"
+
+[styles.text.address]
+height = 1.5
+weight = "regular"
+
+# A cable's length drawn beside its text cable prints the size of the cable's own text.
+[styles.text.cable_length]
+height = 1.5
+weight = "regular"
+
+[styles.text.cable_text]
+height = 1.5
+weight = "regular"
+
+# A PLC channel's number prints the size of the pin numbers beside it.
+[styles.text.channel_number]
+height = 1.8
+weight = "regular"
+
+[styles.text.channel_text]
+height = 1.5
+weight = "regular"
+
+[styles.text.continuation_caption]
+height = 1.5
+weight = "regular"
+
+[styles.text.continuation_name]
+height = 1.5
+weight = "regular"
+
+[styles.text.cover]
+height = 10
+weight = "regular"
+
+# A symbol's description and rating print smaller than its tag, and larger than the small lines under them.
+[styles.text.description]
+height = 2
+weight = "regular"
+
+[styles.text.free]
+height = 2
+weight = "regular"
+
+[styles.text.grid]
+height = 2.5
+weight = "regular"
+
+[styles.text.location]
+height = 1.5
+weight = "regular"
+
+[styles.text.manufacturer_part_no]
+height = 1.5
+weight = "regular"
+
+# A device's tag on a panel layout and a PLC sheet, where the devices are drawn close to each other.
+[styles.text.panel_tag]
+height = 2
+weight = "bold"
+
+[styles.text.point_label]
+height = 1.8
+weight = "regular"
+
+# All reference text: cross-references, contact tables, continuations, cable reference ends.
+[styles.text.reference]
+height = 1.5
+weight = "regular"
+
+[styles.text.table]
+height = 2
+weight = "regular"
+
+[styles.text.table_header]
+height = 2
+weight = "bold"
+
+[styles.text.table_heading]
+height = 2.5
+weight = "regular"
+
+[styles.text.tag]
+height = 2.5
+weight = "bold"
+
+# A terminal block's numbers print at the size the reference drawings print them (about 1.7 mm on paper).
+[styles.text.terminal_text]
+height = 1.2
+weight = "regular"
+
+[styles.text.title_caption]
+height = 1.5
+weight = "regular"
+
+[styles.text.title_main]
+height = 2.5
+weight = "bold"
+
+[styles.text.title_page]
+height = 2.5
+weight = "regular"
+
+[styles.text.title_rev]
+height = 2.5
+weight = "regular"
+
+[styles.text.title_value]
+height = 2.5
+weight = "regular"
+
+# Its height is "text.wire_label.height" above (one value, one place).
+[styles.text.wire_label]
+weight = "regular"

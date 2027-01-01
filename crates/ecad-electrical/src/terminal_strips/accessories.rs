@@ -8,7 +8,7 @@
 //!   up to the next one, and those that close the strip; a marker is on its position. At most [`MAX_ITEMS`] items a
 //!   place. Nothing is placed by a rule.
 //! - Part data: each [`StripPart`]'s part is the strip's over the project's ([`PartLine::over`]: each blank field takes
-//!   the project's). A bar is the strip's `bar_length`, else the project's, else [`DEFAULT_BAR`].
+//!   the project's). A bar is the strip's `bar_length`, else the project's, else [`usual_bar`].
 //!
 //! This module excludes drawing (`jumper_bar_lines`) and commands (`ecad_engine::terminal_strips::commands`).
 
@@ -35,7 +35,12 @@ const MAX_WORD: usize = ecad_model::objects::styles::MAX_NAME_CHARS + 16;
 /// Most characters of a position label.
 pub const MAX_LABEL_CHARS: usize = 16;
 /// The jumper bar size when neither the strip nor the project sets one.
-pub const DEFAULT_BAR: usize = 10;
+pub fn usual_bar() -> usize {
+    match crate::defaults::unlisted::JUMPER_BAR.builtin() {
+        ecad_model::registry::Value::Number(n) => n as usize,
+        _ => 1,
+    }
+}
 
 /// An accessory placed on a strip; written as its word (`end_stop`), or `custom:` and its name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -363,9 +368,9 @@ pub fn strip_part(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart
     }
 }
 
-/// The bar size strip `strip` uses: its own, else the project's, else [`DEFAULT_BAR`].
+/// The bar size strip `strip` uses: its own, else the project's, else [`usual_bar`].
 pub fn bar_of(strip: &TerminalStrip, defaults: &StripDefaults) -> usize {
-    strip.bar_length.or(defaults.bar_length).and_then(|n| usize::try_from(n).ok()).unwrap_or(DEFAULT_BAR)
+    strip.bar_length.or(defaults.bar_length).and_then(|n| usize::try_from(n).ok()).unwrap_or_else(usual_bar)
 }
 
 /// The marker card size strip `strip` uses, when it or the project sets one.

@@ -161,6 +161,31 @@ fn is_neat(pages: &Pages, what: &str) {
     }
 }
 
+/// The weights of Settings ▸ Sheets ▸ Frames are those of the test results too.
+#[test]
+fn the_lines_have_the_weights_of_the_project() {
+    let mut b = Bench::new(0x9a);
+    let fails = b.fails();
+    let (ran, graph) = (b.ran(&fails), b.report(Vec::new()));
+    let report = Report { tests: vec![ran], ..graph };
+    let weights = |b: &mut Bench| -> std::collections::BTreeSet<u16> {
+        let pages = b.pages(&report);
+        let of = |e: &std::sync::Arc<ecad_canvas::doc::Entity>| match e.common.lineweight {
+            ecad_canvas::doc::Lineweight::Mm100(w) if e.common.layer == GENERATED => Some(w),
+            _ => None,
+        };
+        (0..pages.count()).flat_map(|i| pages.drawing(i).model.iter().filter_map(of).collect::<Vec<_>>()).collect()
+    };
+    let before = weights(&mut b);
+    for (key, was, now) in [("fine", 13, 18), ("thin", 25, 30), ("thick", 50, 60), ("heavy", 70, 90)] {
+        assert!(before.contains(&was) && !before.contains(&now), "{key}: {before:?}");
+        let value = format!("0.{now}");
+        b.s.h.run("setdefault", json!({"key": format!("page.line.{key}"), "value": value})).unwrap();
+        let after = weights(&mut b);
+        assert!(after.contains(&now), "{key}: {after:?}");
+    }
+}
+
 #[test]
 fn the_summary_counts_only_what_is_proven_and_names_what_is_not_in_it() {
     let mut b = Bench::new(0x91);

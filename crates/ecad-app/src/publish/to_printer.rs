@@ -204,10 +204,10 @@ impl PrintDialog {
         self.printer_row(ui);
         let label = tr!("publish.paper");
         prim::property_row(ui, label, |ui| {
-            let words: Vec<&str> = std::iter::once(tr!("publish.to_printer.own_size")).chain(Paper::ALL.iter().map(|p| p.name())).collect();
-            let mut at = self.choice.paper.and_then(|c| Paper::ALL.iter().position(|p| *p == c)).map_or(0, |i| i + 1);
+            let words: Vec<&str> = std::iter::once(tr!("publish.to_printer.own_size")).chain(Paper::all().map(Paper::name)).collect();
+            let mut at = self.choice.paper.and_then(|c| Paper::all().position(|p| p == c)).map_or(0, |i| i + 1);
             if Select::new(&mut at, &words, label).author_id(PAPER).width(FIELD_W).show(ui).changed() {
-                self.choice.paper = at.checked_sub(1).and_then(|i| Paper::ALL.get(i)).copied();
+                self.choice.paper = at.checked_sub(1).and_then(|i| Paper::all().nth(i));
                 self.choice.scale = match (self.choice.scale, self.choice.paper) {
                     (Scale::Percent(p), _) => Scale::Percent(p),
                     (_, Some(_)) => Scale::Fit,

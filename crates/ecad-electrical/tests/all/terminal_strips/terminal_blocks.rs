@@ -21,7 +21,7 @@ fn starters_and_codes() {
     assert_eq!(of_starter(StarterKey::TerminalBlockLnpe).map(|(t, n)| (t.key_word(), n)), Some(("terminal_block_lnpe", None)));
     assert_eq!(of_starter(StarterKey::Coil), None);
     assert_eq!(of_starter(StarterKey::TerminalBlockFuse).map(|(t, n)| (t.key_word(), n)), Some(("terminal_block_fuse", Some(1))));
-    for t in &TYPES {
+    for t in TYPES.iter() {
         assert_eq!(t.level_starters.len(), if t.multi() { t.count() as usize } else { 0 }, "{}", t.key_word());
         for (i, k) in t.level_starters.iter().enumerate() {
             assert_eq!(t.starter_key(Some(u32::try_from(i).unwrap() + 1)), *k);

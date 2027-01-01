@@ -43,7 +43,7 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
             Reach::Pages([*id].into())
         }
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } if key.raw == sheet::FRAME_STYLE_KEY => Reach::Wide,
-        Effect::Standard { before, after } if before != after => Reach::Wide,
+        Effect::Standard { changed: true } => Reach::Wide,
         Effect::Style { catalogue, id, before, after, .. } if *catalogue == sheet::FRAME_CATALOGUE => {
             match (geometry(*before), geometry(*after)) {
                 (Some(a), Some(b)) if a == b => Reach::Unchanged,

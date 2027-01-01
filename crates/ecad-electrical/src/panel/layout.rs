@@ -23,8 +23,6 @@ use crate::panel::geometry::{Box2, Rect};
 use crate::panel::notes::Side;
 use crate::panel::{busbar_span, footprint_area, footprint_at};
 
-/// Paper millimetres between two views side by side.
-pub const FACE_GAP: f64 = 20.0;
 /// The least from the middle of one view to the middle of the next, paper millimetres: a narrow side's caption is wider than the side.
 const CAPTION_ROOM: f64 = 36.0;
 /// How far below a face its overall width dimension is, and beside it its height's ([`FaceLayout::height_at`]), paper millimetres.
@@ -46,8 +44,6 @@ const HOLE_EDGE: f64 = 4.0;
 pub const HOLE_CAPTION: f64 = 18.0;
 /// The room kept below a depth view's caption for what it says of the gap, paper millimetres, where the sheet has it.
 pub const FINDING_ROOM: f64 = 14.0;
-/// How far a cropped view reaches past its rail and the devices on it, face millimetres.
-pub const CROP_MARGIN: f64 = 15.0;
 
 /// What a cropped view shows: `face` from `lo` to `hi`, face millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,6 +71,8 @@ pub struct FaceLayout {
     pub area: Area,
     /// How far a device stands out of the door of a depth view, paper millimetres; 0 with no such view.
     out: f64,
+    /// Between two views side by side, paper millimetres.
+    gap: f64,
     /// Paper millimetres to drawing units (1, or 1/25.4 in an inch project).
     unit: f64,
 }
@@ -151,8 +149,8 @@ struct Block {
     right: f64,
 }
 
-/// The views `views` of `enc` side by side at `scale`, its devices standing `out` of its door by so many millimetres.
-fn block(enc: &Enclosure, views: ViewSet, scale: Scale, out: f64) -> Block {
+/// The views `views` of `enc` side by side at `scale`, `gap` paper millimetres apart, its devices standing `out` of its door by so many millimetres.
+fn block(enc: &Enclosure, views: ViewSet, scale: Scale, out: f64, gap: f64) -> Block {
     use std::cmp::Ordering::{Equal, Greater, Less};
     let n = scale.n();
     let shown = || views.iter().filter_map(|v| view_size(enc, v).map(|s| (v, s.width.0 / n, s.height.0 / n)));
@@ -176,7 +174,7 @@ fn block(enc: &Enclosure, views: ViewSet, scale: Scale, out: f64) -> Block {
     let mut middles = [0.0_f64; COLUMNS];
     let mut last: Option<(f64, f64)> = None;
     for (middle, (left, right)) in middles.iter_mut().zip(wide).filter(|(_, w)| w.1 > 0.0) {
-        *middle = last.map_or(left, |(m, before)| m + (before + left + FACE_GAP).max(CAPTION_ROOM));
+        *middle = last.map_or(left, |(m, before)| m + (before + left + gap).max(CAPTION_ROOM));
         last = Some((*middle, right));
     }
     let mut out = Block { corners: Corners::default(), width: last.map_or(0.0, |(m, right)| m + right), up: row / 2.0, down: row / 2.0, right: 0.0 };
@@ -209,9 +207,8 @@ fn fits_in(a: Area, e: (f64, f64)) -> bool {
     e.0 <= a.2 - a.0 + 1e-9 && e.1 <= a.3 - a.1 + 1e-9
 }
 
-/// The window a view cropped to rail `rail` shows: the rail and the footprints on it, [`CROP_MARGIN`] round them,
-/// within its face; `None` for a rail that is gone.
-pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemId) -> Option<Window> {
+/// What rail `rail` holds: the rail and the footprints on it, with its face; `None` for a rail that is gone.
+fn held(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemId) -> Option<(Face, Rect)> {
     let it = doc.panel_items().get(&rail).filter(|it| it.is_rail())?;
     let mut r = crate::panel::geometry::item_rect(&it.kind)?;
     let e = crate::panel::enclosures(doc).find(|(_, x)| x.location == enc.location).map(|(id, _)| id)?;
@@ -219,10 +216,17 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
         let a = crate::panel::footprint_area(doc, f);
         r = crate::panel::geometry::Rect { x0: r.x0.min(a.x0), y0: r.y0.min(a.y0), x1: r.x1.max(a.x1), y1: r.y1.max(a.y1) };
     }
-    let size = enc.face(it.face)?;
-    let lo = FacePt::new((r.x0 - CROP_MARGIN).max(0.0), (r.y0 - CROP_MARGIN).max(0.0));
-    let hi = FacePt::new((r.x1 + CROP_MARGIN).min(size.width.0), (r.y1 + CROP_MARGIN).min(size.height.0));
-    (hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0).then_some(Window { face: it.face, lo, hi })
+    Some((it.face, r))
+}
+
+/// The window a view cropped to rail `rail` shows: the rail and the footprints on it with the project's room round them
+/// (`panel.rail_margin`), within its face; `None` for a rail that is gone.
+pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemId) -> Option<Window> {
+    let (face, r) = held(doc, enc, rail)?;
+    let (size, margin) = (enc.face(face)?, crate::defaults::panel::rail_margin(doc));
+    let lo = FacePt::new((r.x0 - margin).max(0.0), (r.y0 - margin).max(0.0));
+    let hi = FacePt::new((r.x1 + margin).min(size.width.0), (r.y1 + margin).min(size.height.0));
+    (hi.x.0 > lo.x.0 && hi.y.0 > lo.y.0).then_some(Window { face, lo, hi })
 }
 
 /// The window a view of a band of rails shows ([`Crop::Rails`]): the face's whole width, from halfway between what the
@@ -232,27 +236,25 @@ pub fn rail_window(doc: &Document, enc: &Enclosure, rail: ecad_model::PanelItemI
 /// prints whole on both.
 /// `None` when either rail is gone or they are on different faces.
 pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelItemId, last: ecad_model::PanelItemId) -> Option<Window> {
-    let (a, b) = (rail_window(doc, enc, first)?, rail_window(doc, enc, last)?);
-    if a.face != b.face {
+    let ((face, a), (other, b)) = (held(doc, enc, first)?, held(doc, enc, last)?);
+    if face != other {
         return None;
     }
-    let (y0, y1) = (a.lo.y.0.min(b.lo.y.0), a.hi.y.0.max(b.hi.y.0));
-    let size = enc.face(a.face)?;
+    let size = enc.face(face)?;
     let e = doc.panel_items().get(&first)?.enclosure;
     let (mut top, mut bottom) = (size.height.0, 0.0_f64);
-    let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == a.face && **id != first && **id != last);
+    let others = doc.panel_items().iter().filter(|(id, it)| it.enclosure == e && it.is_rail() && it.face == face && **id != first && **id != last);
     // Halfway between what the two rails hold and what the next rail holds: its devices, not only its bar.
-    let (in0, in1) = (y0 + CROP_MARGIN, y1 - CROP_MARGIN);
+    let (in0, in1) = (a.y0.min(b.y0), a.y1.max(b.y1));
     // The bars of the nearest rails above and below: the face's edges with none.
     let (mut above, mut below) = (size.height.0, 0.0_f64);
     for (id, it) in others {
-        let (Some(r), Some(w)) = (crate::panel::geometry::item_rect(&it.kind), rail_window(doc, enc, *id)) else { continue };
-        let (lo, hi) = (w.lo.y.0 + CROP_MARGIN, w.hi.y.0 - CROP_MARGIN);
+        let (Some(r), Some((_, on))) = (crate::panel::geometry::item_rect(&it.kind), held(doc, enc, *id)) else { continue };
         if r.y0 >= in1 {
-            top = top.min((in1 + lo) / 2.0);
+            top = top.min((in1 + on.y0) / 2.0);
             above = above.min(r.y0);
         } else if r.y1 <= in0 {
-            bottom = bottom.max((in0 + hi) / 2.0);
+            bottom = bottom.max((in0 + on.y1) / 2.0);
             below = below.max(r.y1);
         }
     }
@@ -261,7 +263,7 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     let runs = doc
         .panel_items()
         .values()
-        .filter(|it| it.enclosure == e && it.face == a.face && matches!(it.kind, PanelItemKind::Trunking { axis: Axis::Horizontal, .. }));
+        .filter(|it| it.enclosure == e && it.face == face && matches!(it.kind, PanelItemKind::Trunking { axis: Axis::Horizontal, .. }));
     for r in runs.filter_map(|it| crate::panel::geometry::item_rect(&it.kind)) {
         if r.y0 >= below - 1e-9 && r.y1 <= above + 1e-9 {
             bottom = bottom.min(r.y0);
@@ -269,7 +271,7 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
         }
     }
     let (lo, hi) = (FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0)));
-    (hi.y.0 > lo.y.0).then_some(Window { face: a.face, lo, hi })
+    (hi.y.0 > lo.y.0).then_some(Window { face, lo, hi })
 }
 
 /// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
@@ -346,6 +348,7 @@ pub fn layout(doc: &Document, page: PageId, enc: &Enclosure) -> Option<FaceLayou
 fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelView) -> Option<FaceLayout> {
     let unit = unit_scale(doc.settings().length_unit);
     let n = scale.n();
+    let gap = crate::defaults::panel::view_gap(doc);
     let mut corners = Corners::default();
     if let Some((face, window)) = one_face(doc, enc, view) {
         let size = enc.face(face)?;
@@ -362,7 +365,7 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
             for (corner, _) in corners.iter_mut().zip(View::ALL).filter(|(_, v)| *v == View::Face(face)) {
                 *corner = Some(at);
             }
-            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), out: 0.0, unit, view, window, shown: Some(w), area: a });
+            return Some(FaceLayout { scale, corners, fits: fits_in(a, extent), out: 0.0, gap, unit, view, window, shown: Some(w), area: a });
         }
         let sides = id_of(doc, enc).map(|e| crate::panel::notes::targets(doc, e, &view, Some(w))).unwrap_or_default();
         let has_left = lists(doc, view) || sides.iter().any(|t| t.side == Side::Left);
@@ -382,11 +385,11 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
             // The face's corner, so that the window's low corner lands at (x, y).
             *corner = Some((x - w.lo.x.0 / n, y - w.lo.y.0 / n));
         }
-        return Some(FaceLayout { scale, corners, fits: fits_in(a, (bw, bh)), out: 0.0, unit, view, window, shown: Some(w), area: a });
+        return Some(FaceLayout { scale, corners, fits: fits_in(a, (bw, bh)), out: 0.0, gap, unit, view, window, shown: Some(w), area: a });
     }
     let has_depth = view.shows_depth();
     let out = id_of(doc, enc).filter(|_| has_depth).map_or(0.0, |e| out_of_door(doc, e));
-    let block = block(enc, view.views()?, scale, out);
+    let block = block(enc, view.views()?, scale, out, gap);
     let notes = note_room(doc, enc, view);
     let mut extent = block.extent(notes);
     let fits = fits_in(a, extent);
@@ -399,7 +402,7 @@ fn laid_out(doc: &Document, a: Area, enc: &Enclosure, scale: Scale, view: PanelV
     for (corner, at) in corners.iter_mut().zip(block.corners) {
         *corner = at.map(|(x, y)| (x0 + x, middle + y));
     }
-    Some(FaceLayout { scale, corners, fits, out: out / n, unit, view, window: None, shown: None, area: a })
+    Some(FaceLayout { scale, corners, fits, out: out / n, gap, unit, view, window: None, shown: None, area: a })
 }
 
 /// Whether what `view` shows of `enc` fits `page`'s drawing area at `scale`.
@@ -486,7 +489,7 @@ impl FaceLayout {
     /// How wide the caption of `view` of `enc` may be to stay clear of its neighbours', page units.
     pub fn caption_width(&self, enc: &Enclosure, view: View) -> f64 {
         let own = view_size(enc, view).map_or(0.0, |s| s.width.0 / self.scale.n());
-        self.paper((own + FACE_GAP).max(CAPTION_ROOM) - 2.0)
+        self.paper((own + self.gap).max(CAPTION_ROOM) - 2.0)
     }
 
     /// The bottom-left corner of `face`, paper millimetres; `None` for a face the page does not show.

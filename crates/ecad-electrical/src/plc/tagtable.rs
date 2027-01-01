@@ -18,8 +18,11 @@
 //!
 //! Pure functions; no I/O. Never panics on any input.
 
-use crate::CmdError;
 use std::collections::BTreeSet;
+
+use ecad_model::naming::csv::records;
+
+use crate::CmdError;
 
 pub use crate::plc::address::{Address, key_of, normalise};
 
@@ -237,17 +240,17 @@ impl TagFormat for GenericCsv {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         let mut first = true;
         let mut over = 0usize;
-        for rec in Records::new(text, sep) {
+        for rec in records(text, sep).at_most(MAX_FIELDS) {
             if first {
                 first = false;
                 continue;
             }
-            let (fields, broken) = rec;
+            let (fields, closed) = rec;
             if fields.iter().all(|f| f.trim().is_empty()) {
                 continue;
             }
             out.total += 1;
-            if broken {
+            if !closed {
                 out.bad += 1;
                 continue;
             }
@@ -335,82 +338,6 @@ pub(crate) fn unneutral(s: &str) -> &str {
 /// A CSV field, quoted when it holds a separator, a quote or a line break (RFC 4180).
 pub fn quote(s: &str) -> String {
     if s.contains([',', ';', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() }
-}
-
-/// The records of a CSV text (RFC 4180 quoting, `sep` the separator): each record's fields and
-/// whether it was broken (an unbalanced quote runs to the end of the text).
-pub(crate) struct Records<'a> {
-    rest: &'a str,
-    sep: char,
-}
-
-impl<'a> Records<'a> {
-    pub(crate) fn new(text: &'a str, sep: char) -> Self {
-        Records { rest: text, sep }
-    }
-}
-
-impl Iterator for Records<'_> {
-    type Item = (Vec<String>, bool);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.rest.is_empty() {
-            return None;
-        }
-        let mut fields = Vec::new();
-        let mut field = String::new();
-        let mut quoted = false;
-        let mut chars = self.rest.char_indices().peekable();
-        let mut end = self.rest.len();
-        let mut at_start = true;
-        while let Some((i, c)) = chars.next() {
-            if quoted {
-                if c == '"' {
-                    if chars.peek().is_some_and(|(_, n)| *n == '"') {
-                        field.push('"');
-                        chars.next();
-                    } else {
-                        quoted = false;
-                    }
-                } else if field.len() <= MAX_BYTES {
-                    field.push(c);
-                }
-                continue;
-            }
-            if c == '"' && at_start {
-                quoted = true;
-                at_start = false;
-                continue;
-            }
-            if c == self.sep {
-                if fields.len() < MAX_FIELDS {
-                    fields.push(std::mem::take(&mut field));
-                } else {
-                    field.clear();
-                }
-                at_start = true;
-                continue;
-            }
-            if c == '\n' || c == '\r' {
-                end = i + c.len_utf8();
-                if c == '\r' && chars.peek().is_some_and(|(_, n)| *n == '\n') {
-                    end += 1;
-                }
-                break;
-            }
-            if !(at_start && c.is_whitespace()) {
-                at_start = false;
-            }
-            field.push(c);
-        }
-        if fields.len() < MAX_FIELDS {
-            fields.push(field);
-        }
-        // A quote never closed swallowed the rest of the text: the record is broken.
-        let broken = quoted;
-        self.rest = if broken { "" } else { self.rest.get(end..).unwrap_or_default() };
-        Some((fields, broken))
-    }
 }
 
 /// `%Q2.2` from `Q2.2`.

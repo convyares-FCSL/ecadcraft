@@ -282,7 +282,9 @@ fn open_reopens_a_saved_project_with_its_history() {
     assert_eq!(doc(&mut t), saved, "same pages, objects and IDs");
     let s = t.status().unwrap();
     assert_eq!((s.name.as_str(), s.unsaved, s.pages), ("p", 0, 2), "both pages, one shown");
-    // History came back: undo removes page 2, then the wire.
+    // History came back: undo asks, as it was done before the project was opened, then removes page 2.
+    assert!(t.submit_command("u").is_some_and(|said| said.contains("Press again")));
+    assert_eq!(doc(&mut t), saved);
     t.submit_command("u");
     assert_eq!(doc(&mut t).page_order().len(), 1);
     // A file that is not a project is refused in the dialog.
@@ -523,8 +525,16 @@ fn the_quick_start_runs_headless() {
     assert!(t.submit_command(r#"setprop {"device":"0123456789abcdef0123456789abcdef","key":"tag","value":"x"}"#).is_some());
     ok(&mut t, "u");
     assert_eq!(doc(&mut t), saved, "undo of the property change");
+    // What was done before the project was opened is asked about first.
+    let asked = |t: &mut App, line: &str| {
+        let before = doc(t);
+        assert!(t.submit_command(line).is_some_and(|said| said.contains("Press again")), "{line} asks");
+        assert_eq!(doc(t), before, "{line} changes nothing yet");
+    };
+    asked(&mut t, "u");
     ok(&mut t, "u");
     assert_eq!(doc(&mut t).page_order().len(), 2, "undo reaches back into the saved history");
+    // The step just undone is done again without a question.
     ok(&mut t, "redo");
     assert_eq!(doc(&mut t), saved);
 }

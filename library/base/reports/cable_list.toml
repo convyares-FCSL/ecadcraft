@@ -1,0 +1,9 @@
+format = 1
+key = "cable_list"
+name = "Cable schedule"
+order = 4
+in_release = true
+
+lists = "cables"
+form = "ruled"
+columns = ["tag", "type", "description", "manufacturer", "manufacturer_part_no", "cores", "used", "spare", "from", "to", "length"]

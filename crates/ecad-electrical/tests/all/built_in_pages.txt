@@ -1,0 +1,60 @@
+sheet A4 SheetSpec { width: 297, height: 210, columns: 6, rows: 4, column_labels: Numbers, row_labels: Letters } | A4 | A4, 6×4 | (297.0, 210.0) iso_a4_210x297mm
+sheet A4 portrait SheetSpec { width: 210, height: 297, columns: 4, rows: 6, column_labels: Numbers, row_labels: Letters } | A4 portrait | A4 portrait, 4×6 | (297.0, 210.0) iso_a4_210x297mm
+sheet A3 SheetSpec { width: 420, height: 297, columns: 8, rows: 6, column_labels: Numbers, row_labels: Letters } | A3 | A3, 8×6 | (420.0, 297.0) iso_a3_297x420mm
+sheet A3 portrait SheetSpec { width: 297, height: 420, columns: 6, rows: 8, column_labels: Numbers, row_labels: Letters } | A3 portrait | A3 portrait, 6×8 | (420.0, 297.0) iso_a3_297x420mm
+sheet A2 SheetSpec { width: 594, height: 420, columns: 12, rows: 8, column_labels: Numbers, row_labels: Letters } | A2 | A2, 12×8 | (594.0, 420.0) iso_a2_420x594mm
+sheet A2 portrait SheetSpec { width: 420, height: 594, columns: 8, rows: 12, column_labels: Numbers, row_labels: Letters } | A2 portrait | A2 portrait, 8×12 | (594.0, 420.0) iso_a2_420x594mm
+sheet A1 SheetSpec { width: 841, height: 594, columns: 16, rows: 12, column_labels: Numbers, row_labels: Letters } | A1 | A1, 16×12 | (841.0, 594.0) iso_a1_594x841mm
+sheet A1 portrait SheetSpec { width: 594, height: 841, columns: 12, rows: 16, column_labels: Numbers, row_labels: Letters } | A1 portrait | A1 portrait, 12×16 | (841.0, 594.0) iso_a1_594x841mm
+sheet A0 SheetSpec { width: 1189, height: 841, columns: 24, rows: 16, column_labels: Numbers, row_labels: Letters } | A0 | A0, 24×16 | (1189.0, 841.0) iso_a0_841x1189mm
+sheet A0 portrait SheetSpec { width: 841, height: 1189, columns: 16, rows: 24, column_labels: Numbers, row_labels: Letters } | A0 portrait | A0 portrait, 16×24 | (1189.0, 841.0) iso_a0_841x1189mm
+sheet Letter SheetSpec { width: 279, height: 216, columns: 6, rows: 4, column_labels: Numbers, row_labels: Letters } | Letter | Letter, 6×4 | (279.4, 215.9) na_letter_8.5x11in
+sheet Letter portrait SheetSpec { width: 216, height: 279, columns: 4, rows: 6, column_labels: Numbers, row_labels: Letters } | Letter portrait | Letter portrait, 4×6 | (279.4, 215.9) na_letter_8.5x11in
+sheet Legal SheetSpec { width: 356, height: 216, columns: 8, rows: 4, column_labels: Numbers, row_labels: Letters } | Legal | Legal, 8×4 | (355.6, 215.9) na_legal_8.5x14in
+sheet Legal portrait SheetSpec { width: 216, height: 356, columns: 4, rows: 8, column_labels: Numbers, row_labels: Letters } | Legal portrait | Legal portrait, 4×8 | (355.6, 215.9) na_legal_8.5x14in
+sheet Tabloid SheetSpec { width: 432, height: 279, columns: 8, rows: 6, column_labels: Numbers, row_labels: Letters } | Tabloid | Tabloid, 8×6 | (431.8, 279.4) na_ledger_11x17in
+sheet Tabloid portrait SheetSpec { width: 279, height: 432, columns: 6, rows: 8, column_labels: Numbers, row_labels: Letters } | Tabloid portrait | Tabloid portrait, 6×8 | (431.8, 279.4) na_ledger_11x17in
+sheet ANSI C SheetSpec { width: 559, height: 432, columns: 12, rows: 8, column_labels: Numbers, row_labels: Letters } | ANSI C | ANSI C, 12×8 | (558.8, 431.8) na_c_17x22in
+sheet ANSI C portrait SheetSpec { width: 432, height: 559, columns: 8, rows: 12, column_labels: Numbers, row_labels: Letters } | ANSI C portrait | ANSI C portrait, 8×12 | (558.8, 431.8) na_c_17x22in
+sheet ANSI D SheetSpec { width: 864, height: 559, columns: 16, rows: 12, column_labels: Numbers, row_labels: Letters } | ANSI D | ANSI D, 16×12 | (863.6, 558.8) na_d_22x34in
+sheet ANSI D portrait SheetSpec { width: 559, height: 864, columns: 12, rows: 16, column_labels: Numbers, row_labels: Letters } | ANSI D portrait | ANSI D portrait, 12×16 | (863.6, 558.8) na_d_22x34in
+sheet ANSI E SheetSpec { width: 1118, height: 864, columns: 24, rows: 16, column_labels: Numbers, row_labels: Letters } | ANSI E | ANSI E, 24×16 | (1117.6, 863.6) na_e_34x44in
+sheet ANSI E portrait SheetSpec { width: 864, height: 1118, columns: 16, rows: 24, column_labels: Numbers, row_labels: Letters } | ANSI E portrait | ANSI E portrait, 16×24 | (1117.6, 863.6) na_e_34x44in
+sheet typed "a3": Ok("A3")
+sheet typed "ansi a": Ok("Letter")
+sheet typed "ANSI B portrait": Ok("Tabloid portrait")
+sheet typed "ansi d": Ok("ANSI D")
+sheet typed "594x420": Ok("A2")
+sheet typed "600x400": Ok("600x400")
+sheet typed "297x210 4x4 letters": Ok("A4 4x4 letters letters")
+sheet typed "letter landscape": Ok("Letter")
+sheet typed "B4": Err(UnknownSheet("B4"))
+paper for 297 x 210: ("A4", true, true)
+paper for 279 x 216: ("Letter", true, true)
+paper for 216 x 356: ("Legal", true, false)
+paper for 432 x 279: ("Tabloid", true, true)
+paper for 300 x 200: ("A3", false, true)
+paper for 210.5 x 297.4: ("A4", true, false)
+paper for 1118 x 864: ("ANSI E", true, true)
+paper for 900 x 600: ("A0", false, true)
+no such paper (0.0, 0.0) iso_a4_210x297mm
+margins 10,10,10,7 | 10 | title block 40
+scales of a drawing under a page [1.0, 0.8, 0.7071067811865476, 0.5, 0.3536, 0.25, 0.1768, 0.1, 0.05, 0.02, 0.01]
+text sizes [1.8, 2.5, 3.5, 5.0, 7.0]
+thicknesses [0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0]
+signed by ["Tested by", "Checked by", "Accepted by"]
+dashed [2.0, 0.8]
+dash-dot [1.2, 0.4]
+busbar [3.0, 1.5]
+report 7 "Parts list" | released true | {"name":"Parts list","lists":{"parts":{"columns":[{"field":"item"},{"field":"tags"},{"field":"description"},{"field":"qty"},{"field":"order_qty"},{"field":"manufacturer"},{"field":"manufacturer_part_no"}],"group":{"field":"location"}}}}
+report 8 "Purchase list" | released false | {"name":"Purchase list","lists":{"parts":{"columns":[{"field":"item"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"description"},{"field":"supplier"},{"field":"supplier_part_no"},{"field":"qty"},{"field":"order_qty"}]}}}
+report 10 "Device list" | released true | {"name":"Device list","lists":{"devices":{"columns":[{"field":"tag"},{"field":"description"},{"field":"location"},{"field":"function"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"rating"},{"field":"page"}]}}}
+report 3 "Cable schedule" | released true | {"name":"Cable schedule","lists":{"cables":{"columns":[{"field":"tag"},{"field":"type"},{"field":"description"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"cores"},{"field":"used"},{"field":"spare"},{"field":"from"},{"field":"to"},{"field":"length"}]}},"form":"ruled"}
+report 4 "Cable types" | released false | {"name":"Cable types","lists":{"cable_types":{"columns":[{"field":"type"},{"field":"description"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"used_length"},{"field":"cables"}]}}}
+report 11 "Terminal list" | released true | {"name":"Terminal list","lists":{"terminals":{"columns":[{"field":"clamp1_target"},{"field":"clamp1_cable"},{"field":"clamp1_core"},{"field":"clamp1_wire"},{"field":"terminal"},{"field":"jumper_bars"},{"field":"clamp2_wire"},{"field":"clamp2_core"},{"field":"clamp2_cable"},{"field":"clamp2_target"},{"field":"potential"},{"field":"page"}],"group":{"field":"strip"}}}}
+report 9 "Connector plan" | released true | {"name":"Connector plan","lists":{"connector_pins":{"columns":[{"field":"socket_from"},{"field":"socket_cable"},{"field":"socket_core"},{"field":"socket_size"},{"field":"socket_colour"},{"field":"socket_wire_number"},{"field":"pin"},{"field":"pin_description"},{"field":"plug_wire_number"},{"field":"plug_colour"},{"field":"plug_size"},{"field":"plug_core"},{"field":"plug_cable"},{"field":"plug_to"}],"group":{"field":"connector"}}}}
+report 1 "Wire list" | released true | {"name":"Wire list","lists":{"wires":{"columns":[{"field":"wire_number"},{"field":"potential"},{"field":"from_location"},{"field":"from"},{"field":"to_location"},{"field":"to"},{"field":"cross_section"},{"field":"colour"},{"field":"wire_type"},{"field":"length"},{"field":"cable"},{"field":"core"},{"field":"ferrule"},{"field":"page"}],"sort":[{"field":"from_location"},{"field":"from"},{"field":"to"}]}}}
+report 2 "Wires between cabinets" | released false | {"name":"Wires between cabinets","lists":{"wires":{"columns":[{"field":"wire_number"},{"field":"from_location"},{"field":"from"},{"field":"to_location"},{"field":"to"},{"field":"cross_section"},{"field":"colour"},{"field":"wire_type"},{"field":"page"}],"sort":[{"field":"from_location"},{"field":"from"},{"field":"to"}]}},"place":"between_cabinets"}
+report 5 "Wire types" | released true | {"name":"Wire types","lists":{"wire_types":{"columns":[{"field":"wire_type"},{"field":"description"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"size"},{"field":"colour"},{"field":"wires"},{"field":"run_length"},{"field":"estimate"}]}}}
+report 6 "Fuses" | released false | {"name":"Fuses","lists":{"fuses":{"columns":[{"field":"item"},{"field":"fuse"},{"field":"description"},{"field":"device_type"},{"field":"rating"},{"field":"manufacturer"},{"field":"manufacturer_part_no"},{"field":"location"}]}}}
+report 12 "I/O list" | released true | {"name":"I/O list","lists":{"plc_channels":{"columns":[{"field":"channel"},{"field":"address"},{"field":"output_address"},{"field":"plc_variable"},{"field":"description"},{"field":"signal"},{"field":"range"},{"field":"safe_state"},{"field":"safety"},{"field":"terminal"},{"field":"wire"},{"field":"goes_to"},{"field":"page"}],"group":{"field":"slot_tag"}}},"form":"ruled"}

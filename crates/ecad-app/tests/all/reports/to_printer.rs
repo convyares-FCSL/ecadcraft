@@ -124,7 +124,7 @@ fn child_opens_and_says() {
 
     // A chosen paper is fitted, and the scale it comes to is said.
     choose(&mut h, window::PAPER, "A4");
-    assert_eq!((open(&h).choice.paper, open(&h).choice.scale), (Some(Paper::A4), Scale::Fit));
+    assert_eq!((open(&h).choice.paper, open(&h).choice.scale), (Paper::named("A4"), Scale::Fit));
     assert_eq!(open(&h).plan.papers[0].percent, 71);
     assert!(has_key(&h, "1 sheet A3 on A4: 71 %"));
     choose(&mut h, window::PAGES, "Whole book");
@@ -240,7 +240,7 @@ fn child_sends() {
     h.run_steps(4);
     settle(&mut h);
     let d = open(&h);
-    assert_eq!((d.choice.printer.as_str(), d.choice.paper, d.choice.both_sides, d.copies.as_str()), ("Labels", Some(Paper::A4), true, "1"));
+    assert_eq!((d.choice.printer.as_str(), d.choice.paper, d.choice.both_sides, d.copies.as_str()), ("Labels", Paper::named("A4"), true, "1"));
     close(&mut h);
 
     // With no printer the PDF is made and opened, and the window says so before and after.

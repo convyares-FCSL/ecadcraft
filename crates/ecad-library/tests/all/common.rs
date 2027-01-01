@@ -111,14 +111,16 @@ pub(crate) fn lines(l: &Opened) -> Vec<String> {
     l.findings.kept().iter().map(|f| format!("{}: {f}", word(f.weight))).collect()
 }
 
-/// The ISO library as a program has it inside.
-pub(crate) fn built_in() -> &'static LibraryFile {
-    static OPEN: LazyLock<LibraryFile> = LazyLock::new(|| {
-        let iso = iso();
+/// ISO and the base it stands on, as a program has them inside.
+pub(crate) fn built_in() -> &'static [LibraryFile] {
+    static OPEN: LazyLock<Vec<LibraryFile>> = LazyLock::new(|| {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("iso.ecadlib");
-        build(&iso, &read(&iso), &path, "a test").unwrap();
-        LibraryFile::in_program(std::fs::read(&path).unwrap().leak()).unwrap()
+        let one = |folder: Memory, file: &str| {
+            let path = dir.path().join(file);
+            build(&folder, &read(&folder), &path, "a test").unwrap();
+            LibraryFile::in_program(std::fs::read(&path).unwrap().leak()).unwrap()
+        };
+        vec![one(iso(), "iso.ecadlib"), one(base(), "base.ecadlib")]
     });
     &OPEN
 }
@@ -128,10 +130,15 @@ pub(crate) fn iso() -> Memory {
     disk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/iso"))
 }
 
+/// The source folder of the base.
+pub(crate) fn base() -> Memory {
+    disk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/base"))
+}
+
 /// The libraries read and checked together, with a built-in one beside them.
 pub(crate) fn checked(folders: &[&Memory], with: &With) -> Vec<Opened> {
     let mut read: Vec<Opened> = folders.iter().map(|f| read(*f)).collect();
-    check(&mut read, &With { built_in: Some(built_in()), ..*with });
+    check(&mut read, &With { built_in: built_in(), ..*with });
     read
 }
 

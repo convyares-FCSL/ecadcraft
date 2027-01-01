@@ -465,7 +465,7 @@ impl App {
     /// or a report page gives way to the book's first schematic or single-line page.
     pub(crate) fn go_to_a_drawing_page(&mut self) {
         use crate::commands::ribbon::PageType;
-        self.choose_workspace(crate::shell::Workspace::Draw);
+        self.lead_to(crate::shell::Workspace::Draw);
         if matches!(self.page_type(), PageType::Panel | PageType::Report) {
             let first = self.project.clone().and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {

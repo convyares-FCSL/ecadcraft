@@ -11,10 +11,11 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use ecad_electrical::CmdError;
+use ecad_electrical::cables::words::usual_colours;
 use ecad_electrical::reports::bom::Qty;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::wire_types::WireTypeRow;
-use ecad_electrical::styles::wire::{AWG_SERIES, CATALOGUE, ISO_SERIES, WireDraws, size_lines};
+use ecad_electrical::styles::wire::{CATALOGUE, WireDraws, offered_sizes, size_lines};
 use ecad_model::objects::styles::wire::{RouteLabelForm, RouteLabels};
 use ecad_model::objects::styles::wire_sizes::{SizeColour, SizeLine};
 use ecad_model::objects::wire::{Colours, WireSize};
@@ -249,8 +250,8 @@ impl TableSource for TypesSource {
 
 /// The colours a size may be ticked in: the usual ones, then any other it has.
 fn offered(line: &SizeLine) -> Vec<Colours> {
-    let mut all = colour::usual();
-    all.extend(line.colours.iter().map(|c| c.colours.clone()).filter(|c| !colour::usual().contains(c)));
+    let mut all = usual_colours();
+    all.extend(line.colours.iter().map(|c| c.colours.clone()).filter(|c| !usual_colours().contains(c)));
     all
 }
 
@@ -561,9 +562,8 @@ impl WireTypes {
 
     /// The sizes of the series shown that the type has not, the thinnest first.
     fn missing(&self) -> Vec<WireSize> {
-        let series: &[&str] = if self.shows_us() { &AWG_SERIES } else { &ISO_SERIES };
         let has = |s: &WireSize| self.row().is_some_and(|r| r.sizes.iter().any(|l| l.size == *s));
-        series.iter().filter_map(|s| WireSize::parse(s)).filter(|s| !has(s)).collect()
+        offered_sizes(self.shows_us()).into_iter().filter(|s| !has(s)).collect()
     }
 
     /// The copy brought up to date with `doc`.

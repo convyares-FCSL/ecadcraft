@@ -2,13 +2,12 @@
 //! types share.
 //!
 //! A [`ConductorColour`] is an IEC 60757 base colour. The variant is the identity; its forms (name,
-//! 2-letter code, 3-letter code, display hex) are data, in `defaults/colours.toml` embedded at
-//! build time ([`COLOURS`]) and read once. A project stores the 2-letter code; reading accepts any
-//! form in any case. A two-colour conductor is an ordered list (`[Green, Yellow]`, written `GN/YE`),
+//! 2-letter code, 3-letter code, display hex) and the colours it is drawn in are data, in `library/base/conductor_colours.csv`
+//! ([`COLOURS`]), read once. A project stores the 2-letter code; reading accepts any form in any case.
+//! What a cell of that table may be is said here ([`ColourRow::set`]), for the reader of libraries too. A two-colour conductor is an ordered list (`[Green, Yellow]`, written `GN/YE`),
 //! never a colour of its own.
 //!
-//! This module excludes indicator (lamp) colours, which are a different enum, and the drawing
-//! colours of wires on a sheet.
+//! This module excludes indicator (lamp) colours, which are a different enum, and which colour the line of a wire is drawn in.
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::fmt;
@@ -16,10 +15,12 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The embedded data file.
-pub const COLOURS: &str = include_str!("../../defaults/colours.toml");
-/// Its name, for messages.
-pub const FILE: &str = "colours.toml";
+use crate::naming::csv::WrongCell;
+use crate::palette::Color;
+use crate::palette::sheet::{DARK, PAPER};
+
+/// The table of colours of the base library.
+pub const COLOURS: &str = include_str!("../../../../library/base/conductor_colours.csv");
 
 /// An IEC 60757 base colour of a conductor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, strum::IntoStaticStr, strum::VariantArray)]
@@ -91,7 +92,13 @@ impl ConductorColour {
     pub fn forms(self) -> &'static ColourForms {
         // The discriminant is the colour's place in the table (one table entry per variant, in
         // declaration order), so the index is always in range.
-        &forms_table()[self as usize]
+        &table()[self as usize].forms
+    }
+
+    /// The colour it is drawn in on a sheet: its shade for the dark one (`dark`) or for the paper. Black is the ink of either.
+    pub fn drawn(self, dark: bool) -> Color {
+        let row = &table()[self as usize];
+        if dark { row.on_dark } else { row.on_paper }
     }
 
     /// The form `words` chooses.
@@ -162,41 +169,81 @@ impl schemars::JsonSchema for ConductorColour {
     }
 }
 
-/// The forms of every colour, one per colour in [`ConductorColour::ALL`]'s order, read once.
-fn forms_table() -> &'static [ColourForms; 14] {
-    static T: OnceLock<[ColourForms; 14]> = OnceLock::new();
+/// A row of the table of colours.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColourRow {
+    /// `None` until its key was read.
+    pub colour: Option<ConductorColour>,
+    pub forms: ColourForms,
+    /// What it is drawn in on the paper.
+    pub on_paper: Color,
+    /// What it is drawn in on the dark sheet.
+    pub on_dark: Color,
+}
+
+impl Default for ColourRow {
+    fn default() -> Self {
+        let forms = ColourForms { name: String::new(), code2: "??".into(), code3: "???".into(), hex: Rgb(0x80, 0x80, 0x80) };
+        ColourRow { colour: None, forms, on_paper: PAPER.ink, on_dark: DARK.ink }
+    }
+}
+
+impl ColourRow {
+    /// Takes in the cell `text` of column `word`.
+    ///
+    /// # Errors
+    /// It is not what the column has: what that is.
+    pub fn set(&mut self, word: &str, text: &str) -> Result<(), WrongCell> {
+        let code = |n: usize| text.len() == n && text.bytes().all(|b| b.is_ascii_uppercase());
+        let shade = |ink: Color| match text {
+            "ink" => Some(ink),
+            _ => Rgb::parse(text).map(|Rgb(r, g, b)| Color { r, g, b, a: 255 }),
+        };
+        const SHADE: &str = "`ink`, or a colour as #RRGGBB";
+        match word {
+            "key" => {
+                let named = ConductorColour::ALL.iter().copied().find(|c| c.key() == text);
+                self.colour =
+                    Some(named.ok_or("black, brown, red, orange, yellow, green, blue, violet, grey, white, pink, gold, turquoise or silver")?);
+            }
+            "name" => self.forms.name = text.to_string(),
+            "code" if code(2) => self.forms.code2 = text.to_string(),
+            "code" => return Err("the two capitals of its code (IEC 60757)".into()),
+            "code3" if code(3) => self.forms.code3 = text.to_string(),
+            "code3" => return Err("three capitals".into()),
+            "swatch" => self.forms.hex = Rgb::parse(text).ok_or("a colour as #RRGGBB")?,
+            "on_paper" => self.on_paper = shade(PAPER.ink).ok_or(SHADE)?,
+            "on_dark" => self.on_dark = shade(DARK.ink).ok_or(SHADE)?,
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The row of every colour, one per colour in [`ConductorColour::ALL`]'s order, read once.
+fn table() -> &'static [ColourRow; 14] {
+    static T: OnceLock<[ColourRow; 14]> = OnceLock::new();
     T.get_or_init(|| load(COLOURS))
 }
 
-/// Read the forms from `text`. A colour whose table is missing or damaged (not reachable in a
-/// tested build) takes its key as name and `?` codes, never a crash.
-pub fn load(text: &str) -> [ColourForms; 14] {
-    let table = toml::from_str::<toml::Table>(text).ok();
-    let one = |c: ConductorColour| {
-        let t = table.as_ref().and_then(|t| t.get(c.key())).and_then(toml::Value::as_table);
-        let get = |field: &str| t.and_then(|t| t.get(field)).and_then(toml::Value::as_str);
-        ColourForms {
-            name: get("name").unwrap_or(c.key()).to_string(),
-            code2: get("code2").unwrap_or("??").to_string(),
-            code3: get("code3").unwrap_or("???").to_string(),
-            hex: get("hex").and_then(Rgb::parse).unwrap_or(Rgb(0x80, 0x80, 0x80)),
+/// Reads the colours from `text`. One whose row is missing or damaged (not reachable in a
+/// tested build) takes its key as name, `?` codes and the ink of the sheet, never a crash.
+pub fn load(text: &str) -> [ColourRow; 14] {
+    let read = |cells: Vec<(String, String)>| {
+        let mut row = ColourRow::default();
+        for (word, cell) in &cells {
+            // A cell that is not what it should be leaves the safe value.
+            let _ = row.set(word, cell);
         }
+        row
     };
-    use ConductorColour as C;
-    [
-        one(C::Black),
-        one(C::Brown),
-        one(C::Red),
-        one(C::Orange),
-        one(C::Yellow),
-        one(C::Green),
-        one(C::Blue),
-        one(C::Violet),
-        one(C::Grey),
-        one(C::White),
-        one(C::Pink),
-        one(C::Gold),
-        one(C::Turquoise),
-        one(C::Silver),
-    ]
+    let rows: Vec<ColourRow> = crate::naming::csv::own_table(text).into_iter().map(read).collect();
+    std::array::from_fn(|i| {
+        let colour = ConductorColour::ALL.get(i).copied();
+        let mut row = rows.iter().find(|r| colour.is_some() && r.colour == colour).cloned().unwrap_or_default();
+        if row.forms.name.is_empty() {
+            row.forms.name = colour.map_or("", ConductorColour::key).to_string();
+        }
+        row
+    })
 }

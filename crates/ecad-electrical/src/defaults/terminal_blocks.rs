@@ -18,7 +18,10 @@
 //!   the symbol entries. A strip's tag comes from the starter that made it; later levels join it and
 //!   take no prefix of their own.
 //!
-//! Types, codes, level counts and bridges are catalogue code ([`crate::terminal_strips::terminal_blocks`]).
+//! The built-in level names and description of a type are those of its row in the library ([`of_types`]).
+
+use std::fmt::Write;
+use std::sync::LazyLock;
 
 use ecad_model::ProjectSettings;
 
@@ -26,6 +29,7 @@ use ecad_model::registry::data::Slot;
 use ecad_model::registry::{Entry, Kind, Level, ProjectSource, Value};
 
 use crate::CmdError;
+use crate::terminal_strips::terminal_blocks::TYPES;
 
 const GROUP: &str = "Terminals";
 /// A standard (reserved), the project and the strip may override.
@@ -260,6 +264,21 @@ descriptions! {
     DESC_TERMINAL_BLOCK_FUSE = "terminal_block_fuse", "Fuse terminal";
 }
 
+/// The level names and the description of each terminal type as a file of values, from the types of the ISO library.
+pub(super) fn of_types() -> &'static str {
+    static TEXT: LazyLock<String> = LazyLock::new(|| {
+        let mut out = String::from("[values]\n");
+        for t in TYPES.iter() {
+            let _ = writeln!(out, "\"terminal_block.{}.description\" = {:?}", t.key_word(), t.name);
+            if t.multi() {
+                let _ = writeln!(out, "\"terminal_block.{}.levels\" = {:?}", t.key_word(), t.levels.join(","));
+            }
+        }
+        out
+    });
+    &TEXT
+}
+
 /// The value `setprop` stores for `key` (`""` on the separator is `none`), or `None` when the key
 /// is not this file's.
 ///
@@ -289,11 +308,10 @@ a name of digits only must be its level's number (so 1.2 on a jumper bar is alwa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::terminal_strips::terminal_blocks::TYPES;
 
     #[test]
     fn every_type_has_its_entries() {
-        for t in &TYPES {
+        for t in TYPES.iter() {
             assert!(description_entry(t.key_word()).is_some(), "{}", t.key_word());
             assert_eq!(levels_entry(t.key_word()).is_some(), t.multi(), "{}", t.key_word());
             if let Some(e) = levels_entry(t.key_word()) {

@@ -799,6 +799,11 @@ fn top_merge(p: &Project) -> Option<BranchId> {
     }
 }
 
+/// Whether the step the next undo takes is a merge.
+pub(crate) fn is_merge_on_top(p: &Project) -> bool {
+    top_merge(p).is_some()
+}
+
 /// The branch the merge on top of the undo stack closed (or will close when saved), if it did:
 /// only that branch is reopened by undoing it.
 fn closed_by_top(p: &Project) -> Option<BranchId> {

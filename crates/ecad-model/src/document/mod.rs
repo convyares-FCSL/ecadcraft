@@ -9,6 +9,7 @@ pub mod invariant;
 pub mod ledger;
 pub mod op;
 pub mod page;
+pub mod papers;
 pub mod project;
 pub mod rev;
 pub mod sheet;

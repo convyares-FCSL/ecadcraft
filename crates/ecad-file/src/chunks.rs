@@ -3,8 +3,9 @@
 //!
 //! - `page:<PageId>`: the page, the items on it and the representations on it.
 //! - `model:project`: page order, settings, named versions, the display bag, folders and
-//!   folder order, and (left out while empty) the standard and the project's style
-//!   records, and (left out while empty) the device links.
+//!   folder order, which library is the standard, and (left out while empty) the project's style records and the device links.
+//! - `library:<LibraryId>`: one library the project uses, with its copy when it is a layer of the standard. So no edit but one of that
+//!   library writes its copy again.
 //! - `model:<kind>:<b>`: the layers, devices, terminals, conductors, cables or definitions
 //!   whose ID falls in bucket `b` of that kind. A kind with `n` objects has `B` buckets, the
 //!   smallest power of two with `B × 1 024 ≥ n` (at least 1), and an object's bucket is a mix of
@@ -20,10 +21,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::objects::fields::RuleLevel;
 use ecad_model::{
     Cable, CableId, ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, DocumentParts, Folder, FolderId, Item,
-    ItemId, Layer, LayerId, ObjectRef, Op, Page, PageId, PointName, Project, ProjectSettings, Representation, RepresentationId, Route, RouteId,
-    Standard, StyleCatalogues, Touched, Wire, WireId,
+    ItemId, Layer, LayerId, Library, LibraryId, ObjectRef, Op, Page, PageId, PointName, Project, ProjectSettings, Representation, RepresentationId,
+    Route, RouteId, StyleCatalogues, StyleLayer, Touched, Wire, WireId,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -122,6 +124,8 @@ pub enum ChunkKey {
     Project,
     /// One page's chunk.
     Page(PageId),
+    /// One library's chunk.
+    Library(LibraryId),
     /// One bucket of a model kind.
     Model { kind: ModelKind, bucket: u32 },
 }
@@ -138,6 +142,9 @@ impl ChunkKey {
         if let Some(hex) = key.strip_prefix("page:") {
             return PageId::parse(hex).map(Self::Page);
         }
+        if let Some(hex) = key.strip_prefix(LIBRARY) {
+            return LibraryId::parse(hex).map(Self::Library);
+        }
         let (kind, b) = key.strip_prefix("model:")?.split_once(':')?;
         let bucket: u32 = b.parse().ok()?;
         Some(Self::Model { kind: ModelKind::from_name(kind)?, bucket })
@@ -147,6 +154,14 @@ impl ChunkKey {
 /// The key of page `id`'s chunk.
 pub fn page_key(id: PageId) -> String {
     format!("page:{}", id.hex())
+}
+
+/// What the key of a library's chunk starts with.
+const LIBRARY: &str = "library:";
+
+/// The key of library `id`'s chunk.
+pub fn library_key(id: LibraryId) -> String {
+    format!("{LIBRARY}{}", id.hex())
 }
 
 /// The key of bucket `b` of `kind`.
@@ -226,7 +241,7 @@ impl ChunkSet {
                 }
                 let n = set.buckets.entry(kind.to_string()).or_insert(0);
                 *n = (*n).max(b + 1);
-            } else if k != PROJECT_KEY && k != META_KEY && !k.starts_with("page:") {
+            } else if k != PROJECT_KEY && k != META_KEY && !k.starts_with("page:") && !k.starts_with(LIBRARY) {
                 return Err(FileError::ChunkKey(k.clone()));
             }
             set.chunks.insert(k.clone(), hash);
@@ -249,6 +264,8 @@ impl ChunkSet {
 #[derive(Debug, Clone, Default)]
 pub struct Dirty {
     pub pages: BTreeSet<PageId>,
+    /// Whether a library changed. Each is then written anew, and one that is as it was gives the chunk that is there.
+    pub libraries: bool,
     pub objects: BTreeMap<&'static str, BTreeSet<u128>>,
 }
 
@@ -276,6 +293,11 @@ impl Dirty {
                 Op::AddPage { id, .. } | Op::RemovePage { id, .. } | Op::ModifyPage { id, .. } => {
                     self.pages.insert(*id);
                 }
+                Op::SetLibrary { .. }
+                | Op::SetProperty { object: ObjectRef::Standard, .. }
+                | Op::SetStyle { layer: StyleLayer::Standard, .. }
+                | Op::SetFieldRule { at: RuleLevel::Standard, .. }
+                | Op::SetCheckSwitch { at: RuleLevel::Standard, .. } => self.libraries = true,
                 Op::SetProperty { object: ObjectRef::Page(id), .. } => {
                     self.pages.insert(*id);
                 }
@@ -361,7 +383,7 @@ struct ProjectChunkRef<'a> {
     folder_order: &'a [FolderId],
     /// Left out while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
-    standard: Option<&'a Standard>,
+    standard: Option<LibraryId>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     styles: &'a StyleCatalogues,
 }
@@ -393,7 +415,7 @@ struct ProjectChunk {
     folders: BTreeMap<FolderId, Folder>,
     folder_order: Vec<FolderId>,
     #[serde(default)]
-    standard: Option<Standard>,
+    standard: Option<LibraryId>,
     #[serde(default)]
     styles: StyleCatalogues,
 }
@@ -516,7 +538,7 @@ fn project_chunk(doc: &Document) -> Result<NewChunk, FileError> {
 /// # Errors
 /// An object could not be encoded.
 pub fn build_full(doc: &Document, meta: &ModelMeta) -> Result<(ChunkSet, Vec<NewChunk>), FileError> {
-    let mut dirty = Dirty { pages: doc.pages().keys().copied().collect(), objects: BTreeMap::new() };
+    let mut dirty = Dirty { pages: doc.pages().keys().copied().collect(), libraries: true, objects: BTreeMap::new() };
     for kind in KINDS {
         dirty.objects.insert(kind, BTreeSet::new());
     }
@@ -551,6 +573,13 @@ fn build(doc: &Document, prev: &ChunkSet, dirty: &Dirty, full: bool, meta: &Mode
     for id in &dirty.pages {
         if !doc.pages().contains_key(id) {
             set.chunks.remove(&page_key(*id));
+        }
+    }
+    if dirty.libraries {
+        let keys: BTreeSet<String> = doc.libraries().keys().map(|id| library_key(*id)).collect();
+        set.chunks.retain(|k, _| !k.starts_with(LIBRARY) || keys.contains(k));
+        for (id, library) in doc.libraries() {
+            put(&mut set, library_key(*id), encode(library)?);
         }
     }
     for kind in KINDS {
@@ -606,10 +635,11 @@ fn check_bucket<K: RawId, V>(map: &BTreeMap<K, V>, key: &str, b: u32, count: u32
 /// One chunk, parsed and checked on its own (every object in the chunk its key names).
 enum Parsed {
     Meta(ModelMeta),
-    // Boxed: the project chunk holds the standard and the style records.
+    // Boxed: the project chunk holds the style records.
     Project(Box<ProjectChunk>),
     // Boxed: a page carries its typed fields.
     Page(PageId, Box<PageChunk>),
+    Library(LibraryId, Box<Library>),
     Layer(BTreeMap<LayerId, Layer>),
     Device(BTreeMap<DeviceId, Device>),
     ConnectionPoint(BTreeMap<ConnectionPointId, ConnectionPoint>),
@@ -667,6 +697,10 @@ fn parse_chunk(set: &ChunkSet, key: &str, body: &[u8]) -> Result<Parsed, FileErr
             return Err(FileError::OnAnotherPage { what: "representation", id: r.to_string(), page: id.to_string() });
         }
         return Ok(Parsed::Page(id, Box::new(p)));
+    }
+    if let Some(hex) = key.strip_prefix(LIBRARY) {
+        let id = LibraryId::parse(hex).ok_or_else(|| FileError::ChunkKey(key.to_string()))?;
+        return Ok(Parsed::Library(id, Box::new(compact::read(body, &names).map_err(json)?)));
     }
     let Some((kind, b)) = key.strip_prefix("model:").and_then(|r| r.split_once(':')) else {
         return Err(FileError::ChunkKey(key.to_string()));
@@ -736,6 +770,7 @@ fn merge_parsed(parsed: Vec<Result<Parsed, FileError>>) -> Result<(DocumentParts
     for p in parsed {
         match p? {
             Parsed::Meta(m) => meta = Some(m),
+            Parsed::Library(id, l) => merge(&mut doc.libraries, BTreeMap::from([(id, *l)]), "library")?,
             Parsed::Project(p) => {
                 doc.page_order = p.page_order;
                 doc.settings = p.settings;

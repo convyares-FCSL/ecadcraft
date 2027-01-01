@@ -9,9 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::BTreeMap;
 
-use ecad_model::objects::fields::RuleLevel;
-use ecad_model::objects::styles::{BasedOn, MAX_STYLES_PER_CATALOGUE, StyleName, is_name};
-use ecad_model::{Document, IdAllocator, ObjectRef, Op, StandardHeader, StandardId, StyleCatalogue, StyleLayer, StyleRef, Word};
+use ecad_model::objects::styles::{MAX_STYLES_PER_CATALOGUE, StyleName, is_name};
+use ecad_model::{Document, IdAllocator, LayerCopy, Library, LibraryId, ObjectRef, Op, StyleCatalogue, StyleLayer, StyleRef, Word};
 
 use crate::commands::input::{Said, Words};
 
@@ -89,7 +88,7 @@ pub fn target(doc: &Document, cat: &Catalogue, id: Option<&str>, name: Option<&s
 pub fn layer(doc: &Document, layer: Option<StyleLayer>) -> Result<StyleLayer, CmdError> {
     match layer {
         None | Some(StyleLayer::Project) => Ok(StyleLayer::Project),
-        Some(StyleLayer::Standard) if doc.standard().is_some() => Ok(StyleLayer::Standard),
+        Some(StyleLayer::Standard) if doc.company().is_some() => Ok(StyleLayer::Standard),
         Some(StyleLayer::Standard) => Err(CmdError::refused(STANDARD_FIRST)),
     }
 }
@@ -224,7 +223,7 @@ fn props_of(doc: &Document, o: ObjectRef) -> Option<&ecad_model::Properties> {
         ObjectRef::Cable(c) => doc.cables().get(&c).map(|x| &x.properties),
         ObjectRef::Page(p) => doc.pages().get(&p).map(|x| &x.display),
         ObjectRef::Project => Some(doc.display()),
-        ObjectRef::Standard => doc.standard().map(|s| &s.values),
+        ObjectRef::Standard => doc.company().map(|s| &s.values),
     }
 }
 
@@ -282,7 +281,7 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
     }
     for e in (cat.choices)() {
         put(ObjectRef::Project, e.key);
-        if doc.standard().is_some() {
+        if doc.company().is_some() {
             put(ObjectRef::Standard, e.key);
         }
     }
@@ -304,7 +303,7 @@ pub(crate) fn rewrite_users(doc: &Document, cat: &Catalogue, id: &StyleRef, to: 
 /// Whether the project's or the standard's own choice names `id`.
 fn chosen_by_levels(doc: &Document, cat: &Catalogue, id: &StyleRef) -> bool {
     (cat.choices)().iter().any(|e| {
-        [Some(doc.display()), doc.standard().map(|s| &s.values)]
+        [Some(doc.display()), doc.company().map(|s| &s.values)]
             .into_iter()
             .flatten()
             .any(|p| p.get(e.key).and_then(|v| StyleRef::parse(v)).as_ref() == Some(id))
@@ -369,7 +368,7 @@ fn who_uses(users: &[(&'static str, ObjectRef)], boxes: usize) -> (String, &'sta
 
 /// The header line's counts: the standard's values and styles.
 pub fn standard_counts(doc: &Document) -> (usize, usize) {
-    doc.standard().map_or((0, 0), |s| (s.values.len(), s.styles.values().map(|m| m.len()).sum()))
+    doc.company().map_or((0, 0), |s| (s.values.len(), s.styles.values().map(|m| m.len()).sum()))
 }
 
 /// What a `standard` call does.
@@ -379,8 +378,8 @@ pub(crate) enum StandardChange {
     New(String),
     /// Rename the standard.
     Rename(String),
-    /// Take another project's standard (read by the caller) in place of this one's.
-    Copy(Box<ecad_model::Standard>),
+    /// Take another project's standard in place of this one's: its layers as the caller read them, the company's first.
+    Copy(Vec<(LibraryId, Library)>),
     /// Back to IEC; the users of a standard-only style move to the style named per catalogue.
     Remove(BTreeMap<String, String>),
 }
@@ -393,27 +392,10 @@ pub(crate) struct StandardPlan {
     pub message: String,
 }
 
-/// The ops removing the standard: its values, its records, its field rules and check switches, then its header (so undo restores
-/// them).
-fn clear_standard(doc: &Document) -> Vec<Op> {
-    let Some(s) = &doc.standard() else { return Vec::new() };
-    let mut ops = Vec::new();
-    for (k, v) in &s.values {
-        ops.push(Op::SetProperty { object: ObjectRef::Standard, key: k.clone(), before: Some(v.clone()), after: None });
-    }
-    for (cat, m) in &s.styles {
-        for (id, r) in m {
-            ops.push(Op::SetStyle { layer: StyleLayer::Standard, catalogue: *cat, id: id.clone(), before: Some(r.clone()), after: None });
-        }
-    }
-    for (f, r) in &s.fields {
-        ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: Some(r.clone()), after: None });
-    }
-    for (check, on) in &s.checks {
-        ops.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check: *check, before: Some(*on), after: None });
-    }
-    ops.push(Op::SetStandard { before: Some(s.header.clone()), after: None });
-    ops
+/// The ops that pick `to` as the standard and take library `gone` out of the project. Undo puts it back as it was.
+fn leave(doc: &Document, gone: LibraryId, to: Option<LibraryId>) -> Vec<Op> {
+    let before = doc.libraries().get(&gone).cloned().map(Box::new);
+    vec![Op::SetStandard { before: doc.standard(), after: to }, Op::SetLibrary { id: gone, before, after: None }]
 }
 
 /// A standard name as given, checked.
@@ -437,56 +419,74 @@ pub(crate) fn plan_standard(
     match change {
         StandardChange::New(name) => {
             let name = standard_name(&name)?;
-            if let Some(s) = &doc.standard() {
-                return Err(CmdError::refused(format!(
-                    "This project already has a standard ({}). Rename it, or go back to IEC first.",
-                    s.header.name
-                )));
+            if let Some((_, s)) = doc.company_library() {
+                return Err(CmdError::refused(format!("This project already has a standard ({}). Rename it, or go back to IEC first.", s.name)));
             }
-            let id: StandardId = ids.fresh();
-            let header = StandardHeader { id, name: standard_text(name)?, based_on: BasedOn::Iec, origin: None };
-            plan(
-                vec![Op::SetStandard { before: None, after: Some(header) }],
-                format!("Make standard {name}"),
-                format!("Made standard {name}, based on IEC."),
-            )
+            let text = standard_text(name)?;
+            let mut ops = Vec::new();
+            let on = match doc.standard() {
+                Some(id) => id,
+                None => {
+                    let of_program = crate::libraries::of_program(registry)?;
+                    ops = crate::libraries::taking(doc, &of_program);
+                    of_program.first().map(|(id, _)| *id).ok_or(CmdError::refused(STANDARD_FIRST))?
+                }
+            };
+            let id: LibraryId = ids.fresh();
+            ops.push(Op::SetLibrary { id, before: None, after: Some(Box::new(Library::company(text, on))) });
+            ops.push(Op::SetStandard { before: Some(on), after: Some(id) });
+            plan(ops, format!("Make standard {name}"), format!("Made standard {name}, based on IEC."))
         }
         StandardChange::Rename(name) => {
             let name = standard_name(&name)?;
-            let cur = doc.standard().ok_or(CmdError::refused(STANDARD_FIRST))?;
-            if cur.header.name.as_str() == name {
+            let (id, cur) = doc.company_library().ok_or(CmdError::refused(STANDARD_FIRST))?;
+            if cur.name.as_str() == name {
                 return Ok(None);
             }
-            let after = StandardHeader { name: standard_text(name)?, ..cur.header.clone() };
+            let after = Library { name: standard_text(name)?, ..cur.clone() };
             plan(
-                vec![Op::SetStandard { before: Some(cur.header.clone()), after: Some(after) }],
+                vec![Op::SetLibrary { id, before: Some(Box::new(cur.clone())), after: Some(Box::new(after)) }],
                 format!("Rename standard {name}"),
                 format!("Renamed the standard {name}."),
             )
         }
-        StandardChange::Copy(src) => {
-            let mut ops = clear_standard(doc);
-            let (v, n) = (src.values.len(), src.styles.values().map(|m| m.len().min(MAX_STYLES_PER_CATALOGUE)).sum::<usize>());
-            ops.push(Op::SetStandard { before: None, after: Some(src.header.clone()) });
-            for (k, v) in &src.values {
-                ops.push(Op::SetProperty { object: ObjectRef::Standard, key: k.clone(), before: None, after: Some(v.clone()) });
-            }
-            for (cat, m) in &src.styles {
-                for (id, r) in m.iter().take(MAX_STYLES_PER_CATALOGUE) {
-                    ops.push(Op::SetStyle { layer: StyleLayer::Standard, catalogue: *cat, id: id.clone(), before: None, after: Some(r.clone()) });
+        StandardChange::Copy(mut layers) => {
+            let kept: Vec<LibraryId> = layers.iter().map(|(id, _)| *id).collect();
+            let Some((id, src)) = layers.first_mut() else { return Err(CmdError::refused(NOTHING_TO_COPY)) };
+            let id = *id;
+            if let Some(copy) = &mut src.copy {
+                for styles in copy.styles.values_mut() {
+                    *styles = std::mem::take(styles).into_iter().take(MAX_STYLES_PER_CATALOGUE).collect();
                 }
             }
-            for (f, r) in &src.fields {
-                ops.push(Op::SetFieldRule { at: RuleLevel::Standard, field: *f, before: None, after: Some(r.clone()) });
+            let counts = src.copy.as_ref().map_or((0, 0), |c| (c.values.len(), c.styles.values().map(|m| m.len()).sum::<usize>()));
+            let name = src.name.clone();
+            let mut ops = Vec::new();
+            // The layers below stay as the project has them; only the company's own is another one.
+            for (below, library) in layers.iter().skip(1).rev().filter(|(l, _)| !doc.libraries().contains_key(l)) {
+                ops.push(Op::SetLibrary { id: *below, before: None, after: Some(Box::new(library.clone())) });
             }
-            for (check, on) in &src.checks {
-                ops.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check: *check, before: None, after: Some(*on) });
+            let before = doc.libraries().get(&id).cloned().map(Box::new);
+            let after = layers.into_iter().next().map(|(_, l)| Box::new(l));
+            if before != after {
+                ops.push(Op::SetLibrary { id, before, after });
             }
-            let label = format!("Copy standard {}", src.header.name);
-            plan(ops, label, format!("Copied standard {} ({v} values, {n} styles). Your project values stay.", src.header.name))
+            if doc.standard() != Some(id) {
+                ops.push(Op::SetStandard { before: doc.standard(), after: Some(id) });
+            }
+            // What was a layer before and is none now goes.
+            for (gone, library) in doc.libraries().iter().filter(|(l, x)| x.copy.is_some() && !kept.contains(l)) {
+                ops.push(Op::SetLibrary { id: *gone, before: Some(Box::new(library.clone())), after: None });
+            }
+            if ops.is_empty() {
+                return Ok(None);
+            }
+            let (v, n) = counts;
+            plan(ops, format!("Copy standard {name}"), format!("Copied standard {name} ({v} values, {n} styles). Your project values stay."))
         }
         StandardChange::Remove(replace_with) => {
-            let cur = doc.standard().ok_or(CmdError::refused(STANDARD_FIRST))?;
+            let (id, cur) = doc.company_library().ok_or(CmdError::refused(STANDARD_FIRST))?;
+            let (name, on) = (cur.name.clone(), cur.stands_on);
             let mut ops = Vec::new();
             // Explicit users of a standard-only own style need a replacement.
             for cat in registry.catalogues() {
@@ -525,8 +525,8 @@ pub(crate) fn plan_standard(
             for op in &ops {
                 op.apply(&mut after)?;
             }
-            ops.extend(clear_standard(&after));
-            let label = format!("Back to IEC from {}", cur.header.name);
+            ops.extend(leave(&after, id, on));
+            let label = format!("Back to IEC from {name}");
             plan(ops, label, format!("{v} values and {n} styles went back to IEC; project values stay."))
         }
     }
@@ -781,8 +781,8 @@ pub(crate) fn promote_entry(registry: &Registry, key: &str) -> Result<&'static E
 ///
 /// # Errors
 /// The project uses IEC (built in).
-pub(crate) fn needs_standard(doc: &Document) -> Result<&ecad_model::Standard, CmdError> {
-    doc.standard().ok_or(CmdError::refused(STANDARD_FIRST))
+pub(crate) fn needs_standard(doc: &Document) -> Result<&LayerCopy, CmdError> {
+    doc.company().ok_or(CmdError::refused(STANDARD_FIRST))
 }
 
 /// The ops moving the project's own value of `entry` to the standard, before the project's value
@@ -849,11 +849,9 @@ pub enum StandardInfo {
         /// Its name.
         name: String,
         /// Its id.
-        id: ecad_model::StandardId,
-        /// The built-in it starts from.
-        based_on: ecad_model::objects::styles::BasedOn,
-        /// Where it came from (reserved for libraries: always null).
-        origin: Option<String>,
+        id: LibraryId,
+        /// The library it stands on.
+        stands_on: Option<LibraryId>,
         /// How many default values it sets.
         values: usize,
         /// How many styles it has, per catalogue.
@@ -864,19 +862,18 @@ pub enum StandardInfo {
         /// "IEC".
         name: String,
         /// Always null: IEC has no id.
-        id: Option<ecad_model::StandardId>,
+        id: Option<LibraryId>,
     },
 }
 
 /// The standard as `standard {}` returns it.
 pub(crate) fn standard_info(doc: &Document) -> StandardInfo {
-    match &doc.standard() {
+    match doc.company_library().and_then(|(id, l)| Some((id, l, l.copy.as_ref()?))) {
         None => StandardInfo::Iec { name: IEC.to_string(), id: None },
-        Some(s) => StandardInfo::Own {
-            name: s.header.name.to_string(),
-            id: s.header.id,
-            based_on: s.header.based_on,
-            origin: None,
+        Some((id, l, s)) => StandardInfo::Own {
+            name: l.name.to_string(),
+            id,
+            stands_on: l.stands_on,
             values: s.values.len(),
             styles: s.styles.iter().map(|(c, m)| (c.to_string(), m.len())).collect(),
         },

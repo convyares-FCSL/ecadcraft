@@ -1378,9 +1378,15 @@ pub enum Op {
         id: m::StyleRef,
         changes: Changes,
     },
-    /// The standard's header; changed whole when there is no standard (IEC built in) before or after.
-    SetStandard {
+    /// A library the project uses, its copy with it: the fields that changed, or the whole of it where there is none before or after.
+    SetLibrary {
+        id: LibraryId,
         changes: Changes,
+    },
+    /// The library that is the project's standard.
+    SetStandard {
+        before: Option<LibraryId>,
+        after: Option<LibraryId>,
     },
     /// One level's rule for a field, the model's strict record; changed whole when there is none before or after.
     SetFieldRule {
@@ -1591,9 +1597,6 @@ pub enum StyleLayer {
 
 /// A style record: the model's strict record, its typed body as is.
 pub type StyleRecord = m::StyleRecord;
-
-/// A standard's header: the model's strict record.
-pub type StandardHeader = m::StandardHeader;
 
 fn layer(l: m::StyleLayer) -> StyleLayer {
     match l {
@@ -2030,7 +2033,8 @@ impl Op {
             m::Op::SetStyle { layer: l, catalogue, id, before, after } => {
                 Op::SetStyle { layer: layer(*l), catalogue: *catalogue, id: id.clone(), changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
-            m::Op::SetStandard { before, after } => Op::SetStandard { changes: Changes::between(before.as_ref(), after.as_ref())? },
+            m::Op::SetLibrary { id, before, after } => Op::SetLibrary { id: *id, changes: Changes::between(before.as_deref(), after.as_deref())? },
+            m::Op::SetStandard { before, after } => Op::SetStandard { before: *before, after: *after },
             m::Op::SetFieldRule { at, field, before, after } => {
                 Op::SetFieldRule { at: *at, field: *field, changes: Changes::between(before.as_ref(), after.as_ref())? }
             }
@@ -2409,6 +2413,7 @@ impl Op {
             Op::RemoveFolder { id, folder, index: i } => m::Op::RemoveFolder { id, folder: folder.into(), index: index(i)? },
             Op::AddDesignation(e) => m::Op::AddDesignation(e),
             Op::RemoveDesignation(e) => m::Op::RemoveDesignation(e),
+            Op::SetStandard { before, after } => m::Op::SetStandard { before, after },
             Op::SetCheckSwitch { at, check, before, after } => m::Op::SetCheckSwitch { at, check, before, after },
             Op::CreateOutputSet { id, set } => m::Op::CreateOutputSet { id, set },
             Op::DeleteOutputSet { id, set } => m::Op::DeleteOutputSet { id, set },
@@ -2447,7 +2452,7 @@ impl Op {
             | Op::SetProjectSettings { .. }
             | Op::ModifyFolder { .. }
             | Op::SetStyle { .. }
-            | Op::SetStandard { .. }
+            | Op::SetLibrary { .. }
             | Op::SetFieldRule { .. }
             | Op::ModifyOutputSet { .. }
             | Op::SetOutputPage { .. }
@@ -2661,20 +2666,20 @@ impl Op {
             Op::SetStyle { layer, catalogue, id, changes } => {
                 let styles = match layer {
                     StyleLayer::Project => Some(doc.styles()),
-                    StyleLayer::Standard => doc.standard().map(|s| &s.styles),
+                    StyleLayer::Standard => doc.company().map(|s| &s.styles),
                 };
                 let now = styles.and_then(|s| s.get(catalogue)).and_then(|c| c.get(id));
                 let (before, after) = of(changes).values(now, || format!("style {catalogue}/{id}"))?;
                 m::Op::SetStyle { layer: mlayer(*layer), catalogue: *catalogue, id: id.clone(), before, after }
             }
-            Op::SetStandard { changes } => {
-                let (before, after) = of(changes).values(doc.standard().map(|s| &s.header), || "the standard's header".into())?;
-                m::Op::SetStandard { before, after }
+            Op::SetLibrary { id, changes } => {
+                let (before, after) = of(changes).values(doc.libraries().get(id), || format!("library {id}"))?;
+                m::Op::SetLibrary { id: *id, before: before.map(Box::new), after: after.map(Box::new) }
             }
             Op::SetFieldRule { at, field, changes } => {
                 let rules = match at {
                     m::objects::fields::RuleLevel::Project => Some(&doc.settings().fields),
-                    m::objects::fields::RuleLevel::Standard => doc.standard().map(|s| &s.fields),
+                    m::objects::fields::RuleLevel::Standard => doc.company().map(|s| &s.fields),
                 };
                 let (before, after) = of(changes).values(rules.and_then(|r| r.get(field)), || format!("the rule for {}", field.word()))?;
                 m::Op::SetFieldRule { at: *at, field: *field, before, after }

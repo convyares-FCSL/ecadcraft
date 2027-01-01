@@ -10,8 +10,7 @@
 //! same sheets.
 
 use ecad_model::document::sheet::{SheetSpec, derived_page_type, page_type_of, sheet_of};
-use ecad_model::objects::styles::StandardHeader;
-use ecad_model::{Author, IdAllocator, Ledger, Op, Page, PageId, StandardId, StyleLayer, StyleRecord, StyleRef, Word};
+use ecad_model::{Author, IdAllocator, Ledger, Op, Page, PageId, StyleLayer, StyleRecord, StyleRef, Word};
 
 fn record(sheet: &str) -> StyleRecord {
     let body: ecad_model::objects::styles::PageType = serde_json::from_value(serde_json::json!({ "sheet": sheet })).unwrap();
@@ -196,21 +195,9 @@ fn a_pages_type_property_names_an_own_or_built_in_type() {
 #[test]
 fn the_project_record_wins_over_the_standard_and_a_malformed_sheet_falls_through() {
     let (mut l, p) = fixture();
-    let header = StandardHeader {
-        id: StandardId(0x54),
-        name: ecad_model::objects::styles::StyleName::new("House").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    };
-    l.commit(
-        Author::User,
-        "std",
-        vec![
-            Op::SetStandard { before: None, after: Some(header) },
-            set_type(StyleLayer::Standard, b("schematic"), None, Some(rec(&[("sheet", "A1")]))),
-        ],
-    )
-    .unwrap();
+    let mut ops = ecad_model::objects::library::fixture(ecad_model::LibraryId(0x54), "House".parse().unwrap());
+    ops.push(set_type(StyleLayer::Standard, b("schematic"), None, Some(rec(&[("sheet", "A1")]))));
+    l.commit(Author::User, "std", ops).unwrap();
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A1"), "the standard's record");
     l.commit(Author::User, "proj", vec![set_type(StyleLayer::Project, b("schematic"), None, Some(rec(&[("sheet", "A2")])))]).unwrap();
     assert!(sheet_of(l.document(), p[0]).text().starts_with("A2"), "the project's record over the standard's");

@@ -241,7 +241,12 @@ fn sheets_folders_properties_and_revisions_by_the_ui() {
     let _ = p;
 
     // A plain `u` across the issue stops and asks; Undo the issue removes the release mark.
-    ok(&mut h, "u"); // The wire
+    // The wire was drawn with Revisions shown, so Undo says that first.
+    let drawn = head(&mut h);
+    let _ = h.state_mut().submit_command("u");
+    assert!(h.state().cad.session.log.last().is_some_and(|l| l.contains("in Release ▸ Revisions")), "{:?}", h.state().cad.session.log.last());
+    assert_eq!(head(&mut h), drawn, "asked");
+    ok(&mut h, "u");
     let before = head(&mut h);
     let _ = h.state_mut().submit_command("u");
     h.run_steps(3);

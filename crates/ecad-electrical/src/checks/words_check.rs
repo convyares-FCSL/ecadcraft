@@ -36,7 +36,7 @@ use ecad_model::registry::{Entry, Kind, Level, ProjectSource};
 pub fn check(doc: &Document, registry: &Registry) -> Vec<UnknownWord> {
     let mut out = Vec::new();
     bag(registry, doc.display(), WordPlace::Project, Level::Project, &mut out);
-    if let Some(std) = &doc.standard() {
+    if let Some(std) = doc.company() {
         bag(registry, &std.values, WordPlace::Standard, Level::Standard, &mut out);
     }
     for (id, p) in doc.pages() {

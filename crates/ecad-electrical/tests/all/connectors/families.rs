@@ -28,15 +28,19 @@ fn families_name_their_halves() {
 fn the_list_of_families_is_sound() {
     assert!(families::families().len() > 30, "the list was read");
     for f in families::families() {
-        let stored = f.stored();
-        assert_eq!(families::read(&f.word), Ok(stored.clone()), "{}", f.word);
+        let (stored, word) = (families::stored(f), &f.row.key);
+        assert_eq!(families::read(word), Ok(stored.clone()), "{word}");
         assert_eq!(families::read(&f.name), Ok(stored.clone()), "{}", f.name);
+        assert_eq!(stored.word(), word, "a key is a word a project can store");
+        if let Some(key) = stored.bulkhead() {
+            assert!(symbols::catalogue::by_key(key).is_some(), "{word}: there is no symbol {key}");
+        }
         for n in stored.sizes() {
-            assert!((1..=MAX_PINS).contains(n), "{}: {n} pins", f.word);
-            let names = names_for(&Names::Usual.of(&stored, *n), *n).unwrap_or_else(|e| panic!("{} {n}: {e}", f.word));
-            assert_eq!(names.len(), *n, "{}", f.word);
+            assert!((1..=MAX_PINS).contains(n), "{word}: {n} pins");
+            let names = names_for(&Names::Usual.of(&stored, *n), *n).unwrap_or_else(|e| panic!("{word} {n}: {e}"));
+            assert_eq!(names.len(), *n, "{word}");
             for side in [Side::Socket, Side::Plug] {
-                assert!(!stored.description(side, *n).to_string().contains('{'), "{} {n}", f.word);
+                assert!(!stored.description(side, *n).to_string().contains('{'), "{word} {n}");
             }
         }
     }

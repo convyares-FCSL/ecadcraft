@@ -559,7 +559,7 @@ impl Default for ShellState {
             copies_kept: ecad_engine::copies::DAYS,
             copies_folder: String::new(),
             link_folder: String::new(),
-            simulated_supply: crate::simulation::FIRST_SUPPLY.to_string(),
+            simulated_supply: ecad_electrical::wires::incoming::for_a_trial().first().cloned().unwrap_or_default(),
             calculated_in_ms: ecad_engine::simulation::CALCULATED_IN_MS[0],
             builder: false,
             review: false,

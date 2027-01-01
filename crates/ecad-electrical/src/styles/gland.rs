@@ -2,7 +2,7 @@
 //!
 //! A gland type holds what a cable end needs to know of a gland: its size, the outer diameters it takes, whether it is
 //! for a shielded or an armoured cable, and the part it is bought as. The **standard sizes** are built in, as a size and
-//! nothing else (`defaults/glands.toml`): the diameters are a manufacturer's, so a project or a standard gives a size its
+//! nothing else (`library/iso/defaults.toml`): the diameters are a manufacturer's, so a project or a standard gives a size its
 //! part and diameters, or adds types of its own.
 //!
 //! Which gland type an end has is [`crate::cables::glands`].
@@ -102,7 +102,6 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    typed: None,
     adjust: None,
     set: set_body,
     implicit: ecad_model::registry::styles::no_implicit,

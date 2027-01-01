@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
+use ecad_model::document::sheet::{Margins, SheetSpec};
 use ecad_model::objects::devices::GapItem;
 use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
@@ -117,6 +117,11 @@ pub struct Geometry {
     pub cable_gap: f64,
     /// A cable's box: its width and height.
     pub cable_box: (f64, f64),
+    /// Room for the text of a lead's target, below its lead and above it.
+    pub target_below: f64,
+    pub target_above: f64,
+    /// The height of the box of an end device.
+    pub end_box: f64,
 }
 
 impl Default for Geometry {
@@ -138,6 +143,9 @@ impl Default for Geometry {
             jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
             cable_gap: n(&entries::CABLE_GAP),
             cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
+            target_below: n(&entries::TARGET_BELOW),
+            target_above: n(&entries::TARGET_ABOVE),
+            end_box: n(&entries::END_BOX),
         }
     }
 }
@@ -158,6 +166,9 @@ impl Geometry {
             jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
             cable_gap: n(&entries::CABLE_GAP),
             cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
+            target_below: n(&entries::TARGET_BELOW),
+            target_above: n(&entries::TARGET_ABOVE),
+            end_box: n(&entries::END_BOX),
         }
     }
 
@@ -185,7 +196,7 @@ impl Geometry {
     /// The width columns may take on a sheet `spec`: the drawing area less the tag box and the
     /// right margin (at least 1 mm).
     pub fn available(&self, spec: &SheetSpec) -> f64 {
-        let area = f64::from(spec.width) - 2.0 * (MARGIN_MM + 5.0);
+        let area = ecad_model::document::sheet::frame_width(spec, &Margins::default()) - 2.0 * 5.0;
         (area - self.tagbox - TAG_GAP_MM - self.margin).max(1.0)
     }
 }

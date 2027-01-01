@@ -506,6 +506,33 @@ impl Project {
         self.history(pg, true).map(|_| ()).map_err(|e| ProjectError::refused(e.to_string()))
     }
 
+    /// The step the next undo, or redo, takes; none when there is nothing to take.
+    pub fn next_step(&self, undo: bool) -> Option<&ecad_model::Transaction> {
+        let (step, ops) = if undo { (self.ledger.undo_top()?, self.ledger.undo_ops()?) } else { (self.ledger.redo_top()?, self.ledger.redo_ops()?) };
+        (!self.ends_the_project(&ops)).then_some(step)
+    }
+
+    /// What [`parts::AppAsks::before_step`] says of the next undo or redo. An issue and a merge ask in their own words.
+    ///
+    /// [`parts::AppAsks::before_step`]: super::parts::AppAsks::before_step
+    pub fn step_asked(&mut self, undo: bool) -> Option<String> {
+        let mut ask = self.asks.before_step.take()?;
+        let asks_itself = undo
+            && (crate::history::merging::is_merge_on_top(self)
+                || self.ledger.undo_ops().is_some_and(|ops| {
+                    ecad_electrical::releases::revisions::issue_in(&ecad_electrical::releases::revisions::inverse(&ops)).is_some()
+                }));
+        let question = self.next_step(undo).filter(|_| !asks_itself).and_then(|step| ask(step, undo));
+        self.asks.before_step = Some(ask);
+        question
+    }
+
+    /// Whether `ops` take back the project's creation. It stays: without its layer nothing can be drawn, and the file would not
+    /// open again.
+    fn ends_the_project(&self, ops: &[Op]) -> bool {
+        ops.iter().any(|o| matches!(o, Op::RemoveLayer { id, .. } if *id == self.default_layer))
+    }
+
     fn history(&mut self, pg: &mut Pages<'_>, undo: bool) -> ecad_canvas::Result<Option<String>> {
         let command = if undo { "undo" } else { "redo" };
         // The ops the undo or redo will apply, scoped as a commit's are.
@@ -515,6 +542,9 @@ impl Project {
             self.last_refusal = Some(ecad_electrical::CmdError::Of { kind, said: m.clone().into() });
             return Err(EngineError::Other(m));
         }
+        if let Some(question) = self.step_asked(undo) {
+            return Err(EngineError::Other(question));
+        }
         self.oops.stale();
         // An undo or redo changes what the waiting
         // conflicts were about; they are left.
@@ -522,8 +552,7 @@ impl Project {
         if self.pages.values().any(|v| v.unavailable) {
             return Err(EngineError::Other("close and reopen the unavailable page first".into()));
         }
-        // The project's creation stays: without its layer nothing can be drawn, and the file would not open again.
-        if ops.iter().any(|o| matches!(o, Op::RemoveLayer { id, .. } if *id == self.default_layer)) {
+        if self.ends_the_project(&ops) {
             return Ok(None);
         }
         let order_before = self.ledger.document().page_order().to_vec();

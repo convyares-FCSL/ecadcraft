@@ -190,7 +190,7 @@ pub fn row_json(table: &str, key: &[u8], value: &[u8], names: &Names) -> Option<
 /// The kind of object that a snapshot's chunk of the key `name` holds.
 fn object_kind(name: &str) -> String {
     match name.split_once(':') {
-        Some(("page", _)) => "page".into(),
+        Some((kind @ ("page" | "library"), _)) => kind.into(),
         _ => name.split(':').take(2).collect::<Vec<_>>().join(":"),
     }
 }

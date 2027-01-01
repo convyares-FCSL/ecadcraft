@@ -85,9 +85,10 @@ pub fn kind_of(doc: &Document, page: PageId) -> Option<GenKind> {
 /// The sheet of a report that is no page of `doc`, with `page` as the page it is like: A4 upright, and Letter upright for a project on US paper or in
 /// inches.
 pub fn upright_sheet(doc: &Document, page: PageId) -> ecad_model::document::sheet::SheetSpec {
+    use ecad_model::document::papers::{Preset, Series};
     use ecad_model::document::sheet::{SheetSpec, sheet_of};
     let spec = sheet_of(doc, page);
-    let is_us = spec.preset_name().is_some_and(|name| ["Letter", "Legal", "Tabloid", "ANSI"].iter().any(|us| name.starts_with(us)));
+    let is_us = spec.as_preset().and_then(Preset::paper).is_some_and(|p| p.series == Series::Us);
     let name = if is_us || doc.settings().length_unit == ecad_model::LengthUnit::Inch { "Letter portrait" } else { "A4 portrait" };
     SheetSpec::preset(name).unwrap_or(spec)
 }
@@ -236,7 +237,14 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) ->
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         Some(GenKind::IoTest) => {
             return reports.map_or(1, |o| {
-                crate::plc::testsheet::pack(&o.rows.plc, &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)), per).len().max(1)
+                crate::plc::testsheet::pack(
+                    &o.rows.plc,
+                    &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)),
+                    per,
+                    crate::plc::testsheet::sign_row(doc),
+                )
+                .len()
+                .max(1)
             });
         }
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),

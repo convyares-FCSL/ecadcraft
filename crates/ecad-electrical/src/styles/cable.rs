@@ -8,16 +8,14 @@
 //! The cable's free `type` text is unchanged and still drives its core offer.
 
 use ecad_model::objects::fields::FieldId;
-use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
+use ecad_library::lists::Scheme;
 use ecad_model::geometry::units::{Amps, Celsius, Mm};
 use ecad_model::objects::parts::OnBom;
 use ecad_model::objects::styles::cable::{CableVoltage, CoreColours, CoreOffer, CoreScheme, Supplied};
 use ecad_model::objects::styles::{CableType, StyleLayer};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{Document, StyleRef, Word};
-use serde::Deserialize;
 
 use crate::CmdError;
 use crate::styles::rating_fields as fields;
@@ -195,7 +193,6 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    typed: None,
     adjust: None,
     set: set_body,
     implicit: ecad_model::registry::styles::no_implicit,
@@ -395,30 +392,6 @@ pub fn set(t: &mut CableType, key: &str, value: Option<&str>) -> Result<(), CmdE
 
 // ---------------------------------------------------------------- core colour schemes
 
-/// The built-in core colour schemes' data.
-pub(crate) const SCHEMES: &str = include_str!("../../defaults/core_schemes.toml");
-
-/// One scheme's data (see the file's own description).
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SchemeData {
-    #[serde(default)]
-    pub with_earth: BTreeMap<String, Vec<Colours>>,
-    #[serde(default)]
-    pub without_earth: BTreeMap<String, Vec<Colours>>,
-    #[serde(default)]
-    pub sequence: Vec<Colours>,
-    #[serde(default)]
-    pub core: Option<Colours>,
-    #[serde(default)]
-    pub earth: Option<Colours>,
-    #[serde(default)]
-    pub then: Option<CoreScheme>,
-}
-
-/// Read the built-in schemes.
-///
-/// # Errors
 /// [`set`] on a record body of this catalogue.
 fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Option<&str>) -> Result<(), ecad_model::registry::styles::Refused> {
     match b {
@@ -427,33 +400,18 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
     }
 }
 
-#[cfg(test)]
-const SCHEMES_FILE: &str = "core_schemes.toml";
-
-/// The data's first problem (`core_schemes.toml`'s key, value or syntax).
-pub(crate) fn read_schemes(text: &str) -> Result<BTreeMap<CoreScheme, SchemeData>, toml::de::Error> {
-    toml::from_str(text)
-}
-
-fn schemes() -> &'static BTreeMap<CoreScheme, SchemeData> {
-    static READ: OnceLock<BTreeMap<CoreScheme, SchemeData>> = OnceLock::new();
-    // A damaged built-in file gives no scheme colours; `core_schemes_data_reads` keeps it from
-    // shipping.
-    READ.get_or_init(|| read_schemes(SCHEMES).unwrap_or_default())
-}
-
 /// The colours scheme `scheme` gives a cable of `n` cores, with an earth core (`G`) or without
 /// (`X`); `None` when the scheme (and the ones it hands on to) does not cover `n`.
-pub(crate) fn scheme_colours(scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
-    scheme_colours_in(schemes(), scheme, n, earth, 0)
+pub fn scheme_colours(scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
+    scheme_colours_in(ecad_iso::core_schemes(), scheme, n, earth, 0)
 }
 
-fn scheme_colours_in(all: &BTreeMap<CoreScheme, SchemeData>, scheme: CoreScheme, n: usize, earth: bool, depth: usize) -> Option<Vec<Colours>> {
-    let d = all.get(&scheme)?;
+fn scheme_colours_in(all: &[Scheme], scheme: CoreScheme, n: usize, earth: bool, depth: usize) -> Option<Vec<Colours>> {
+    let d = all.iter().find(|s| s.scheme == Some(scheme))?;
     let then = || d.then.filter(|_| depth < <CoreScheme as Word>::ALL.len()).and_then(|t| scheme_colours_in(all, t, n, earth, depth + 1));
-    let table = if earth { &d.with_earth } else { &d.without_earth };
-    if let Some(v) = table.get(&n.to_string()) {
-        return (v.len() == n).then(|| v.clone());
+    let lists = if earth { &d.with_earth } else { &d.without_earth };
+    if let Some(v) = lists.iter().find(|l| l.len() == n) {
+        return Some(v.clone());
     }
     let body = if earth { n.checked_sub(1)? } else { n };
     let mut out: Vec<Colours> = if let Some(core) = &d.core {
@@ -486,22 +444,11 @@ mod scheme_tests {
         v.unwrap_or_default().iter().map(ToString::to_string).collect()
     }
 
-    /// The schemes read as typed data, every scheme has data, and a misspelt key
-    /// or a colour in another form is refused.
     #[test]
-    fn core_schemes_data_reads() {
-        let all = read_schemes(SCHEMES).unwrap();
+    fn every_scheme_stands_in_the_library() {
         for s in <CoreScheme as Word>::ALL {
-            assert!(all.contains_key(s), "{} has no data in {SCHEMES_FILE}", s.word());
+            assert_eq!(ecad_iso::core_schemes().iter().filter(|d| d.scheme == Some(*s)).count(), 1, "{}", s.word());
         }
-        for (s, d) in &all {
-            for (n, v) in d.with_earth.iter().chain(&d.without_earth) {
-                assert_eq!(n.parse::<usize>().ok(), Some(v.len()), "{}: {n} cores", s.word());
-            }
-        }
-        assert!(read_schemes("[numbered]\ncolour = \"BK\"\n").is_err());
-        assert!(read_schemes("[numbered]\ncore = \"GNYE\"\n").is_err());
-        assert!(read_schemes("[rainbow]\ncore = \"BK\"\n").is_err());
     }
 
     #[test]

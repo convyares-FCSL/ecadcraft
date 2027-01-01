@@ -1,0 +1,8 @@
+format = 1
+key = "cable_types"
+name = "Cable types"
+order = 5
+in_release = false
+
+lists = "cable_types"
+columns = ["type", "description", "manufacturer", "manufacturer_part_no", "used_length", "cables"]

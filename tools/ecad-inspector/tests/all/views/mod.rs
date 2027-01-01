@@ -9,6 +9,7 @@ mod devices;
 mod every_op;
 mod glands;
 mod image;
+mod libraries;
 mod panel;
 mod part_types;
 mod plc;

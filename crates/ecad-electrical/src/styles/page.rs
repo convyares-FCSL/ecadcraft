@@ -108,7 +108,6 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    typed: None,
     adjust: None,
     set: set_body,
     implicit,
@@ -329,7 +328,7 @@ pub fn pages_following(doc: &Document) -> Follow {
 pub fn frame_choosers(doc: &Document, frame: &StyleRef) -> [bool; 2] {
     let names =
         |p: Option<&ecad_model::Properties>| p.and_then(|p| p.get(msheet::FRAME_STYLE_KEY)).and_then(|v| StyleRef::parse(v)).as_ref() == Some(frame);
-    [names(Some(doc.display())), names(doc.standard().map(|s| &s.values))]
+    [names(Some(doc.display())), names(doc.company().map(|s| &s.values))]
 }
 
 /// The ops that move the page types, and the pages with a title block of their own, from frame style `from` to `to`.

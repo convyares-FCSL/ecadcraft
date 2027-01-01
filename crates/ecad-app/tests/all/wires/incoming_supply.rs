@@ -335,7 +335,7 @@ fn a_cables_loaded_conductors_come_from_its_potentials() {
 #[test]
 fn a_new_project_starts_with_its_standards_supply() {
     let (tmp, mut h) = demo(Deltas::default());
-    if doc(&mut h).standard().is_none() {
+    if doc(&mut h).company().is_none() {
         run(&mut h, "standard", json!({"new": "Works standard"}));
     }
     run(&mut h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "standard", "value": US}));

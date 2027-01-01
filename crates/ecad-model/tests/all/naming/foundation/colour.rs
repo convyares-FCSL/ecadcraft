@@ -1,4 +1,4 @@
-//! Every conductor colour has exactly one table of forms, the codes are unique,
+//! Every conductor colour has exactly one row in the table of colours, the codes are unique,
 //! the project stores the 2-letter code and any form reads back.
 
 use std::collections::BTreeSet;
@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 use ecad_model::geometry::colour::{COLOURS, ColourWords, ConductorColour, Rgb, load};
 
 #[test]
-fn every_colour_has_one_table_and_every_table_one_colour() {
-    let table: toml::Table = toml::from_str(COLOURS).unwrap_or_default();
-    let keys: BTreeSet<&str> = table.keys().map(String::as_str).collect();
+fn every_colour_has_one_row_and_every_row_one_colour() {
+    let keys: Vec<&str> = COLOURS.lines().skip(1).filter_map(|l| l.split(',').next()).collect();
+    assert_eq!(keys.len(), ConductorColour::ALL.len(), "a row twice, or one too many");
+    let keys: BTreeSet<&str> = keys.into_iter().collect();
     let colours: BTreeSet<&str> = ConductorColour::ALL.iter().map(|c| c.key()).collect();
     assert_eq!(keys, colours);
     assert_eq!(ConductorColour::ALL.len(), 14);
@@ -55,9 +56,9 @@ fn stored_as_the_two_letter_code_read_in_any_form() -> Result<(), serde_json::Er
 
 #[test]
 fn a_damaged_table_gives_safe_forms_never_a_crash() {
-    for text in ["", "not toml [[[", "[blue]\ncode2 = 7\n"] {
-        let forms = load(text);
-        assert_eq!(forms.len(), 14);
-        assert!(forms.iter().all(|f| !f.code2.is_empty()), "{text:?}");
+    for text in ["", "no table [[[", "key,code\nblue,7\n", "key,code\nblue,\"B\n"] {
+        let rows = load(text);
+        assert_eq!(rows.len(), 14);
+        assert!(rows.iter().all(|r| !r.forms.code2.is_empty() && !r.forms.name.is_empty()), "{text:?}");
     }
 }

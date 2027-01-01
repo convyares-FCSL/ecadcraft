@@ -1,7 +1,7 @@
 //! Cable types: the `cable` catalogue's typed
 //! record, and the named core colour schemes a type may take its core colours from.
 //!
-//! The schemes' colours are built-in data (`ecad-electrical`'s `defaults/core_schemes.toml`);
+//! The schemes' colours are data of the base library (`library/base/core_schemes.csv`);
 //! which colours a cable's cores get is worked out there (`styles::cable`).
 
 #![deny(clippy::wildcard_enum_match_arm)]

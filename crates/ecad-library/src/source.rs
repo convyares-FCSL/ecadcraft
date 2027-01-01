@@ -16,12 +16,14 @@ use std::sync::Arc;
 
 use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::devices::PoleKind;
+use ecad_model::objects::shipped_reports;
 use ecad_model::registry::data::MAX_BYTES;
 use ecad_model::{Language, LibraryId, SymbolFamily};
 use toml::de::{DeTable, DeValue};
 
 use crate::contents::{About, Contents, DefaultValue, Header, Kept, Other, Picture, Placed, Symbol, Version};
 use crate::findings::{Findings, Place, Weight, line};
+use crate::lists::{Listed, Listing, each_list};
 use crate::rules::{self, Head, Top, clip};
 use crate::table::rows;
 use crate::text;
@@ -91,20 +93,21 @@ enum Holds {
     Header,
     Defaults,
     Symbols,
-    TerminalTypes,
+    List(Listed),
     Parts,
     PartTerminals,
     /// A table, or a TOML file, of which only the form is checked: what stands in it has no meaning in the program yet.
     OtherTable,
     OtherText,
+    Reports,
     Pictures,
 }
 
 impl Holds {
     fn endings(self) -> &'static [&'static str] {
         match self {
-            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText => &["toml"],
-            Holds::TerminalTypes | Holds::Parts | Holds::PartTerminals | Holds::OtherTable => &["csv"],
+            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports => &["toml"],
+            Holds::List(_) | Holds::Parts | Holds::PartTerminals | Holds::OtherTable => &["csv"],
             Holds::Pictures => &["png", "jpg", "jpeg", "pdf"],
         }
     }
@@ -112,27 +115,29 @@ impl Holds {
 
 pub(crate) const HEADER: &str = "library.toml";
 
-/// The files at the top and the folders, a folder with a `/` after its name.
+/// The files at the top and the folders, a folder with a `/` after its name. The lists stand beside them ([`Listed::file`]).
 const PLACES: &[(&str, Holds)] = &[
     (HEADER, Holds::Header),
     ("defaults.toml", Holds::Defaults),
     ("symbols/", Holds::Symbols),
-    ("terminal_types.csv", Holds::TerminalTypes),
-    ("connector_families.toml", Holds::OtherText),
-    ("core_colours.toml", Holds::OtherText),
     ("cables.csv", Holds::OtherTable),
     ("wire_types.csv", Holds::OtherTable),
-    ("wire_sizes.csv", Holds::OtherTable),
     ("glands.csv", Holds::OtherTable),
     ("parts/", Holds::Parts),
     ("part_terminals/", Holds::PartTerminals),
     ("title_blocks/", Holds::OtherText),
-    ("reports/", Holds::OtherText),
+    ("reports/", Holds::Reports),
     ("snippets/", Holds::OtherText),
     ("images/", Holds::Pictures),
 ];
+/// What the file or the folder `name` holds.
+fn holds(name: &str) -> Option<Holds> {
+    let list = || Listed::ALL.into_iter().find(|l| l.file() == name).map(Holds::List);
+    PLACES.iter().find(|(n, _)| *n == name).map(|(_, holds)| *holds).or_else(list)
+}
+
 /// What a library will also hold. How it is written is not settled, so a file of that name is not read, and that is said.
-const NOT_READ_YET: &[&str] = &["supplies", "potentials", "papers", "line_weights", "rails", "trunking"];
+const NOT_READ_YET: &[&str] = &["rails", "trunking"];
 /// Files for people.
 const FOR_PEOPLE: &[&str] = &["README.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "CHANGELOG.md"];
 
@@ -146,7 +151,7 @@ pub(crate) fn is_kept_at(path: &str, picture: bool) -> bool {
     path.split('/').count() <= MAX_DEEP
         && path.split('/').all(|n| is_a_name(n) && !n.starts_with('.'))
         && PLACES.iter().any(|(at, holds)| {
-            let kind = if picture { *holds == Holds::Pictures } else { matches!(holds, Holds::OtherTable | Holds::OtherText) };
+            let kind = if picture { *holds == Holds::Pictures } else { matches!(holds, Holds::OtherTable | Holds::OtherText | Holds::Reports) };
             *at == top && kind && holds.endings().contains(&ending.as_str())
         })
 }
@@ -199,9 +204,9 @@ impl Walk<'_> {
     fn top(&mut self) {
         for (path, e) in self.list("") {
             let name = if e.is == What::Folder { format!("{path}/") } else { path.clone() };
-            match (PLACES.iter().find(|(n, _)| *n == name), e.is) {
-                (Some((_, holds)), What::Folder) => self.below(&path, *holds, 1),
-                (Some((_, holds)), What::File(bytes)) => self.file(path, bytes, *holds),
+            match (holds(&name), e.is) {
+                (Some(holds), What::Folder) => self.below(&path, holds, 1),
+                (Some(holds), What::File(bytes)) => self.file(path, bytes, holds),
                 _ if FOR_PEOPLE.contains(&path.as_str()) => {}
                 _ if NOT_READ_YET.contains(&path.split('.').next().unwrap_or_default()) => {
                     let at: Arc<str> = path.into();
@@ -329,7 +334,7 @@ impl Opened {
         let Opened { contents, findings, tally } = self;
         let mut count = 0;
         match holds {
-            Holds::TerminalTypes => contents.terminal_types.extend(rows(file, text, findings, &mut count)),
+            Holds::List(list) => each_list!(list, T => T::of_mut(contents).extend(rows(file, text, findings, &mut count))),
             Holds::Parts => contents.parts.extend(rows(file, text, findings, &mut count)),
             Holds::PartTerminals => contents.part_terminals.extend(rows(file, text, findings, &mut count)),
             Holds::OtherTable => {
@@ -338,7 +343,7 @@ impl Opened {
                     contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
                 }
             }
-            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Pictures => match DeTable::parse(text) {
+            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports | Holds::Pictures => match DeTable::parse(text) {
                 Err(e) => {
                     let place = e.span().map_or(Place::File, |at| line(text, &at));
                     findings.say(weight, (file, place), e.message(), "");
@@ -347,6 +352,11 @@ impl Opened {
                     Holds::Header => contents.header = header(file, text, t.get_ref(), findings),
                     Holds::Defaults => contents.defaults = defaults(file, text, t.get_ref(), findings),
                     Holds::OtherText => contents.kept.push(whole_file(file, Kept { text: text.to_string() })),
+                    Holds::Reports => {
+                        if report(file, text, findings) {
+                            contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
+                        }
+                    }
                     Holds::Symbols => contents.symbols.extend(symbol(file, text, t.get_ref(), findings)),
                     _ => {}
                 },
@@ -354,6 +364,35 @@ impl Opened {
         }
         tally.rows += count;
     }
+}
+
+/// Whether the file `text` of a report reads. What is wrong is found, and so is that the program does not offer one of this key yet.
+fn report(file: &Arc<str>, text: &str, findings: &mut Findings) -> bool {
+    let named = named(file);
+    match shipped_reports::read(text) {
+        Err(e) => findings.say(Weight::LeftOut, (file, line(text, &e.at)), e.what, e.write),
+        Ok(r) if r.key != named => {
+            findings.say(
+                Weight::LeftOut,
+                (file, Place::File),
+                format!("its key is `{}`, and the file is named after it", clip(&r.key)),
+                "Name both alike",
+            );
+        }
+        Ok(r) => {
+            if r.id.is_none() {
+                findings.say(Weight::Note, (file, Place::File), "the program offers no report of this key yet", "");
+            }
+            return true;
+        }
+    }
+    false
+}
+
+/// What `file` is called, without its folder and its ending.
+fn named(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or_default();
+    name.rsplit_once('.').map_or(name, |(n, _)| n)
 }
 
 pub(crate) fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<Header> {
@@ -396,9 +435,7 @@ pub(crate) fn header(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mu
 
 /// What the top of a symbol's file says; what is wrong with it is found.
 pub(crate) fn about(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<About> {
-    let named = file.rsplit('/').next().unwrap_or_default();
-    let named = named.rsplit_once('.').map_or(named, |(n, _)| n);
-    let top = match rules::symbol(t, named) {
+    let top = match rules::symbol(t, named(file)) {
         Ok(top) => top,
         Err(f) => {
             findings.say(f.weight, (file, line(text, &f.at)), f.what, f.write);

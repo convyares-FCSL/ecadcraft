@@ -771,22 +771,24 @@ pub(crate) fn fixture() -> Fixture {
     // Required fields: the company's rule in a standard, the project's over it.
     {
         use ecad_model::objects::fields::{FieldId, FieldName, FieldRule, RuleLevel};
-        let header = ecad_model::StandardHeader {
-            id: ecad_model::StandardId(0x5a1),
-            name: ecad_model::objects::styles::StyleName::new("House").unwrap(),
-            based_on: ecad_model::objects::styles::BasedOn::Iec,
-            origin: None,
-        };
+        let mut ops = ecad_model::objects::library::fixture(ecad_model::LibraryId(0x5a1), "House".parse().unwrap());
+        // The standard below has everything a library of a project can have.
+        if let Some(Op::SetLibrary { after: Some(library), .. }) = ops.get_mut(1) {
+            (library.short, library.version) = (Some("iso".parse().unwrap()), Some("1".parse().unwrap()));
+            library.off.insert(ecad_model::LibraryGroup::Panel);
+            let copy = library.copy.as_mut().unwrap();
+            copy.values.insert("symbol.coil.prefix".into(), "K".into());
+            copy.field_values.entry(ecad_model::StyleCatalogue::Text).or_default().insert("height".into(), "2.5".into());
+            let row = [("name", "L1"), ("prefix", "L1-")].map(|(k, v)| (k.to_string(), v.to_string()));
+            copy.lists.entry(ecad_model::LayerList::Potentials).or_default().insert("L1".parse().unwrap(), row.into());
+        }
         let company = FieldRule { required: Some(true), ..FieldRule::default() };
         let project = FieldRule { required: Some(false), name: Some(FieldName::new("Article No").unwrap()), ..FieldRule::default() };
-        f.commit(
-            "Field rules",
-            vec![
-                Op::SetStandard { before: None, after: Some(header) },
-                Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::PartSupplier, before: None, after: Some(company) },
-                Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::PartOrderCode, before: None, after: Some(project) },
-            ],
-        );
+        ops.extend([
+            Op::SetFieldRule { at: RuleLevel::Standard, field: FieldId::PartSupplier, before: None, after: Some(company) },
+            Op::SetFieldRule { at: RuleLevel::Project, field: FieldId::PartOrderCode, before: None, after: Some(project) },
+        ]);
+        f.commit("Field rules", ops);
     }
     // A user field of a device named by the project, and a value in one of each type's.
     {

@@ -37,16 +37,19 @@ pub fn normalize(path: &str) -> Result<String, PathError> {
     normalize_with(path, home().as_deref())
 }
 
-/// The standard of the `.ecadproj` project at `path`, opened read-only (the file is never changed):
+/// The layers of the standard of the `.ecadproj` project at `path`, the company's first, opened read-only (the file is never changed):
 /// `standard {from}` and Standard's preview.
 ///
 /// # Errors
-/// A path or file that does not open as a project, or a project with no standard.
-pub fn read_standard(path: &str) -> Result<ecad_model::Standard, ProjectFileError> {
+/// A path or file that does not open as a project, or a project with no standard of its own.
+pub fn read_standard(path: &str) -> Result<Vec<(ecad_model::LibraryId, ecad_model::Library)>, ProjectFileError> {
     let path = normalize(path)?;
     let opened = Binding::open_read_only(&path, 0x050a, "ecad standard copy")?;
     let doc = opened.ledger.document();
-    doc.standard().cloned().ok_or_else(|| ProjectFileError::NoStandard(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY.to_string()))
+    if doc.company_library().is_none() {
+        return Err(ProjectFileError::NoStandard(ecad_electrical::styles::commands::styles::NOTHING_TO_COPY.to_string()));
+    }
+    Ok(doc.standard_layers().map(|(id, l)| (id, l.clone())).collect())
 }
 
 /// A `.ecadproj` path from a resolved one (no `~` left): `.ecadproj` added when there is no extension.

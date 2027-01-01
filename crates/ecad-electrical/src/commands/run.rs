@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::{DeviceId, Document, IdAllocator, Ledger, Op, PageId, Standard, Style};
+use ecad_model::{DeviceId, Document, IdAllocator, Ledger, Library, LibraryId, Op, PageId, Style};
 
 use crate::CmdError;
 pub use crate::commands::request::{Reply, Request};
@@ -288,8 +288,8 @@ pub enum Read {
 pub enum Got {
     /// [`Read::Bytes`].
     Bytes(Vec<u8>),
-    /// [`Read::Standard`]: the project's standard (one with none is not read).
-    Standard(Box<Standard>),
+    /// [`Read::Standard`]: the layers of the project's standard, the company's first (one without a company's is not read).
+    Standard(Vec<(LibraryId, Library)>),
 }
 
 /// A generic command: its definition ([`Request`]: its id, params and reply) and its run. Implemented
@@ -358,6 +358,14 @@ pub trait Generic: Request {
 /// accessories follow the list of part types, the default connector type goes with the
 /// saved type it names, a slot's points its terminals, and the labels of what left a panel go with it.
 fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
+    let of_libraries = ecad_model::document::diff::styles_of_libraries(ops);
+    let all: Vec<Op>;
+    let ops = if of_libraries.is_empty() {
+        ops
+    } else {
+        all = ops.iter().cloned().chain(of_libraries).collect();
+        &all
+    };
     let mut out = crate::terminal_strips::items::follow(doc, ops);
     out.extend(crate::styles::custom::follow(doc));
     out.extend(crate::styles::parttype::follow(doc, ops));

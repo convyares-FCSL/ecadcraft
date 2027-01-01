@@ -7,15 +7,17 @@
 //!   clamp c); a built-in level has two. A terminal drawn with a point on each side of its circle is level 1, its N
 //!   and W points clamp 1, its S and E points clamp 2; a key that does not start with `.` is level 1, clamp 1
 //!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
-//! - Types, codes, level counts, bridges and geometry are what a part *is*: catalogue code here,
-//!   never defaults. A project names a type by its library entry, the identity of its whole-terminal starter
-//!   ([`type_ref`]).
+//! - Types, codes, level counts and bridges are what a part *is*, never defaults. They are rows of the ISO library ([`TYPES`]).
+//!   A project names a type by its library entry, the identity of its whole-terminal starter ([`type_ref`]).
 //!
 //! Nothing here changes a project.
 
+use std::sync::LazyLock;
+
+use ecad_library::contents::TerminalType;
 use ecad_model::connectivity::jumper_bars::level_of_key;
 use ecad_model::objects::devices::{TerminalTypeRef, TypeCount};
-use ecad_model::{ConnectionPointId, DeviceId, Document, PointKey};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PointKey, Word};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
@@ -46,7 +48,7 @@ pub struct BlockType {
     /// The whole-terminal starter (`terminal_block_lnpe`); for one-level types the starter itself.
     pub key: StarterKey,
     /// The starter of each level, level 1 first (`terminal_block_lnpe.1`…); empty for a one-level type.
-    pub level_starters: &'static [StarterKey],
+    pub level_starters: Vec<StarterKey>,
     /// The offer code as written (`LNPE`); empty for feed-through.
     pub offer: &'static str,
     /// Its name and default BOM description.
@@ -55,12 +57,12 @@ pub struct BlockType {
     pub word: &'static str,
     /// Built-in level names of one deck, top first: on a type of one deck the level names, on a type of more the
     /// role of each level in its deck (`S`, `+`, `-`).
-    pub levels: &'static [&'static str],
+    pub levels: Vec<&'static str>,
     /// How many decks repeat those levels, top deck first. With more than one, a level is named by its deck number
     /// and its role (`1S`, `2-`): typed here, never read back from the name.
     pub decks: u32,
     /// Levels joined inside the block, by level number (all their clamps are one net).
-    pub bridges: &'static [&'static [u8]],
+    pub bridges: &'static [Vec<u8>],
     /// Levels whose clamps are not joined: the block breaks the net between clamp 1 and clamp 2 (disconnect, fuse).
     pub breaks: bool,
     /// The level that carries the PE mark.
@@ -146,155 +148,49 @@ impl BlockType {
     }
 }
 
-const NONE: &[&[u8]] = &[];
+/// The type a row of the library says; `None` when this program has no symbol of that name.
+fn of_row(row: &'static TerminalType) -> Option<BlockType> {
+    let key = <StarterKey as Word>::parse(&row.symbol.as_ref()?.key)?;
+    let levels: Vec<&str> = if row.levels.is_empty() { vec!["1"] } else { row.levels.iter().map(String::as_str).collect() };
+    let level_starters = if row.count() > 1 {
+        (1..=row.count()).map(|n| <StarterKey as Word>::parse(&format!("{}.{n}", key.word()))).collect::<Option<_>>()?
+    } else {
+        Vec::new()
+    };
+    Some(BlockType {
+        key,
+        level_starters,
+        offer: &row.code,
+        name: &row.name,
+        word: &row.short_name,
+        levels,
+        decks: row.decks.map_or(1, u32::from),
+        bridges: &row.bridged,
+        breaks: row.breaks,
+        pe_level: row.pe_level.map(u32::from),
+    })
+}
 
-/// The catalogue, in offer order. Adding a type is a row here, its starters and one more in [`TYPE_COUNT`]
-/// (the array length makes a missed count a build error).
-pub static TYPES: [BlockType; TYPE_COUNT] = [
-    BlockType {
-        key: StarterKey::TerminalBlock,
-        level_starters: &[],
-        offer: "",
-        name: "Feed-through terminal",
-        word: "feed-through",
-        levels: &["1"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockPe,
-        level_starters: &[],
-        offer: "PE",
-        name: "PE terminal",
-        word: "PE",
-        levels: &["1"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: Some(1),
-    },
-    BlockType {
-        key: StarterKey::TerminalBlock2,
-        level_starters: &[StarterKey::TerminalBlock2L1, StarterKey::TerminalBlock2L2],
-        offer: "x2",
-        name: "Two-level terminal",
-        word: "two-level",
-        levels: &["1", "2"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlock2Bridged,
-        level_starters: &[StarterKey::TerminalBlock2BridgedL1, StarterKey::TerminalBlock2BridgedL2],
-        offer: "x2B",
-        name: "Two-level terminal, bridged",
-        word: "two-level bridged",
-        levels: &["1", "2"],
-        decks: 1,
-        bridges: &[&[1, 2]],
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlock3,
-        level_starters: &[StarterKey::TerminalBlock3L1, StarterKey::TerminalBlock3L2, StarterKey::TerminalBlock3L3],
-        offer: "x3",
-        name: "Three-level terminal",
-        word: "three-level",
-        levels: &["1", "2", "3"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: None,
-    },
-    // All three levels joined inside the block (a distribution terminal): one net, no jumper bar pieces.
-    BlockType {
-        key: StarterKey::TerminalBlock3Bridged,
-        level_starters: &[StarterKey::TerminalBlock3BridgedL1, StarterKey::TerminalBlock3BridgedL2, StarterKey::TerminalBlock3BridgedL3],
-        offer: "x3B",
-        name: "Three-level terminal, bridged",
-        word: "three-level bridged",
-        levels: &["1", "2", "3"],
-        decks: 1,
-        bridges: &[&[1, 2, 3]],
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockLnpe,
-        level_starters: &[StarterKey::TerminalBlockLnpeL1, StarterKey::TerminalBlockLnpeL2, StarterKey::TerminalBlockLnpeL3],
-        offer: "LNPE",
-        name: "L/N/PE terminal",
-        word: "L/N/PE",
-        levels: &["L", "N", "PE"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: Some(3),
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockSensor,
-        level_starters: &[StarterKey::TerminalBlockSensorL1, StarterKey::TerminalBlockSensorL2, StarterKey::TerminalBlockSensorL3],
-        offer: "SEN",
-        name: "Sensor terminal",
-        word: "sensor",
-        levels: &["S", "+", "-"],
-        decks: 1,
-        bridges: NONE,
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockSensor2,
-        level_starters: &[
-            StarterKey::TerminalBlockSensor2L1,
-            StarterKey::TerminalBlockSensor2L2,
-            StarterKey::TerminalBlockSensor2L3,
-            StarterKey::TerminalBlockSensor2L4,
-            StarterKey::TerminalBlockSensor2L5,
-            StarterKey::TerminalBlockSensor2L6,
-        ],
-        offer: "SEN2",
-        name: "Sensor terminal, two decks",
-        word: "two-deck sensor",
-        levels: &["S", "+", "-"],
-        decks: 2,
-        bridges: NONE,
-        breaks: false,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockDisconnect,
-        level_starters: &[],
-        offer: "DIS",
-        name: "Disconnect terminal",
-        word: "disconnect",
-        levels: &["1"],
-        decks: 1,
-        bridges: NONE,
-        breaks: true,
-        pe_level: None,
-    },
-    BlockType {
-        key: StarterKey::TerminalBlockFuse,
-        level_starters: &[],
-        offer: "FUSE",
-        name: "Fuse terminal",
-        word: "fuse",
-        levels: &["1"],
-        decks: 1,
-        bridges: NONE,
-        breaks: true,
-        pe_level: None,
-    },
-];
+/// The feed-through type as it is when the library can't be read: it has its key for a name.
+fn bare() -> BlockType {
+    let key = StarterKey::TerminalBlock;
+    let (name, word) = (key.word(), key.word());
+    BlockType { key, level_starters: Vec::new(), offer: "", name, word, levels: vec!["1"], decks: 1, bridges: &[], breaks: false, pe_level: None }
+}
+
+/// The catalogue, in offer order: the terminal types of the ISO library, made when it is first asked for. There are never more than
+/// [`TYPE_COUNT`], and always the first, which is the feed-through type.
+pub static TYPES: LazyLock<Vec<BlockType>> = LazyLock::new(|| {
+    let mut all: Vec<BlockType> = ecad_iso::terminal_types().iter().filter_map(of_row).take(TYPE_COUNT).collect();
+    if all.first().is_none_or(|t| !t.offer.is_empty()) {
+        all.insert(0, bare());
+        all.truncate(TYPE_COUNT);
+    }
+    all
+});
 
 /// How many types.
-pub(crate) const TYPE_COUNT: usize = 11;
+pub(crate) const TYPE_COUNT: usize = TYPE_WORDS.len();
 
 /// The feed-through type.
 pub fn feedthrough() -> &'static BlockType {
@@ -340,7 +236,8 @@ pub(crate) fn by_offer(code: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.offer.eq_ignore_ascii_case(code))
 }
 
-/// The words a prompt and the help list for the types, one per entry of [`TYPES`], in its order.
+/// The words a prompt and the help list for the types, one per entry of [`TYPES`], in its order. They are part of the commands, which are
+/// fixed when the program is built.
 pub const TYPE_WORDS: &[&str] = &["Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE"];
 
 /// A type as a call names it ([`by_word`]).

@@ -204,7 +204,7 @@ const NAME_ROOM: f32 = 48.0;
 /// View ▸ Panels' **Reset layout**.
 pub const RESET_LAYOUT: &str = "Reset layout";
 /// The area `card` is drawn in.
-fn card_area(card: Card) -> egui::Id {
+pub(crate) fn card_area(card: Card) -> egui::Id {
     egui::Id::unique(("ecad.shell.card", card.index()))
 }
 

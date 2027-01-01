@@ -1,7 +1,7 @@
 //! What the picker of a wire's or a core's colour offers ([`ecad_widgets::colour`]): one list for the tool cards, the lists,
 //! Properties and Settings.
 
-use ecad_electrical::cables::words::wire_colours;
+use ecad_electrical::cables::words::{usual_colours, wire_colours};
 use ecad_model::geometry::colour::ConductorColour;
 use ecad_model::objects::wire::Colours;
 use ecad_model::palette::sheet::PAPER;
@@ -12,21 +12,10 @@ use ecad_widgets::control::TextEntry;
 use ecad_widgets::pick::{PickItem, PickList, PickSelect, Picked};
 use eframe::egui;
 
-/// The colours most wires and cores have, a click each: eight alone, and green/yellow.
-const USUAL: [&[ConductorColour]; 9] = {
-    use ConductorColour as C;
-    [&[C::Black], &[C::Brown], &[C::Grey], &[C::Blue], &[C::Red], &[C::Orange], &[C::White], &[C::Violet], &[C::Green, C::Yellow]]
-};
-
 /// The insulation of a wire or core of colour code `code`, as it is on paper on either theme: black stays black. `None` for
 /// text that is no colour.
 pub(crate) fn swatch(code: &str) -> Option<WireColors> {
     wire_colours(&Colours::parse(code)?, &PAPER)
-}
-
-/// The colours of [`USUAL`].
-pub(crate) fn usual() -> Vec<Colours> {
-    USUAL.iter().filter_map(|c| Colours::new(c.to_vec())).collect()
 }
 
 /// `Green/yellow`: a colour's name in the language shown.
@@ -56,7 +45,7 @@ fn mix(places: usize) -> Mix {
 pub(crate) fn list(first: Option<PickItem>, made: Option<(String, &[Colours])>, now: String) -> PickList {
     let (title, made) = made.filter(|(_, m)| !m.is_empty()).unwrap_or_default();
     let rest = if made.is_empty() { "" } else { tr!("wires.colour.usual") };
-    let usual = usual().into_iter().filter(|c| !made.contains(c));
+    let usual = usual_colours().into_iter().filter(|c| !made.contains(c));
     let items = first.into_iter().chain(made.iter().map(|c| item(&title, c))).chain(usual.map(|c| item(rest, &c)));
     PickList {
         items: items.collect(),
@@ -69,7 +58,7 @@ pub(crate) fn list(first: Option<PickItem>, made: Option<(String, &[Colours])>, 
 
 /// The picker of one colour, after `first`: what a line on the page is drawn in.
 pub(crate) fn single(first: Vec<PickItem>, now: String) -> PickList {
-    let usual = USUAL.iter().filter(|c| c.len() == 1).filter_map(|c| Colours::new(c.to_vec()));
+    let usual = usual_colours().into_iter().filter(|c| c.list().len() == 1);
     PickList {
         items: first.into_iter().chain(usual.map(|c| item("", &c))).collect(),
         find: tr!("wires.colour.type_one").into(),

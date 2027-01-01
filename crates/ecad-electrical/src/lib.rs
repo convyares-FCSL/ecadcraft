@@ -59,6 +59,7 @@ pub mod fields;
 pub mod hover;
 pub mod images;
 pub mod language;
+pub mod libraries;
 pub mod lists;
 pub mod locations;
 pub mod merge;

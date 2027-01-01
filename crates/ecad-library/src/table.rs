@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use ecad_model::Language;
+use ecad_model::naming::csv::{between, records};
 use ecad_model::naming::words::Word;
 
 use crate::contents::{Cells, Placed, Written};
@@ -84,51 +85,6 @@ pub(crate) trait Record: Default {
 
     /// Whether the row says what it is.
     fn named(&self) -> Result<(), Wrong>;
-}
-
-/// The records of a CSV text, each with whether its quotation marks are closed.
-struct Records<'a> {
-    rest: std::iter::Peekable<std::str::Chars<'a>>,
-    between: char,
-}
-
-impl Iterator for Records<'_> {
-    type Item = (Vec<String>, bool);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        self.rest.peek()?;
-        let (mut cells, mut cell, mut quoted) = (Vec::new(), String::new(), false);
-        while let Some(c) = self.rest.next() {
-            match c {
-                '"' if quoted && self.rest.peek() == Some(&'"') => {
-                    self.rest.next();
-                    cell.push('"');
-                }
-                '"' if quoted => quoted = false,
-                _ if quoted => cell.push(c),
-                '"' if cell.trim().is_empty() => {
-                    cell.clear();
-                    quoted = true;
-                }
-                '\r' | '\n' => {
-                    if c == '\r' && self.rest.peek() == Some(&'\n') {
-                        self.rest.next();
-                    }
-                    break;
-                }
-                _ if c == self.between => cells.push(std::mem::take(&mut cell)),
-                _ => cell.push(c),
-            }
-        }
-        cells.push(cell);
-        Some((cells, !quoted))
-    }
-}
-
-/// What stands between the cells: of the three, the one the head has most of.
-fn between(text: &str) -> char {
-    let head = text.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
-    [';', '\t', ','].into_iter().max_by_key(|c| head.matches(*c).count()).unwrap_or(',')
 }
 
 /// `text`, a number with or without a unit of the kind of `head`.
@@ -217,7 +173,7 @@ pub(crate) fn rows<R: Record>(file: &Arc<str>, text: &str, findings: &mut Findin
     let between = between(text);
     let comma_is_decimal = between != ',';
     let numbered = |i: usize| u32::try_from(i).unwrap_or(u32::MAX).saturating_add(1);
-    let mut records = Records { rest: text.chars().peekable(), between }.enumerate().map(|(i, r)| (numbered(i), r));
+    let mut records = records(text, between).enumerate().map(|(i, r)| (numbered(i), r));
     let filled = |cells: &[String]| cells.iter().any(|c| !c.trim().is_empty());
     let Some((_, (head, _))) = records.find(|(_, (cells, _))| filled(cells)) else {
         findings.say(Weight::LeftOut, (file, Place::File), "there is nothing in it", "Write the names of its columns in the first row");

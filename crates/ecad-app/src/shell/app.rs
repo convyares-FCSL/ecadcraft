@@ -898,6 +898,8 @@ impl App {
         // the fonts at once.
         self.ecad_style(ui.ctx());
         self.sync_branch();
+        self.note_steps();
+        self.watch_actions(ui.ctx());
         self.dialogs(ui.ctx());
         self.plc_closing_dialog(ui.ctx());
         self.wheel_escape(ui.ctx());

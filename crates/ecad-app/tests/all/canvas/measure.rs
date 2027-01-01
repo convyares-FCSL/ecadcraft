@@ -132,8 +132,8 @@ fn the_colour_of_a_measure_is_no_wires() {
     for (page, dark) in [(&PAPER, false), (&DARK, true)] {
         let colour = page.placement_preview;
         assert!(colour.contrast(page.sheet) >= 4.5, "{}", page.word);
-        for (name, on_paper, on_dark) in ecad_electrical::cables::words::CODE_COLOURS {
-            assert_ne!(colour, if dark { on_dark } else { on_paper }, "{name:?} on the {} page", page.word);
+        for wire in ecad_model::geometry::colour::ConductorColour::ALL {
+            assert_ne!(colour, wire.drawn(dark), "{wire:?} on the {} page", page.word);
         }
     }
 }

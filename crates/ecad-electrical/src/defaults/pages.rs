@@ -96,6 +96,14 @@ pub static TABLE_ROW: Entry = look("page.report.row_height", "Table row height",
 pub static TABLE_HEADER: Entry = look("page.report.header_height", "Table heading height", TABLES, mm(3.0, 30.0));
 pub static TABLE_LINE: Entry = look("page.report.line_weight", "Table line weight", TABLES, super::LINE_WEIGHT);
 
+const NETWORK: &str = "Network page";
+
+/// The box of a device on the network page, and the room between two boxes side by side and between two rows.
+pub(crate) static NETWORK_BOX_WIDTH: Entry = look("page.network.box_width", "Width of a device's box", NETWORK, mm(35.0, 80.0));
+pub(crate) static NETWORK_BOX_HEIGHT: Entry = look("page.network.box_height", "Height of a device's box", NETWORK, mm(21.0, 50.0));
+pub(crate) static NETWORK_BOX_GAP: Entry = look("page.network.box_gap", "Room between two boxes", NETWORK, mm(20.0, 80.0));
+pub(crate) static NETWORK_ROW_GAP: Entry = look("page.network.row_gap", "Room between two rows of boxes", NETWORK, mm(4.0, 30.0));
+
 /// Every entry of this file.
 pub static ENTRIES: &[&Entry] = &[
     &PAGE_TYPE,
@@ -125,4 +133,8 @@ pub static ENTRIES: &[&Entry] = &[
     &TABLE_ROW,
     &TABLE_HEADER,
     &TABLE_LINE,
+    &NETWORK_BOX_WIDTH,
+    &NETWORK_BOX_HEIGHT,
+    &NETWORK_BOX_GAP,
+    &NETWORK_ROW_GAP,
 ];

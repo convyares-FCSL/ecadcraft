@@ -169,7 +169,7 @@ pub(super) fn change_detail(a: &Document, s: &Document, obj: Obj) -> String {
                 None if obj == Obj::Project => {
                     if a.settings != s.settings {
                         "· settings changed".into()
-                    } else if a.standard != s.standard || a.styles != s.styles {
+                    } else if a.libraries != s.libraries || a.standard != s.standard || a.styles != s.styles {
                         "· standard or styles changed".into()
                     } else {
                         String::new()

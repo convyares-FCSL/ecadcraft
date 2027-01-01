@@ -51,7 +51,7 @@ pub type Lists = std::collections::BTreeMap<ecad_model::objects::fields::FieldId
 
 /// Those of `doc`.
 pub(crate) fn lists(doc: &ecad_model::Document) -> Lists {
-    let standard = doc.standard().into_iter().flat_map(|s| s.fields.keys());
+    let standard = doc.company().into_iter().flat_map(|s| s.fields.keys());
     let ruled = doc.settings().fields.keys().chain(standard).filter(|f| f.user_no().is_some());
     ruled.filter_map(|f| Some((*f, crate::workspace::user_fields::offers(ecad_electrical::user_fields::kind(doc, *f))?))).collect()
 }

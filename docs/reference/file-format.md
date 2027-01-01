@@ -18,7 +18,7 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `20` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 19, and this ECAD opens only file version 20" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `21` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 20, and this ECAD opens only file version 21" (or "a newer ECAD") |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
@@ -188,7 +188,8 @@ content.
 | Key | Holds |
 | --- | --- |
 | `page:<PageId>` | `page`, and by ID `items`, `representations` and `routes` (left out while empty): what is on the page |
-| `model:project` | page order, settings, named versions, the display values, folders and folder order; the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
+| `model:project` | page order, settings, named versions, the display values, folders and folder order; which library is the standard, the project's style records, the device links, the ignored findings, the orders typed on the BOM, the output sets and the reports a person made or changed (each left out while empty) |
+| `library:<LibraryId>` | one library the project uses, with its copy when it is a layer of the standard |
 | `model:<kind>:<b>` | by ID, the objects of one kind whose ID falls in bucket `b`; the kinds are `layer`, `device`, `connection_point`, `wire`, `cable`, `definition`, `aid`, `loose_part`, `enclosure`, `panel_item`, `underlay`, `image`, `attachment` and `placed_image` |
 | `model:meta` | `{"tag_high": {<prefix>: <highest number>}}`: the highest number each tag prefix has had up to the snapshot's point, deleted and undone tags included |
 
@@ -331,6 +332,8 @@ Each name and each session is written out once, where it is first used, with the
 
 - **Each branch has a list of its own**: the names its parent had at the fork point, then those its own steps bring. Two branches
   may give one number to two names.
+- **A library is written once** (the op `SetLibrary`, with the hundreds of keys of its copy), so a key in it that has no number yet is written as
+  text and gets none. It would fill the list, and make the numbers that every later step writes longer.
 - **The `names` table** holds the list of each branch, so a step is read without reading all before it: CRC-32C of the rest (`u32`), how many
   names there are and how many of them came from the parent (`u32` each), each name's step (`u64`, a parent's step for one from there), length (1
   byte) and text, how many sessions came from the parent (`u32`), and each session's step and number (`u64` each) up to the end of
@@ -441,7 +444,7 @@ Each element of `ops` is a flat object:
 | Attachments | `CreateAttachment`, `DeleteAttachment`, `ModifyAttachment` |
 | Properties | `SetProperty` |
 | Definitions | `EmbedDefinition`, `RemoveDefinition` |
-| Project, styles and standard | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetStandard` |
+| Project, styles and libraries | `SetProjectSettings`, `ModifyProject`, `SetStyle`, `SetLibrary`, `SetStandard` |
 | Locations and functions | `AddDesignation`, `RemoveDesignation`, `ModifyDesignation` |
 | Checks | `SetCheckSwitch`, `SetIgnore` |
 | The BOM's orders, groups and places | `SetBomOrder`, `SetBomGroup`, `SetBomPlace` |
@@ -460,9 +463,9 @@ the state the op applied to:
 - **Add and remove pairs** (`Add…` ⇄ `Remove…`, `Create…` ⇄ `Delete…`, `Link…` ⇄ `Unlink…`, `EmbedDefinition` ⇄
   `RemoveDefinition`, `NameVersion` ⇄ `UnnameVersion`) carry the whole value. Removing must name the value that
   is there.
-- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`, `SetBomPlace`)
+- **An op that sets one value** (`SetProperty`, `SetDeviceDefinition`, `SetStandard`, `SetCheckSwitch`, `SetIgnore`, `SetBomOrder`, `SetBomPlace`)
   carries it as `before` and `after`; the inverse swaps them.
-- **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetStandard`, `SetFieldRule`,
+- **An op that changes an object** (every `Modify…`, `SetProjectSettings`, `SetStyle`, `SetLibrary`, `SetFieldRule`,
   `SetOutputPage`) says which object and carries `changes`: [the fields that changed](#changed-fields).
 - Replay checks every recorded old value against the document, and an op that does not fit it is refused as damage.
   Replay never snaps, searches, infers or allocates IDs.
@@ -479,7 +482,7 @@ the field. An element is one of two:
 ```
 
 - `field` is the way to the value from the object: a field's name or a map's key as text, a place in a list as a number
-  from 0. `[]` is the object itself, for one that can be missing (a style, the standard, a field's rule).
+  from 0. `[]` is the object itself, for one that can be missing (a style, a library, a field's rule).
 - **`from` and `to`** are the value before and after. A side is left out when the field was not there; `null` is a value.
   Only a value without parts is changed this way (text, a number, a word, a point `[x, y]`), or one that comes, goes or
   becomes another sort of value. A record or a map inside the object is changed field by field and entry by entry.
@@ -511,6 +514,21 @@ the field. An element is one of two:
   `description`.
 - Issuing a revision is one transaction: the Finalise ops (when asked), the `ModifyProject` that marks the row
   issued, and `NameVersion` with the revision's point name and `at` the head before the transaction.
+
+### The libraries of a project
+
+- `libraries` has each library the project uses, by its ID: `name`, `short` (the word its files call it by), `version` (when the
+  project last took from it), `stands_on` (the ID of the library below it), `off` (its groups that are turned off here) and
+  `copy`. All but `name` are left out while empty.
+- `standard` is the ID of the one that is picked. It, and what it stands on in turn, are the **layers**, at most 8, each with a
+  `copy`; no other library has one. A new project has two: ISO, and the base it stands on.
+- A **copy** has `values` (by registry key, as `setdefault` takes them), `field_values` (by style catalogue and field), `styles`
+  (by catalogue and ID, as the project's own), `fields`, `checks`, and `lists`: `conductor_colours`, `core_schemes`,
+  `channel_points` and `potentials`, each row by its key, as its cells by the word of their column. A figure in a cell is in the
+  program's unit. Each is left out while empty.
+- **The company's layer** is the standard when that stands on another standard. What is written at the Standard level
+  (`SetProperty` on `Standard`, and `SetStyle`, `SetFieldRule` and `SetCheckSwitch` at `standard`) is written in its copy, and is
+  refused when there is none. Every other change of a library is a `SetLibrary`, and `SetStandard` picks one.
 
 ### Checks turned off and rows ignored
 
@@ -627,15 +645,15 @@ breaks a rule here is a read error, naming the field.
 - `power.groups` (left out while empty): the diversity groups, each a name and `on`: a `count` or a `factor` in percent.
 - `strips` (left out while empty): what every terminal strip takes field by field: `parts`, `terminal_parts`,
   `bar_length`, `marker_card`.
-- `fields` (left out while empty), on the settings and the standard: the required-field rules,
+- `fields` (left out while empty), on the settings and a layer's copy: the required-field rules,
   `{"part.supplier_part_no": {"required": true, "name": "Article No"}}`: a field by its word, `required` and `name` (1 to 40
   characters) each left out when not set. `SetFieldRule` has `at` (`standard` or `project`), `field` and the
-  rule's `changes`; at `standard` the project must have a standard, and an empty rule is never stored. The user
+  rule's `changes`; at `standard` the project must have a company's, and an empty rule is never stored. The user
   fields are fields here too, `device.user_1` to `device.user_5` and the same for `cable`, `enclosure`, `item`, `page`, `wire`,
   `terminal_block`, `connector`, `plc` and `location`. The rule of one never has `required`. Beside its `name` it has, each left out
   when not set, `kind` (`"text"`, `"number"` or `{"list": ["CvA", "JS"]}`: 1 to 100 values, none twice) and `prints` (`true` or
   `false`; never for a `device`, whose is the property `text.user_1.show`, nor a `page`).
-- `checks` (left out while empty), on the settings and the standard: a map from a check's name to `true` or `false`.
+- `checks` (left out while empty), on the settings and a layer's copy: a map from a check's name to `true` or `false`.
 - `numbering_high` (left out while empty, never merged): `{"K": {"mark", "was", "generation"}}`, the tag high-water
   marks a renumber set.
 

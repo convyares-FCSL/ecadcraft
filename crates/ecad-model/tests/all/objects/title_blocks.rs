@@ -127,7 +127,7 @@ fn frame(sheet: &str, margins: &str, h: f64) -> StyleRecord {
 fn the_frame_decides_sheet_margins_and_keep_out() {
     let (mut doc, page) = doc_with_page();
     assert_eq!(sheet::sheet_of(&doc, page), SheetSpec::default());
-    assert_eq!(sheet::keep_out(&doc, page), sheet::TITLE_BLOCK_MM);
+    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
     doc.edit_parts(|parts| {
         parts.styles.entry(ecad_model::StyleCatalogue::Frame).or_default().insert(StyleRef::Own(7), frame("A2", "15,10,12,8", 55.0))
     });
@@ -152,7 +152,7 @@ fn the_frame_decides_sheet_margins_and_keep_out() {
     doc.edit_parts(|parts| parts.styles.entry(ecad_model::StyleCatalogue::Frame).or_default().insert(StyleRef::Own(7), frame("A5", "1,2", 1e9)));
     assert_eq!(sheet::sheet_of(&doc, page).width, 841);
     assert_eq!(sheet::margins_of(&doc, page), Margins::default());
-    assert_eq!(sheet::keep_out(&doc, page), sheet::TITLE_BLOCK_MM);
+    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
     for bad in ["", "1,2,3", "1,2,3,51", "a,b,c,d", "NaN,1,1,1", "-1,1,1,1"] {
         assert_eq!(sheet::parse_margins(bad), None, "{bad}");
     }

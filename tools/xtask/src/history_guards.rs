@@ -4,8 +4,8 @@
 //!
 //! This guard reads the comment text (`//`, `///`, `//!`, and a `//` comment after code) and the string literals
 //! (a `#[doc = …]` or a message carries history as easily) of every `.rs` file under the `src/` of each workspace
-//! member (up to the file's `#[cfg(test)]` module), the `#` comments of the built-in data under its `defaults/`
-//! (`.toml`) and of its `Cargo.toml`, and reports each line [`code_citation`] recognises. The current docs are held
+//! member (up to the file's `#[cfg(test)]` module), the `#` comments of its `Cargo.toml` and of the default values of
+//! the libraries, and reports each line [`code_citation`] recognises. The current docs are held
 //! to [`citation`], which leaves out what a doc may name on purpose (a release, a brief, a lane): every line of the
 //! Markdown under `docs/` outside `archive/` (the history, kept as written) and `briefs/` (open work orders, which
 //! name their own numbers), fenced code blocks left out. A hard zero: rewrite the comment or the doc to say what is
@@ -459,6 +459,11 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
                     .map(|(l, kind)| format!("{rel}:{l}: a comment cites history ({kind}); say what the code does now, in domain words")),
             );
         }
+    }
+    for rel in super::defaults_guards::value_files(meta) {
+        let text = std::fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+        let cited = places(&text, "#", false).into_iter();
+        out.extend(cited.map(|(l, kind)| format!("{rel}:{l}: a comment cites history ({kind}); say what the value is for, in domain words")));
     }
     let mut docs = Vec::new();
     current_docs(&root.join("docs"), &mut docs);

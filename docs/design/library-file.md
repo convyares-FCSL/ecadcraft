@@ -2,7 +2,7 @@
 
 A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Built so far:** the symbols of ISO as text,
 the reader and checker of a source folder, and the file with **Build** and **Write out as text**, [as commands](../agents/libraries.md). Every built-in
-symbol the program draws comes out of such a file, [inside the program](#6-iso-in-the-program).
+symbol, terminal type and default value comes out of such a file, [inside the program](#6-iso-in-the-program).
 
 - **One file,** on the same container as a project file. In git a library is a folder of text that the file is built from, and the app writes any
   library out as that text again.
@@ -136,17 +136,19 @@ example/
   library.toml            the header
   defaults.toml           values, styles and page types that differ from below
   symbols/<group>/<key>.toml
-  terminal_types.csv      connector_families.toml   core_colours.toml
-  cables.csv              wire_types.csv            wire_sizes.csv      glands.csv
+  terminal_types.csv      connector_families.csv    supplies.csv        potentials.csv
+  conductor_colours.csv   core_schemes.csv          wire_sizes.csv      channel_points.csv
+  papers.csv
+  cables.csv              wire_types.csv            glands.csv
   parts/*.csv             part_terminals/*.csv
   title_blocks/*.toml     reports/*.toml            snippets/*.toml
   images/                 pictures and data sheets, named by the files that use them
   README.md, LICENSE      for people; not read
 ```
 
-What has no file here yet (supplies, potentials, papers, line weights, rails, trunking) gets one when its group is built; until then a file of that
-name is not read, and the checker notes it. Of `connector_families.toml`, `core_colours.toml`, `cables.csv`, the two wire tables, `glands.csv`,
-`title_blocks/`, `reports/` and `snippets/` only the form is checked, and that is noted too. A picture is PNG or JPEG and a data sheet PDF, known by
+The names `rails` and `trunking` are kept for what may come of them; a file so named is not read, and the checker notes it. Of `cables.csv`,
+`wire_types.csv`, `glands.csv`, `title_blocks/` and `snippets/` only the form is checked, and that is noted too. A report is read by its words, and kept in the file as
+it was written. A picture is PNG or JPEG and a data sheet PDF, known by
 its first bytes. Text is UTF-8. How a symbol is written is
 in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
 
@@ -161,8 +163,8 @@ height = 2.5
 `terminal_types.csv`, `parts/breakers.csv` and `part_terminals/relays.csv`, with the stored words of [Fields](../reference/fields.md) as heads:
 
 ```csv
-key,name,symbol,levels,bridged,breaks,pe_level
-double,Two-level terminal,terminal_block2,"1,2",,no,
+key,name,short_name,code,symbol,levels,decks,bridged,breaks,pe_level,order
+double,Two-level terminal,two-level,x2,terminal_block2,"1,2",,,no,,3
 ```
 
 ```csv
@@ -174,6 +176,14 @@ Example Works,EX-B106,"Circuit breaker, 1-pole, B 6 A",protection.mcb,"breaker1,
 manufacturer,manufacturer_part_no,terminal,point
 Example Works,EX-R24,A1,A1
 ```
+
+`levels` are the names of one deck, and `decks` says how many times they stand. Level 2 of `terminal_block2` alone is drawn by the symbol `terminal_block2.2`.
+`code` is what a count of terminals names the type by (`2x2`), blank for the one that a bare number means. `order` is its place in a list.
+
+**The lists** are the eight tables of the first two lines. Each row has a key, and its place in `order` where a list shows it. They are read, checked,
+built and written out by one piece of code, so a ninth needs its columns and no more. A cell with several values has commas between them, and `;`
+between two lists: `"BN,BU,GN/YE;BN,BK,GY,GN/YE"` are the cores of a cable of 3 and of one of 4. A potential and a wire size are known by their names,
+`L1` and `2.5`.
 
 **Units.** In a CSV the unit stands in the head, `width (mm)`, `size (AWG)`, and a cell is a bare number with a decimal point. In TOML a bare number is
 in the unit its field has, and `"24 V DC"` is read as it says.
@@ -216,8 +226,8 @@ Build runs the [checker](#10-the-checker) first.
 
 | Question | Answer |
 | --- | --- |
-| From what | `library/iso`: every symbol whole (US has them whole again). `library/base`, for the values that every standard shares, comes with the first of them |
-| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folder stops the build, and is named with its file and line |
+| From what | `library/iso`: every symbol whole (US has them whole again), the terminal types, the supplies, the potentials, and the values that only a standard can say. `library/base`, which it stands on: the other lists and the values that every standard shares |
+| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folders stops the build, and is named with its file and line. What a value may be is known above that crate, so a test of `ecad-drawing-style` checks the values: done in a build, it would compile `ecad-electrical` twice. |
 | Why a crate of its own | A build script can't use the crate it belongs to. The cost: a build compiles four Core crates a second time, for the script |
 | Not chosen | Files built by hand and kept in git: a binary in every change, and it can be out of step. Built at first start: slower for everyone |
 | How it is opened | As any library, over its bytes and for reading only. **New from this** makes a library that stands on it |
@@ -229,17 +239,23 @@ Build runs the [checker](#10-the-checker) first.
 - redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend answers those
   calls with yes, as its `MemoryBackend` does.
 - A database that was not closed cleanly is refused, not repaired, so Build closes the file and opens it once as the program will.
-- Build compacts the file: ISO takes 192 kB, a little less than its text.
+- Build compacts the file: ISO takes 205 kB, as much as its text, and the base 86 kB, as redb gives each table a page of its own at least.
 
 **What is read, and when**
 
 | When | What |
 | --- | --- |
-| The program starts | Nothing, unless its first picture shows a symbol |
+| The program starts | The default values of both, and nothing of a symbol unless the first picture shows one |
 | A list, a search or a tag letter is first wanted | The file is opened and `list` is read once, for all three. It is kept |
 | A symbol is first wanted | Its two rows. Its definition is hashed and kept |
 
-The default values are still TOML files in the program. The tag letters join them as one more, which is made from `list` when a letter is first asked for.
+The values of both libraries are read at once when the first is wanted, written as the text of `defaults.toml`, and read by the one reader of such a file. Each
+value is kept after its first read. The tag letters, and the names of levels and descriptions of terminal types, join them as more values, which are made when
+one of those is first asked for.
+
+**Eight values and two lists are read from the text of the source folders instead,** which is put in the program for that: those that `ecad-model` computes with
+itself (tags, wire numbers, the codes of colours, the sheet, page numbers and references; the conductor colours and the potentials). It stands below the crate
+that reads libraries. What a cell of the two lists may be is said there once, for both readers, and tests hold them to the library files. They come from the project's own copy with [step 5](#13-the-order-of-building).
 
 **Measured** with a release build, 40 readings each (24 for the start), by turns with the same program on a table compiled into it, while other work
 kept the computer busy:
@@ -254,9 +270,12 @@ kept the computer busy:
 | Another symbol placed for the first time | 1.2 to 1.7 ms, 5.0 ms | 1.0 to 1.5 ms, 8.2 ms |
 | The same symbol placed again | 0.8 ms, 2.4 ms | 0.7 ms, 5.5 ms |
 
-- A start with no project reads nothing of the library, so what differs there is the computer. One with a project lists the symbols and reads the
+- These are of the symbols alone, before the values and the terminal types came from the files. With those, 30 readings by turns with the program before them,
+  the computer busy: a new project 5.6 ms (worst 7.7) where it took 3.6 (4.6), the first list of the symbols 1.6 ms (4.3) where it took 2.7 (6.7), and the
+  first symbol placed, with the list, 17.3 ms (21.2) where it took 18.0 (21.4). A page opens as it did, in 3.1 ms.
+- A start with no project reads no symbol, so what differs there is the computer. One with a project lists the symbols and reads the
   drawings of some: about 20 while the demo opens. Now and then a project took seconds to open, with either program; why is not known.
-- A list that is read again and again takes 2.0 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
+- A list that is read again and again takes 1.4 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
 
 **A library that does not read** is a failed test, never a panic: the program then has a row for each symbol with its key for a name, and says that it
 can't be prepared when it is placed. `StarterKey`, the list of 170 keys that 55 source files name, is held to the library by a test. It goes with the last
@@ -339,13 +358,14 @@ stands beside, and is only picked from.
 
 | Stored | Today | With libraries |
 | --- | --- | --- |
-| The libraries it uses | Nothing | ID, name, version when last taken; which are its layers, and which groups of each are off |
+| The libraries it uses | ID, name, short name, version when last taken; what each stands on, which one is the standard, and which groups of each are off. A new project has ISO and its base | The same, and those it only picks from |
 | Symbols it uses | A copy with its origin | The same |
 | Types, title blocks, reports it uses | Copies without an origin | Copies with one |
 | Parts it uses | Typed on each device | One copy of each. What is typed on the device stays, over it (SYM-10, SYM-35) |
-| Default values | Only what the project or its standard sets; the rest is the program's | A copy of those of its layers, once: an estimated 5 to 15 kB |
+| Default values | A copy of those of its layers, once: 16 kB of the file (about 7 in the first step and 9 in the first snapshot), 48 kB as JSON. The program still reads its own (FIL-8) | The copy is read |
 
-**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. The values change by
+**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
+style is changed in the project, in the company's layer. The values change by
 **Update** alone, so a new version of the program changes no old drawing. A project never needs a library to open, print or be edited.
 
 When a project is open, the hash of each copy is held against the libraries on this computer, in the background. Nothing is fetched from the internet.
@@ -368,7 +388,7 @@ When a project is open, the hash of each copy is held against the libraries on t
   goes in.
 - **A thing the library no longer has** stays in the project, and is listed.
 - **Placing something the project has already** uses the project's copy, so one drawing never shows a symbol in two ways.
-- **Two branches** that took different versions: the merge asks once for each library.
+- **Two branches** that changed one library differently: the merge asks once for it, names both versions and says what differs, with nothing picked.
 
 **Save to library** puts a project's symbol, title block, type or part into a library of the person or the company.
 
@@ -389,7 +409,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
 | A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
 | A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
-| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer |
+| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer. A value that neither a standard nor its base gives. A terminal type with other levels than its symbol draws |
 | | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
 
 - **Blank is not wrong.** A part with a number alone is a good part.
@@ -401,7 +421,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | Library | Size as text | How it was reached |
 | --- | --- | --- |
 | ISO: 170 symbols | 201 kB | Measured |
-| The 25 TOML files of values and tables | 37 kB | Measured |
+| The base: 253 values, the styles and five lists | 19 kB | Measured |
 | A company's | Under 0.2 MB, without pictures | Estimate: it holds what differs |
 | A maker's with 2,000 parts | 1 to 3 MB, without pictures | Estimate: 300 bytes a part, 40 a terminal, 20 terminals each |
 
@@ -415,99 +435,136 @@ opened, a thing's own rows when it is placed or picked. Opening a project reads 
 ## 12. What still has to leave the code
 
 A list to look things up in: each kind of thing the program has built in, or will have, and the roadmap row that
-moves it. **File** is a TOML file inside the program and **code** is Rust. What is in the library file of ISO has left.
+moves it. **Code** is Rust. What is in a library file has left.
 
 | What | How many | Where now | Row |
 | --- | --- | --- | --- |
 | **Symbols** | | | |
 | Symbols with their points, texts and how they work | 170 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
 | The list of their keys | 170 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
-| Grid of the symbol builder | 1 value | file: `symbols.toml` | SYM-37, SYM-8 |
+| Grid of the symbol builder | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37, SYM-8 |
 | Fronts, variants, symbols told their number of ways | 0 | not there yet | SYM-27, SYM-60, SYM-67 |
 | **Tags and numbering** | | | |
 | Tag letters of symbols | 164 values | the library file of `ecad-iso`: the word `letter` of a symbol | SYM-37 |
-| Tag letters of cables and busbars | 2 | code: `CABLE_PREFIX`, `BUSBAR_PREFIX`, `devices/tags.rs` | SYM-37 |
-| Tags, wire numbers, page numbers, how a reference is written | 8 values | file: `settings.toml` (`ecad-model`) | SYM-37 |
+| Tag letters of cables and busbars | 2 values | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
+| Tags, wire numbers, page numbers, how a reference is written | 8 values | the library files: the base, and ISO for the dash, the codes of colours, the sheet and the references | SYM-37 |
 | **Electrical rules** | | | |
-| Usual supplies | 9 | file: `supplies.toml` | SYM-37 |
-| The potentials of a new project | 8 | code: `default_potentials`, `ecad-model/src/connectivity/wiring.rs` | SYM-37 |
-| Supplies offered for a simulation | 3 | code: `USUAL_SUPPLIES`, `ecad-app/src/simulation/mod.rs` | SYM-37 |
-| Volt drop limits, temperatures, how a wire is rated, fields shown for each kind of device | 22 values | file: `rating.toml`, `power.toml` | SYM-37 |
+| Usual supplies, and those offered for a simulation | 9 and 3, in 10 rows | the library file of ISO: `library/iso/supplies.csv` | SYM-37 |
+| The potentials of a new project, and the names read as a phase, a neutral or an earth | 8 and 8, in 10 rows | ISO: `library/iso/potentials.csv`, one list for both, read from the text by `ecad-model` | SYM-37 |
+| Volt drop limits, temperatures, how a wire is rated, fields shown for each kind of device | 22 values | the library files: the base, and ISO for the limits and the installation method | SYM-37 |
 | Current and factor tables | 0 | not there yet. Brought in by a person: `styles/ratingtable.rs` | WIR-107, SYM-34 |
-| Names read as a phase, a neutral or an earth | 8, and 5 of them again | code: `ecad-model/src/connectivity/potential_names.rs`; `MAINS`, `wires/incoming.rs` | SYM-37 |
 | Checks on or off, for each standard | 213 checks, all on | code: `check_kinds!`, `ecad-model/src/objects/checks.rs`. What a check does stays | SYM-37 |
-| At how many times its rating a device trips at once | 7 | code: `at_once` and two constants, `ecad-simulation/src/read/devices.rs` | SYM-37 |
-| What a load, a PLC input and a test pulse are taken as when nothing is said | 7 | code: `UNKNOWN_WATTS` and others, `ecad-simulation/src/solve.rs` | SYM-37 |
 | **Wires and cables** | | | |
-| How wires, labels and cables are drawn and numbered, and the type a wire takes | 30 values | file: `wires.toml`, `styles.toml` | SYM-37 |
-| Wire types | 1, and the fields of all | file: `wire_types.toml` | SYM-37, WIR-107 |
-| Wire sizes offered | 12 mm², 16 AWG | code: `ISO_SERIES`, `AWG_SERIES`, `styles/wire.rs` | SYM-37, SYM-39 |
-| Conductor colours: names and codes | 14 | file: `colours.toml` (`ecad-model`) | SYM-37 |
-| The colours they are drawn in, and those offered first | 14 and 9 | code: `CODE_COLOURS`, `cables/words.rs`; `USUAL`, `ecad-app/src/wires/colour.rs` | SYM-37 |
-| Core colour schemes | 4 | file: `core_schemes.toml` | SYM-37 |
-| Cable types | 0, and the fields of all | file: `styles.toml` | SYM-37, SYM-43 |
-| Glands | 18 | file: `glands.toml` | SYM-37 |
+| How wires, labels and cables are drawn and numbered, and the type a wire takes | 30 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Wire types | 1, and the fields of all | the library file of the base: `[fields.wire]` of `library/base/defaults.toml`. The name of the one type, which says nothing of its own, is in code, as those of the styles are | SYM-37, WIR-107 |
+| Wire sizes offered | 12 mm², 16 AWG | the library file of the base: `library/base/wire_sizes.csv` | SYM-37, SYM-39 |
+| Conductor colours: names, codes and what they are drawn in | 14 | the base: `library/base/conductor_colours.csv`, read from the text by `ecad-model` | SYM-37 |
+| The colours offered first | 9, in 1 value | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
+| Core colour schemes | 4 | the library file of the base: `library/base/core_schemes.csv` | SYM-37 |
+| Cable types | 0, and the fields of all | the library files: the base, and ISO for the temperature and the class of a conductor | SYM-37, SYM-43 |
+| Glands | 18 | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
 | **Terminals and connectors** | | | |
-| Terminal types | 11 | code: `TYPES`, `terminal_strips/terminal_blocks.rs` | SYM-37, TER-14 |
-| Their levels and descriptions, and when an end plate is added | 23 values | file: `terminal_blocks.toml` | SYM-37 |
-| What stands between terminals, and what a strip buys | 6 and 9 | code: `GapItem`, `StripPart`, `ecad-model/src/objects/devices/terminal_strip.rs` | SYM-37 |
-| Length of a jumper bar, when none is given | 1 | code: `DEFAULT_BAR`, `terminal_strips/accessories.rs` | SYM-37 |
-| Connector families | 41 | file: `connector_families.toml` | SYM-37 |
-| Halves, pins and the start of the connector builder | 15 values | file: `connectors.toml` | SYM-37 |
+| Terminal types | 11 | the library file of ISO: `library/iso/terminal_types.csv` | SYM-37, TER-14 |
+| Their levels and descriptions, and when an end plate is added | 23 values | the library files: 18 in the row of their type, 5 in the base | SYM-37 |
+| Length of a jumper bar, when none is given | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Connector families | 41 | the library file of the base: `library/base/connector_families.csv` | SYM-37 |
+| Halves, pins and the start of the connector builder | 15 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | **PLC** | | | |
-| Channels, colours, addresses, captions, safe states | 42 values | file: `plc.toml` | SYM-37 |
-| Points of each slot wiring | 7 | file: `plc_slots.toml` | SYM-37 |
+| Channels, colours, addresses, captions, safe states | 42 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Points of each slot wiring | 7 | the library file of the base: `library/base/channel_points.csv` | SYM-37 |
 | Cards | 0 | not there yet | SYM-12 |
 | **Pages** | | | |
-| Sheet sizes with their grids | 22 | code: `PRESETS`, `ecad-model/src/document/sheet.rs` | SYM-37, DRW-58 |
-| Papers to print on | 11, listed twice | code: `PAPERS`, same file; `Paper`, `ecad-engine/src/export/printbook.rs` | SYM-37 |
-| Margins and the height of the title block | 3 | code: `MARGIN_MM` and others, `document/sheet.rs` | SET-20 |
-| Borders | 4 | file: `styles.toml` (`ecad-drawing-style`) | SYM-37 |
-| Page types | 7 | file: `styles.toml` | SYM-37 |
-| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs` | SET-20, SYM-37 |
+| Sheets with their grids, and the papers to print on | 22 and 11, in 11 rows | the library file of the base: `library/base/papers.csv`, one list for both, read from the text by `ecad-model` | SYM-37, DRW-58 |
+| Margins and the height of the title block | 2 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
+| Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs`. What a library can't say of it is [below](#the-title-block) | SET-20, SYM-37 |
 | The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
-| Cover, title block, report rows, revisions, print, references and strip pages | 69 values | file: `pages.toml`, `print.toml`, `continuations.toml`, `strip_pages.toml` | SYM-37 |
-| Sizes inside computed drawings (PLC, strips, network, cable marks, panel, contact tables, reports) | About 125 in 14 files | code: Such as `ecad-engine/src/terminal_strips/draw.rs`, `plc/draw.rs`, `panel/layout.rs` | SET-20 |
+| Cover, title block, report rows, revisions, print, references and strip pages | 69 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
+| Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
-| Text styles | 27 | file: `text.toml` (`ecad-drawing-style`) | SYM-37 |
-| The style of a location box | 1 | file: `styles.toml` (`ecad-drawing-style`) | SYM-37 |
-| Which style and which texts are shown, distances | 61 values | file: The same two, and `text.toml` | SYM-37 |
-| Line weights and their dashes | 12 of 14 | code: `ecad-model/src/palette/line.rs`. The other two are marks on the screen | SET-20 |
-| Line types: dashed, dash-dot, busbar | 3 | code: `palette/line.rs`, `palette/wire.rs` | SET-20 |
-| Text sizes and line thicknesses offered | 5 and 9 | code: `SIZES`, `objects/title_block.rs`; `THICKNESSES`, `ecad-app/src/settings/potential_wire.rs` | SYM-37 |
+| Text styles | 27 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| The style of a location box | 1 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Which style and which texts are shown, distances | 61 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Line types: dashed, dash-dot, busbar | 3 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Text sizes and line thicknesses offered | 5 and 9, in 2 values | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
 | **Panel** | | | |
-| Enclosure and trunking sizes, margin, snap | 5 values | file: `panel.toml` | SYM-37 |
-| Rail profiles | 3 | code: `RailProfile`, `ecad-model/src/objects/panel.rs` | SYM-37 |
-| Trunking types | 3 | code: `TrunkingType`, same file | SYM-37 |
-| Scales offered for a layout and for a drawing under it | 7 and 11 | code: `SCALES`, `ecad-app/src/panels/mod.rs` and `panel/underlay.rs` | SYM-37 |
-| Heat transfer of enclosures | 0, and its 2 fields | file: `styles.toml` | SYM-37 |
+| Enclosure and trunking sizes, margin, snap | 5 values | the library files: the base, and ISO for the sizes | SYM-37 |
+| Scales of a drawing under a page | 11, in 1 value | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
+| Heat transfer of enclosures | 0, and its 2 fields | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | **Reports** | | | |
-| Ready-made reports, and which a release writes | 12 and 8 | code: `ready_made`, `IN_A_RELEASE`, `ecad-model/src/objects/report.rs` | REP-31, SYM-37 |
-| The files of a release | 12 | code: `LISTS`, `releases/release.rs` | REP-31 |
-| Columns of the terminal plan and the test sheet, and who signs | 11, 14 and 3 | code: `pages/generated.rs`, `plc/testsheet.rs` | REP-31 |
-| How the BOM counts | 5 values | file: `bom.toml` | SYM-37 |
+| Ready-made reports, and which a release writes | 12 and 8 | the library file of the base: `library/base/reports/`, read from the text by `ecad-model` | SYM-37, REP-31 |
+| Who signs the test sheet | 3, in 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| How the BOM counts | 5 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | **Parts** | | | |
-| Types of part | 10 | code: `PartType::BUILT_IN`, `ecad-model/src/objects/parts.rs` | SYM-37 |
 | Parts, PLC parts, pictures, data sheets | 0 | not there yet | SYM-10, SYM-35, SYM-20 |
 | **Saved circuits** | | | |
 | Snippets | 0 | not there yet | SYM-13 |
 | **Company** | | | |
-| Revision fields and their headings | 10; which are shown is a value under Pages | code: `FIELDS`, `releases/columns.rs` | SYM-37 |
 | Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 62 kinds of thing.** 30 are in code, 24 in TOML files inside the program, 2 in the library file of ISO already, and 6 are not there yet. So
-**54 still have to leave the program.** The 445 default values are all in it: 281 in files, 164 as tag letters. Paths with no crate are in
-`ecad-electrical`. It was made by reading every `defaults/` file and every list of constants in the crates; a single constant or
-a size inside a function can be missing from it.
+**The count: 50 kinds of thing.** 40 are in the library files already, 4 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **4 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, and the arrangement of the
+cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
+inside a function can be missing from it.
+
+### The title block
+
+`house` is drawn by code, as a title block of a project (`TitleBlockLayout`) can't say what it does:
+
+- **It follows the frame.** It is as wide as the frame of its sheet. The table of revisions takes what the other boxes leave, its columns grow narrower with it, and below 55 mm it is
+  left out. A stored title block has one width and its boxes one place.
+- **Its texts have the heights of text styles,** so a change of a style changes them. A stored text has its height in millimetres.
+- **Its columns, its two upper rows and the rows of its table are default values,** which a project can set. A stored one has lines at fixed places.
+
+A stored title block needs boxes that share what is left, texts that name a style, and a table that grows (SET-20). The cover needs the same for its blocks.
+
+### The sizes inside computed drawings
+
+There are about 125 in 14 files, and more in the report of a simulation. Each is one of two kinds.
+
+**A company would want other: 25 default values,** each with its range, in the base and on the pages of Settings.
+
+| Values | Built in | Keys |
+| --- | --- | --- |
+| Line weights: fine, thin, medium, thick, heavy | 0.13, 0.25, 0.35, 0.5, 0.7 mm | `page.line.*` |
+| Terminal strip: room for the text below a lead and above it, height of an end device's box | 26, 45, 8 mm | `strippage.target_below`, `strippage.target_above`, `strippage.end_box_height` |
+| Panel layout: room between views, room round a rail by itself (of the panel), distance between hatch lines | 20, 15, 10 mm | `panel.view_gap`, `panel.rail_margin`, `panel.hatch_gap` |
+| Height of the watermark, as a share of the frame's shorter side | 0.22 | `print.draft_height` |
+| Network page: box, room between two and between rows | 50 x 22, 34, 8 mm | `page.network.*` |
+| PLC tile, room between two and between rows | 40 x 46, 2, 6 mm | `plc.tile.*` |
+| Contact table: least height of a row, room between power and auxiliary contacts | 4, 2 mm | `print.contact_table_row_height`, `print.contact_table_group_gap` |
+| Arcs of a revision cloud, for the next clouds drawn | 5 mm | `revisions.cloud_arc` |
+| Test sheet: a line to sign on and the least row, in rows of text | 2, 1.4 | `plc.test_sheet.*` |
+
+The five weights stand for ten sizes that were in five files. What each is used for is said at `Stroke` (`defaults/lines.rs`), and a page reads them once (`LineWeights`).
+
+Lines of symbols have no value yet. They are drawn in the weight of the layer `0`, and so are wires whose type gives none, clouds, arrows to other pages and lines drawn by
+hand: a weight on that layer changes them all.
+
+**The others only hold a drawing together and stay:** how far a text stands off its line, the length of a stub, a tick or a dash, the room for a caption, the smallest width before a text is
+made narrower, the shares of a table's columns. Each was chosen for the others and for the text height, so one changed alone makes texts touch. The same goes for the stripes of a PE terminal (0.35 mm, as wide as
+they are apart), the faint marks in a graph (0.05 mm), the room for a target on a short sheet (16 mm) and how far the watermark runs (0.6 of the diagonal). So do the 2 mm dashes of a
+wire of two colours: they are a mark of the colours, not a line type.
 
 **What stays in the program**
 
 | What | Why |
 | --- | --- |
 | Words that a rule is written for: kinds of device, kinds in the simulation, trip curves, fuse classes, installation methods, slot types, shield words | A library picks from them. A new one needs code that knows what it does |
+| What stands between terminals (`GapItem`, 6) and what a strip buys (`StripPart`, 9) | End plates, partitions and jumper bars are placed and counted by rules, one for each. A piece of one's own is `custom:` and its name, with no rule |
+| At how many times its rating a device trips at once (7, `ecad-simulation/src/read/devices.rs`) | A curve letter means its multiple (B, C and D in IEC 60898-1), and a library that gave B another would name another thing. Those of a fuse and a motor breaker are what the simulation assumes, as their letters say none |
+| What a load, a PLC input and a test pulse are taken as when nothing is said (7, `ecad-simulation/src/solve.rs`) | Stand-ins, so that a circuit can be solved at all. What comes of them is shown as not known, so no library could make them right |
 | The kind, range and levels of each default value, and what each check does | No library may widen them |
 | Tolerances, limits, the tuning of routes and labels, constants of nature | Nobody would want them different in a library |
 | Colours of the two sheets on screen, markers, selection | They are the app's look and don't print |
+| Rail profiles (3, `RailProfile`) | A project stores the word, and the word names the profile of EN 60715 with its sizes. Another size would be another profile |
+| Types of trunking (3, `TrunkingType`) and of part (10, `PartType`) | Words a project stores, some with a rule (a cover and a plug are counted by one). One of one's own is `custom:` and its name, or stands in the project's list |
+| Scales of a layout (7, `SCALES`, `ecad-app/src/panels/mod.rs`) | A layout stores one of these words. Another needs a word that every ECADCraft reads |
+| Revision fields (10, `releases/columns.rs`) | Each is a field a revision has. Which are shown, and under what heading, is a value; more are added in the project |
+| The files of a release (12, `releases/release.rs`) | Each is made by its own code, and other programs look for its name. Which reports are among them, the report says |
+| Columns of the terminal plan (11) and the test sheet (14) | Each column is drawn or filled by its own code. The lists that a person puts together are reports |
 | The fonts of the sheet, the languages | A font brings a licence and its own drawing; ECADCraft's own words are translated with the app |
 
 ## 13. The order of building
@@ -519,8 +576,8 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
-| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values and terminal types, then connectors, colours, glands and supplies, then pages, text, panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
-| 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the title block and the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on every copy. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
 | 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |

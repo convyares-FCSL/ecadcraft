@@ -621,12 +621,14 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if open_checks {
         t.show_checks();
     }
+    t.shell.undoing.passive[1] = None;
     if !draw {
         return;
     }
 
     // ---- The view, from the right edge.
     let (zp, zoom_ask) = zoom_pill(ui, rect.right() - space::M, y, t.zoom_percent(), crate::text::label(FIT), &mut t.shell.zoom_edit);
+    t.shell.undoing.passive[1] = Some(zp);
 
     let in_use = t.shell.state.theme;
     let theme_word = in_use.name();
@@ -1127,10 +1129,9 @@ impl App {
     /// `Standard: <name>`, or [`STANDARD`] with IEC (built in) or no project. One
     /// field read, no copy of the project.
     pub fn standard_words(&mut self) -> String {
-        let name = self
-            .project
-            .clone()
-            .and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.document().standard().map(|s| s.header.name.to_string())).ok().flatten());
+        let name = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| p.ledger.document().company_library().map(|(_, l)| l.name.to_string())).ok().flatten()
+        });
         name.map_or_else(|| crate::text::label(STANDARD).to_string(), |n| tr!("shell.status_bar.standard_n", n = n.to_string()))
     }
 

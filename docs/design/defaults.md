@@ -23,20 +23,23 @@ pages, the weights of cables and busbars) are defaults. Each has a range within 
 the others are set to; what follows from another size (the title block's bottom row, the Function and Location boxes) is
 worked out, not set.
 
-## One entry per default, values in TOML
+## One entry per default, values in a library
 
 - **The registry** (`ecad-model/src/registry/`) is the mechanism: an `Entry` has a stable key
   (`text.tag.height`, never renamed once released), words for the Standard page, a kind with its
   range (length, number, choice, switch, text, parsed text, style), the levels that may override it,
   and where the project level is stored.
-- **Each crate declares the entries it knows**, with their built-in values in its own data set:
-  electrical the electrical ones, drawing-style the look ones, ecad-model the project settings it
-  computes with (tag padding, dash and case). `ecad-drawing-style` assembles them into one
+- **Each crate declares the entries it knows**, in a data set of its own: electrical the electrical
+  ones, drawing-style the look ones. `ecad-drawing-style` assembles them into one
   `REGISTRY`; the engine passes it to commands and views.
-- **The values are TOML files**, one per area, embedded at build time with `include_str!`:
-  `ecad-electrical/defaults/*.toml`, `ecad-drawing-style/defaults/{text,styles}.toml`,
-  `ecad-model/defaults/{settings,colours}.toml`. The build never reads the disk for its built-ins,
-  so a damaged or partial install still has them.
+- **The values are in the libraries inside the program** ([the library file](library-file.md#6-iso-in-the-program)):
+  `library/iso/defaults.toml` has what only ISO can say, `library/base/defaults.toml` the rest. Every data
+  set reads the two, ISO first. Tag letters, level names and descriptions of terminals are said by their
+  symbol or terminal type. The program never reads the disk for its built-ins, so a damaged or partial
+  install still has them.
+- **Eight values have a second way in.** ecad-model computes with them (tags, wire numbers, colour codes,
+  the sheet, page numbers, references) and lies below the reader of libraries, so it reads the same two
+  files as text. A test holds both ways to each other.
 - **Only values live in data.** Kind, range, levels and words stay in the Rust `Entry`, so no data
   file can widen what is allowed. Keys under `[values]` are registry keys exactly as a project
   stores them and as `setdefault` takes them; lengths are millimetres with no unit in the value;
@@ -53,7 +56,7 @@ the same file.
 Narrowest level first, only the levels the entry allows:
 
 ```
-object → page → project → standard (the project's own copy) → built-in
+object → page → project → standard (the company's layer) → built-in
 ```
 
 A stored value that does not parse, is out of range, or names a style that does not exist counts
@@ -64,17 +67,22 @@ is a field read, not a lookup by key.
 
 ## What a saved project means
 
+- **A project has its own copy of what its standard says.** `Document.libraries` has each library the project
+  uses, and a copy of each that is a layer of its standard: every default value by its registry key, tag letters
+  and the names of terminals with them, the fields of styles, the built-in styles, and the lists a drawing is
+  read by (conductor colours, core schemes, points of a channel, potentials). A new project takes ISO and the
+  base in the step that makes it (`ecad_electrical::libraries`); one made from a template has the template's.
+- **The program reads its own built-ins, not yet the copy.** Both are the same until a default changes, so until
+  then nothing can be seen of it. Roadmap row FIL-8 has the values read from the copy.
 - **"Not set" is stored as not set, never as "equal to the built-in".** A project setting with a
-  built-in is optional in the file: absent means the project follows the built-in (or its standard)
-  and moves when the built-in changes; present means the project chose it, even when the value
-  equals the built-in today, and it never moves on its own.
-- **One built-in set, edited freely, until v1.** Every project reads the current build's
-  built-ins, so a project that relies on a built-in follows a change on its next open. Two
-  different builds may draw such a project differently; that is accepted before v1.
-- **A project never picks up a machine's files.** A company standard reaches a project only as a
-  copy inside it (`Document.standard`, changed by the `SetStandard` op): an explicit edit that is
-  recorded and can be undone. No company file is read on open, so a project reads the same on any
-  two machines with the same build.
+  built-in is optional in the file: absent means the project follows its standard; present means the
+  project chose it, even when the value equals the standard's today.
+- **A value that no copy says** is the program's: a default that came later than the copy.
+- **A project never picks up a machine's files.** A library reaches a project only as a copy inside it, by an
+  explicit edit that is recorded and can be undone (`SetLibrary`, and `SetStandard` for the one that is picked).
+  No library is read on open.
+- **An edit never writes a copy again.** The ops that write at the Standard level write one value, in the
+  company's layer; only `SetLibrary` changes another one, and it records the fields that changed.
 
 ## Broken or hostile data never crashes
 

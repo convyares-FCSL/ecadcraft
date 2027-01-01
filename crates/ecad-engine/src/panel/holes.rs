@@ -17,6 +17,7 @@
 
 use ecad_canvas::doc::{HAlign, VAlign};
 use ecad_electrical::checks::Sentence;
+use ecad_electrical::defaults::lines::Stroke;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::checks::RunName;
 use ecad_electrical::panel::geometry::{Rect, item_rect};
@@ -34,9 +35,7 @@ use ecad_model::{Document, EnclosureId, PageId, PanelItemId, PanelItemKind, Pt};
 use super::clear::{self, Drawn};
 use crate::styles::draw::DrawStyles;
 
-use super::draw::{
-    CONTINUOUS, FACE_WEIGHT, PanelObject, PanelPart, Pen, Sheet, THIN_WEIGHT, TICK, Tone, UPWARDS, Words, beside, faces, item, page_text,
-};
+use super::draw::{CONTINUOUS, PanelObject, PanelPart, Pen, Sheet, TICK, Tone, UPWARDS, Words, beside, faces, item, page_text};
 
 /// How far off the face the line of the running dimensions is, and its figures, paper millimetres.
 const LINE_OFF: f64 = 4.0;
@@ -67,7 +66,7 @@ pub(super) fn drilling(doc: &Document, page: PageId, e: EnclosureId, sheet: &She
             let Some(it) = doc.panel_items().get(&plate) else { return Drawn::default() };
             let Some(r) = item_rect(&it.kind) else { return Drawn::default() };
             let mut pen = Pen { l, draw, on: View::Face(it.face), of: PanelObject::Item(plate), out: &mut out };
-            pen.rect(&r, FACE_WEIGHT, CONTINUOUS, Tone::Ink);
+            pen.rect(&r, Stroke::Thin, CONTINUOUS, Tone::Ink);
             (it.face, r, drilling_of_plate(doc, plate))
         }
     };
@@ -225,21 +224,21 @@ fn running(holes: &[Hole], at: &Grid<Rect>, area: &Rect, corner: FaceCorner, axi
         same
     });
     let (line, mark, figures) = (pen.on_face(LINE_OFF), pen.on_face(MARK), pen.on_face(FIGURES_OFF));
-    pen.line(point(0.0, -line), point(long, -line), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+    pen.line(point(0.0, -line), point(long, -line), Stroke::Fine, CONTINUOUS, Tone::Ink);
     let unit = pen.l.face(1.0);
     let apart = FIGURES_APART * pen.draw.style(TextKind::Description).height / unit;
     let values: Vec<f64> = places.iter().map(|p| p.0).collect();
     for ((v, inward), stands) in places.iter().copied().zip(spread(&values, apart, 0.0)) {
         for (from, to) in clear_of_holes(at, v, inward, &point, &own, pen) {
-            pen.line(point(v, from), point(v, to), THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+            pen.line(point(v, from), point(v, to), Stroke::Fine, CONTINUOUS, Tone::Ink2);
         }
         if v < SAME {
-            pen.circle(point(v, -line), 2.0 * mark, THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+            pen.circle(point(v, -line), 2.0 * mark, Stroke::Fine, CONTINUOUS, Tone::Ink);
         } else {
             let c = point(v, -line);
-            pen.line(FacePt::new(c.x.0 - mark, c.y.0 - mark), FacePt::new(c.x.0 + mark, c.y.0 + mark), THIN_WEIGHT, CONTINUOUS, Tone::Ink);
+            pen.line(FacePt::new(c.x.0 - mark, c.y.0 - mark), FacePt::new(c.x.0 + mark, c.y.0 + mark), Stroke::Fine, CONTINUOUS, Tone::Ink);
         }
-        pen.line(point(v, -line - mark), point(stands, -figures + mark / 2.0), THIN_WEIGHT, CONTINUOUS, Tone::Ink2);
+        pen.line(point(v, -line - mark), point(stands, -figures + mark / 2.0), Stroke::Fine, CONTINUOUS, Tone::Ink2);
         let Some(p) = pen.l.view_to_page(pen.on, point(stands, -figures)) else { continue };
         // Away from the face: up or right of a line above or right of it, else down or left.
         let h = if other { HAlign::Left } else { HAlign::Right };

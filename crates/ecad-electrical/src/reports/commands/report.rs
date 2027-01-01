@@ -14,8 +14,8 @@
 use std::borrow::Cow;
 
 use ecad_model::objects::report::{
-    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, Form, GroupLine, Lists, MAX_SORT, NoColumn, PARTS_LIST, Place, READY_MADE, Report,
-    ReportColumn, ReportName, RollUp, SortLine, WIRE_LIST,
+    self, BETWEEN_CABINETS, Choices, ColumnWord, FilterLine, Form, GroupLine, Lists, MAX_SORT, NoColumn, PARTS_LIST, Place, Report, ReportColumn,
+    ReportName, RollUp, SortLine, WIRE_LIST,
 };
 use ecad_model::{Document, IdAllocator, LocationId, Op, PageId, PageKind, ReportId};
 use schemars::JsonSchema;
@@ -270,7 +270,7 @@ fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &Repor
     // The ready-made parts list numbers the parts of the whole project, on panels too: its page changes it, so the two agree. A
     // page of some of the parts gets its own, and the project's list stays whole.
     let own_to_change =
-        |r: &Report| !READY_MADE.contains(&id) || (id == PARTS_LIST && r.place == Place::Project && r.lists.words().filter.is_empty());
+        |r: &Report| !report::is_ready_made(id) || (id == PARTS_LIST && r.place == Place::Project && r.lists.words().filter.is_empty());
     if let Some(was) = kept.clone().filter(|_| !others()) {
         let after = p.apply(doc, Some(id), was)?;
         if own_to_change(&after) {
@@ -353,7 +353,7 @@ impl Generic for Reportremove {
         let doc = cx.doc;
         let (id, was) = find(doc, &p.report)?;
         let name = was.name.to_string();
-        let shipped = READY_MADE.contains(&id);
+        let shipped = report::is_ready_made(id);
         let ops: Vec<Op> = doc.reports().get(&id).map(|r| Op::DeleteReport { id, report: r.clone() }).into_iter().collect();
         let message = match (shipped, ops.is_empty()) {
             (true, true) => format!("Report {name} is as shipped already."),

@@ -214,7 +214,7 @@ pub(crate) fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
         if get(doc, id).is_some() {
             continue;
         }
-        for (object, held) in [(ObjectRef::Project, Some(doc.display())), (ObjectRef::Standard, doc.standard().map(|s| &s.values))] {
+        for (object, held) in [(ObjectRef::Project, Some(doc.display())), (ObjectRef::Standard, doc.company().map(|s| &s.values))] {
             let before = held.and_then(|p| p.get(BUILDER_FAMILY.key)).filter(|v| StyleRef::parse(v).as_ref() == Some(id));
             let clear = before.map(|v| Op::SetProperty { object, key: BUILDER_FAMILY.key.to_string(), before: Some(v.clone()), after: None });
             out.extend(clear.filter(|op| !out.contains(op)));

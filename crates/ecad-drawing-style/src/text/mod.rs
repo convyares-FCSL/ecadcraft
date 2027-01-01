@@ -314,7 +314,7 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
     // A connector's and a PLC slot's fields are not a device's: the project says in their rules whether they print, and a page
     // or an object over that, as for a device.
     let own = target.component.and_then(|c| doc.devices().get(&c)).map(|d| ecad_model::objects::user::object_of(&d.device_type));
-    let rules = (doc.standard().map(|s| &s.fields), &doc.settings().fields);
+    let rules = (doc.company().map(|s| &s.fields), &doc.settings().fields);
     let of_its_own = own.filter(|o| *o != ecad_model::objects::fields::Object::Device);
     let user = |(entry, n): (&'static Entry, No)| {
         use ecad_model::registry::Source;

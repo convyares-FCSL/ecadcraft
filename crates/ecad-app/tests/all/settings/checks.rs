@@ -135,7 +135,7 @@ fn a_switch_changes_the_project_or_its_standard() {
     let (switch, reset) = (format!("ecad.settings.checks.on.{}", k.name()), format!("ecad.settings.checks.on.reset.{}", k.name()));
     let at = |h: &mut H| {
         let d = doc(h);
-        (d.standard().unwrap().checks.clone(), d.settings().checks.clone())
+        (d.company().unwrap().checks.clone(), d.settings().checks.clone())
     };
     let only = |on: bool| CheckSwitches::from([(k, on)]);
     let before = head(&mut h);

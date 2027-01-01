@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use ecad_drawing_style::text::fonts;
 use ecad_drawing_style::text::*;
+use ecad_electrical::defaults::lines::LineWeights;
 use ecad_model::look::TextMetrics;
 use ecad_model::look::{OwnStyle, TextKind, TextStyle};
 use ecad_model::objects::styles::text::Weight;
@@ -253,6 +254,10 @@ pub struct DrawStyles {
     pub cable_weight: u16,
     /// The canvas linetype of a cable's line.
     pub cable_linetype: &'static str,
+    /// The weights of the lines of a computed page.
+    pub lines: LineWeights,
+    /// The distance between the hatch lines of a trunking run, paper millimetres.
+    pub hatch_gap: f64,
 }
 
 impl std::ops::Deref for DrawStyles {
@@ -269,7 +274,8 @@ impl DrawStyles {
         let number_copy = crate::cables::draw::colour_rgb(&ecad_electrical::defaults::wires::label_copy_colour(doc), sheet);
         let cable_weight = ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::wires::CABLE_WEIGHT);
         let cable_linetype = ecad_electrical::defaults::wires::cable_linetype(doc);
-        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy, cable_weight, cable_linetype }
+        let (lines, hatch_gap) = (LineWeights::of(doc), ecad_electrical::defaults::panel::hatch_gap(doc));
+        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy, cable_weight, cable_linetype, lines, hatch_gap }
     }
 }
 

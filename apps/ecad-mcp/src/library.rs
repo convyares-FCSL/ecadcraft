@@ -1,8 +1,8 @@
 //! Libraries from the command line: checked (`--check-library`), made a file of (`--build-library`) and written out as text
 //! (`--write-library`). What is wrong is printed.
 //!
-//! The reader, the rules and the file are `ecad-library`'s. Here are the words of the answer. The ISO library in the program is open beside
-//! those that are checked.
+//! The reader, the rules and the file are `ecad-library`'s. Here are the words of the answer. The libraries in the program, ISO and its base,
+//! are open beside those that are checked.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -44,8 +44,8 @@ fn not_said(e: io::Error) -> String {
 
 /// Checks `libraries` and prints what is found in each; whether all of each can be used.
 fn checked(out: &mut impl Write, named: &[String], libraries: &mut [Opened], missing: bool) -> Result<bool, String> {
-    let built_in = ecad_iso::library().map_err(|e| format!("the ISO library in the program can't be read: {e}"))?;
-    ecad_library::check(libraries, &With { registry: Some(&ecad_drawing_style::REGISTRY), built_in: Some(built_in), missing });
+    let built_in = ecad_iso::libraries().map_err(|e| format!("the libraries in the program can't be read: {e}"))?;
+    ecad_library::check(libraries, &With { registry: Some(&ecad_drawing_style::REGISTRY), built_in, missing });
     for (name, library) in named.iter().zip(&*libraries) {
         report(out, Path::new(name), library).map_err(not_said)?;
     }

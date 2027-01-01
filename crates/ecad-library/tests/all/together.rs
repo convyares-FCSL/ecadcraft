@@ -162,3 +162,42 @@ fn every_group_of_symbols_can_be_written() {
         assert_eq!(found(&empty().with("symbols/x.toml", &text)), Vec::<String>::new());
     }
 }
+
+/// What is said of the terminal types `rows`.
+fn of_types(rows: &str, more: &[(&str, String)]) -> Vec<String> {
+    let l = empty().with("terminal_types.csv", &format!("key,name,code,symbol,levels,decks,bridged,pe_level\n{rows}"));
+    found(&more.iter().fold(l, |l, (file, text)| l.with(file, text)))
+}
+
+#[test]
+fn a_terminal_type_has_its_own_code_and_levels_that_are_there() {
+    let three = symbol("three", 1, &[".1.1", ".2.1", ".3.1"], "");
+    let own = |n: u32| symbol(&format!("three.{n}"), n + 1, &["1"], "");
+    let drawn = [("symbols/three.toml", three), ("symbols/three.1.toml", own(1)), ("symbols/three.2.toml", own(2)), ("symbols/three.3.toml", own(3))];
+    assert_eq!(of_types("a,A,X3,three,\"1,2,3\",,,3\n", &drawn), Vec::<String>::new());
+    // Two decks of `1,2,3` have six levels.
+    let decks = of_types("a,A,X3,three,\"1,2,3\",2,\"1,6\",6\n", &drawn);
+    assert_eq!(
+        decks,
+        ["note: terminal_types.csv, row 2: it has 6 levels, and its symbol `three` draws 3. Correct `levels`, or name another symbol."]
+    );
+    let past = of_types("a,A,,,\"1,2,3\",2,,7\n", &[]);
+    assert!(past[0].starts_with("left out: terminal_types.csv, row 2: pe_level: it has 6 levels"), "{past:?}");
+    let alone = of_types("a,A,X3,three,\"1,2,3\",,,\n", &drawn[..3]);
+    assert_eq!(alone, ["note: terminal_types.csv, row 2: there is no symbol `three.3`, which would draw a level of it alone. Add it."]);
+    let same = of_types("a,A,x2,,,,,\nb,B,X2,,,,,\nc,C,,,,,,\nd,D,,,,,,\n", &[]);
+    assert_eq!(same.len(), 1, "a blank code is no code: {same:?}");
+    assert!(same[0].starts_with("left out: terminal_types.csv, row 3: the code `X2` is in terminal_types.csv, row 2 already"), "{same:?}");
+    let many = of_types("a,A,,,\"1,2\",200,,\n", &[]);
+    assert_eq!(many, ["left out: terminal_types.csv, row 2: it has 400 levels on its decks, and 255 is the most. Correct it."]);
+}
+
+/// A type of a library of the program is below one that stands on it.
+#[test]
+fn a_terminal_type_of_the_program_is_not_taken_over_unsaid() {
+    let iso = format!("stands_on = \"{:032x}\"\n", ISO.0);
+    let l = standard('a', &iso).with("terminal_types.csv", "key,name,replaces\nterminal_block2,Two,\nours,Ours,terminal_block3\n");
+    let said = lines(&checked(&[&l], &With::default())[0]);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("left out: terminal_types.csv, row 2: a library below has the terminal type `terminal_block2`"), "{said:?}");
+}

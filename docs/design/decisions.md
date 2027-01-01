@@ -181,8 +181,8 @@ As in [`layout.md`](layout.md), and:
   folder projects.
 - The container is redb, pinned to one exact version. Steps and snapshots are in ECAD's own compact form (codec `bin/1`), which
   reads back as JSON, compressed with Zstandard (`zstd`). The hash chain over transactions is kept.
-- Snapshots are split into chunks: `page:<id>`, `model:project` and `model:<kind>:<bucket>` (about 1,024 objects
-  each, bucketed by a fixed mix of the ID), so an edit rewrites one chunk. The tag high-water mark travels in a
+- Snapshots are split into chunks: `page:<id>`, `library:<id>`, `model:project` and `model:<kind>:<bucket>` (about
+  1,024 objects each, bucketed by a fixed mix of the ID), so an edit rewrites one chunk. The tag high-water mark travels in a
   `model:meta` chunk.
 - An automatic snapshot is written every 2,000 transactions (`cache.every`, 16 to 1,000,000), as a `versions` row
   of kind `auto`, never a name prefix. Every named point gets a snapshot in the save that writes it. A snapshot
@@ -335,8 +335,12 @@ As in [`layout.md`](layout.md), and:
 
 - Built-in defaults are data: embedded TOML, one file per area, holding values only; each key's kind, range and
   levels stay in code, so a data file cannot widen what is allowed.
-- "Not set" is stored as not set, so a project follows a changed built-in.
-- A company standard reaches a project only as the project's own copy.
+- A project has its own copy of the default values of each layer of its standard (ISO, the base it stands on, and a company's), taken once, in the
+  step that makes the project. So a new version of the program or of a library changes no old drawing.
+- "Not set" is stored as not set, and the nearest layer that says a value gives it. A value that no copy says is the program's: a default that came
+  later than the copy.
+- A library is one unit of a project: one op changes it, and a merge asks about it once. A copy is never written again by an edit of something else.
+- A house style is changed in the project, in the company's layer, by the ops that write one value there.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.
 - A built-in symbol is one text file in `library/iso` ([how it is written](../../library/README.md)); no symbol is drawn in code. What a file
   says stands nowhere else: its tag letter reaches the defaults registry from there.
@@ -355,7 +359,7 @@ As in [`layout.md`](layout.md), and:
 
 - **Docs are part of done.** A change updates, in the same commit, every README, crate and module doc and comment
   it touches so they describe the code as it now is. No "docs later".
-- **No history in source.** Comments in `src/` and in a crate's built-in data (`defaults/*.toml`) say what the
+- **No history in source.** Comments in `src/` and in the built-in data (`defaults/*.toml`) say what the
   code or value is and why, in domain words. No brief, design, lane, review-finding, question or requirement
   numbers, no section marks, no record of who ruled, no dates. History lives in git and in
   `docs/archive`; the current docs follow the same rule; only READMEs may link to documents in `docs`. `cargo xtask layers` enforces this.

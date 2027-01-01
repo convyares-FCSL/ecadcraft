@@ -10,7 +10,7 @@ folder in each crate and you have the whole feature. The full trees are in
 | Crate | Folder | What goes there |
 | --- | --- | --- |
 | `ecad-electrical` | `src/<feature>/` | Everything electrical about it: its rules, its command declarations (`commands.rs` or `commands/`, beside the rules they call), its kept view if it has one, its words. Decided from the document alone: a `&Document` in, plain data or ops out |
-| `ecad-electrical` | `defaults/<feature>.toml`, `src/defaults/<feature>.rs` | Its built-in values as data and its registry entries |
+| `ecad-electrical` | `src/defaults/<feature>.rs` | Its registry entries. Their built-in values, and its lists, stand in [`library/`](../../library/README.md) |
 | `ecad-engine` | `src/<feature>.rs` or `src/<feature>/` | The session half only: drawing (`draw`), click-based forms (`interact`) and the commands that need the session |
 | `ecad-app` | `src/<feature>/` | Its screens: lists, editors, panels and their UI state |
 | each crate | `tests/all/<feature>/` | Its tests, beside the code they cover |
@@ -71,10 +71,10 @@ The layout, the slow set and how to run only what changed are in [`testing.md`](
 
 ## Defaults
 
-A built-in value is data, never a number written where it is used. Each area of `ecad-electrical` owns a TOML
-file under `ecad-electrical/defaults/` (embedded at build time) and a file under `src/defaults/` with its
-registry entries (`ENTRIES`). Read a value through `ecad_model::registry::resolve` or a typed reader over it. The
-look's entries are `ecad-drawing-style`'s (`defaults/text.toml`, `defaults/styles.toml`). The read-only
+A built-in value is data, never a number written where it is used. It stands in `library/iso/defaults.toml` when only
+ISO can say it, else in `library/base/defaults.toml` ([how](../../library/README.md#changing-a-value-or-a-row-of-a-list)), and each
+area of `ecad-electrical` has a file under `src/defaults/` with its registry entries (`ENTRIES`); a value with no row in Settings is in
+`unlisted.rs` there. Read a value through `ecad_model::registry::resolve` or a typed reader over it. The look's entries are `ecad-drawing-style`'s (`src/defaults/`). The read-only
 `defaults` command and Settings ▸ Standard list every entry; `setdefault` writes one at a level. A device's
 rating has no registry default: a test checks that no entry is one
 ([`guards.md`](guards.md#tests-that-guard-the-docs-and-the-data)).
@@ -92,7 +92,7 @@ rating has no registry default: a test checks that no entry is one
 ## Docs are part of done
 
 Every change updates, in the same commit, the README, crate and module docs and comments it touches, so they
-describe the code as it now is, in domain words. Comments in `src/` and in `defaults/*.toml` say what the code
+describe the code as it now is, in domain words. Comments in `src/` and in the built-in data (`defaults/*.toml` of a crate, `defaults.toml` of a library) say what the code
 or value is and why, with no history (no brief, design, lane, finding or pull request numbers, no section marks,
 no rulings, no dates); `cargo xtask layers` checks it. Only READMEs link into `docs/`.
 

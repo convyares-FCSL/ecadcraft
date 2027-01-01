@@ -16,6 +16,7 @@ use ecad_model::objects::parts::PartLine;
 use ecad_model::{Definition, DeviceType, Language, LibraryId, SymbolFamily};
 
 use crate::findings::Place;
+use crate::lists::{ChannelPoints, Colour, ConnectorFamily, ListedSize, ListedSupply, Paper, Potential, Scheme};
 use crate::rules::{self, Joins, STANDARD};
 use crate::units::Unit;
 
@@ -191,19 +192,35 @@ pub struct TerminalType {
     pub key: String,
     pub name: String,
     pub names: BTreeMap<Language, String>,
+    /// The symbol of the whole terminal. Level 2 of a terminal with more than one is drawn by the symbol of that key and `.2`.
     pub symbol: Option<Link>,
-    /// The name of each level, level 1 first; none for a terminal of one level.
+    /// What a count of terminals names it by (`PE` in `12+2PE`); empty for the one that a bare number means.
+    pub code: String,
+    /// What it is called in a sentence and over a plan: `two-level`.
+    pub short_name: String,
+    /// The name of each level of one deck, level 1 first; none for a terminal of one level.
     pub levels: Vec<String>,
+    /// How many decks repeat those levels, when it is more than one. Level 2 of deck 2 is then named `2` and the name of level 2.
+    pub decks: Option<u8>,
     /// The levels joined inside, by number.
     pub bridged: Vec<Vec<u8>>,
     /// Whether it opens the circuit between its two clamps.
     pub breaks: bool,
     /// The level that is PE.
     pub pe_level: Option<u8>,
+    /// Where it stands in a list: the lowest first, those without one after them.
+    pub order: Option<u16>,
     pub replaces: Option<String>,
     pub was: Vec<String>,
     /// Its cells as they were written.
     pub written: Cells,
+}
+
+impl TerminalType {
+    /// How many levels it has, on all its decks.
+    pub fn count(&self) -> usize {
+        self.levels.len().max(1) * usize::from(self.decks.unwrap_or(1))
+    }
 }
 
 /// A figure or a rating as it was written, with its unit; none for a word or a count.
@@ -335,6 +352,14 @@ pub struct Contents {
     pub defaults: Vec<Placed<DefaultValue>>,
     pub symbols: Vec<Placed<Symbol>>,
     pub terminal_types: Vec<Placed<TerminalType>>,
+    pub connector_families: Vec<Placed<ConnectorFamily>>,
+    pub supplies: Vec<Placed<ListedSupply>>,
+    pub potentials: Vec<Placed<Potential>>,
+    pub conductor_colours: Vec<Placed<Colour>>,
+    pub core_schemes: Vec<Placed<Scheme>>,
+    pub wire_sizes: Vec<Placed<ListedSize>>,
+    pub channel_points: Vec<Placed<ChannelPoints>>,
+    pub papers: Vec<Placed<Paper>>,
     pub parts: Vec<Placed<Part>>,
     pub part_terminals: Vec<Placed<PartTerminal>>,
     /// The rows of the tables among [`Contents::kept`].

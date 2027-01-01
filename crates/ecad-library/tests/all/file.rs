@@ -9,7 +9,7 @@ use ecad_library::findings::Weight;
 use ecad_library::source::Opened;
 use ecad_model::{Ledger, ProjectId};
 
-use crate::common::{Memory, PARTS, built_in, checked, disk, empty, example, header, iso, lines, symbol};
+use crate::common::{Memory, PARTS, base, built_in, checked, disk, empty, example, header, iso, lines, symbol};
 
 const WRITER: &str = "a test";
 /// The start of a PNG and of a PDF, with something after it.
@@ -28,10 +28,15 @@ fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
 }
 
 /// The made-up library with one of everything that no fields are agreed for.
+const REPORT: &str = "format = 1\nkey = \"fuses\"\nname = \"The fuses\"  # kept as it is written\norder = 1\nin_release = true\n\n\
+                      lists = \"fuses\"\ncolumns = [\"fuse\", \"location\"]\n";
+
 fn whole_example() -> Memory {
     let mut l = example()
         .with("cables.csv", "key;cores\r\nex_cable;3\r\n")
-        .with("core_colours.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
+        .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
+        .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
+        .with("reports/fuses.toml", REPORT)
         .with("title_blocks/ex_a4.toml", "a = 1.50\n");
     l.files.insert("images/relay.png".into(), PNG.to_vec());
     l.files.insert("images/sheets/relay.pdf".into(), PDF.to_vec());
@@ -51,6 +56,19 @@ fn said(bytes: &[u8]) -> Vec<String> {
     String::from_utf8_lossy(bytes).lines().map(without).filter(|l| !l.is_empty()).collect()
 }
 
+/// The lists, which are written out in the program's own way.
+const LISTS: [&str; 9] = [
+    "terminal_types.csv",
+    "connector_families.csv",
+    "supplies.csv",
+    "potentials.csv",
+    "conductor_colours.csv",
+    "core_schemes.csv",
+    "wire_sizes.csv",
+    "channel_points.csv",
+    "papers.csv",
+];
+
 /// Whether two folders say the same, line for line, comments and blank lines apart. Names the first line that differs.
 fn same_text(from: &Memory, back: &Memory) {
     let for_people = |name: &str| name.ends_with(".md");
@@ -59,7 +77,7 @@ fn same_text(from: &Memory, back: &Memory) {
     for name in names(from) {
         let (a, b) = (&from.files[&name], &back.files[&name]);
         let agreed =
-            name == "library.toml" || name == "defaults.toml" || name == "terminal_types.csv" || name.contains("symbols/") || name.contains("part");
+            name == "library.toml" || name == "defaults.toml" || LISTS.contains(&name.as_str()) || name.contains("symbols/") || name.contains("part");
         if !agreed {
             assert!(a == b, "{name} is not as it was read");
             continue;
@@ -83,6 +101,14 @@ fn plain(mut c: Contents) -> Contents {
     }
     at(&mut c.symbols, |s| s.about.key.clone());
     at(&mut c.terminal_types, |t| t.key.clone());
+    at(&mut c.connector_families, |f| f.row.key.clone());
+    at(&mut c.supplies, |s| s.row.key.clone());
+    at(&mut c.potentials, |p| p.row.key.clone());
+    at(&mut c.conductor_colours, |c| c.row.key.clone());
+    at(&mut c.core_schemes, |s| s.row.key.clone());
+    at(&mut c.wire_sizes, |s| s.row.key.clone());
+    at(&mut c.channel_points, |p| p.row.key.clone());
+    at(&mut c.papers, |p| p.row.key.clone());
     at(&mut c.parts, |p| format!("{:?}", p.line));
     at(&mut c.part_terminals, |t| format!("{:?}{:?}{}", t.manufacturer, t.manufacturer_part_no, t.terminal));
     at(&mut c.defaults, |d| d.key.clone());
@@ -103,7 +129,7 @@ fn round_trip(from: &Memory) {
     assert_eq!(first.hashes().unwrap(), again.hashes().unwrap());
     // The checker finds the same in the file as in the folder, and takes the same out of it.
     let (of_folder, mut of_file) = (read_one(from), [first.read()]);
-    ecad_library::check(&mut of_file, &With { built_in: Some(built_in()), ..With::default() });
+    ecad_library::check(&mut of_file, &With { built_in: built_in(), ..With::default() });
     let [of_file] = of_file;
     assert_eq!(of_file.contents.header, of_folder.contents.header);
     assert_eq!(plain(of_file.contents.clone()), plain(of_folder.contents.clone()));
@@ -117,8 +143,9 @@ fn the_made_up_library_is_the_same_as_a_file_and_as_text_again() {
 }
 
 #[test]
-fn the_iso_library_is_the_same_as_a_file_and_as_text_again() {
+fn the_libraries_of_the_program_are_the_same_as_a_file_and_as_text_again() {
     round_trip(&iso());
+    round_trip(&base());
 }
 
 /// A folder in another order, in other units and with other files gives the same library once it was written out.

@@ -1,21 +1,18 @@
 //! The connector families: what each is called, its usual pin counts and pin names, and which symbols draw its halves.
 //!
 //! # Semantics
-//! - The list is data (`defaults/connector_families.toml`), read once; a project stores a family's word, or the name of one of
-//!   its own ([`ConnectorFamily`]). A word the list has no family for is drawn plain and shows as it is.
+//! - The list is that of the libraries in the program (`library/base/connector_families.csv`), read once; a project stores a family's
+//!   word, or the name of one of its own ([`ConnectorFamily`]). A word the list has no family for is drawn plain and shows as it is.
 //! - A pin count or a pin name of the list is an offer: any other can be typed.
 
-use std::sync::LazyLock;
-
+pub use ecad_library::lists::ConnectorFamily as Family;
+use ecad_library::lists::Halves;
 use ecad_model::objects::devices::{Connector, ConnectorFamily};
-use serde::Deserialize;
 
 use crate::CmdError;
 use crate::checks::{Fill, Sentence};
 use crate::connectors::pins::{MAX_PINS, PIN_KEYS};
 use crate::symbols::{Side, Starter, StarterKey};
-
-const FILE: &str = include_str!("../../defaults/connector_families.toml");
 
 /// What a family of one's own is typed after (`custom:Hopper plug`).
 pub const CUSTOM: &str = "custom:";
@@ -23,55 +20,9 @@ pub const CUSTOM: &str = "custom:";
 const SOCKET: &str = "{family} socket, {n}-pin";
 const PLUG: &str = "{family} plug, {n}-pin";
 
-/// Which ready-drawn symbols a family's halves use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Picture {
-    #[default]
-    Plain,
-    M12,
-    Dsub,
-}
-
-/// One listed family (`defaults/connector_families.toml` says what each field is).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Family {
-    pub word: String,
-    pub name: String,
-    pub group: String,
-    #[serde(default)]
-    pub pins: Vec<usize>,
-    #[serde(default)]
-    names: Vec<Vec<String>>,
-    #[serde(default)]
-    earth: bool,
-    #[serde(default)]
-    pub socket: Option<String>,
-    #[serde(default)]
-    pub plug: Option<String>,
-    #[serde(default)]
-    picture: Picture,
-    #[serde(default)]
-    one_piece: Option<String>,
-    #[serde(default)]
-    also: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct File {
-    family: Vec<Family>,
-}
-
-fn read_file() -> Result<Vec<Family>, toml::de::Error> {
-    toml::from_str::<File>(FILE).map(|f| f.family)
-}
-
 /// Every listed family, in the order the builder shows them.
 pub fn families() -> &'static [Family] {
-    static FAMILIES: LazyLock<Vec<Family>> = LazyLock::new(|| read_file().unwrap_or_default());
-    &FAMILIES
+    ecad_iso::connector_families()
 }
 
 /// Text without case, spaces or hyphens: how a typed family is compared.
@@ -79,19 +30,17 @@ fn bare(text: &str) -> String {
     text.trim().chars().take(64).filter(|c| !matches!(c, '-' | ' ' | '_')).collect::<String>().to_lowercase()
 }
 
-impl Family {
-    /// The family as a project stores it.
-    pub fn stored(&self) -> ConnectorFamily {
-        ConnectorFamily::listed(&self.word)
-    }
+/// The listed family `f` as a project stores it.
+pub fn stored(f: &Family) -> ConnectorFamily {
+    ConnectorFamily::listed(&f.row.key)
+}
 
-    /// Its usual names of `n` pins, where they are not just numbers.
-    fn usual(&self, n: usize) -> Option<Vec<String>> {
-        if let Some(list) = self.names.iter().find(|l| l.len() == n) {
-            return Some(list.clone());
-        }
-        (self.earth && n > 1 && n <= MAX_PINS).then(|| (1..n).map(|i| i.to_string()).chain(["PE".to_string()]).collect())
+/// The usual names of `n` pins of `f`, where they are not just numbers.
+fn usual(f: &Family, n: usize) -> Option<Vec<String>> {
+    if let Some(list) = f.pin_names.iter().find(|l| l.len() == n) {
+        return Some(list.clone());
     }
+    (f.earth && n > 1 && n <= MAX_PINS).then(|| (1..n).map(|i| i.to_string()).chain(["PE".to_string()]).collect())
 }
 
 /// The listed family `f` is; `None` for one of a project's own.
@@ -99,7 +48,7 @@ fn listed(f: &ConnectorFamily) -> Option<&'static Family> {
     if matches!(f, ConnectorFamily::Custom(_)) {
         return None;
     }
-    families().iter().find(|x| x.word == f.word())
+    families().iter().find(|x| x.row.key == f.word())
 }
 
 /// The family `text` names: a listed one by its word or its name (case, spaces and hyphens ignored), or `custom:` and a name of one's own.
@@ -112,9 +61,9 @@ pub fn read(text: &str) -> Result<ConnectorFamily, CmdError> {
         return name.parse().map(ConnectorFamily::Custom).map_err(|e| CmdError::refused(format!("The connector type's name: {e}.")));
     }
     let want = bare(t);
-    let hit = families().iter().find(|f| bare(&f.word) == want || bare(&f.name) == want || f.also.iter().any(|a| bare(a) == want));
-    hit.map(Family::stored).ok_or_else(|| {
-        let words: Vec<&str> = families().iter().map(|f| f.word.as_str()).collect();
+    let hit = families().iter().find(|f| bare(&f.row.key) == want || bare(&f.name) == want || f.also.iter().any(|a| bare(a) == want));
+    hit.map(stored).ok_or_else(|| {
+        let words: Vec<&str> = families().iter().map(|f| f.row.key.as_str()).collect();
         let shown: String = t.chars().take(32).filter(|c| !c.is_control()).collect();
         CmdError::refused(format!("No connector type \"{shown}\". Type one of {}, or custom: and a name of your own.", words.join(", ")))
     })
@@ -164,11 +113,11 @@ impl FamilyRules for ConnectorFamily {
     }
 
     fn usual_names(&self, n: usize) -> Option<Vec<String>> {
-        listed(self)?.usual(n)
+        usual(listed(self)?, n)
     }
 
     fn bulkhead(&self) -> Option<&'static str> {
-        listed(self)?.one_piece.as_deref()
+        listed(self)?.one_piece.as_ref().map(|l| l.key.as_str())
     }
 
     fn half_key(&self, side: Side, n: usize) -> Option<String> {
@@ -178,9 +127,9 @@ impl FamilyRules for ConnectorFamily {
             Side::Both => return None,
         };
         let key = match picture(self) {
-            Picture::Plain => format!("{}{n}", side.word()),
-            Picture::M12 => format!("m12{letter}{n}"),
-            Picture::Dsub => format!("dsub{n}{letter}"),
+            Halves::Plain => format!("{}{n}", side.word()),
+            Halves::M12 => format!("m12{letter}{n}"),
+            Halves::Dsub => format!("dsub{n}{letter}"),
         };
         crate::symbols::catalogue::by_key(&key).map(|_| key)
     }
@@ -198,8 +147,8 @@ impl FamilyRules for ConnectorFamily {
 }
 
 /// The ready-drawn symbols the halves of `f` use.
-pub(crate) fn picture(f: &ConnectorFamily) -> Picture {
-    listed(f).map_or(Picture::Plain, |f| f.picture)
+pub(crate) fn picture(f: &ConnectorFamily) -> Halves {
+    listed(f).map_or(Halves::Plain, |f| f.picture)
 }
 
 /// The family of a connector starter (`None` for a pin, which has none, and for other symbols).
@@ -226,28 +175,5 @@ pub(crate) fn of_half(x: Option<&Connector>, drawn: Option<ConnectorFamily>) -> 
     match drawn {
         Some(d) if picture(&d) != picture(&own) => d,
         _ => own,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeSet;
-
-    #[test]
-    fn the_list_reads_and_every_entry_is_sound() {
-        let list = read_file().unwrap();
-        let words: BTreeSet<&str> = list.iter().map(|f| f.word.as_str()).collect();
-        assert_eq!(words.len(), list.len(), "a word twice");
-        for f in &list {
-            assert_eq!(f.stored().word(), f.word, "a word is lower-case letters, digits and _");
-            assert_eq!(read(&f.word).unwrap(), f.stored());
-            assert_eq!(read(&f.name).unwrap(), f.stored(), "{}", f.name);
-            assert_eq!(f.pins.is_empty(), f.one_piece.is_some(), "{}: one piece, or its usual pin counts", f.word);
-            for l in &f.names {
-                assert!(f.pins.contains(&l.len()), "{}: names for {} pins", f.word, l.len());
-                crate::connectors::pins::check_list(l).unwrap();
-            }
-        }
     }
 }

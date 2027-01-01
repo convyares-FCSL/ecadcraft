@@ -372,25 +372,13 @@ second, a dash of the third and then the first showing, each `wire.dash_on` or `
 
 ## Line weights on the page
 
-Canvas lines in mm on paper, scaling with zoom with a floor of `line.screen_floor` on screen
-(`ecad_model::palette::line`).
+Lines that the screen alone draws over a page, in mm on paper, scaling with zoom with a floor of `line.screen_floor` on screen
+(`ecad_model::palette::line`). The weights of what a page prints are values: those of a wire type, a frame and a symbol.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `line.symbol` | `0.35 mm` | Symbol outline |
-| `line.control_wire` | `0.4 mm` | Control wire |
-| `line.power_wire` | `0.6 mm` | Power wire, PE |
-| `line.frame` | `0.5 mm` | Frame |
-| `line.rule` | `0.2 mm` | Title block and table rules |
-| `line.mechanical_link` | `0.25 mm` | Mechanical link |
-| `line.mechanical_link_dash` | `1.2 mm` | Mechanical link dash |
-| `line.mechanical_link_gap` | `1 mm` | Mechanical link gap |
-| `line.cable_slash` | `0.5 mm` | Cable slash |
-| `line.jumper_bar` | `0.6 mm` | Jumper bar |
-| `line.jumper_bar_dash` | `1.8 mm` | Jumper bar dash |
-| `line.jumper_bar_gap` | `1.4 mm` | Jumper bar gap |
+| `line.symbol` | `0.35 mm` | Symbol outline in the simulation |
 | `line.selection` | `0.5 mm` | Selection outline |
-| `line.agent_write` | `0.6 mm` | Agent's last write outline |
 
 # Canvas tokens (`ecad.*`)
 
@@ -451,7 +439,7 @@ screen-pixel glyphs above. Values given in millimetres are divided by 25.4 in an
 | `ecad.ref-stub-spacing` | 5 mm | Spacing between continued wire stubs, and the gap between a reference point and its text |
 | `ecad.preview-span` | 160 mm | Width of drawing the read-only preview shows when opened on a reference |
 | `ecad.symbol-grid` | 5 mm | Connection point grid of the built-in symbols; snap and grid spacing of ECAD pages |
-| `ecad.mirror-row` | 4.0 mm | Row pitch of a contact mirror table (2 mm more before the first auxiliary row) |
+| `ecad.mirror-row` | 4.0 mm (`print.contact_table_row_height`) | Row pitch of a contact mirror table (`print.contact_table_group_gap`, 2 mm, more before the first auxiliary row) |
 
 ## Sheet frame and title block
 
@@ -526,7 +514,7 @@ Text sizes and weights come from the project's text styles.
 
 ## Wire codes
 
-`ecad.wire_colour.<code>`, IEC 60757 codes, paper and dark (`ecad_electrical::cables::words::CODE_COLOURS`):
+`ecad.wire_colour.<code>`, IEC 60757 codes, paper and dark (`library/base/conductor_colours.csv`, `ConductorColour::drawn`):
 
 | Code | Paper | Dark |
 | --- | --- | --- |
@@ -563,7 +551,8 @@ Also used there: `ecad.dot-size`, `ecad.level-box`, `ecad.cable-weight`, `ecad.m
 
 A panel layout page is drawn from its records on the locked layer `ECAD-PANEL` at the page's scale
 (`ecad_engine::panel::draw`); its labels are on a layer of their own. Everything here is ink and prints; a quiet page is a finished page. Offsets,
-ticks and the hatch pitch are paper millimetres, the same at every scale.
+ticks and the hatch pitch are paper millimetres, the same at every scale. The weights here and of a background drawing are the built-in ones of
+`page.line.fine` (0.13), `page.line.thin` (0.25) and `page.line.medium` (0.35); the hatch is `panel.hatch_gap`.
 
 | Token | Value | Used for | Prints |
 | --- | --- | --- | --- |

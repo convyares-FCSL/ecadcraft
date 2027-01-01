@@ -1,0 +1,20 @@
+{
+  "en": {
+    "shell.undoing.in": "{what}, in {place}",
+    "shell.undoing.by": "{what}, by {name}",
+    "shell.undoing.ask_undo": "Last change: {change}. Press again to undo it.",
+    "shell.undoing.ask_redo": "Last undone: {change}. Press again to redo it."
+  },
+  "fr": {
+    "shell.undoing.in": "{what}, dans {place}",
+    "shell.undoing.by": "{what}, par {name}",
+    "shell.undoing.ask_undo": "Dernière modification : {change}. Appuyez de nouveau pour l'annuler.",
+    "shell.undoing.ask_redo": "Dernière annulation : {change}. Appuyez de nouveau pour la rétablir."
+  },
+  "de": {
+    "shell.undoing.in": "{what}, in {place}",
+    "shell.undoing.by": "{what}, von {name}",
+    "shell.undoing.ask_undo": "Letzte Änderung: {change}. Drücken Sie erneut, um sie rückgängig zu machen.",
+    "shell.undoing.ask_redo": "Zuletzt rückgängig gemacht: {change}. Drücken Sie erneut, um es zu wiederholen."
+  }
+}

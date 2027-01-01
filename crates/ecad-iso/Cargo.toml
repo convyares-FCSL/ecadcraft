@@ -1,6 +1,6 @@
 [package]
 name = "ecad-iso"
-description = "The ISO library inside the program: a library file made of `library/iso` while the program is built, and read as any other"
+description = "The libraries inside the program: a library file of `library/iso` and one of `library/base`, made while the program is built, and read as any other"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,3 +18,4 @@ ecad-library = { workspace = true }
 
 [dev-dependencies]
 ecad-model = { workspace = true }
+toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }

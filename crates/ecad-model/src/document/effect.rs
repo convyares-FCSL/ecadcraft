@@ -12,12 +12,16 @@
 //! document lookups.
 #![deny(clippy::wildcard_enum_match_arm)]
 
+use std::collections::BTreeMap;
+
 use crate::document::op::{ObjectRef, Op};
 use crate::document::project::{DesignationEntry, Project};
 use crate::naming::id::{CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, PageId, RepresentationId, RouteId, WireId};
 use crate::naming::keys::{Area, area_of};
+use crate::objects::fields::RuleLevel;
+use crate::objects::library::{LayerCopy, Library};
 use crate::objects::route::Route;
-use crate::objects::styles::{StandardHeader, StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
+use crate::objects::styles::{StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
 use crate::{Cable, ConnectionPoint, Definition, Device, Folder, Item, Layer, Page, ProjectSettings, Representation, Wire};
 
 /// A property key with its area, classified once ([`area_of`]).
@@ -126,9 +130,11 @@ pub enum Effect<'a> {
         before: Option<&'a StyleRecord>,
         after: Option<&'a StyleRecord>,
     },
+    /// The layers of the project's standard, or what one of them says, changed as a whole (`SetLibrary`, `SetStandard`): any value may be
+    /// another one.
     Standard {
-        before: Option<&'a StandardHeader>,
-        after: Option<&'a StandardHeader>,
+        /// Whether anything in them is another than before.
+        changed: bool,
     },
     /// One level's rule for a field set, changed or removed (`SetFieldRule`).
     FieldRule {
@@ -386,7 +392,7 @@ impl Effect<'_> {
 /// The effects of a transaction's ops, in op order, with pairs folded.
 ///
 /// # Semantics
-/// One effect per op, except that a remove followed by an add of the same page, connection point
+/// One effect per op, but for a library ([`Op::SetLibrary`]), which has those of each thing its copy says anew beside its own, and a remove followed by an add of the same page, connection point
 /// or folder in one transaction folds into one effect with both sides, standing where the remove
 /// stood. A pair separated by another op naming that object (another effect on it, or for a page
 /// a property of the page) is not folded.
@@ -413,6 +419,39 @@ enum Open {
     Folder(FolderId),
 }
 
+/// What a layer of the standard says that it did not, or no longer: as the ops that write one thing of a layer say it.
+fn said_by_a_layer<'a>(before: Option<&'a LayerCopy>, after: Option<&'a LayerCopy>, list: &mut Vec<Effect<'a>>) {
+    if before == after {
+        return;
+    }
+    for (key, b, a) in differences([before, after].map(|c| c.map(|c| &c.values))) {
+        list.push(Effect::Prop {
+            object: ObjectRef::Standard,
+            key: Key { raw: key, area: area_of(key) },
+            before: b.map(String::as_str),
+            after: a.map(String::as_str),
+        });
+    }
+    for (catalogue, b, a) in differences([before, after].map(|c| c.map(|c| &c.styles))) {
+        let styles = differences([b, a]);
+        list.extend(styles.map(|(id, before, after)| Effect::Style { layer: StyleLayer::Standard, catalogue: *catalogue, id, before, after }));
+    }
+    for (field, _, _) in differences([before, after].map(|c| c.map(|c| &c.fields))) {
+        list.push(Effect::FieldRule { at: RuleLevel::Standard, field: *field });
+    }
+    if before.map(|c| &c.checks) != after.map(|c| &c.checks) {
+        list.push(Effect::CheckChoice);
+    }
+}
+
+/// What differs between two maps: the key, and what each has.
+fn differences<K: Ord, V: PartialEq>(of: [Option<&BTreeMap<K, V>>; 2]) -> impl Iterator<Item = (&K, Option<&V>, Option<&V>)> {
+    let [before, after] = of;
+    let gone = before.into_iter().flatten().map(move |(k, b)| (k, Some(b), after.and_then(|a| a.get(k))));
+    let made = after.into_iter().flatten().filter(move |(k, _)| before.is_none_or(|b| !b.contains_key(k))).map(|(k, a)| (k, None, Some(a)));
+    gone.filter(|(_, b, a)| b != a).chain(made)
+}
+
 impl<'a> Effects<'a> {
     /// Classify `ops`.
     pub fn of(ops: &'a [Op]) -> Self {
@@ -437,6 +476,10 @@ impl<'a> Effects<'a> {
                 open.push((k, list.len()));
             }
             list.push(e);
+            if let Op::SetLibrary { before, after, .. } = op {
+                let copy = |l: &'a Option<Box<Library>>| l.as_ref().and_then(|l| l.copy.as_ref());
+                said_by_a_layer(copy(before), copy(after), &mut list);
+            }
         }
         Effects { list }
     }
@@ -528,7 +571,8 @@ fn classify(op: &Op) -> Effect<'_> {
         Op::SetStyle { layer, catalogue, id, before, after } => {
             Effect::Style { layer: *layer, catalogue: *catalogue, id, before: before.as_ref(), after: after.as_ref() }
         }
-        Op::SetStandard { before, after } => Effect::Standard { before: before.as_ref(), after: after.as_ref() },
+        Op::SetLibrary { before, after, .. } => Effect::Standard { changed: before != after },
+        Op::SetStandard { before, after } => Effect::Standard { changed: before != after },
         Op::SetFieldRule { at, field, .. } => Effect::FieldRule { at: *at, field: *field },
         Op::SetCheckSwitch { .. } | Op::SetIgnore { .. } => Effect::CheckChoice,
         Op::SetBomOrder { .. } | Op::SetBomGroup { .. } | Op::SetBomPlace { .. } => Effect::BomOrder,

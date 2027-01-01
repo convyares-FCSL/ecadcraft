@@ -1,0 +1,105 @@
+# The values that are of ISO and IEC: their sheets, codes, limits and sizes. Every other value is in the base, which this library stands on.
+# A length is in millimetres.
+
+[values]
+# The letters that tags of busbars and cables start with (IEC 81346-2).
+"busbar.prefix" = "WB"
+"cable.prefix" = "W"
+
+# The thicknesses offered for a line (ISO 128), 0.13 mm the thinnest.
+"line.thicknesses" = "0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2"
+
+# Pages, the title block and the rows of reports.
+"page.sheet" = "A3"  # A3 landscape, columns 1–8, rows A–F
+"page.title_block.text_sizes" = "1.8, 2.5, 3.5, 5, 7"  # the text sizes offered (ISO 3098)
+
+# Panel layout.
+"panel.enclosure.size" = "600x800x250"
+"panel.placeholder" = "45x90"
+"panel.trunking.sizes" = "25x25, 25x40, 25x60, 25x80, 40x40, 40x60, 40x80, 60x60, 60x80, 60x100, 80x60, 80x80, 80x100, 100x80, 100x100, 120x80, 120x100"
+
+# Print and what is drawn for it.
+"print.date_format" = "iso"
+"print.reference_style" = "page-zone"  # cross-references as 105/B3
+
+# Wire and cable rating.
+"rating.load_vd_limit" = 5
+"rating.method" = "E"
+"rating.vd_limit" = 5
+
+# Tags.
+"tags.dash" = "yes"  # tags start with `-`
+
+# The scales a drawing under a page is placed at: the steps from one A size to the next, then those a thing drawn at its full size is shown at.
+"underlay.scales" = "1, 0.8, 0.7071067811865476, 0.5, 0.3536, 0.25, 0.1768, 0.1, 0.05, 0.02, 0.01"
+
+# Wire numbers and labels, and how cables are drawn.
+"wiring.colour_style" = "code2"  # IEC 60757 two-letter codes (BN, BU, GN/YE); code3, name
+"wiring.usual_colours" = "BK,BN,GY,BU,RD,OG,WH,VT,GN/YE"  # the colours offered first
+
+[fields.cable]
+conductor_class = "5"
+max_temperature = 70
+
+[styles.frame.sheet_a2]
+sheet = "A2"
+
+[styles.frame.sheet_a3]
+sheet = "A3"
+
+[styles.frame.sheet_a4]
+sheet = "A4"
+
+[styles.gland.m12]
+size = "M12"
+
+[styles.gland.m16]
+size = "M16"
+
+[styles.gland.m20]
+size = "M20"
+
+[styles.gland.m25]
+size = "M25"
+
+[styles.gland.m32]
+size = "M32"
+
+[styles.gland.m40]
+size = "M40"
+
+[styles.gland.m50]
+size = "M50"
+
+[styles.gland.m63]
+size = "M63"
+
+[styles.gland.pg11]
+size = "PG11"
+
+[styles.gland.pg13_5]
+size = "PG13.5"
+
+[styles.gland.pg16]
+size = "PG16"
+
+[styles.gland.pg21]
+size = "PG21"
+
+[styles.gland.pg29]
+size = "PG29"
+
+[styles.gland.pg36]
+size = "PG36"
+
+[styles.gland.pg42]
+size = "PG42"
+
+[styles.gland.pg48]
+size = "PG48"
+
+[styles.gland.pg7]
+size = "PG7"
+
+[styles.gland.pg9]
+size = "PG9"

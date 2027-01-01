@@ -12,19 +12,21 @@ fn load<'i>(name: &str, text: &'i str) -> Loaded<'i> {
     load_in(&ecad_drawing_style::defaults::data::DATA, name, text)
 }
 
-/// The built-in files load with no problem: every entry and style field has a value, every key
-/// is known, every value is valid for its kind.
+/// The libraries in the program load with no problem: every entry and style field has a value, every key
+/// is known to one set, every value is valid for its kind.
 #[test]
 fn the_built_in_data_is_complete_and_valid() {
     for set in ecad_drawing_style::REGISTRY.sets() {
         assert_eq!(set.problems(), &[] as &[DefaultsError], "{set:?}");
-        for (name, text) in set.files {
-            assert_eq!(load_in(set, name, text).problems(), &[] as &[DefaultsError], "{name}");
-        }
         for e in set.valued() {
             let v = e.builtin();
             assert!(e.accepts(&v), "{}: built-in {v:?} is not a valid {:?}", e.key, e.kind);
         }
+    }
+    for (name, text) in ecad_iso::values() {
+        let of_sets = ecad_drawing_style::REGISTRY.sets().map(|set| load_in(set, name, text).problems().to_vec());
+        let unknown_to_all = of_sets.reduce(|a, b| a.into_iter().filter(|p| b.contains(p)).collect());
+        assert_eq!(unknown_to_all, Some(Vec::new()), "{name}");
     }
 }
 
@@ -330,30 +332,49 @@ fn a_project_reads_the_same_whatever_company_files_the_machine_holds() {
 
 // ---------------------------------------------------------------- the other settings
 
-/// No repeated values: no key appears in both ecad-model's data and this crate's files,
-/// and every registry entry takes its built-in from exactly one of them.
+/// No repeated values: every registry entry takes its built-in from one library, or from the symbol or the terminal type that says it.
+/// The values the model computes with are those of the libraries.
 #[test]
 fn every_built_in_lives_in_exactly_one_place() {
-    let model = ecad_model::naming::builtins::KEYS;
-    let files: Vec<_> = DATA.texts().map(|(name, text)| (name, load(name, text))).collect();
-    // ecad-model's own test checks its file holds exactly `KEYS`.
-    for key in model {
-        for (name, f) in &files {
-            assert!(!f.has(key), "{key} is ecad-model's, yet {name} names it");
+    let texts = ecad_iso::values();
+    for set in ecad_drawing_style::REGISTRY.sets() {
+        let files: Vec<_> = texts.iter().map(|(name, text)| load_in(set, name, text)).collect();
+        let asked: Vec<String> = set.keys().collect();
+        for e in set.valued() {
+            // One that no library is asked for is said by a thing.
+            let want = usize::from(asked.iter().any(|k| k == e.key));
+            assert_eq!(files.iter().filter(|f| f.has(e.key)).count(), want, "{}", e.key);
+            let of_a_type = e.key.starts_with("terminal_block.") && (e.key.ends_with(".levels") || e.key.ends_with(".description"));
+            // The letters of what has no symbol of its own are values.
+            let of_no_symbol = matches!(e.key, "plc.node.prefix" | "cable.prefix" | "busbar.prefix");
+            let said_by_a_thing = of_a_type || (e.key.ends_with(".prefix") && !of_no_symbol);
+            assert_eq!(want == 0, said_by_a_thing, "{}", e.key);
         }
     }
-    for e in DATA.valued() {
-        let in_files = files.iter().filter(|(_, f)| f.has(e.key)).count();
-        let in_model = usize::from(ecad_model::registry::data::in_model(e.key));
-        assert_eq!(in_files + in_model, 1, "{}: built-in in {in_files} file(s) and {in_model} model key(s)", e.key);
-    }
-    // Every model key but the structured sheet is a registry entry reading it.
-    for key in model.iter().filter(|k| **k != ecad_model::naming::builtins::SHEET) {
-        let e = ecad_drawing_style::REGISTRY.find(key).unwrap_or_else(|| panic!("{key} has no entry"));
-        assert!(ecad_model::registry::data::in_model(e.key) && e.accepts(&e.builtin()), "{key}");
-    }
-    // And they are today's values: nothing moves.
     let b = ecad_model::naming::builtins::builtins();
+    let doc = Document::default();
+    for key in ecad_model::naming::builtins::KEYS {
+        use ecad_model::Word as _;
+        use ecad_model::naming::builtins as mb;
+        let of_model = match *key {
+            mb::TAG_PADDING => b.tag_padding.to_string(),
+            ecad_model::naming::tag::DASH_KEY => b.tag_dash.to_string(),
+            ecad_model::naming::tag::CASE_KEY => b.tag_case.to_string(),
+            mb::WIRE_DIGITS => b.wire_digits.to_string(),
+            mb::COLOUR_STYLE => b.colour_style.word().to_string(),
+            mb::SHEET => b.sheet.text(),
+            mb::PAGE_NUMBER_STEP => b.page_number_step.to_string(),
+            mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
+            mb::TITLE_BLOCK_HEIGHT => b.title_block_height.to_string(),
+            other => panic!("{other} is not compared here"),
+        };
+        let e = ecad_drawing_style::REGISTRY.sets().flat_map(|s| s.valued()).find(|e| e.key == *key).unwrap_or_else(|| panic!("{key} has no entry"));
+        assert_eq!(resolve(&doc, e, Scope::project()).text(), of_model, "{key}");
+    }
+    // A frame that says no margins has those of a frame style that says none.
+    let margins = ecad_drawing_style::REGISTRY.catalogues().flat_map(|c| c.fields).find(|f| f.key == "margins").map(|f| f.builtin());
+    assert_eq!(margins, Some(ecad_model::registry::Value::Text(&ecad_model::document::sheet::margins_text(&b.margins))));
+    // And they are today's values: nothing moves.
     assert_eq!((b.tag_padding, b.wire_digits, b.page_number_step), (2, 2, 1));
     assert_eq!(b.sheet, ecad_model::SheetSpec::default());
 }

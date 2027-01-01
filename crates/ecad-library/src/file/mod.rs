@@ -16,10 +16,11 @@
 //! Excluded: how a whole library file is made ([`build`](fn@build)), and the text of its source folder ([`LibraryFile::write_out`]).
 
 mod build;
+mod copy;
 mod out;
 mod show;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,11 +30,12 @@ use ecad_file::container::{self, Holds, Rows, TextTable};
 use ecad_file::{FileError, OpenError, StoreError, asset_hash, content_hash, pack};
 use ecad_model::ContentHash;
 use ecad_store::db::Database;
-use toml::de::DeTable;
-use toml::{Table, Value};
+use toml::de::{DeTable, DeValue};
+use toml::{Spanned, Table, Value};
 
-use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, Written};
+use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
+use crate::lists::{self, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Paper, Potential, Scheme};
 use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
 
@@ -84,7 +86,8 @@ impl From<FileError> for LibraryError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Symbol,
-    TerminalType,
+    /// A row of a list.
+    Row(Listed),
     Part,
     /// The terminals of a part that is not in the library.
     PartTerminals,
@@ -94,12 +97,12 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 6] = [Kind::Symbol, Kind::TerminalType, Kind::Part, Kind::PartTerminals, Kind::File, Kind::Picture];
+    const OTHERS: [Kind; 5] = [Kind::Symbol, Kind::Part, Kind::PartTerminals, Kind::File, Kind::Picture];
 
     fn word(self) -> &'static str {
         match self {
             Kind::Symbol => "symbol",
-            Kind::TerminalType => "terminal_type",
+            Kind::Row(list) => list.word(),
             Kind::Part => "part",
             Kind::PartTerminals => "part_terminals",
             Kind::File => "file",
@@ -114,7 +117,7 @@ impl Kind {
     /// The kind and the name of `key`.
     fn of(key: &str) -> Option<(Kind, &str)> {
         let (word, name) = key.split_once('/')?;
-        Kind::ALL.into_iter().find(|k| k.word() == word).map(|k| (k, name))
+        Kind::OTHERS.into_iter().chain(Listed::ALL.map(Kind::Row)).find(|k| k.word() == word).map(|k| (k, name))
     }
 }
 
@@ -348,7 +351,7 @@ impl LibraryFile {
         self.rows()?.text_rows_from(LIST, &start, &mut |key, row| {
             self.count.add(false, row.len());
             let name = key.strip_prefix(&start).unwrap_or_default();
-            let read = hashed(row).and_then(|(_, light)| symbol_text(name, &unpacked(light)?, &mut findings, source::about));
+            let read = hashed(row).and_then(|(_, light)| listed(name, &unpacked(light)?, &mut findings));
             match read {
                 Ok(about) => out.push(about),
                 Err(e) => out::left_out(&mut findings, key, &e.to_string()),
@@ -366,6 +369,88 @@ impl LibraryFile {
         let Some(says) = self.thing(&Kind::Symbol.key(key))? else { return Ok(None) };
         let read = symbol_text(key, &says, &mut Findings::default(), source::symbol)?;
         Ok(Some(read.is))
+    }
+
+    /// The rows of a list, in the order of the list. One that does not read is named in the findings.
+    fn list<T: Listing>(&self) -> Result<(Vec<T>, Findings), LibraryError> {
+        let (mut out, mut findings) = (Vec::new(), Findings::default());
+        self.rows()?.text_rows_from(LIST, &Kind::Row(T::IS).key(""), &mut |key, row| {
+            self.count.add(false, row.len());
+            let read = hashed(row).and_then(|(hash, row)| {
+                let says = unpacked(row)?;
+                if hash_of(key, &says)? != hash { Err(LibraryError::Damaged("it does not match its hash".into())) } else { cells(&says, "") }
+            });
+            match read {
+                Ok(own) => {
+                    let read = table::rows(&key.into(), &out::rows_text::<T>(&[&own]), &mut findings, &mut 0);
+                    out.extend(read.into_iter().map(|t| (lists::place::<T>(&own), t.is)));
+                }
+                Err(e) => out::left_out(&mut findings, key, &e.to_string()),
+            }
+            Ok(())
+        })?;
+        out.sort_by_key(|(place, _)| *place);
+        Ok((out.into_iter().map(|(_, t)| t).collect(), findings))
+    }
+
+    /// The keys of everything in its lists, as `supply/dc_24`.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub(crate) fn listed_keys(&self) -> Result<HashSet<String>, LibraryError> {
+        let (rows, mut out) = (self.rows()?, HashSet::new());
+        for list in Listed::ALL {
+            rows.text_rows_from(LIST, &Kind::Row(list).key(""), &mut |key, row| {
+                self.count.add(false, row.len());
+                out.insert(key.to_string());
+                Ok(())
+            })?;
+        }
+        Ok(out)
+    }
+
+    /// The default values as the text of their file, `defaults.toml`; empty when it has none. A row that does not read is named in the
+    /// findings.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn defaults(&self) -> Result<(String, Findings), LibraryError> {
+        let mut findings = Findings::default();
+        let mut values = BTreeMap::new();
+        self.values_into(&mut values, &mut |key, e| out::left_out(&mut findings, &format!("{VALUE}{key}"), &e.to_string()))?;
+        Ok((out::values_text(&values), findings))
+    }
+
+    /// The keys of its default values.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub(crate) fn value_keys(&self) -> Result<HashSet<String>, LibraryError> {
+        let mut out = HashSet::new();
+        self.rows()?.text_rows(VALUES, &mut |key, row| {
+            self.count.add(false, row.len());
+            out.insert(key.to_string());
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    /// Puts each default value in `out` by its key, as far as the table reads. One that does not read is handed to `wrong`.
+    fn values_into(&self, out: &mut BTreeMap<String, Value>, wrong: &mut dyn FnMut(&str, LibraryError)) -> Result<(), LibraryError> {
+        self.rows()?.text_rows(VALUES, &mut |key, row| {
+            self.count.add(false, row.len());
+            let one = hashed(row).and_then(|(hash, rest)| {
+                let mut one: Table = unpacked(rest)?;
+                let sound = hash_of(&format!("{VALUE}{key}"), &one)? == hash && text::is_a_value(key);
+                one.remove("is").filter(|_| sound).ok_or_else(|| LibraryError::Damaged("it does not match its hash".into()))
+            });
+            match one {
+                Ok(v) => drop(out.insert(key.to_string(), v)),
+                Err(e) => wrong(key, e),
+            }
+            Ok(())
+        })?;
+        Ok(())
     }
 
     /// The part with this number, and its terminals; `None` when the library has none. The description counts only where no manufacturer
@@ -430,6 +515,45 @@ impl LibraryFile {
     }
 }
 
+macro_rules! lists {
+    ($($(#[$doc:meta])* $name:ident: $row:ty,)*) => {
+        impl LibraryFile {
+            $(
+                $(#[$doc])*
+                ///
+                /// They come in the order of the list. A row that does not read is named in the findings.
+                ///
+                /// # Errors
+                /// The rows can't be read.
+                pub fn $name(&self) -> Result<(Vec<$row>, Findings), LibraryError> {
+                    self.list()
+                }
+            )*
+        }
+    };
+}
+
+lists! {
+    /// The types of terminal.
+    terminal_types: TerminalType,
+    /// The families of connectors.
+    connector_families: ConnectorFamily,
+    /// The supplies that are offered.
+    supplies: ListedSupply,
+    /// The names of potentials, and the potentials of a new project.
+    potentials: Potential,
+    /// The colours of conductors.
+    conductor_colours: Colour,
+    /// The colour schemes of cores.
+    core_schemes: Scheme,
+    /// The wire sizes that are offered.
+    wire_sizes: ListedSize,
+    /// The points of a PLC channel, by how it is wired.
+    channel_points: ChannelPoints,
+    /// The papers, and the sheets they are.
+    papers: Paper,
+}
+
 /// The header `rows` have.
 fn header(rows: &Rows) -> Result<Header, LibraryError> {
     let json = rows.meta_json("header").map_err(|e| LibraryError::Damaged(e.to_string()))?;
@@ -440,6 +564,44 @@ fn header(rows: &Rows) -> Result<Header, LibraryError> {
     let mut found = Findings::default();
     let header = source::header(&HEADER.into(), &text, read.get_ref(), &mut found);
     header.ok_or_else(|| LibraryError::Refused(out::first(&found)))
+}
+
+/// What a list shows of the symbol `key`. It is read as its text is, without writing that text; only one with a fault is, as its places are
+/// those of the text.
+fn listed(key: &str, says: &Table, findings: &mut Findings) -> Result<About, LibraryError> {
+    let mut numbers = Vec::new();
+    says.values().for_each(|v| numbers_of(v, &mut numbers));
+    let (mut left, mut own) = (numbers.iter(), Findings::default());
+    let read = as_parsed(says, &mut left).and_then(|t| source::about(&format!("{key}.toml").into(), "", &t, &mut own));
+    match read {
+        Some(about) if own.kept().is_empty() => Ok(about),
+        _ => symbol_text(key, says, findings, source::about),
+    }
+}
+
+/// The whole numbers in `v`, as text and in order: a parsed number is made of its text.
+fn numbers_of(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Integer(n) => out.push(n.to_string()),
+        Value::Array(a) => a.iter().for_each(|v| numbers_of(v, out)),
+        Value::Table(t) => t.values().for_each(|v| numbers_of(v, out)),
+        _ => {}
+    }
+}
+
+/// `t` as the parser gives it, with no places. `numbers` are those of [`numbers_of`]. `None` for one with a figure or a date, which no list has.
+fn as_parsed<'a>(t: &'a Table, numbers: &mut std::slice::Iter<'a, String>) -> Option<DeTable<'a>> {
+    fn one<'a>(v: &'a Value, numbers: &mut std::slice::Iter<'a, String>) -> Option<DeValue<'a>> {
+        Some(match v {
+            Value::String(s) => DeValue::String(s.as_str().into()),
+            Value::Boolean(b) => DeValue::Boolean(*b),
+            Value::Integer(_) => DeValue::parse(numbers.next()?).ok()?.into_inner(),
+            Value::Array(a) => DeValue::Array(a.iter().map(|v| Some(Spanned::new(0..0, one(v, numbers)?))).collect::<Option<_>>()?),
+            Value::Table(t) => DeValue::Table(as_parsed(t, numbers)?),
+            Value::Float(_) | Value::Datetime(_) => return None,
+        })
+    }
+    t.iter().map(|(k, v)| Some((Spanned::new(0..0, k.as_str().into()), Spanned::new(0..0, one(v, numbers)?)))).collect()
 }
 
 /// A symbol read by `read` from the text of what its rows say.

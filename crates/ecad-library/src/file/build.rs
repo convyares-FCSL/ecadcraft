@@ -12,6 +12,7 @@ use toml::{Table, Value};
 
 use super::{Kind, LIST, LibraryError, LibraryFile, TERMINALS, THINGS, VALUE, VALUES, VERSION, WHOSE, hash_of, packed, part_name, stored};
 use crate::contents::{Cells, Contents, Header, Number};
+use crate::lists::{Listed, Listing, each_list};
 use crate::records;
 use crate::rules::{DRAWN_WORDS, FORMAT};
 use crate::source::{Folder, MAX_ALL, Opened};
@@ -61,8 +62,9 @@ fn things(c: &Contents) -> Vec<Thing> {
         let (light, rest) = split(&s.is.written, |k| !DRAWN_WORDS.contains(&k));
         out.push(Thing { key: Kind::Symbol.key(&s.is.about.key), light, rest });
     }
-    for t in &c.terminal_types {
-        out.push(Thing { key: Kind::TerminalType.key(&t.is.key), light: stored(&t.is.written), rest: Table::new() });
+    for list in Listed::ALL {
+        let thing = |key: &str, cells: &Cells| Thing { key: Kind::Row(list).key(key), light: stored(cells), rest: Table::new() };
+        each_list!(list, T => out.extend(T::of(c).iter().map(|t| thing(t.is.key(), t.is.cells()))));
     }
     // The terminals of each number, and the parts that have it.
     let mut of: std::collections::BTreeMap<Number, (Vec<&Cells>, usize)> = std::collections::BTreeMap::new();

@@ -1,23 +1,32 @@
 # Libraries
 
-The symbols the program comes with, one text file each. [`ecad-iso`](../crates/ecad-iso/README.md) makes one library file of them while the program is
-built, and the program reads its symbols from that, so nothing here is looked for on the computer it runs on.
+What the program comes with, as text: `iso`, the symbols, terminal types, supplies, potentials and values of ISO, and `base`, which it stands on, the lists and the values that
+every standard shares. [`ecad-iso`](../crates/ecad-iso/README.md) makes a library file of each while the program is built, and the program reads from those, so nothing here is
+looked for on the computer it runs on.
 
 A folder like `library/iso` is a library's **source folder**: text that people write, read and keep in git. Any other library is written the same
 way, and [commands](../docs/agents/libraries.md) check it, make one file of it (`.ecadlib`) and write such a file out as a folder again.
 
 ```text
 library.toml                    who the library is; the only file that must be there
-defaults.toml                   default values, as the program's own are written
+defaults.toml                   default values, and fields of styles
 symbols/<group>/<key>.toml      one symbol, named after its key
-terminal_types.csv              one row for each type
+terminal_types.csv              one row for each type of terminal
+connector_families.csv          one row for each family of connectors
+supplies.csv, potentials.csv    the supplies offered; the potentials of a new project, and the names that are known
+conductor_colours.csv           the colours of wires, their codes and what they are drawn in
+core_schemes.csv                how the cores of a cable are coloured
+wire_sizes.csv                  the wire sizes offered
+channel_points.csv              the points of a PLC channel, for each way it is wired
+papers.csv                      the papers to print on, and the sheets they are
+reports/<key>.toml              one ready-made report, named after its key
 parts/*.csv                     one row for each part
 part_terminals/*.csv            one row for each terminal of a part
 images/                         pictures and data sheets: PNG, JPEG or PDF
 README.md, LICENSE              for people; they are not read
 ```
 
-`library/iso` has the header and the symbols so far. [The library file](../docs/design/library-file.md) says what else will stand in one.
+[The library file](../docs/design/library-file.md) says what else will stand in one.
 
 ## The header
 
@@ -89,7 +98,18 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | --- | --- |
 | `parts/*.csv` | `manufacturer`, `manufacturer_part_no` (the one a row must have), `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`, `unit`, `pack_size`, `stock_length`, `on_bom`, `wire_sizes`, `contacts`, `device_type`, `symbol`, `width`, `height`, `depth`, `behind`, `pitch`, `heat_loss`, `current_drawn`, `inrush`, `boost`, `note`, and the ratings of its device type |
 | `part_terminals/*.csv` | `manufacturer`, `manufacturer_part_no`, `terminal` (what is printed at it), `point` (of the symbol), `channel`, `note` |
-| `terminal_types.csv` | `key`, `name`, `symbol`, `levels` (`"1,2"`), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `replaces`, `was` |
+| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `replaces`, `was` |
+| `connector_families.csv` | `key`, `name`, `group` (its heading in the list), `pins` (the usual numbers of them), `pin_names` (for each number whose pins are not just numbered), `earth` (`yes`: the last pin is PE), `socket` and `plug` (what each half is called, with `{n}` for the pins; the name and the usual words when left out), `picture` (`plain`, `m12`, `dsub`), `one_piece` (the symbol of one with no halves; it has no `pins` then), `also` (other words it is typed by), `order`, `replaces` |
+| `supplies.csv` | `key`, `phases` (`3` or `1`), `line_to_line (V AC)`, `line_to_neutral (V AC)`, `frequency (Hz)`, or `direct (V DC)` alone; `incoming` and `simulation` (its place among those a project is fed with, and among those a circuit is tried with), `source`, `replaces` |
+| `potentials.csv` | `name`, `kind` (blank for a voltage, whose name says it), and for one that a new project has: `prefix` and `numbered` (its wire numbers), `wire_type`, `colours`, `smallest_size`, `line_colour`, `line_weight (mm)`, `order`; `replaces` |
+| `conductor_colours.csv` | `key`, `name`, `code` (two letters, which a project stores), `code3`, `swatch`, `on_paper` and `on_dark` (what it is drawn in: `#RRGGBB`, or `ink`), `replaces`. The keys are the 14 colours of IEC 60757 |
+| `core_schemes.csv` | `key`, `with_earth` and `without_earth` (the colours of a cable, a list for each number of cores), and for other numbers `sequence` or `core`, with `earth` for the last, `then` (the scheme that says the rest), `replaces`. The keys are the schemes the program knows |
+| `wire_sizes.csv` | `size` (`2.5`, `14 AWG`), `order`, `replaces` |
+| `channel_points.csv` | `key` (`di`, `dq`, `ai`, `ao`, `rtd`, `thermocouple`, `iol`), `points` (as its cell draws them, in order), `replaces` |
+| `papers.csv` | `name` (`A3`; the sheet on its short side is `A3 portrait`), `long (mm)` and `short (mm)`, `columns` and `rows` of the grid on its long side, `series` (`iso_a`: a sheet of no paper's size prints on the smallest of these that holds it; `us`), `also` (another name it is known by), `print_name` (what a printer calls it, by PWG 5101.1), `order`, `replaces` |
+
+A cell with more than one value has commas between them, and `;` between two lists: `"BN,BU;BN,BK,GY"`. The rows of a list stand in their `order`, the others
+by their keys.
 
 `device_type` is a group, or a group and a kind of it: `motor`, `motor.dc`, `protection.mcb`, `power_supply.psu`, `switching.coil`,
 `switching.manual`. A rating that holds more than one value is written as a drawing shows it: `voltages` of a supply (`230 V AC / 24 V DC`),
@@ -97,6 +117,32 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 
 `symbol` names one symbol, or several in order with commas between them, and the first that is there is taken. Each is a key of this library or of one it stands on (`coil`), of the standard a project is drawn in (`standard:coil`), or of a library in
 `[uses]` (`connectors:m12_plug`).
+
+## One report
+
+A file of `reports/`. What is not in this table stops the build, with the file and the line.
+
+| Word | What it says |
+| --- | --- |
+| `format` | How the file is written: `1` |
+| `key` | Its short name; the file has the same name. The program offers 12, as a project stores a number for each (`KEYS`, `ecad-model/src/objects/shipped_reports.rs`) |
+| `name`, `order` | What it is called, and its place in the list |
+| `in_release` | `true`: a release writes it until its tick is taken off |
+| `lists` | What a row is: `wires`, `cable_types`, `wire_types`, `fuses`, `cables`, `parts`, `connector_pins`, `devices`, `terminals`, `plc_channels` |
+| `place` | `"between_cabinets"`, for wires: those from one cabinet to another. Left out for the whole project |
+| `form` | `"ruled"`: boxed by column rules. Left out for a plain list |
+| `columns`, `sort` | The columns in order, and those it is sorted by, by their stored words |
+| `group` | The column whose values are headings |
+
+## Changing a value or a row of a list
+
+1. Change it in `defaults.toml`, or in its row. What only a standard can say stands in `iso`, everything else in `base`, and no value in both. A new value
+   needs its entry in the program first, which says what it may be.
+2. Build the program. A row that can't be what it says stops the build, with the file and the row: a colour that is not known, a family with no pins, a supply of
+   0 V, a terminal type whose levels do not fit. A value out of its range, one it does not know and one that is missing stop a test, with the line.
+3. Run `cargo test -p ecad-drawing-style built_in`. The test that holds every value names yours. Put the new line it gives in
+   `crates/ecad-drawing-style/tests/all/built_in.txt`. For a row of a list but the terminal types run `cargo test -p ecad-electrical built_in`, and put it in
+   `crates/ecad-electrical/tests/all/built_in.txt`; the papers, the line types and the reports stand in `built_in_pages.txt` beside it.
 
 ## Changing a symbol
 
