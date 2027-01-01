@@ -7,7 +7,8 @@ use ecad_app::library::smart::Role;
 use ecad_app::library::{details, works};
 use ecad_model::objects::behaviour::{FunctionKind, Spring, Springs};
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::{Primitive, Pt};
+use ecad_model::objects::panel::{CutOutShape, Mounting};
+use ecad_model::{DeviceEdge, Primitive, Pt};
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::symbol_builder::{H, click_at, fill, press_save, shell};
@@ -205,12 +206,11 @@ fn a_fuse_bank_is_drawn_once_and_repeats() {
 }
 
 #[test]
-fn the_panel_side_has_every_terminal_and_says_that_it_is_not_kept() {
+fn the_panel_side_has_every_terminal_and_is_saved_with_the_symbol() {
     let mut h = new_symbol();
     press(&mut h, sides::ADD_CONTACTS);
     press(&mut h, sides::MORE);
     side(&mut h, Side::Panel);
-    assert!(h.query_by_id(sides::NOT_KEPT).is_some());
     for i in 0..4 {
         assert!(h.query_by_id(&format!("library.panel.terminal.{i}")).is_some(), "terminal {i}");
     }
@@ -218,8 +218,36 @@ fn the_panel_side_has_every_terminal_and_says_that_it_is_not_kept() {
     let front = h.get_by_id("library.panel.front").rect();
     click_at(&mut h, front.center());
     h.run_steps(3);
-    assert_eq!(draft(&mut h).shape.panel.placed.keys().collect::<Vec<_>>(), ["c2-2"]);
+    assert_eq!(draft(&mut h).shape.stands.seats.len(), 4, "the others keep where they were shown");
+    shot(&mut h, "smart-4-panel-blank");
+    let d = draft(&mut h);
+    let points = d.made().points;
+    (d.shape.stands.mounting, d.shape.stands.width) = (Some(Mounting::Door), Some(28.0));
+    d.shape.stands.put_last(&points, 3, DeviceEdge::Right);
+    name_it(&mut h, "Lit button", "lit", "S");
+    h.run_steps(3);
+    assert!(h.get_by_id(details::SAVE).accesskit_node().is_disabled(), "a width with no height is no size");
+    let stands = &mut draft(&mut h).shape.stands;
+    (stands.height, stands.depth, stands.behind) = (Some(35.0), Some(12.0), Some(48.0));
+    stands.hole = CutOutShape::read("22.5");
+    side(&mut h, Side::Panel);
     shot(&mut h, "smart-4-panel");
+    press_save(&mut h);
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let v = ecad_electrical::symbols::project::project_by_key(&d, "lit").expect("in the project");
+    let stored = (*d.definitions()[&v.id].panel).clone();
+    assert_eq!(stored.size.map(|s| s.typed()).as_deref(), Some("28x35x12"));
+    assert_eq!((stored.mounting, stored.cut_out, stored.seats.len()), (Some(Mounting::Door), CutOutShape::read("22.5"), 4));
+    let (id, name) = (v.id, v.def.name.clone());
+    h.state_mut().edit_symbol(id, None).unwrap();
+    h.run_steps(3);
+    assert_eq!(draft(&mut h).shape.stands.stored(&points), stored, "{name} opens as it was saved");
+    side(&mut h, Side::Symbol);
+    h.get_by_id(details::DRAWN_FOR).scroll_to_me();
+    draft(&mut h).drawn_for = ecad_model::DrawnFor::SingleLine;
+    h.run_steps(3);
+    shot(&mut h, "smart-5-drawn-for");
 }
 
 /// A placed switch is changed in Properties: which contacts stand here, and where one is closed. A bank draws one more.

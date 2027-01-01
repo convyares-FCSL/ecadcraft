@@ -511,7 +511,7 @@ fn across(kind: &PanelItemKind) -> Option<ExchangeAcross> {
 }
 
 fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: DeviceId, d: &Device) -> ExchangeDevice {
-    let sheet = &*d.datasheet;
+    let sheet = doc.sheet_of(id).unwrap_or(std::borrow::Cow::Borrowed(&*d.datasheet));
     let placed = crate::panel::footprint_of(doc, id);
     // One not in panel yet goes through what it is made to be mounted in.
     let through = placed.as_ref().map_or(matches!(sheet.mounting, Some(Mounting::Door | Mounting::Wall)), |f| {
@@ -589,7 +589,7 @@ pub fn export(doc: &Document, project: ProjectId, e: EnclosureId) -> Result<Pane
     let enclosure = id_text("enc", &e.hex());
     let mut ids: Vec<(DeviceId, Option<String>)> = crate::panel::devices_of(doc, e)
         .into_iter()
-        .filter(|id| doc.devices().get(id).is_some_and(|d| d.datasheet.mounting != Some(Mounting::Elsewhere)))
+        .filter(|id| doc.sheet_of(*id).is_some_and(|s| s.mounting != Some(Mounting::Elsewhere)))
         .map(|id| (id, crate::devices::tags::tag_shown_of(doc, id)))
         .collect();
     if ids.len() > MAX_DEVICES {

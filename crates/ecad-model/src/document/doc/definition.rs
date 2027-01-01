@@ -10,6 +10,7 @@ use crate::naming::text::Text;
 use super::{device::*, drawing::*, settings::*};
 use crate::objects::behaviour::{Behaviour, Graphic, SymbolStates};
 use crate::objects::devices::DeviceType;
+use crate::objects::panel_side::{DrawnFor, PanelSide};
 use crate::objects::role::PartRole;
 
 /// The device text a symbol slot places: one of the device's own
@@ -423,6 +424,12 @@ pub struct Definition {
     /// ([`Definition::draw_itself`]), and only this is stored. Left out of the file for a symbol that is as it is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Box<crate::objects::smart::Smart>>,
+    /// How the device it draws stands on a panel. Left out of the file while it says nothing.
+    #[serde(default, skip_serializing_if = "is_unsaid")]
+    pub panel: Box<PanelSide>,
+    /// Which drawing it is made for. Left out of the file for a schematic.
+    #[serde(default, skip_serializing_if = "DrawnFor::is_schematic")]
+    pub drawn_for: DrawnFor,
 }
 
 impl PartialEq for Definition {
@@ -441,6 +448,8 @@ impl PartialEq for Definition {
             behaviour,
             states,
             smart,
+            panel,
+            drawn_for,
         } = self;
         // What comes of it is never compared, only what it comes of.
         let is_drawn_alike = smart.is_some() || (*graphics == other.graphics && *connection_points == other.connection_points);
@@ -456,6 +465,8 @@ impl PartialEq for Definition {
             && *part_role == other.part_role
             && *behaviour == other.behaviour
             && *states == other.states
+            && *panel == other.panel
+            && *drawn_for == other.drawn_for
     }
 }
 
@@ -465,6 +476,10 @@ fn says_nothing(b: &Behaviour) -> bool {
 
 fn has_none(s: &SymbolStates) -> bool {
     s.is_empty()
+}
+
+fn is_unsaid(p: &PanelSide) -> bool {
+    p.is_empty()
 }
 
 impl Definition {
@@ -491,6 +506,8 @@ impl Definition {
             behaviour: Box::default(),
             states: Box::default(),
             smart: None,
+            panel: Box::default(),
+            drawn_for: DrawnFor::default(),
         }
     }
 

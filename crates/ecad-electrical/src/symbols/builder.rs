@@ -125,6 +125,8 @@ pub struct ContentFields {
     pub states: Option<States>,
     pub behaviour: Option<Record>,
     pub smart: Option<Record>,
+    pub panel: Option<Record>,
+    pub drawn_for: Option<ecad_model::DrawnFor>,
 }
 
 impl ContentFields {
@@ -188,7 +190,16 @@ impl ContentFields {
             defaults: self.defaults.unwrap_or_default(),
             bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()),
         })?;
-        smart::drawn(Content { states: states.map(Into::into), behaviour: smart::behaviour(self.behaviour)?, ..content }, given)
+        smart::drawn(
+            Content {
+                states: states.map(Into::into),
+                behaviour: smart::behaviour(self.behaviour)?,
+                panel: super::panel_side::read(self.panel)?,
+                drawn_for: self.drawn_for,
+                ..content
+            },
+            given,
+        )
     }
 }
 
@@ -235,6 +246,14 @@ pub struct NewParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
+    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<Record>,
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -290,6 +309,14 @@ pub struct ImpactParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
+    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<Record>,
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_for: Option<ecad_model::DrawnFor>,
     /// Also the copies of an edited built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtins: Option<bool>,
@@ -341,6 +368,14 @@ pub struct EditParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
+    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<Record>,
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -505,6 +540,8 @@ impl Generic for Symbolnew {
             states: p.states,
             behaviour: p.behaviour,
             smart: p.smart,
+            panel: p.panel,
+            drawn_for: p.drawn_for,
         };
         let content = fields.content()?;
         let plan = rules::plan_new(cx.doc, cx.ids, &content, p.from)?;
@@ -530,6 +567,8 @@ impl Generic for Symbolimpact {
             states: p.states,
             behaviour: p.behaviour,
             smart: p.smart,
+            panel: p.panel,
+            drawn_for: p.drawn_for,
         };
         let content = fields.content()?;
         let builtins = p.builtins.unwrap_or(false);
@@ -568,6 +607,8 @@ impl Generic for Symboledit {
             states: p.states,
             behaviour: p.behaviour,
             smart: p.smart,
+            panel: p.panel,
+            drawn_for: p.drawn_for,
         };
         let content = fields.content()?;
         let update = Update::or_all(p.update.map(|u| u.0));

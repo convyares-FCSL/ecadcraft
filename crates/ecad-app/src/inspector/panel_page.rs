@@ -176,7 +176,7 @@ fn read(p: &ecad_engine::Project, page: PageId, at: u64, selection: &[Handle]) -
     let several = if items.len() > 1 { Some(crate::inspector::shapes::Picked::on_panel(doc, page, &items)?) } else { None };
     let views = if items.is_empty() { crate::panels::views::Views::of(doc, page, eid, &enclosure, &view) } else { None };
     let shaped = || {
-        let has = |f: &panel::Footprint| doc.devices().get(&f.device).is_some_and(|d| d.datasheet.size.is_some() && d.datasheet.shape.is_some());
+        let has = |f: &panel::Footprint| doc.sheet_of(f.device).is_some_and(|s| s.size.is_some() && s.shape.is_some());
         panel::footprints(doc, eid).iter().any(has)
     };
     Some(PanelView {

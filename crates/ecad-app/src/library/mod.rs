@@ -479,6 +479,15 @@ impl App {
     }
 }
 
+/// What a drawing a symbol is made for is called.
+pub(crate) fn drawing_words(of: ecad_model::DrawnFor) -> &'static str {
+    match of {
+        ecad_model::DrawnFor::Schematic => tr!("terminal_strips.detail.schematic"),
+        ecad_model::DrawnFor::SingleLine => tr!("page_types.single_line"),
+        ecad_model::DrawnFor::Panel => tr!("wires.rating.panel"),
+    }
+}
+
 /// A `symbolimpact` reply read as its type; a refusal, or a reply that does not read, in words.
 fn impact(r: Result<Value, AppError>) -> Result<ImpactReply, AppError> {
     ecad_engine::commands::reply_of::<Symbolimpact>(r?).map_err(AppError::from)

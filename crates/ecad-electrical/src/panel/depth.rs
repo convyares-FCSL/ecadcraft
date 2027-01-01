@@ -231,13 +231,13 @@ fn busbar(doc: &Document, id: PanelItemId, it: &ecad_model::PanelItem) -> Option
         face: it.face,
         area: crate::panel::busbar_span(doc, it)?.bar,
         from: rail_front(doc, *rail)?,
-        depth: doc.devices().get(device)?.datasheet.size.and_then(|s| s.depth).map(|d| d.0),
+        depth: doc.sheet_of(*device)?.size.and_then(|s| s.depth).map(|d| d.0),
         behind: Some(0.0),
     })
 }
 
 fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
-    let Some(sheet) = doc.devices().get(&f.device).map(|d| &d.datasheet) else { return Vec::new() };
+    let Some(sheet) = doc.sheet_of(f.device) else { return Vec::new() };
     let rail = f.place.rail.and_then(|r| rail_front(doc, r));
     let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
     let whole = Solid {

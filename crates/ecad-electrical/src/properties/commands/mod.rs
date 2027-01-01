@@ -1208,7 +1208,7 @@ fn point_owner(op: &Op) -> Option<DeviceId> {
 fn terminals_answer(doc: &Document, c: DeviceId, key: &str, typed: Option<&str>, changed: bool) -> SetpropReply {
     use crate::panel::terminals;
     let edge = terminals::EDGES.iter().position(|(_, k)| *k == key);
-    let line = edge.and_then(|n| terminals::lines(doc, c).into_iter().nth(n)).filter(|l| !l.auto);
+    let line = edge.and_then(|n| terminals::lines(doc, c).into_iter().nth(n)).filter(|l| l.from == terminals::From::Typed);
     let message = typed.and_then(|t| terminals::left_out(doc, &[c], t)).map(|s| s.english());
     SetpropReply::Value(ValueChanged { changed, value: line.map(|l| l.typed()), device: changed.then_some(c), message })
 }

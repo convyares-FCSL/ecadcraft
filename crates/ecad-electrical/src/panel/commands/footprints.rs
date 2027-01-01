@@ -165,7 +165,7 @@ fn on_centre_line(it: &PanelItem, at: FacePt) -> FacePt {
 }
 
 fn mounts_on_rail(doc: &Document, d: DeviceId) -> bool {
-    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Rail))
+    doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Rail))
 }
 
 /// The rail `place` is on after it moved to `at` on `face`: the same rail while its centre is still on it, else
@@ -294,7 +294,7 @@ impl Generic for PlaceFootprintCmd {
         if crate::panel::busbar_place(doc, d).is_some() {
             return Err(CmdError::refused(format!("{} already lies across devices on the panel; take it off there first.", tag(doc, d))));
         }
-        if doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere)) {
+        if doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Elsewhere)) {
             return Err(CmdError::refused(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d))));
         }
         let page = match p.page {

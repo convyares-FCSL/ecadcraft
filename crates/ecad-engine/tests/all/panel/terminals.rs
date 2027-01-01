@@ -2,7 +2,7 @@
 //! rail's own page draws of them.
 
 use ecad_canvas::doc::EntityKind;
-use ecad_electrical::panel::terminals::{EDGES, Line, lines};
+use ecad_electrical::panel::terminals::{EDGES, From, Line, lines};
 use ecad_electrical::properties::Row;
 use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
 use ecad_engine::styles::draw::DrawStyles;
@@ -89,7 +89,7 @@ fn a_line_is_typed_for_an_edge_and_emptied_for_auto() {
     let mut t = panel();
     let d = breaker(&mut t, (100.0, 200.0));
     let auto = lines(&t.h.doc(), d);
-    assert!(auto.iter().all(|l| l.auto && l.not_placed.is_empty()));
+    assert!(auto.iter().all(|l| l.from == From::Auto && l.not_placed.is_empty()));
     let (top, bottom) = (auto[0].typed(), auto[1].typed());
     assert_eq!((auto[0].places(), auto[1].places()), (3, 3), "{top} / {bottom}");
     let shown = row(&mut t, &[d], "terminals_top").unwrap();
@@ -153,7 +153,7 @@ fn several_devices_take_one_line() {
         assert_eq!(line(&mut t, d, "terminals_top").typed(), typed);
     }
     t.h.run("undo", json!({})).unwrap();
-    assert!(both.iter().all(|d| lines(&t.h.doc(), *d)[0].auto), "one step");
+    assert!(both.iter().all(|d| lines(&t.h.doc(), *d)[0].from == From::Auto), "one step");
     set(&mut t, both[0], "terminals_top", json!(typed)).unwrap();
     assert!(row(&mut t, &both, "terminals_top").unwrap().varies);
 }

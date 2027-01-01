@@ -109,7 +109,7 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
     }
     // The project's own symbols, before the built-ins.
     if let Some(doc) = doc {
-        for v in symbols::project::project_symbols(doc) {
+        for v in symbols::project::project_symbols(doc).into_iter().filter(|v| v.def.drawn_for.is_schematic()) {
             let Some(key) = v.key().filter(|_| symbols::project::search_finds(v.def, &q)) else { continue };
             out.push(Row {
                 text: tr!(
@@ -123,7 +123,7 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
         }
     }
     let held: BTreeSet<DefinitionId> = doc.map(|d| symbols::project::project_symbols(d).iter().map(|v| v.lineage).collect()).unwrap_or_default();
-    for s in shelf.find(&q).iter().filter(|s| !held.contains(&s.id)) {
+    for s in shelf.find(&q).iter().filter(|s| !held.contains(&s.id) && s.definition.drawn_for.is_schematic()) {
         let text = format!("{:<6} {:<26} {}  {}", clip(&s.about.key, 12), clip(&s.about.name, 26), s.from, tr!("libraries.a_symbol"));
         out.push(Row { text, pick: Pick::Project(s.place_key()) });
     }

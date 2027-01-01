@@ -34,6 +34,7 @@ pub mod lock;
 pub mod locked;
 pub mod offers;
 pub mod out_of_date;
+pub mod panel_side;
 pub mod poles;
 pub mod project;
 pub mod proposals;

@@ -6,6 +6,8 @@
 //!   is in quotation marks: `"-"`.
 //! - An edge none of whose points has a seat ([`ecad_model::Seat`]) is Auto: the points of the device's symbols that are above their
 //!   symbol's middle are along the top and those below it along the bottom, each symbol's from the left. Nothing is stored.
+//! - Where the symbols of the device say where their terminals are ([`ecad_model::PanelSide`]), an edge nobody typed is as they say. A point they
+//!   give no place follows the others of the edge that Auto would put it on. A line typed on the device replaces what they say of that edge.
 //! - Once a line is typed, a point with no seat that Auto would put on that edge is not placed: it is on no edge. One that Auto has no
 //!   edge for is then named with the first typed line.
 //! - Two points on one place, as two people's edits may leave them, stand on the next free places.
@@ -34,11 +36,22 @@ pub fn edge_of(key: &str) -> Option<DeviceEdge> {
     EDGES.iter().find(|(_, k)| *k == key).map(|(e, _)| *e)
 }
 
+/// Who says what stands along an edge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum From {
+    /// A person, on the device.
+    #[default]
+    Typed,
+    /// The symbols of the device.
+    Symbol,
+    /// Nobody: it is worked out.
+    Auto,
+}
+
 /// The terminals along one edge.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Line {
-    /// Nobody typed it.
-    pub auto: bool,
+    pub from: From,
     /// The labels by row, inwards from the edge, and by place in it, each counted from 0.
     pub rows: BTreeMap<u8, BTreeMap<u16, String>>,
     /// The points on no edge that belong here by their symbols.
@@ -148,6 +161,21 @@ fn by_symbols(doc: &Document, d: DeviceId) -> [Vec<(ConnectionPointId, String)>;
     [top, bottom]
 }
 
+/// The places that the symbols of device `d` give its points, each point's by the first symbol that gives it one.
+fn by_panel_sides(doc: &Document, d: DeviceId) -> BTreeMap<ConnectionPointId, Seat> {
+    let mut out = BTreeMap::new();
+    for (_, rep) in doc.representations_of(ecad_model::Subject::Device(d)).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
+        let Some(def) = doc.rep_definition(rep).filter(|def| !def.panel.seats.is_empty()) else { continue };
+        for (t, at) in doc.points_of_symbol(rep) {
+            let point = def.connection_points.iter().find(|p| p.at == at);
+            if let Some(seat) = point.and_then(|p| def.panel.seats.get(&p.key)) {
+                out.entry(t).or_insert(*seat);
+            }
+        }
+    }
+    out
+}
+
 /// Two points no further apart than this up and down are level, page units.
 const LEVEL: f64 = 1e-6;
 
@@ -166,25 +194,36 @@ pub fn lines(doc: &Document, d: DeviceId) -> [Line; 4] {
             None => waiting.push((t, label)),
         }
     }
+    let said = by_panel_sides(doc, d);
     let [top, bottom] = by_symbols(doc, d);
     let mut nowhere = waiting.clone();
-    nowhere.retain(|(t, _)| !top.iter().chain(&bottom).any(|(x, _)| x == t));
+    nowhere.retain(|(t, _)| !said.contains_key(t) && !top.iter().chain(&bottom).any(|(x, _)| x == t));
     EDGES.map(|(edge, _)| {
         let own = match edge {
             DeviceEdge::Top => top.as_slice(),
             DeviceEdge::Bottom => bottom.as_slice(),
             DeviceEdge::Left | DeviceEdge::Right => &[],
         };
-        let own = own.iter().filter(|(t, _)| waiting.iter().any(|(x, _)| x == t)).map(|(_, l)| l.clone());
+        let mut theirs: Vec<(Seat, String)> =
+            waiting.iter().filter_map(|(t, l)| Some((*said.get(t).filter(|s| s.edge() == edge)?, l.clone()))).collect();
+        theirs.sort();
+        let own = own.iter().filter(|(t, _)| !said.contains_key(t) && waiting.iter().any(|(x, _)| x == t)).map(|(_, l)| l.clone());
         // A label two points have is printed once.
         let mut seen = BTreeSet::new();
         let own = own.filter(|l| seen.insert(l.clone()));
-        let mut line = Line { auto: !seated.contains_key(&edge), ..Line::default() };
-        if line.auto {
-            (0..).zip(own).for_each(|(n, l)| line.put(0, n, &l));
+        let from = match () {
+            () if seated.contains_key(&edge) => From::Typed,
+            () if !theirs.is_empty() => From::Symbol,
+            () => From::Auto,
+        };
+        let mut line = Line { from, ..Line::default() };
+        if from != From::Typed {
+            theirs.iter().for_each(|(s, l)| line.put(s.row() - 1, s.place() - 1, l));
+            let end = line.rows.get(&0).and_then(|r| r.last_key_value()).map_or(0, |(n, _)| n + 1);
+            (end..).zip(own).for_each(|(n, l)| line.put(0, n, &l));
             return line;
         }
-        line.not_placed = own.collect();
+        line.not_placed = theirs.into_iter().map(|(_, l)| l).chain(own).collect();
         line.not_placed.extend(std::mem::take(&mut nowhere).into_iter().map(|(_, l)| l));
         let mut here = seated.remove(&edge).unwrap_or_default();
         here.sort();

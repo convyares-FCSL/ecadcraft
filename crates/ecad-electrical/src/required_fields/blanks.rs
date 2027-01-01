@@ -87,7 +87,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     add(&mut c, FieldId::DeviceLocation, row.location.value.is_none());
     add(&mut c, FieldId::DeviceFunction, row.function.key.is_none());
     add(&mut c, FieldId::DeviceRating, d.has_no_rating());
-    add(&mut c, FieldId::DeviceDatasheet, d.datasheet.is_empty());
+    add(&mut c, FieldId::DeviceDatasheet, doc.sheet_of(row.component).is_none_or(|s| s.is_empty()));
     use FieldId as F;
     let part = [
         Some(F::PartMaker),

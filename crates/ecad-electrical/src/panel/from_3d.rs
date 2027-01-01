@@ -383,7 +383,7 @@ fn shape_to_take(
     doc: &Document, d: DeviceId, in_3d: DeviceSize, front: Mm, (face, is_on_rail): (Face, bool), own: Option<DeviceSize>,
 ) -> (DeviceSize, Option<Mm>) {
     let size = size_to_take(doc, d, in_3d, own);
-    let mounting = doc.devices().get(&d).and_then(|x| x.datasheet.mounting);
+    let mounting = doc.sheet_of(d).and_then(|x| x.mounting);
     let Some(whole) = size.depth.filter(|_| goes_through(mounting, face, is_on_rail)) else { return (size, None) };
     let before = front.0.max(LEAST_DEPTH).min(whole.0);
     let behind = ((whole.0 - before) * 1000.0).round() / 1000.0;
@@ -917,8 +917,8 @@ impl Comparison<'_> {
         if s.drawn == Drawn::TooHeavy {
             self.leave_out(tag, WhyLeftOut::TooHeavy);
         }
-        let sheet = self.doc.devices().get(&id).map(|d| &d.datasheet);
-        let (own, own_behind) = (sheet.and_then(|d| d.size), sheet.and_then(|d| d.behind));
+        let sheet = self.doc.sheet_of(id);
+        let (own, own_behind) = (sheet.as_ref().and_then(|d| d.size), sheet.as_ref().and_then(|d| d.behind));
         let (theirs, behind) = shape_to_take(self.doc, id, s.size.into(), s.front, on, own);
         let (was, was_behind) = last.map(|(l, on)| shape_to_take(self.doc, id, l.size, l.front, on, own)).unzip();
         let was_behind = was_behind.flatten();

@@ -217,7 +217,8 @@ fn project_symbols(doc: &Document) -> Vec<ProjectSymbol> {
         group: family_of(v.def),
         def: v.def.clone(),
     };
-    symbols::project::project_symbols(doc).into_iter().map(read).collect()
+    // One for another drawing is in Library alone: it can't go on a page.
+    symbols::project::project_symbols(doc).into_iter().filter(|v| v.def.drawn_for.is_schematic()).map(read).collect()
 }
 
 /// The identity a favourite is kept by.

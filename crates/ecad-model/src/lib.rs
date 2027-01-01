@@ -86,6 +86,7 @@ pub use crate::objects::library::{LayerCopy, LayerList, Libraries, Library, Libr
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::panel_looks::{ItemFill, ItemLook, PanelLooks};
+pub use crate::objects::panel_side::{DrawnFor, PanelSide};
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
 pub use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};

@@ -20,14 +20,14 @@
 //! | I4 | A primitive item's geometry is finite | item | touched items |
 //! | I5 | A symbol item's definition exists | item → definition | touched items; items placing a touched definition |
 //! | I6 | A symbol item's placement is valid | item | touched items |
-//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; what it does names its own points, and no two states of one function hold at once; it is not derived from its own origin | definition | touched definitions |
+//! | I7 | A definition's geometry is finite, its connection point keys are unique, and each bridge key is one of them or a placement key (`.s`, `.p`, a level key); its text slots are finite, for known device texts, one per text; its defaults use the known keys; what it does names its own points, and no two states of one function hold at once; its panel side is well formed and gives a place to its own points alone, one each; it is not derived from its own origin | definition | touched definitions |
 //! | I8 | A connection point's device exists | connection point → device | touched connection points; connection points of a touched device |
 //! | I9 | A device's definition exists | device → definition | touched devices; devices using a touched definition |
 //! | I10 | A representation's subject exists | representation → device, conductor or cable | touched representations; representations of a touched subject |
 //! | I11 | A representation's page exists | representation → page | touched representations; representations on a touched page |
 //! | I12 | A representation's items exist and lie on its page | representation → items | touched representations; representations listing a touched item |
 //! | I13 | An item is listed once, by at most one representation | representation ↔ representation, through an item | touched representations (all listings of each of their items are counted); representations listing a touched item |
-//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device, a continuation or (role `cable-mark`) a cable, a cable mark showing an embedded definition with no connection points; without connection points it shows that device's own definition (with them, any embedded definition); only a reference arrow and a cable's reference end have a description | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
+//! | I14 | A symbol representation holds exactly one symbol instance and depicts a device, a continuation or (role `cable-mark`) a cable, a cable mark showing an embedded definition with no connection points; without connection points it shows that device's own definition (with them, any embedded definition); only a reference arrow and a cable's reference end have a description; the symbol is made for a schematic | representation → item, representation → device → definition | touched representations; representations listing a touched item; representations of a touched device |
 //! | I15 | A drawn representation holds no symbol instance | representation → items | touched representations; representations listing a touched item |
 //! | I16 | Connection points belong to a device representation, name that device's connection points and are finite | representation → connection points → device | touched representations; representations placing a touched connection point; representations of a touched device |
 //! | I17 | Wire ends attach to existing connection points | conductor → connection point | touched conductors; conductors attached to a touched connection point |
@@ -1019,6 +1019,9 @@ impl Document {
                 let Some(inst) = instance else {
                     return bad(format!("symbol representation {id} must hold exactly one symbol instance"));
                 };
+                if self.definitions.get(&inst.definition).is_some_and(|d| !d.drawn_for.is_schematic()) {
+                    return bad(format!("symbol representation {id} shows a symbol that is not made for a schematic"));
+                }
                 if let Some(d) = self.definitions.get(&inst.definition)
                     && let Some(why) = r.draws.problem(d.smart.as_deref(), &d.behaviour.main)
                 {
@@ -1243,6 +1246,9 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
     let keys: Vec<PointKey> = d.connection_points.iter().map(|t| t.key.clone()).collect();
     if let Some(why) = d.behaviour.problem(&keys, &d.device_type).or_else(|| d.states.problem(&d.graphics, &d.behaviour)) {
         return bad(format!("definition {id} does not say well what it does: {why}"));
+    }
+    if let Some(why) = d.panel.problem(&keys) {
+        return bad(format!("definition {id} does not say well how it stands on a panel: {why}"));
     }
     Ok(())
 }

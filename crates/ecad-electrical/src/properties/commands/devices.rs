@@ -303,7 +303,7 @@ fn shape_value(doc: &Document, c: DeviceId, sheet: &Datasheet, key: &str, value:
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         return Err(CmdError::refused("A terminal strip is as wide as its positions, and has no shape."));
     }
-    let size = sheet.size.ok_or_else(|| CmdError::refused(SHAPE_NEEDS_SIZE))?;
+    let size = sheet.size.or_else(|| doc.sheet_of(c)?.size).ok_or_else(|| CmdError::refused(SHAPE_NEEDS_SIZE))?;
     let as_blocks = |of: Option<&DeviceShape>| {
         let of = of.filter(|s| !matches!(s, DeviceShape::Round));
         let block = |s: crate::panel::shape::Step| ShapeBlock {

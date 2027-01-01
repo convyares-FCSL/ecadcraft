@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::objects::panel::{CutOutShape, Mounting};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
@@ -20,7 +21,7 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2}
 use super::builder::{Builder, OUTLINE_MM, PAPER_MARGIN, RING_PX};
 use super::details::section;
 use super::draft::{Draft, Shape, fmt_mm};
-use super::panel_side::{Leaves, MOST_MM, Mount, Terminal};
+use super::panel_side::{self, MOST_MM};
 use super::smart::{self, Allowed, Direction, Numbers, Repeat, Role, WorkedBy, role_at, set_role_at};
 use super::works::{self, Is, NAME_CHARS, Ready};
 use crate::sketch::{Place, paint_shape};
@@ -38,7 +39,9 @@ pub const SPACING: &str = "shell.toggles.spacing";
 pub const ADD_POSITION: &str = "library.works.position.add";
 pub const TAKE_POSITION: &str = "library.works.position.take";
 pub const POSITIONS: &str = "simulation.field.positions";
-pub const NOT_KEPT: &str = "library.panel.not_kept";
+pub const BEHIND: &str = "library.panel.behind";
+pub const HOLE: &str = "library.panel.hole";
+pub const AS_DRAWN: &str = "library.panel.as_drawn";
 
 /// How high the cards with what comes of a repeat are, and their row.
 const RESULT_H: f32 = 132.0;
@@ -57,6 +60,8 @@ const FAINT: f32 = 0.3;
 /// How strong the ground of a contact under the pointer is, and that of a front.
 const UNDER_POINTER: f32 = 0.1;
 const FRONT: f32 = 0.35;
+/// How strong a line of the measuring grid is beside its heavier ones.
+const LIGHT: f32 = 0.45;
 /// How big a terminal is on the panel side, millimetres.
 const TERMINAL_MM: f64 = 2.2;
 
@@ -756,102 +761,167 @@ fn positions(ui: &mut egui::Ui, b: &mut Builder) {
     });
 }
 
-fn mount_words(mount: Mount) -> &'static str {
-    match mount {
-        Mount::Rail => tr!("library.panel.on_rail"),
-        Mount::Plate => tr!("library.panel.on_plate"),
-        Mount::Door => tr!("library.panel.in_door"),
+/// The ways to be mounted, in the order they are picked from; nobody has said it is the first.
+fn mounts() -> [(Option<Mounting>, &'static str); 6] {
+    [
+        (None, tr!("cables.editor.earth_not_said")),
+        (Some(Mounting::Rail), tr!("library.panel.on_rail")),
+        (Some(Mounting::Plate), tr!("library.panel.on_plate")),
+        (Some(Mounting::Door), tr!("library.panel.in_door")),
+        (Some(Mounting::Wall), tr!("library.panel.in_wall")),
+        (Some(Mounting::Elsewhere), tr!("library.panel.elsewhere")),
+    ]
+}
+
+/// The grid at the front's own scale, over the whole paper, so that a size can be counted. It starts at the front's lower left corner.
+/// What one square is, in mm.
+fn measure(p: &egui::Painter, paper: Rect, front: Rect, scale: f32, sheet: &Sheet) -> f64 {
+    let (square, heavy) = panel_side::squares(scale);
+    let (step, every) = (square as f32 * scale, (heavy / square).round() as i32);
+    let from = front.left_bottom();
+    let ink = |i: i32| Stroke::new(line::HAIRLINE_PX, c32(sheet.grid).gamma_multiply(if i % every == 0 { 1.0 } else { LIGHT }));
+    for i in ((paper.left() - from.x) / step).ceil() as i32..=((paper.right() - from.x) / step).floor() as i32 {
+        p.vline(from.x + i as f32 * step, paper.y_range(), ink(i));
     }
+    for i in ((paper.top() - from.y) / step).ceil() as i32..=((paper.bottom() - from.y) / step).floor() as i32 {
+        p.hline(paper.x_range(), from.y + i as f32 * step, ink(i));
+    }
+    square
 }
 
 /// The front at its real proportions, with its terminals where they are. A click puts the one that is picked there.
 fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
-    let s = ecad_widgets::SHELL;
-    let top = rect.top() + PAPER_MARGIN;
-    let banner = Rect::from_min_size(pos2(rect.left() + space::L, top), vec2(rect.width() - 2.0 * space::L, size::CONTROL + space::S));
-    let p = ui.painter_at(rect);
-    p.rect_filled(banner, 6.0, c32(s.panel));
-    p.rect_stroke(banner, 6.0, Stroke::new(line::HAIRLINE_PX, c32(s.warning)), egui::StrokeKind::Inside);
-    let r =
-        ui.scope_builder(egui::UiBuilder::new().max_rect(banner.shrink(space::S)), |ui| prim::note(ui, tr!("library.panel.not_kept"), Tone::Warning));
-    prim::author_id(&r.inner, NOT_KEPT);
-    let paper = Rect::from_min_max(pos2(banner.left(), banner.bottom() + space::M), rect.max - vec2(space::L, space::L));
-    p.rect_filled(paper, 4.0, c32(sheet.sheet));
+    let paper = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + PAPER_MARGIN), rect.max - vec2(space::L, space::L));
+    ui.painter_at(rect).rect_filled(paper, 4.0, c32(sheet.sheet));
     let p = ui.painter_at(paper);
     let points = b.draft.made().points;
-    let side = b.draft.shape.panel.clone();
+    let side = b.draft.shape.stands.clone();
+    let [width, height] = side.front();
     let room = paper.shrink(2.0 * space::XXL);
-    let scale = (room.width() / side.width as f32).min(room.height() / side.height as f32).min(14.0);
+    let scale = (room.width() / width as f32).min(room.height() / height as f32).min(14.0);
     let place = Place { origin: paper.center(), scale };
-    let corner = |x: f64, y: f64| place.to_screen(Pt::new(x, y));
-    let front = Rect::from_two_pos(corner(-side.width / 2.0, -side.height / 2.0), corner(side.width / 2.0, side.height / 2.0));
+    let front = Rect::from_center_size(paper.center(), vec2(width as f32, height as f32) * scale);
     p.rect_filled(front, 2.0, c32(sheet.grid).gamma_multiply(FRONT));
+    let square = measure(&p, paper, front, scale, sheet);
     p.rect_stroke(front, 2.0, Stroke::new(line::EMPHASIS_PX, c32(sheet.ink)), egui::StrokeKind::Middle);
-    if side.mount == Mount::Door {
-        p.circle_stroke(paper.center(), side.hole as f32 * scale / 2.0, Stroke::new(line::HAIRLINE_PX, c32(sheet.ink_2)));
+    let words = tr!("library.panel.grid", mm = fmt_mm(square));
+    p.text(paper.right_top() + vec2(-space::M, space::M), Align2::RIGHT_TOP, words, font(ui_type::BODY.size), c32(sheet.ink_2));
+    if let Some(hole) = side.hole.filter(|_| side.goes_through()) {
+        let stroke = Stroke::new(line::HAIRLINE_PX, c32(sheet.ink_2));
+        let size = hole.extent();
+        match hole {
+            CutOutShape::Round { diameter } => _ = p.circle_stroke(paper.center(), diameter.0 as f32 * scale / 2.0, stroke),
+            CutOutShape::Rect { .. } => {
+                let r = Rect::from_center_size(paper.center(), vec2(size.width.0 as f32, size.height.0 as f32) * scale);
+                p.rect_stroke(r, 0.0, stroke, egui::StrokeKind::Middle);
+            }
+        }
     }
-    let size_words = format!("{} \u{00d7} {} mm", fmt_mm(side.width), fmt_mm(side.height));
-    p.text(front.center_bottom() + vec2(0.0, space::XXL), Align2::CENTER_TOP, size_words, font(ui_type::BODY.size), c32(sheet.ink_2));
+    let words = match side.width.zip(side.height) {
+        Some((w, h)) => format!("{} \u{00d7} {} mm", fmt_mm(w), fmt_mm(h)),
+        None => tr!("library.panel.no_size", width = fmt_mm(width), height = fmt_mm(height)),
+    };
+    p.text(front.center_bottom() + vec2(0.0, space::XXL), Align2::CENTER_TOP, words, font(ui_type::BODY.size), c32(sheet.ink_2));
     b.terminal = b.terminal.min(points.len().saturating_sub(1));
     let r = ui.interact(paper, egui::Id::unique("library.panel.front"), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("wires.rating.panel")));
     prim::author_id(&r, "library.panel.front");
-    for (i, (t, point)) in side.terminals(&points).iter().zip(&points).enumerate() {
-        let at = corner(t.at[0], t.at[1]);
+    let shown = side.shown(&points);
+    for (i, (seat, point)) in shown.iter().zip(&points).enumerate() {
+        let at = place.to_screen(side.at(&shown, *seat));
         let radius = TERMINAL_MM as f32 * scale;
         let ink = c32(if i == b.terminal { sheet.selection } else { sheet.ink });
         p.circle(at, radius, c32(sheet.sheet), Stroke::new(if i == b.terminal { 2.5 } else { 1.0 }, ink));
         let slot = vec2(radius, -radius) * 0.65;
         p.line_segment([at - slot, at + slot], Stroke::new(line::HAIRLINE_PX, ink));
-        let way = t.leaves.way();
+        let way = panel_side::way(seat.edge());
         let way = vec2(way.x as f32, -way.y as f32);
-        p.arrow(at + way * radius * 1.2, way * radius * 1.8, Stroke::new(line::EMPHASIS_PX, c32(sheet.connection_point)));
         let label = point.label.as_ref().map_or_else(|| point.key.to_string(), ToString::to_string);
         p.text(at - way * radius * 1.9, Align2::CENTER_CENTER, label, font((2.6 * scale).clamp(9.0, 22.0)), c32(sheet.ink));
     }
-    if let Some((point, at)) = points.get(b.terminal).zip(r.interact_pointer_pos().filter(|_| r.clicked())) {
-        let at = place.to_mm(at);
-        let to = |x: f64, most: f64| ((x * 2.0).round() / 2.0).clamp(-most / 2.0, most / 2.0);
-        let leaves = side.terminals(&points).get(b.terminal).map_or(Leaves::Up, |t| t.leaves);
+    if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked() && !points.is_empty()) {
         b.draft.step();
-        let placed = Terminal { at: [to(at.x, side.width), to(at.y, side.height)], leaves };
-        b.draft.shape.panel.placed.insert(point.key.to_string(), placed);
-        b.terminal = (b.terminal + 1) % points.len().max(1);
+        b.draft.shape.stands.place(&points, b.terminal, place.to_mm(at));
+        b.terminal = (b.terminal + 1) % points.len();
+    }
+}
+
+/// A length that may be blank; what it is now, once it reads and is another.
+fn typed_length(
+    ui: &mut egui::Ui, typed: &mut BTreeMap<&'static str, String>, id: &'static str, name: &str, now: Option<f64>,
+) -> Option<Option<f64>> {
+    let mut text = typed.get(id).cloned().unwrap_or_else(|| now.map(fmt_mm).unwrap_or_default());
+    // A device may have nothing behind its door, and is never of no width.
+    let least = if id == BEHIND { 0.0 } else { f64::MIN_POSITIVE };
+    let read = |text: &str| match text.trim() {
+        "" => Some(None),
+        t => t.replace(',', ".").parse::<f64>().ok().filter(|x| (least..=MOST_MM).contains(x)).map(Some),
+    };
+    let wrong = read(&text).is_none().then(|| tr!("library.smart.a_length"));
+    let r = TextEntry::new(&mut text, name).author_id(id).number("mm").width(NUMBER_W).invalid(wrong).show(ui);
+    let to = r.changed().then(|| read(&text)).flatten().filter(|to| *to != now);
+    if r.changed() {
+        typed.insert(id, text);
+    }
+    if r.lost_focus() {
+        typed.remove(id);
+    }
+    to
+}
+
+/// The hole in a door or a wall: a diameter, or a width and a height.
+fn hole_field(ui: &mut egui::Ui, typed: &mut BTreeMap<&'static str, String>, hole: &mut Option<CutOutShape>) {
+    let mut text = typed.get(HOLE).cloned().unwrap_or_else(|| hole.as_ref().map(ecad_electrical::panel::cut_out_text).unwrap_or_default());
+    let read = |text: &str| if text.trim().is_empty() { Some(None) } else { CutOutShape::read(text).map(Some) };
+    let wrong = read(&text).is_none().then(|| tr!("library.panel.a_hole"));
+    let r = TextEntry::new(&mut text, tr!("library.panel.hole")).author_id(HOLE).number("mm").width(NUMBER_W).invalid(wrong).show(ui);
+    if r.changed() {
+        if let Some(to) = read(&text) {
+            *hole = to;
+        }
+        typed.insert(HOLE, text);
+    }
+    if r.lost_focus() {
+        typed.remove(HOLE);
     }
 }
 
 fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
     prim::heading(ui, tr!("wires.rating.panel"));
-    let now = b.draft.shape.panel.clone();
+    says(ui, tr!("library.panel.used_where_blank"));
+    let now = b.draft.shape.stands.clone();
     let mut to = now.clone();
     prim::property_row(ui, tr!("library.panel.stands"), |ui| {
-        let words = Mount::ALL.map(mount_words);
-        let mut at = Mount::ALL.iter().position(|m| *m == now.mount).unwrap_or_default();
+        let all = mounts();
+        let words = all.map(|(_, words)| words);
+        let mut at = all.iter().position(|(m, _)| *m == now.mounting).unwrap_or_default();
         Select::new(&mut at, &words, tr!("library.panel.stands")).author_id("library.panel.mount").width(CHOICE_W).show(ui);
-        to.mount = Mount::ALL.get(at).copied().unwrap_or_default();
+        to.mounting = all.get(at).and_then(|(m, _)| *m);
     });
-    let depth = if now.mount == Mount::Door { tr!("library.panel.behind") } else { tr!("panels.views.depth") };
     let fields = [
         ("library.panel.width", tr!("settings.sheets.width"), &mut to.width),
         ("library.panel.height", tr!("settings.text_styles.height"), &mut to.height),
-        ("library.panel.depth", depth, &mut to.depth),
-        ("library.panel.hole", tr!("library.panel.hole"), &mut to.hole),
+        ("library.panel.depth", tr!("panels.views.depth"), &mut to.depth),
+        (BEHIND, tr!("library.panel.behind"), &mut to.behind),
     ];
-    for (id, words, value) in fields {
-        if id == "library.panel.hole" && now.mount != Mount::Door {
-            continue;
-        }
+    for (id, words, value) in fields.into_iter().filter(|(id, ..)| *id != BEHIND || now.goes_through()) {
         prim::property_row(ui, words, |ui| {
-            if let Some(mm) = typed_mm(ui, &mut b.typed, id, words, *value) {
+            if let Some(mm) = typed_length(ui, &mut b.typed, id, words, *value) {
                 *value = mm;
             }
         });
     }
+    if now.goes_through() {
+        prim::property_row(ui, tr!("library.panel.hole"), |ui| hole_field(ui, &mut b.typed, &mut to.hole));
+    }
+    if now.is_half_a_size() {
+        prim::note(ui, tr!("library.panel.half_a_size"), Tone::Warning);
+    }
     section(ui, tr!("library.details.connection_points"));
     let points = b.draft.made().points;
     says(ui, if points.is_empty() { tr!("library.panel.no_terminals") } else { tr!("library.panel.click_where") });
-    let places = now.terminals(&points);
-    for (i, (point, t)) in points.iter().zip(&places).enumerate() {
+    let words = [tr!("panels.views.top"), tr!("panels.views.bottom"), tr!("inspector.texts.left"), tr!("inspector.texts.right")];
+    for (i, (point, seat)) in points.iter().zip(now.shown(&points)).enumerate() {
         ui.horizontal(|ui| {
             let label = point.label.as_ref().map_or_else(|| point.key.to_string(), ToString::to_string);
             let r = ui.selectable_label(i == b.terminal, &label);
@@ -859,21 +929,22 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
             if r.clicked() {
                 b.terminal = i;
             }
-            says(ui, &format!("{}, {}", fmt_mm(t.at[0]), fmt_mm(t.at[1])));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let words = [tr!("library.panel.up"), tr!("library.smart.down"), tr!("library.panel.left"), tr!("library.panel.right")];
-                let was = Leaves::ALL.iter().position(|l| *l == t.leaves).unwrap_or_default();
+                let was = panel_side::EDGES.iter().position(|e| *e == seat.edge()).unwrap_or_default();
                 let mut at = was;
-                let name = tr!("library.panel.wire_leaves", terminal = label.clone());
-                Select::new(&mut at, &words, &name).width(NUMBER_W + space::L).show(ui);
-                if let Some(leaves) = Leaves::ALL.get(at).copied().filter(|_| at != was) {
-                    to.placed.insert(point.key.to_string(), Terminal { leaves, ..*t });
+                let name = tr!("library.panel.edge_of", terminal = label.clone());
+                Select::new(&mut at, &words, &name).author_id(&format!("library.panel.edge.{i}")).width(NUMBER_W + space::XL).show(ui);
+                if let Some(edge) = panel_side::EDGES.get(at).filter(|_| at != was) {
+                    to.put_last(&points, i, *edge);
                 }
             });
         });
     }
+    if !now.seats.is_empty() && button(ui, tr!("library.panel.as_drawn"), AS_DRAWN, None) {
+        to.seats.clear();
+    }
     if to != now {
         b.draft.step();
-        b.draft.shape.panel = to;
+        b.draft.shape.stands = to;
     }
 }

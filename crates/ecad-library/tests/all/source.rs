@@ -139,7 +139,7 @@ fn a_bad_file_does_not_stop_the_others() {
 fn a_symbol_with_a_fault_is_left_out_whole_and_its_line_is_named() {
     let good = symbol("a", 1, &["1"], "");
     for (from, to, want) in [
-        ("joins = \"device\"", "joins = \"device\"\npanel = 2", "symbols/a.toml, line 8: `panel` is not built yet."),
+        ("joins = \"device\"", "joins = \"device\"\npanels = 2", "symbols/a.toml, line 8: `panels` is not a word of a symbol's file."),
         (
             "joins = \"device\"",
             "joins = \"device\"\nrepeat = { spacing = 0, allowed = [2], count = 2 }",

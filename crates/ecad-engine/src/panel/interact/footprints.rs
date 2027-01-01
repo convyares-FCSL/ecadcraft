@@ -89,7 +89,7 @@ impl PlaceForm {
         })?;
         let size = footprint_size(doc, device).size;
         let size = if self.turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
-        let rail_device = doc.devices().get(&device).is_some_and(|d| d.datasheet.mounting == Some(Mounting::Rail));
+        let rail_device = doc.sheet_of(device).is_some_and(|s| s.mounting == Some(Mounting::Rail));
         Some(Placing { device, tag: ecad_electrical::devices::tags::tag_words(doc, device), size, rail_device })
     }
 
@@ -110,14 +110,13 @@ impl PlaceForm {
     fn choose(&mut self, s: &Session, text: &str) -> R<Step> {
         let found = self.read(s, |doc| {
             let d = ecad_electrical::connectors::commands::device(doc, Some(text.trim())).ok().flatten()?;
-            let dev = doc.devices().get(&d)?;
             let why = if let Some(f) = ecad_electrical::panel::footprint_of(doc, d) {
                 let rail = f.place.rail.and_then(|r| {
                     ecad_electrical::panel::checks::run_numbers(doc, self.page.id).into_iter().find(|(id, _)| *id == r).map(|(_, n)| n.to_lowercase())
                 });
                 let at = rail.map_or_else(|| f.place.face.name().to_string(), |r| format!("{}, {r}", f.place.face.name()));
                 Some(format!("{} is already on the panel ({at}); use Move.", ecad_electrical::devices::tags::tag_words(doc, d)))
-            } else if dev.datasheet.mounting == Some(Mounting::Elsewhere) {
+            } else if doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Elsewhere)) {
                 Some(format!("{} mounts elsewhere; change its mounting to place it.", ecad_electrical::devices::tags::tag_words(doc, d)))
             } else {
                 None
@@ -308,7 +307,7 @@ impl Interactive for PlaceForm {
                 .and_then(|r| doc.panel_items().get(&r))
                 .and_then(|it| item_rect(&it.kind))
                 .and_then(|rr| self.page.outline(place.face, &rr));
-            let cut = doc.devices().get(&p.device).and_then(|d| ecad_electrical::panel::hole_on(&d.datasheet, place.face)).and_then(|c| match c {
+            let cut = doc.sheet_of(p.device).and_then(|s| ecad_electrical::panel::hole_on(&s, place.face)).and_then(|c| match c {
                 ecad_model::objects::panel::CutOutShape::Round { diameter } => self.page.circle(place.face, place.at, diameter.0),
                 rect => self.page.outline(place.face, &Rect::centred(place.at, rect.extent())),
             });

@@ -915,6 +915,10 @@ Each field is left out while empty.
   more, and a connection point has `more` too (`repeats`, `between`, `stretches`, `end`). The finished picture is never written, and the content hash is
   without it. Its ready contacts are the `ways` of its `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. In repeat n of it, point `2` has
   the key `2-n`, and no point may have such a key typed.
+- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "mounting",
+  "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
+  connection point's `seat`. A device's own values come first. A place is given to a point of the definition alone, and no two have one place.
+- A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. No page has a symbol that is made for another drawing.
 - `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the
   lowest it stays in.
 - A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is

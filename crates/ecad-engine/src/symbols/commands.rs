@@ -82,6 +82,12 @@ pub struct MakeParams {
     /// How it draws itself, as in `symbolnew`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
+    /// How its device stands on a panel, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<Record>,
+    /// Which drawing it is made for, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -149,6 +155,8 @@ impl Command for Makesymbol {
             states: None,
             behaviour: p.behaviour,
             smart: p.smart,
+            panel: p.panel,
+            drawn_for: p.drawn_for,
         };
         let content = fields.content()?;
         let replace = p.replace.unwrap_or(true);

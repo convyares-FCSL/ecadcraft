@@ -5,6 +5,7 @@
 
 use ecad_electrical::symbols::commands::ProblemItem;
 use ecad_model::geometry::units::Degrees;
+use ecad_model::{DrawnFor, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::tokens::space;
@@ -40,6 +41,7 @@ pub const LETTER_WORDS: &str = "library.details.letter_words";
 pub const DESCRIPTION: &str = "library.details.description";
 pub const RATING: &str = "library.details.rating";
 pub const JOIN: &str = "library.details.join";
+pub const DRAWN_FOR: &str = "library.details.drawn_for";
 pub const HAS_POLARITY: &str = "library.details.has_polarity";
 pub const SOURCE: &str = "library.details.source";
 pub const BANNER: &str = "library.details.banner";
@@ -153,6 +155,20 @@ fn need(ui: &mut egui::Ui, done: bool, text: &str, pill: &str, item: &str, butto
     clicked
 }
 
+/// Which drawing the symbol is made for.
+fn drawing_it_is_for(ui: &mut egui::Ui, b: &mut Builder) {
+    let name = tr!("library.details.drawn_for");
+    ecad_widgets::prim::property_row(ui, name, |ui| {
+        let mut at = DrawnFor::ALL.iter().position(|d| *d == b.draft.drawn_for).unwrap_or_default();
+        let words: Vec<&str> = DrawnFor::ALL.iter().map(|d| super::drawing_words(*d)).collect();
+        ecad_widgets::control::Select::new(&mut at, &words, name).author_id(DRAWN_FOR).show(ui);
+        b.draft.drawn_for = DrawnFor::ALL.get(at).copied().unwrap_or_default();
+    });
+    if !b.draft.drawn_for.is_schematic() {
+        ecad_widgets::prim::note(ui, tr!("library.details.only_looked_at"), ecad_widgets::prim::Tone::Neutral);
+    }
+}
+
 /// What a device placed of the symbol starts with, and whether the symbol is one of its own or part of one.
 fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
     let s = ecad_widgets::SHELL;
@@ -232,6 +248,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         ui.label(RichText::new(&m.text).small().color(c32(s.error)));
     }
 
+    drawing_it_is_for(ui, b);
     // A reference arrow is no device's: it has none of a device's values.
     if !b.draft.is_arrow() {
         device_defaults(ui, b, info, &mut acts);

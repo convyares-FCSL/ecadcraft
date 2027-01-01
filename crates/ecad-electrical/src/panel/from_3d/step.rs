@@ -539,8 +539,8 @@ impl Draft<'_> {
     /// Device `id`'s size and part as settled; its size and its depth behind then. `kept` is its place when that stays as ECAD has it.
     fn device(&mut self, id: DeviceId, d: &DrawnDevice, s: &Stands, kept: Option<&PanelPlacement>) -> (Option<DeviceSize>, Option<Mm>) {
         let of = Thing::Device(id);
-        let sheet = self.doc.devices().get(&id).map(|x| &x.datasheet);
-        let (own, own_behind) = (sheet.and_then(|x| x.size), sheet.and_then(|x| x.behind));
+        let sheet = self.doc.sheet_of(id);
+        let (own, own_behind) = (sheet.as_ref().and_then(|x| x.size), sheet.as_ref().and_then(|x| x.behind));
         let on = (s.place.face, s.rail.is_some());
         let taken = s.shape.filter(|_| self.takes(of, What::Size)).map(|m| shape_to_take(self.doc, id, m.size.into(), m.front, on, own));
         let size = taken.map(|t| t.0).or(own);
@@ -552,8 +552,13 @@ impl Draft<'_> {
         };
         let part = self.takes(of, What::Part);
         crate::devices::edit_planned(self.doc, &mut self.devices, id, |x| {
-            x.datasheet.size = size;
-            x.datasheet.behind = behind;
+            // What stays as its symbol says it is not written on the device.
+            if size != own {
+                x.datasheet.size = size;
+            }
+            if behind != own_behind {
+                x.datasheet.behind = behind;
+            }
             if part {
                 take_part(x.main.get_or_insert_with(|| Box::new(PartLine::one(None, None))), &d.part);
             }
@@ -566,14 +571,14 @@ impl Draft<'_> {
     fn where_kept(
         &self, id: DeviceId, in_3d: DeviceSize, kept: &PanelPlacement, taken: (Option<DeviceSize>, Option<Mm>),
     ) -> (Option<DeviceSize>, Option<Mm>) {
-        let sheet = self.doc.devices().get(&id).map(|x| &x.datasheet);
-        let is_through = |face, on_rail| goes_through(sheet.and_then(|x| x.mounting), face, on_rail);
+        let sheet = self.doc.sheet_of(id);
+        let is_through = |face, on_rail| goes_through(sheet.as_ref().and_then(|x| x.mounting), face, on_rail);
         let here = is_through(kept.face, kept.rail.is_some());
         let there = self.file.devices.get(&id).and_then(|d| d.stands.as_ref()).is_some_and(|s| is_through(s.place.face, s.rail.is_some()));
         if here == there {
             return taken;
         }
-        let own = sheet.and_then(|x| Some((x.size?.depth?, x.behind?)));
+        let own = sheet.as_ref().and_then(|x| Some((x.size?.depth?, x.behind?)));
         let split = own.filter(|(front, behind)| here && in_3d.depth.is_some_and(|d| super::same(Mm(front.0 + behind.0), d)));
         let depth = split.map(|(front, _)| front).or(in_3d.depth);
         (taken.0.map(|z| DeviceSize { depth, ..z }), split.map(|(_, behind)| behind))
@@ -597,7 +602,7 @@ impl Draft<'_> {
     /// How deep ECAD has device `id` at `place`, what is behind its face too; `None` while some of it is blank.
     fn whole_depth(&self, id: DeviceId, size: Option<DeviceSize>, behind: Option<Mm>, place: &PanelPlacement) -> Option<Mm> {
         let front = size?.depth?;
-        let mounting = self.doc.devices().get(&id).and_then(|x| x.datasheet.mounting);
+        let mounting = self.doc.sheet_of(id).and_then(|x| x.mounting);
         let behind = if goes_through(mounting, place.face, place.rail.is_some()) { behind? } else { Mm(0.0) };
         Some(Mm(front.0 + behind.0))
     }

@@ -449,7 +449,7 @@ impl<'a> Stood<'a> {
         let area = footprint_area(doc, &f);
         let from_3d = views.of_device(doc, &f).ok().flatten();
         let shaped = || {
-            let sheet = &doc.devices().get(&f.device)?.datasheet;
+            let sheet = doc.sheet_of(f.device)?;
             ecad_electrical::panel::shape::view(&sheet.size?, sheet.shape.as_ref())
         };
         let picture = from_3d.map(Cow::Borrowed).or_else(|| shaped().map(Cow::Owned));
@@ -459,7 +459,7 @@ impl<'a> Stood<'a> {
         });
         // What 3D said holds for the face it said it of.
         let in_3d = f.place.in_3d.as_ref().filter(|d| d.face == f.place.face).and_then(|d| Some(d.shape?.front.0));
-        let depth = || Some(doc.devices().get(&f.device)?.datasheet.size?.depth?.0);
+        let depth = || Some(doc.sheet_of(f.device)?.size?.depth?.0);
         let front = in_3d.or_else(depth);
         Stood { area, placeholder: size.placeholder, from_3d: from_3d.is_some(), picture, drawn, front, f }
     }
@@ -1578,25 +1578,25 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
     if picture {
         return;
     }
-    let sheet = doc.devices().get(&f.device).map(|d| &d.datasheet);
+    let sheet = doc.sheet_of(f.device);
     // The edge of what is drawn there: a shape does not reach the edge of its size everywhere.
     let inset = |edge, along| {
-        let shaped = sheet.and_then(|s| Some((s.size?, s.shape.as_ref()?)));
+        let shaped = sheet.as_ref().and_then(|s| Some((s.size?, s.shape.as_ref()?)));
         shaped.map_or(0.0, |(size, shape)| ecad_electrical::panel::shape::inset(&size, Some(shape), edge, along))
     };
     let lines = terminals::lines(doc, f.device);
     let places = |edges: [DeviceEdge; 2]| {
-        let typed = lines.iter().zip(terminals::EDGES).filter(|(l, (e, _))| !l.auto && edges.contains(e));
+        let typed = lines.iter().zip(terminals::EDGES).filter(|(l, (e, _))| l.from != terminals::From::Auto && edges.contains(e));
         typed.map(|(l, _)| l.places()).max().unwrap_or(0)
     };
     let (level, upright) = (places([DeviceEdge::Top, DeviceEdge::Bottom]), places([DeviceEdge::Left, DeviceEdge::Right]));
     for (line, (edge, _)) in lines.iter().zip(terminals::EDGES) {
         let is_level = matches!(edge, DeviceEdge::Top | DeviceEdge::Bottom);
         let (long, across) = if is_level { (size.width.0, size.height.0) } else { (size.height.0, size.width.0) };
-        let count = match line.auto {
-            true => line.places(),
-            false if is_level => level,
-            false => upright,
+        let count = match line.from {
+            terminals::From::Auto => line.places(),
+            _ if is_level => level,
+            _ => upright,
         };
         if count == 0 || usize::from(count) > MAX_SCREWS {
             continue;

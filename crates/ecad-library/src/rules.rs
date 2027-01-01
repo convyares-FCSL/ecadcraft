@@ -120,10 +120,12 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "needs_wire",
     "part",
     "device",
+    "drawn_for",
     "bridges",
     "defaults",
     "repeat",
     "contacts",
+    "panel",
     "terminals",
     "drawing",
     "texts",
@@ -132,8 +134,6 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
 ];
 /// Those of them that only the drawing and the simulation need. The others say what the symbol is.
 pub(crate) const DRAWN_WORDS: &[&str] = &["part", "device", "bridges", "defaults", "terminals", "drawing", "texts", "works", "also_works"];
-/// A word kept for what is not built yet: the front on a panel.
-const KEPT: &[&str] = &["panel"];
 
 /// The words of a header, in the order the program writes them, and those of its table `[source]`.
 pub(crate) const HEADER_WORDS: &[&str] =
@@ -341,9 +341,6 @@ pub(crate) struct Top {
 /// The first fault. A symbol is left out whole: a word that is not known may be part of what it draws.
 pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
     let out = |at: Range<usize>, what: String, write: &str| Fault::new(Weight::LeftOut, at, what, write);
-    if let Some((k, _)) = t.iter().find(|(k, _)| KEPT.contains(&k.get_ref().as_ref())) {
-        return Err(out(k.span(), format!("`{}` is not built yet", k.get_ref()), "Take it out"));
-    }
     if let Some((k, _)) = t.iter().find(|(k, _)| !SYMBOL_WORDS.contains(&k.get_ref().as_ref())) {
         return Err(out(k.span(), format!("`{}` is not a word of a symbol's file", k.get_ref()), "Take it out, or correct it"));
     }

@@ -401,7 +401,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device
+/// each with what its symbol says while it is blank; its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device
 /// that goes through a door or a wall and, on a terminal strip, `pitch`; then its heat ([`heat_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -410,7 +410,10 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         let r = (v * 100.0).round() / 100.0;
         if r.fract() == 0.0 { format!("{r:.0}") } else { format!("{r}") }
     };
-    let s = &d.datasheet;
+    let own = &d.datasheet;
+    let s = doc.sheet_of(id).unwrap_or(std::borrow::Cow::Borrowed(&**own));
+    // What its symbol says where the device says nothing is shown faint.
+    let from_symbol = |row: Row, is_own: bool, is_said: bool| Row { inherited: !is_own && is_said, ..row };
     let size = s.size.map(|z| z.typed()).unwrap_or_default();
     let cut = s
         .cut_out
@@ -421,16 +424,18 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
         .unwrap_or_default();
     let mut mounting = Row::rw("mounting", "Mounting", s.mounting.map(|m| m.word().to_string()).unwrap_or_default());
     mounting.choices = Mounting::WORDS.iter().map(ToString::to_string).collect();
-    let mut rows = vec![Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size)];
+    let mounting = from_symbol(mounting, own.mounting.is_some(), s.mounting.is_some());
+    let mut rows = vec![from_symbol(Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), own.size.is_some(), s.size.is_some())];
     rows.extend(front_rows(doc, &BTreeSet::from([id])));
-    rows.extend([mounting, Row::rw("cut_out", "Cut-out (mm)", cut)]);
+    rows.extend([mounting, from_symbol(Row::rw("cut_out", "Cut-out (mm)", cut), own.cut_out.is_some(), s.cut_out.is_some())]);
     let through = || {
         let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
         let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
         there || matches!(s.mounting, Some(Mounting::Door | Mounting::Wall))
     };
     if s.behind.is_some() || through() {
-        rows.push(Row::rw("behind", "Depth behind (mm)", s.behind.map(|b| n(b.0)).unwrap_or_default()));
+        let row = Row::rw("behind", "Depth behind (mm)", s.behind.map(|b| n(b.0)).unwrap_or_default());
+        rows.push(from_symbol(row, own.behind.is_some(), s.behind.is_some()));
     }
     if matches!(d.device_type, ecad_model::DeviceType::TerminalStrip(_)) {
         rows.push(Row::rw("pitch", "Pitch (mm)", s.pitch.map(|p| n(p.0)).unwrap_or_default()));
@@ -451,7 +456,7 @@ fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
     use ecad_model::{DeviceShape, ShapeKind, Word as _};
     let of = |c: &DeviceId| {
         let sheet = &doc.devices().get(c)?.datasheet;
-        sheet.size.filter(|_| crate::terminal_strips::strip_of(doc, *c).is_none())?;
+        doc.sheet_of(*c)?.size.filter(|_| crate::terminal_strips::strip_of(doc, *c).is_none())?;
         Some(sheet.shape.as_ref())
     };
     let Some(all) = devices.iter().map(of).collect::<Option<Vec<_>>>() else { return Vec::new() };
@@ -491,10 +496,10 @@ fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
 /// The words before each edge's line, in the order of [`crate::panel::terminals::EDGES`].
 const TERMINALS: [&str; 4] = ["Terminals, top", "Terminals, bottom", "Terminals, left", "Terminals, right"];
 
-/// The terminals along each edge of the front of `devices`: a line as it is typed, or, faint, what Auto chose. None with a terminal
+/// The terminals along each edge of the front of `devices`: a line as it is typed, or, faint, what the symbols say or Auto chose. None with a terminal
 /// strip among them or a device with no labelled point.
 fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
-    use crate::panel::terminals::{EDGES, Line, lines};
+    use crate::panel::terminals::{EDGES, From, Line, lines};
     let has_front =
         |c: &DeviceId| crate::terminal_strips::strip_of(doc, *c).is_none() && doc.connection_points_of(*c).any(|(_, x)| x.label.is_some());
     if !devices.iter().all(has_front) {
@@ -508,7 +513,7 @@ fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
         let missing = (!varies && !line.not_placed.is_empty()).then(|| line.missing());
         Some(Row {
             varies,
-            inherited: line.auto && !varies,
+            inherited: line.from != From::Typed && !varies,
             below: missing.map(|labels| Sentence::new("Not placed: {labels}").with("labels", labels)),
             place: DevicePlace::Panel,
             ..Row::rw(key, TERMINALS.get(n)?, if varies { "*varies*".into() } else { line.typed() })

@@ -108,7 +108,7 @@ pub fn described(symbol: &Symbol) -> Result<Definition, CmdError> {
 /// # Errors
 /// It can't be placed from a library ([`not_placed`]), or what it says of itself can't be used.
 pub fn copy(doc: &Document, library: LibraryId, about: &About, described: &Definition) -> Result<Definition, CmdError> {
-    if let Some(why) = not_placed(about.joins) {
+    if let Some(why) = not_placed(about.joins).or_else(|| super::panel_side::not_on_a_page(described)) {
         return Err(CmdError::refused(why));
     }
     let bad = |e: String| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", about.name));

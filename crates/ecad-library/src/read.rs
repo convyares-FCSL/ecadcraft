@@ -6,14 +6,15 @@
 //!   when nothing is said.
 //! - `repeat`, `contacts` and `more` make a symbol that draws itself: its `drawing` and `terminals` are then what is drawn once, and the whole is worked
 //!   out of them when it is read.
+//! - `panel` is how the device stands on a panel, and its `seats` name terminals of the symbol. `drawn_for` is the drawing the symbol is made for.
 //! - A terminal's printed name is its key unless `label` says another; an empty one prints none.
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::objects::behaviour::{Behaviour, Function, FunctionKey};
 use ecad_model::objects::smart::{Contacts, Once, Repeat, Role, Smart, WorkedBy};
 use ecad_model::{
-    Accepts, Bulges, ConnectionPointDef, Definition, DefinitionName, DeviceType, PartRole, PointKey, PointLabel, PointRole, Polarity, Primitive, Pt,
-    SlotText, SymbolDefaults, TextHAlign, TextSlot, TextVAlign,
+    Accepts, Bulges, ConnectionPointDef, Definition, DefinitionName, DeviceType, DrawnFor, PanelSide, PartRole, PointKey, PointLabel, PointRole,
+    Polarity, Primitive, Pt, SlotText, SymbolDefaults, TextHAlign, TextSlot, TextVAlign,
 };
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -55,6 +56,10 @@ struct File {
     drawing: Vec<Spanned<Drawn>>,
     repeat: Option<Repeat>,
     contacts: Option<Ready>,
+    #[serde(default)]
+    panel: PanelSide,
+    #[serde(default)]
+    drawn_for: DrawnFor,
     #[serde(default)]
     texts: Vec<Text>,
     #[serde(default)]
@@ -251,8 +256,14 @@ pub(crate) fn definition(file: &str, text: &str) -> Result<Definition, ReadError
         device_type: read.device,
         part_role: read.part,
         behaviour: Box::new(Behaviour { main: read.works, further: read.also_works }),
+        panel: Box::new(read.panel),
+        drawn_for: read.drawn_for,
         ..Definition::new(read.name)
     };
     made.draw_itself();
+    let keys: Vec<PointKey> = made.connection_points.iter().map(|p| p.key.clone()).collect();
+    if let Some(why) = made.panel.problem(&keys) {
+        return Err(fail(None, format!("`panel`: {why}")));
+    }
     Ok(made)
 }

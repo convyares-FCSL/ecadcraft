@@ -821,6 +821,8 @@ Stored as `Definition`.
 | What the device it draws does in a circuit | `behaviour` | typed ([behaviour](../design/behaviour.md)), `Functions` below | no |
 | What it can be drawn as while a circuit is tried | `states` | typed, `SymbolStates` below | no |
 | How it draws itself for the number that is asked of it | `smart` | typed ([smart symbols](../design/symbol-builder.md)), `Smart` below | no |
+| How its device stands on a panel, where the device says nothing itself | `panel` | typed, `PanelSide` below | no |
+| Which drawing it is made for | `drawn_for` | typed (left out: a schematic) | no |
 
 Stored as `Functions`.
 
@@ -842,6 +844,13 @@ Stored as `SymbolStates`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Its states; what is drawn in some of them alone | `list`, `only_in` | typed | no |
+
+Stored as `PanelSide`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its size, how it mounts, the hole it needs, how far it reaches behind | `size`, `mounting`, `cut_out`, `behind` | typed, as a device's | no |
+| Where its terminals are printed on the front, by their keys | `seats` | typed | no |
 
 Stored as `Smart`. In the file its pieces stand in `graphics` and `connection_points` of the symbol, and the finished picture is not written.
 

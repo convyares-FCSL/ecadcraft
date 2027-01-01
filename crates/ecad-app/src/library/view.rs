@@ -104,6 +104,12 @@ impl App {
         };
     }
 
+    /// Why the symbol of `tile` can't go on a page, if it can't.
+    fn not_on_a_page(&self, tile: Tile) -> Option<&'static str> {
+        let def = self.library.listing.get(tile)?.def.as_ref()?;
+        symbols::panel_side::not_on_a_page(def).map(crate::text::label)
+    }
+
     pub(crate) fn browser_acts(&mut self, acts: Vec<browser::Act>) {
         for a in acts {
             let r = match a {
@@ -115,6 +121,7 @@ impl App {
                     self.symbol_menu_act(ask, tile);
                     Ok(())
                 }
+                browser::Act::Place(t) if let Some(why) = self.not_on_a_page(t) => Err(AppError::refused(why)),
                 browser::Act::Place(Tile::Project(l)) => {
                     match self.library.listing.get(Tile::Project(l)).map(|e| e.key.clone()).filter(|k| !k.is_empty()) {
                         Some(k) => self.place_project_symbol(&k),

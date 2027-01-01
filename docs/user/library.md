@@ -141,7 +141,9 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
-7. Press **Save to project**. It stands under **This project**; **Place** places it.
+7. **For** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
+   can be kept and looked at.
+8. Press **Save to project**. It stands under **This project**; **Place** places it.
 
 **The builder keeps your draft** when you leave Library or ECAD stops. It stands under **Drafts**, with **Resume** and **Discard**. Nothing is in the
 project until you save.
@@ -179,8 +181,16 @@ It is stored when you save, as a step of its own: undoing a new symbol takes two
 
 ### Panel
 
-The tab **Panel** has the real size of the front, how it is mounted, and where each terminal is. **Not built yet:** it stays in the draft, and is not
-saved with the symbol.
+The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, and
+for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know.
+
+Until you move one, the terminals of the upper half stand along the top and the others along the bottom. The **grid**
+behind the front is at its real scale, and says what one square is, so you can count a size. To place terminals as they
+are printed on the device, pick one and **click where it is on the front**: the next one is then picked. **Places as
+drawn** takes your places away again.
+
+A device uses these values only where it says nothing itself. In its Properties they are shown faint, and typing another is for that device alone. A
+terminal strip takes none of them, as it is as long as its terminals.
 
 ### What a connection point says
 
