@@ -104,16 +104,16 @@ pub fn show(t: &mut App, ui: &mut egui::Ui, rect: Rect, one_row: bool) {
     }
     // The ribbon floats over the backdrop (on a page, over the canvas, which runs up to the title bar):
     // only its tile and its card take clicks; the backdrop between them stays the canvas's.
-    let area = egui::Area::new(egui::Id::unique("ecad.ribbon"))
-        .order(egui::Order::Middle)
-        .fixed_pos(rect.min)
-        .constrain(false)
-        .movable(false)
-        .interactable(true);
+    let area = egui::Area::new(area_id()).order(egui::Order::Middle).fixed_pos(rect.min).constrain(false).movable(false).interactable(true);
     area.show(&ui.ctx().clone(), |ui| {
         ui.set_clip_rect(rect.expand(SHADOW_ROOM));
         floating(t, ui, rect, one_row);
     });
+}
+
+/// The area the ribbon floats in.
+pub(crate) fn area_id() -> egui::Id {
+    egui::Id::unique("ecad.ribbon")
 }
 
 /// The workspace tile's place in the ribbon's `rect`.
@@ -133,7 +133,7 @@ fn tile_words(ui: &egui::Ui) -> (String, ui_type::TypeStyle) {
 }
 
 /// The place in `rect` of the card holding the tabs and the tools.
-fn card_in(rect: Rect) -> Rect {
+pub(crate) fn card_in(rect: Rect) -> Rect {
     let tile = tile_in(rect);
     Rect::from_min_max(pos2(tile.right() + INSET * 2.0, tile.top()), pos2(rect.right() - INSET * 2.0, tile.bottom()))
 }

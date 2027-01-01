@@ -107,10 +107,10 @@ fn the_keys_of_the_whole_program_work_everywhere_but_behind_a_dialog() {
     assert_eq!(h.state().shell_state().workspace, was, "behind Settings");
 }
 
-/// Whether the mark is on the main view.
-fn is_main(h: &H, marked: Option<eframe::egui::Rect>) -> bool {
-    let main = h.state().shell.slots.unwrap().main;
-    marked.is_some_and(|r| main.contains_rect(r) && r.contains(main.center()))
+/// Whether the mark is the main view's: on the ribbon for a page (`page`), else on the view itself.
+fn is_main(h: &H, page: bool, marked: Option<eframe::egui::Rect>) -> bool {
+    let slots = h.state().shell.slots.unwrap();
+    marked.is_some_and(|r| if page { slots.ribbon.contains_rect(r) } else { slots.main.contains_rect(r) && r.contains(slots.main.center()) })
 }
 
 /// In every workspace and tab the part clicked is marked, and the page's keys work while it is the page that is marked. With one part there
@@ -131,7 +131,7 @@ fn the_mark_is_on_the_part_that_has_the_keys() {
                 assert_eq!(marked, None, "{w:?} {tab:?} has one part");
                 continue;
             }
-            assert!(is_main(&h, marked), "{w:?} {tab:?} begins with its main view: {marked:?}");
+            assert!(is_main(&h, w.shows_page(*tab), marked), "{w:?} {tab:?} begins with its main view: {marked:?}");
             let in_main = pos2(slots.main.center().x, slots.main.bottom() - 60.0);
             for head in heads {
                 let at = pos2(head.left() + 4.0, head.top() + 4.0);
@@ -148,7 +148,7 @@ fn the_mark_is_on_the_part_that_has_the_keys() {
             }
             if matches!((w, tab), (Workspace::Draw, Tab::Page) | (Workspace::Panels, Tab::Layout)) {
                 click(&mut h, in_main, in_main);
-                assert!(is_main(&h, h.state().marked(&h.ctx)), "{w:?} {tab:?}: the page");
+                assert!(is_main(&h, true, h.state().marked(&h.ctx)), "{w:?} {tab:?}: the page");
                 press(&mut h, Modifiers::NONE, Key::Q);
                 assert!(running(&h).is_some(), "{w:?} {tab:?}: the keys of the page that is marked");
                 pages += 1;
