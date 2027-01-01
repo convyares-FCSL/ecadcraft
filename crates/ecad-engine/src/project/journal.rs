@@ -1028,7 +1028,7 @@ impl From<JournalError> for ProjectError {
 }
 
 /// A journal left by a project with no file, checked and locked for this session. Dropped without being
-/// opened, its lock is let go and the journal stays for the next start.
+/// opened, its lock is let go and the journal stays.
 #[derive(Debug)]
 pub struct Untitled {
     path: PathBuf,
@@ -1072,49 +1072,56 @@ fn release_settings_lock(lock: Option<WriterLock>) {
     }
 }
 
-/// The journals left by projects with no file yet in the settings folder `settings`, the one changed last first,
-/// each checked and locked (a journal another running session holds is left out), and the lines to
-/// say about journals that cannot be used (renamed aside) or read now (left for the next start).
-pub fn untitled_journals(settings: &Path) -> (Vec<Untitled>, Vec<String>) {
-    let (mut found, mut said) = (Vec::new(), Vec::new());
-    let Ok(paths) = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX) else { return (found, said) };
-    for path in paths {
-        let lock = match WriterLock::try_acquire(&path, &writer()) {
-            Ok(LockAttempt::Acquired { lock, .. }) => lock,
-            _ => continue,
-        };
-        if disk::len(&path).is_ok_and(|n| n == 0) {
-            // Its session ended before the first change was written.
-            let _ = journal::remove(&path);
-            release_settings_lock(Some(lock));
-            continue;
-        }
-        let header = journal::read_header(&path);
-        if header.as_ref().is_ok_and(|h| h.base_seq != 0) {
-            // It continues a file, and is read when that file is opened.
-            release_settings_lock(Some(lock));
-            continue;
-        }
-        let read = header.and_then(|h| journal::read_untitled(&path, h.project));
-        match read {
-            Ok(Some(f)) if !f.txs.is_empty() => found.push(Untitled { path: path.clone(), found: f, lock: Some(lock) }),
-            Ok(Some(f)) => {
-                said.push(set_aside(&path, f.cut.as_deref().unwrap_or("it holds no changes")));
-                release_settings_lock(Some(lock));
-            }
-            Ok(None) => release_settings_lock(Some(lock)),
-            Err(e @ JournalError::Io(_)) => {
-                said.push(journal::left_unread(&path, &e));
-                release_settings_lock(Some(lock));
-            }
-            Err(e) => {
-                said.push(set_aside(&path, &e.to_string()));
-                release_settings_lock(Some(lock));
-            }
-        }
+/// Why the work in a journal of a project with no file is not gone on with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotGiven {
+    /// Another session has it open.
+    InUse,
+    /// There is no work in it to go on with: what was done with the journal, in words, when there is something to say.
+    NoWork(Option<String>),
+}
+
+/// The journals in the settings folder `settings`, and when each was written (milliseconds since 1970, 0 when that is not known),
+/// the last first. By their names, sizes and times: none is opened, so whether one is in use, or belongs to a project whose
+/// file was away, is not known.
+pub fn untitled_names(settings: &Path) -> Vec<(PathBuf, u64)> {
+    let ms = |p: &Path| disk::modified(p).ok()?.duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
+    let all = disk::files_newest_first(&settings.join(journal::RECOVERY_FOLDER), journal::SUFFIX).unwrap_or_default();
+    all.into_iter().filter(|p| disk::len(p).is_ok_and(|n| n > 0)).map(|p| (ms(&p).unwrap_or_default(), p)).map(|(ms, p)| (p, ms)).collect()
+}
+
+/// The work in the journal at `path` of a project with no file, checked, and locked for this session. An empty journal is removed,
+/// and one that cannot be used is renamed aside.
+///
+/// # Errors
+/// [`NotGiven`]: another session has it open, or it holds no work.
+pub fn untitled_journal(path: &Path) -> Result<Untitled, NotGiven> {
+    if !disk::is_file(path) {
+        return Err(NotGiven::NoWork(None));
     }
-    found.sort_by_cached_key(|u| std::cmp::Reverse(u.found.changed_ms(&u.path)));
-    (found, said)
+    let lock = match WriterLock::try_acquire(path, &writer()) {
+        Ok(LockAttempt::Acquired { lock, .. }) => lock,
+        Ok(LockAttempt::HeldByOther { .. }) => return Err(NotGiven::InUse),
+        Err(e) => return Err(NotGiven::NoWork(Some(journal::left_unread(path, &JournalError::Io(e.to_string()))))),
+    };
+    let said = match journal::read_header(path) {
+        // Its session ended before the first change was written.
+        _ if disk::len(path).is_ok_and(|n| n == 0) => {
+            let _ = journal::remove(path);
+            None
+        }
+        // It continues a file, and is read when that file is opened.
+        Ok(h) if h.base_seq != 0 => None,
+        header => match header.and_then(|h| journal::read_untitled(path, h.project)) {
+            Ok(Some(f)) if !f.txs.is_empty() => return Ok(Untitled { path: path.to_path_buf(), found: f, lock: Some(lock) }),
+            Ok(Some(f)) => Some(set_aside(path, f.cut.as_deref().unwrap_or("it holds no changes"))),
+            Ok(None) => None,
+            Err(e @ JournalError::Io(_)) => Some(journal::left_unread(path, &e)),
+            Err(e) => Some(set_aside(path, &e.to_string())),
+        },
+    };
+    release_settings_lock(Some(lock));
+    Err(NotGiven::NoWork(said))
 }
 
 impl Project {

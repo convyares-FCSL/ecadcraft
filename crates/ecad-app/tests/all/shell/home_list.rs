@@ -114,6 +114,12 @@ fn row(h: &H, path: &Path) -> String {
     h.get_by_id(&format!("{}{}", home::ROW, path.display())).accesskit_node().label().unwrap_or_default()
 }
 
+/// What each row of Recover says.
+fn to_recover(h: &H) -> Vec<String> {
+    let row = |i: usize| h.query_by_id(&format!("{}{i}", home::RECOVER_ROW)).and_then(|n| n.accesskit_node().label());
+    (0..20).map_while(row).collect()
+}
+
 fn pick(h: &mut H, path: &Path) {
     press(h, &format!("{}{}", home::ROW, path.display()));
 }
@@ -270,15 +276,21 @@ fn child_work_is_put_back() {
     h.state_mut().shell.load(None, Some(&views));
     settled(&mut h);
     assert!(row(&h, &path).ends_with("Work to put back"), "{}", row(&h, &path));
-    let said = h.get_by_id(home::PUT_BACK).accesskit_node().value().unwrap_or_default();
-    assert!(said.contains("Panel A") && !said.contains("lost"), "{said}");
-    press(&mut h, home::PUT_BACK_OPEN);
+    let said = h.get_by_id(home::RECOVER_BANNER).accesskit_node().value().unwrap_or_default();
+    assert!(said.contains("1 project") && !said.contains("lost"), "{said}");
+    press(&mut h, home::RECOVER_GO);
+    settled(&mut h);
+    let one = to_recover(&h);
+    assert!(one.len() == 1 && one[0].starts_with("Panel A, ") && one[0].ends_with("Not all in its file"), "{one:?}");
+    assert!(h.query_by_id(home::RECOVER_DISCARD).is_none(), "it has a file: there is nothing to discard");
+    press(&mut h, home::RECOVER_DO);
     h.state_mut().wait_opened(LONG);
     h.run_steps(4);
     assert_eq!(doc(&mut h), live);
     close(&mut h);
     settled(&mut h);
-    assert!(h.query_by_id(home::PUT_BACK).is_none(), "it is in the file");
+    assert!(h.query_by_id(home::RECOVER_BANNER).is_none(), "it is in the file");
+    assert_eq!(h.state().shell.home.view, View::Recent, "with nothing to recover, that page is not there");
 }
 
 /// The demo with a project number, a customer and one revision issued, closed.
@@ -842,6 +854,7 @@ fn child_pictures_of_home() {
     ecad_app::canvas::register_sheet_faces();
     empty_home();
     let views = ten_projects(&dir);
+    never_saved(&views);
     after_a_crash(&dir, &views);
     small_window(&views);
     a_sample();
@@ -974,6 +987,41 @@ fn after_a_crash(dir: &tempfile::TempDir, views: &str) {
     take(&mut h, &deltas, "crash");
 }
 
+/// The banner about work to recover, Recover with one picked that has no file and one that has, and the question before a discard.
+fn never_saved(views: &str) {
+    let left = |titles: &[&str]| {
+        let mut all: Vec<H> = titles.iter().map(|_| app()).collect();
+        for (h, title) in all.iter_mut().zip(titles) {
+            h.state_mut().new_project().unwrap();
+            h.run_steps(3);
+            if !title.is_empty() {
+                h.state_mut().cad.run("projectprops", json!({"title": title})).unwrap();
+            }
+            wire(h, 40.0).unwrap();
+        }
+    };
+    let home = |views: &str| {
+        let (mut h, deltas) = window(1920.0, 1080.0);
+        h.state_mut().shell.load(None, Some(views));
+        h.run_steps(3);
+        (h, deltas)
+    };
+    left(&["Pump panel"]);
+    let (mut h, deltas) = home(views);
+    take(&mut h, &deltas, "recover-banner");
+    drop(h);
+    left(&["", "Conveyor", "Trial"]);
+    let (mut h, deltas) = home(views);
+    settled(&mut h);
+    press(&mut h, home::RECOVER_GO);
+    take(&mut h, &deltas, "recover-in-file");
+    let at = to_recover(&h).iter().position(|r| r.contains("Never saved")).unwrap();
+    press(&mut h, &format!("{}{at}", home::RECOVER_ROW));
+    take(&mut h, &deltas, "recover-no-file");
+    press(&mut h, home::RECOVER_DISCARD);
+    take(&mut h, &deltas, "recover-discard");
+}
+
 fn small_window(views: &str) {
     let (mut h, deltas) = window(1366.0, 768.0);
     h.state_mut().shell.load(None, Some(views));
@@ -1002,6 +1050,67 @@ fn a_sample() {
     take(&mut h, &deltas, "sample-open");
 }
 
+/// The app as the program starts it with no project named.
+fn plain_start() -> H {
+    let t = App::start::<dyn ecad_app::shell::app::StartMarks>(None, None, None).unwrap();
+    crate::common::harness(crate::common::Opts::new().app(t))
+}
+
+#[test]
+fn a_plain_start_shows_home_whatever_was_left_and_nothing_is_read_only() {
+    in_child("child_plain_start");
+}
+
+#[test]
+#[ignore = "run by a_plain_start_shows_home_whatever_was_left_and_nothing_is_read_only in a child process"]
+fn child_plain_start() {
+    use ecad_store::disk::LockAttempt;
+    let Some((dir, h)) = start("ecad-home-start") else { return };
+    drop(h);
+    let (folder, mine) = (dir.path().join("settings").join(ecad_file::journal::RECOVERY_FOLDER), dir.path().join("mine"));
+    // Work left behind, first with nobody using it, then held by another program.
+    for held in [false, true] {
+        let mut before = app();
+        before.state_mut().new_project().unwrap();
+        before.run_steps(3);
+        wire(&mut before, 40.0).unwrap();
+        drop(before);
+        let left = names(&folder);
+        let [journal] = left.as_slice() else { panic!("one journal: {left:?}") };
+        let lock = held.then(|| match ecad_store::WriterLock::try_acquire(&folder.join(journal), "another program").unwrap() {
+            LockAttempt::Acquired { lock, .. } => lock,
+            LockAttempt::HeldByOther { .. } => panic!("the window before still holds it"),
+        });
+        let was = (names(&folder), names(&mine));
+
+        let mut h = plain_start();
+        settled(&mut h);
+        assert!(!h.state().project_open(), "held {held}: nothing is open, so nothing is read-only");
+        assert!(h.query_by_id(home::RECOVER_BANNER).is_some(), "held {held}: Home offers it");
+        assert_eq!((names(&folder), names(&mine)), was, "held {held}: nothing is locked, moved or made");
+        press(&mut h, home::RECOVER_GO);
+        settled(&mut h);
+        assert_eq!(to_recover(&h).len(), 1);
+        if let Some(lock) = lock {
+            assert!(to_recover(&h)[0].ends_with("Open elsewhere"), "{:?}", to_recover(&h));
+            press(&mut h, home::RECOVER_DO);
+            h.run_steps(4);
+            assert!(!h.state().project_open());
+            assert!(h.query_all_by_label_contains("another ECADCraft window").next().is_some(), "it says that it is in use");
+            press(&mut h, "OK");
+            settled(&mut h);
+            assert_eq!(to_recover(&h).len(), 1, "and goes on offering it");
+            drop(lock);
+        }
+        press(&mut h, home::RECOVER_DO);
+        h.run_steps(4);
+        let file = h.state_mut().status().unwrap().file;
+        assert!(file.path.is_some() && file.read_only.is_none(), "held {held}: recovered, it can be worked on");
+        press(&mut h, "OK");
+        close(&mut h);
+    }
+}
+
 #[test]
 fn projects_with_no_file_are_named_on_home_and_each_is_opened_or_let_go_of() {
     in_child("child_projects_with_no_file");
@@ -1024,40 +1133,39 @@ fn child_projects_with_no_file() {
         wire(h, 40.0).unwrap();
     }
     windows.into_iter().for_each(drop);
-    // The next start opens the newest by itself; Home names the three others.
-    let mut h = app();
-    let named = |h: &H| -> Vec<String> {
-        let link = |i: usize| h.query_by_id(&format!("{}{i}", home::UNFILED_OPEN)).and_then(|n| n.accesskit_node().label());
-        (0..9).map_while(link).collect()
-    };
+    // The next start opens none of them. Home says how many there are, and names them once Recover is opened.
+    let mut h = plain_start();
     settled(&mut h);
-    // What it opened by itself is said in a message.
-    press(&mut h, "OK");
+    let said = h.get_by_id(home::RECOVER_BANNER).accesskit_node().value().unwrap_or_default();
+    assert!(said.contains("4 projects") && to_recover(&h).is_empty(), "{said}");
+    press(&mut h, home::RECOVER_GO);
+    settled(&mut h);
+    let named = |h: &H| -> Vec<String> { to_recover(h).iter().map(|l| l.split(", ").next().unwrap().to_string()).collect() };
     let all = named(&h);
-    assert_eq!(all.len(), 3, "{all:?}");
-    assert!(all.iter().any(|n| n.starts_with("Untitled")), "{all:?}");
-    // Let go of the first: asked first, and No keeps it.
+    assert_eq!(all, ["Last", "Trial", "Pump panel", "Untitled"], "the newest first");
+    // Discard the first: asked first, and No keeps it.
     for (answer, left) in [(sure::NO, &all[..]), (sure::YES, &all[1..])] {
-        press(&mut h, &format!("{}0", home::UNFILED_LET_GO));
+        press(&mut h, home::RECOVER_DISCARD);
         press(&mut h, answer);
         settled(&mut h);
         assert_eq!(named(&h), left);
     }
     // The one picked opens, not the newest, and gets a file.
-    let title = |name: &str| ["Pump panel", "Trial", "Last"].into_iter().find(|t| name.starts_with(t));
-    press(&mut h, &format!("{}1", home::UNFILED_OPEN));
+    press(&mut h, &format!("{}1", home::RECOVER_ROW));
+    press(&mut h, home::RECOVER_DO);
     h.run_steps(4);
-    assert_eq!(doc(&mut h).project().info.get(ecad_model::InfoField::Title), title(&all[2]));
+    assert_eq!(doc(&mut h).project().info.get(ecad_model::InfoField::Title), Some("Pump panel"));
     assert!(h.state_mut().status().unwrap().file.path.is_some(), "it has a file");
     press(&mut h, "OK");
     close(&mut h);
     settled(&mut h);
-    assert_eq!(named(&h), &all[1..2]);
-    // Closed, the notice does not come back while ECAD runs.
-    press(&mut h, home::UNFILED_CLOSE);
-    let path = PathBuf::from(&h.state().shell.views.recent[0].path);
-    open(&mut h, &path);
-    close(&mut h);
-    settled(&mut h);
-    assert!(h.query_by_id(home::UNFILED).is_none());
+    assert_eq!(named(&h), ["Trial", "Untitled"]);
+    // With none left, Recover is not there.
+    for _ in 0..2 {
+        press(&mut h, home::RECOVER_DISCARD);
+        press(&mut h, sure::YES);
+        settled(&mut h);
+    }
+    assert_eq!(h.state().shell.home.view, View::Recent);
+    assert!(h.query_by_id(home::RECOVER_BANNER).is_none());
 }

@@ -96,6 +96,8 @@ pub struct Unfiled {
     pub title: String,
     /// When it was last changed, milliseconds since 1970; 0 when that is not known.
     pub worked_ms: u64,
+    /// How many pages it has.
+    pub pages: usize,
 }
 
 /// The projects that never had a file ECAD keeps the work of, in the settings folder `settings`, and no session has open:
@@ -114,11 +116,30 @@ pub fn without_file(settings: &Path) -> Vec<Unfiled> {
             let worked_ms = kept.changed_ms(&path);
             let (ledger, _) = ecad_model::Ledger::replay_prefix(kept.txs, 0);
             let title = ecad_electrical::pages::frames::project_text(ledger.document(), "title").unwrap_or_default();
-            Some(Unfiled { journal: path, title, worked_ms })
+            Some(Unfiled { journal: path, title, worked_ms, pages: ledger.document().pages().len() })
         })
         .collect();
     found.sort_by_key(|u| std::cmp::Reverse(u.worked_ms));
     found
+}
+
+/// What the journals of projects with no file in the settings folder `settings` hold beside the work [`without_file`] names (`work`):
+/// those that another session has open, and what is to be said of those with nothing to go on with, which are seen to here.
+fn others(settings: &Path, work: &[Unfiled]) -> (Vec<PathBuf>, Vec<String>) {
+    use crate::project::journal::{NotGiven, untitled_journal, untitled_names};
+    let (mut in_use, mut said) = (Vec::new(), Vec::new());
+    for (path, _) in untitled_names(settings) {
+        // One that continues a file is read when that file is opened.
+        if work.iter().any(|u| u.journal == path) || journal::read_header(&path).is_ok_and(|h| h.base_seq != 0) {
+            continue;
+        }
+        match untitled_journal(&path) {
+            Ok(_) => {}
+            Err(NotGiven::InUse) => in_use.push(path),
+            Err(NotGiven::NoWork(why)) => said.extend(why),
+        }
+    }
+    (in_use, said)
 }
 
 /// The project in the file at `path`, which is only read.
@@ -133,15 +154,21 @@ pub fn project_at(path: &Path) -> Result<ProjectId, crate::ProjectFileError> {
 #[derive(Debug)]
 enum Told {
     File(PathBuf, Found),
-    WithoutFile(Vec<Unfiled>),
+    Names(Vec<(PathBuf, u64)>),
+    WithoutFile(Vec<Unfiled>, Vec<PathBuf>, Vec<String>),
 }
 
 /// What the looks found since they were last asked.
 #[derive(Debug, Default)]
 pub struct News {
     pub files: BTreeMap<PathBuf, Found>,
+    /// [`untitled_names`](crate::project::journal::untitled_names), when that was asked.
+    pub names: Option<Vec<(PathBuf, u64)>>,
     /// [`without_file`], when that was asked.
     pub without_file: Option<Vec<Unfiled>>,
+    /// With it: the journals of such projects that another session has open, and lines about those that cannot be used.
+    pub in_use: Vec<PathBuf>,
+    pub said: Vec<String>,
 }
 
 /// The looks under way and what they found.
@@ -150,12 +177,14 @@ pub struct Looks {
     tell: Sender<Told>,
     told: Receiver<Told>,
     under_way: BTreeSet<PathBuf>,
+    /// How many looks into the settings folder have not come back.
+    in_settings: usize,
 }
 
 impl Default for Looks {
     fn default() -> Self {
         let (tell, told) = channel();
-        Looks { tell, told, under_way: BTreeSet::new() }
+        Looks { tell, told, under_way: BTreeSet::new(), in_settings: 0 }
     }
 }
 
@@ -172,9 +201,18 @@ impl Looks {
         }
     }
 
-    /// Look for the projects that never had a file ([`without_file`]) in the background.
+    /// Count the projects that never had a file by the names of their journals, in the background. None is opened.
+    pub fn find_names(&mut self, settings: PathBuf, wake: impl FnOnce() + Send + 'static) {
+        self.in_settings += usize::from(self.start(wake, move || Told::Names(crate::project::journal::untitled_names(&settings))));
+    }
+
+    /// Read the projects that never had a file ([`without_file`]) in the background, and see to their journals that hold no work.
     pub fn find_without_file(&mut self, settings: PathBuf, wake: impl FnOnce() + Send + 'static) {
-        self.start(wake, move || Told::WithoutFile(without_file(&settings)));
+        self.in_settings += usize::from(self.start(wake, move || {
+            let work = without_file(&settings);
+            let (in_use, said) = others(&settings, &work);
+            Told::WithoutFile(work, in_use, said)
+        }));
     }
 
     /// Whether a thread for `job` was started.
@@ -197,21 +235,34 @@ impl Looks {
                     self.under_way.remove(&file);
                     news.files.insert(file, found);
                 }
-                Told::WithoutFile(n) => news.without_file = Some(n),
+                Told::Names(n) => {
+                    self.in_settings = self.in_settings.saturating_sub(1);
+                    news.names = Some(n);
+                }
+                Told::WithoutFile(n, in_use, said) => {
+                    self.in_settings = self.in_settings.saturating_sub(1);
+                    news.without_file = Some(n);
+                    news.in_use = in_use;
+                    news.said.extend(said);
+                }
             }
         }
         news
     }
 
-    /// Wait until every look at a file has come back, at most `most` (tests; the window never waits): what was found.
+    /// Wait until every look has come back, at most `most` (tests; the window never waits): what was found.
     pub fn settle(&mut self, most: Duration) -> News {
         let end = Instant::now() + most;
         let mut news = self.take();
-        while !self.under_way.is_empty() && Instant::now() < end {
+        while (!self.under_way.is_empty() || self.in_settings > 0) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(2));
             let more = self.take();
             news.files.extend(more.files);
-            news.without_file = more.without_file.or(news.without_file);
+            news.names = more.names.or(news.names);
+            if more.without_file.is_some() {
+                (news.without_file, news.in_use) = (more.without_file, more.in_use);
+            }
+            news.said.extend(more.said);
         }
         news
     }

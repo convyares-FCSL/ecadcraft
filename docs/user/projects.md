@@ -56,10 +56,10 @@ A right-click on a row has these too.
 
 - **File not found:** the file was moved or renamed, or its drive is away. **Find the file…** shows ECAD where it is now. A file that holds another
   project is refused. **Open a daily copy…** shows the copies there are.
-- **A line above the list** names a project ECAD stopped with, for example in a power cut, before all your work was in its file. **Open it** puts the
-  work back ([Recovery](recovery.md)). When some of it cannot be read, ECAD says so.
-- **A project with no file yet** has such a line too. A click on its name opens it and gives it a file. Its cross lets go of it, after **Are you
-  sure?**: it is not offered again.
+- **Work to recover:** when ECAD stopped before all your work was in a file, for example in a power cut, a banner says of how many projects.
+  **Go to Recover** shows them, and **Recover** is in the list at the left between **Recent** and **Samples** while there are any. Pick one: the card at
+  the right has **Recover**, which opens it with the work put back ([Recovery](recovery.md)). A project that was never saved to a file gets one then, or
+  is let go of with **Discard…**.
 - **Tidy the list…**, under the list, takes off the projects whose file is not there. It names them and asks first. A drive that is not connected
   counts too, so connect it to keep them. No project file is touched.
 
