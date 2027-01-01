@@ -855,7 +855,7 @@ Each field is left out while empty.
   not used:
   - `columns` from the left and `rows` from the bottom, each `{"from", "size", "least"}`: `from` is where it starts in the block as drawn, 0 for the
     first. `size` is where its width or height comes from: left out, as drawn; `rest`, what the others leave of the frame's width, or of the block's
-    height; a size in Settings, `top_row` and `middle_row` for a row, `page_column`, `drawing_column`, `project_column` and `rev_box` for a column.
+    height; a size in Settings, `top_row` and `middle_row` for a row, `drawing_column`, `project_column` and `rev_box` for a column.
     Below `least` the `rest` column is left out, with what is wholly in it, and the others share the width.
   - `narrow`, `{"below", "block"}`: another arrangement, with a size, columns, rows and items of its own, for a frame narrower than `below`. It has no
     `narrow` itself.

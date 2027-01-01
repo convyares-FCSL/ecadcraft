@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 type H = Harness<'static, App>;
 
-const KEYS: [&str; 6] = ["title", "project_number", "drawing_number", "customer", "site", "company"];
+const KEYS: [&str; 7] = ["title", "project_number", "drawing_number", "customer", "site", "company", "notice"];
 const NOWHERE: &str = "No title block prints it.";
 
 fn open(dir: &std::path::Path) -> H {

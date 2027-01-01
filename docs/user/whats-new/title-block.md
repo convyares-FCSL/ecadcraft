@@ -1,5 +1,7 @@
 ## Pages and references
 
+- The built-in title block is new: larger titles, who drew, checked and approved a page, the company's notice, and the sheet as `2 of 14`. On portrait A4
+  it has the revisions too ([Title blocks](../pages.md#title-blocks)).
 - The drawing number of the title block has a text style of its own, in **Settings ▸ Text and tags** ([Text styles](../styles.md#text-styles)).
 - A title block copied from the built-in one follows the width of its sheet and the sizes in Settings, as the built-in one does ([Title
   blocks](../pages.md#title-blocks)).

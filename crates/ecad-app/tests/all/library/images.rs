@@ -459,6 +459,12 @@ fn a_picture_becomes_the_projects_logo_and_a_title_blocks_own() {
     assert_eq!((d.settings().logo_black, d.company().unwrap().logo, d.company().unwrap().logo_black), (Some(works), Some(works), None));
     if let Some(out) = shots() {
         let _ = shot(&h, &deltas, &out.join("logo-settings.png"));
+        let was = h.state().shell.state.theme;
+        h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(ecad_widgets::Theme::LIGHT);
+        h.run_steps(4);
+        let _ = shot(&h, &deltas, &out.join("logo-settings-light.png"));
+        h.state_mut().shell.state.theme = was;
+        h.run_steps(4);
     }
 
     h.state_mut().close_settings();

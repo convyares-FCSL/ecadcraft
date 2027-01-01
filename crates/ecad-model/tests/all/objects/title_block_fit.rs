@@ -7,10 +7,10 @@ fn block(body: Value) -> TitleBlockLayout {
     serde_json::from_value(body).unwrap()
 }
 
-/// `b` on a frame `width` millimetres wide: the page column is 20 mm, the top row 12 mm, a title 5 mm high and bold.
+/// `b` on a frame `width` millimetres wide: the column of the Rev box is 20 mm, the top row 12 mm, a title 5 mm high and bold.
 fn on(b: &TitleBlockLayout, width: f64) -> Fitted {
     let length = |t: TrackSize| match t {
-        TrackSize::PageColumn => 20.0,
+        TrackSize::RevBox => 20.0,
         TrackSize::TopRow => 12.0,
         other => panic!("{other:?} is not asked for"),
     };
@@ -23,7 +23,7 @@ fn strip() -> Value {
         |x: f64, w: f64| json!({"kind": "text", "at": {"x": x, "y": 30, "w": w, "h": 10}, "text": "x", "draw": {"style": "title", "lines": 2}});
     json!({
         "size": [200, 40],
-        "columns": [{"from": 0, "size": "rest", "least": 50}, {"from": 100}, {"from": 170, "size": "page_column"}],
+        "columns": [{"from": 0, "size": "rest", "least": 50}, {"from": 100}, {"from": 170, "size": "rev_box"}],
         "rows": [{"from": 0, "size": "rest"}, {"from": 30, "size": "top_row"}],
         "items": [
             {"kind": "rev_table", "at": {"x": 0, "y": 0, "w": 100, "h": 40}, "rows": "settings"},

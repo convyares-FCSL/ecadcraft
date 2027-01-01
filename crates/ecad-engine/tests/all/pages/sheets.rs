@@ -84,7 +84,7 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
     assert!(!ents.is_empty());
     assert!(ents.iter().all(|e| e.common.layer == ecad_electrical::pages::frames::LAYER));
     let texts = frame_texts(&mut h, page);
-    for label in ["A", "B", "C", "D", "E", "F", "1", "2", "3", "4", "5", "6", "7", "8", "Page", "Of", "Rev"] {
+    for label in ["A", "B", "C", "D", "E", "F", "1", "2", "3", "4", "5", "6", "7", "8", "Sheet", "Next", "Rev"] {
         assert!(texts.iter().any(|t| t == label), "{label} in {texts:?}");
     }
     // The paper edge and the frame, at true size.
@@ -143,7 +143,7 @@ fn page_properties_are_one_transaction_each_and_the_title_block_follows() {
     let (label, ops) = last_ops(&mut s.h);
     assert_eq!(label, "Page properties: 100");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, before, after }] if *id == s.supply && before.change(after).number));
-    assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"));
+    assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"), "alone, as there are no hundred pages");
     assert_eq!(text_on(&mut s.h, s.field), "100/F3", "the other end names the new number");
     s.h.run("pageprops", json!({"title": "Supply A", "function": "PWR"})).unwrap();
     assert_eq!(s.h.head(), head + 2, "two fields, one transaction");

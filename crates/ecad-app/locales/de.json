@@ -1976,7 +1976,6 @@
   "defaults.pages.table_row": "Zeilenhöhe der Tabellen",
   "defaults.pages.title_drawing_column": "Breite der Spalte Zeichnungsnummer",
   "defaults.pages.title_middle_row": "Höhe der mittleren Schriftfeldzeile",
-  "defaults.pages.title_page_column": "Breite der Spalte Seitennummer",
   "defaults.pages.title_project_column": "Breite der Projektspalte",
   "defaults.pages.title_rev_box": "Breite des Rev-Felds",
   "defaults.pages.title_revision_rows": "Revisionszeilen im Schriftfeld",

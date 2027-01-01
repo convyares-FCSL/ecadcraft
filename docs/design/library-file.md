@@ -480,7 +480,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The title block | 1 | the library file of the base: `library/base/title_blocks/house.toml`, read from the text by `ecad-model` ([below](#the-title-block)) | SET-20, SYM-37 |
 | The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
-| Cover, title block, report rows, revisions, print, references and strip pages | 69 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
+| Cover, title block, report rows, revisions, print, references and strip pages | 68 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
 | Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
 | Text styles | 28 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
@@ -505,7 +505,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 
 **The count: 50 kinds of thing.** 41 are in the library files already, 3 are in code, none in TOML files inside the program any more, and 6 are not
 there yet. So **3 still have to leave the program:** the list of the symbols' keys, the checks for each standard, and the arrangement of the
-cover. The 483 default values have: 284 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
@@ -514,7 +514,8 @@ inside a function can be missing from it.
 `house` is a file of the base, and a project's title block says the same things in the same words ([file format](../reference/file-format.md)):
 
 - **It follows the frame.** Each of its columns has its width as drawn, from Settings, or takes what the others leave. The table of revisions takes the rest, and below 55 mm it is left
-  out. A block may have another arrangement for narrow sheets.
+  out. Below 250 mm `house` has another arrangement,
+  66 mm high, for portrait A4, Letter and Legal.
 - **Its texts name a text style,** so a change of a style changes them. A text that names none has its height in millimetres.
 - **Its columns, its two upper rows and the rows of its table are default values,** which a project can set.
 

@@ -74,7 +74,7 @@ fn the_block_of_every_frame_is_replaced_in_one_transaction() {
     let mut c = writer(WRITER_SEED);
     let before = c.exec("titleblock", json!({"id": "sheet", "sheet": "A4 portrait"}));
     assert_eq!(before["body"]["columns"][0]["size"], json!("rest"), "as it is stored");
-    assert_eq!(before["drawn"]["size"], json!([190.0, 40.0]), "as it is laid out");
+    assert_eq!(before["drawn"]["size"], json!([190.0, 66.0]), "as it is laid out");
     let low = json!({"size": [190, 20], "items": [{"kind": "field", "at": {"x": 0, "y": 0, "w": 60, "h": 10}, "bind": "page:sheet", "own_caption": true, "draw": {"style": "drawing_number", "lines": 2}}]});
     let body = json!({"size": [400, 30], "columns": [{"from": 0}, {"from": 100, "size": "rest"}], "narrow": {"below": 250, "block": low}, "items": [
         {"kind": "line", "a": [0, 30], "b": [400, 30]}

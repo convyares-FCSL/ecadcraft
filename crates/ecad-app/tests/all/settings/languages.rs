@@ -584,7 +584,7 @@ fn demo_data() -> Vec<String> {
     // The pictures of the project, by the names it gave them. One word, `Logo`, would take every row about logos out of the check.
     let pictures = d.images().values().map(|i| i.name.to_string()).filter(|n| n.contains(' '));
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description", "Sheet"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)

@@ -310,7 +310,7 @@ fn a_long_test_runs_on_with_its_head_and_no_block_is_torn() {
     assert_eq!(numbers, (1..=120).collect::<Vec<_>>(), "every step is there once, in order");
     let last = pages.count() - 1;
     let frame = framed(&pages, last);
-    assert!(frame.contains(&pages.count().to_string()) && frame.contains(&"Simulation test report".to_string()), "{frame:?}");
+    assert!(frame.contains(&format!("{0} of {0}", pages.count())) && frame.contains(&"Simulation test report".to_string()), "{frame:?}");
     is_neat(&pages, "a long one");
 }
 

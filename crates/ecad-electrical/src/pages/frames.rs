@@ -239,10 +239,12 @@ impl FrameInput {
         input.folded_texts(doc, look)
     }
 
-    /// The page's number with the count of pages, in the language of the drawings: `2 of 14`. Empty for a page with no number.
+    /// The page's number with the count of pages, in the language of the drawings: `2 of 14`. The number alone where it is none of so many,
+    /// such as 400 in a book of 14 pages. Empty for a page with no number.
     pub fn sheet_of(&self) -> String {
-        if self.page.is_empty() {
-            return String::new();
+        let counts = |t: &str| t.parse::<u32>().ok();
+        if !counts(&self.page).zip(counts(&self.total)).is_some_and(|(n, all)| (1..=all).contains(&n)) {
+            return self.page.clone();
         }
         self.language.said(&crate::checks::Sentence::new("{page} of {total}").with("page", self.page.as_str()).with("total", self.total.as_str()))
     }
@@ -283,8 +285,8 @@ pub fn fold(value: &str, mm: f64, most: u8, room: (f64, f64), wide: &dyn Fn(&str
     }
     let most = usize::from(most).min(words.len());
     let on = |n: usize| {
-        // So many lines, and a little room over and under them.
-        let mm = if n == 1 { mm } else { mm.min(room.1 / ((n - 1) as f64 * LINE_STEP + 1.2)) };
+        // So many lines, and room over and under them, for the feet of the letters too.
+        let mm = if n == 1 { mm } else { mm.min(room.1 / ((n - 1) as f64 * LINE_STEP + 1.8)) };
         let lines = if n == 1 { vec![value.to_string()] } else { parted(&words, wide(" "), n) };
         let longest = lines.iter().map(|l| wide(l)).fold(0.0, f64::max);
         (lines, mm, (room.0 / (longest * mm)).min(1.0))

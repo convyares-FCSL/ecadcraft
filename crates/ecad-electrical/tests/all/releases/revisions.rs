@@ -96,10 +96,9 @@ fn hostile_settings_read_as_absent() {
             parts.display.insert(COLUMNS_KEY.into(), v);
         });
         let cols = columns(&doc);
-        // The built-in columns, ECR after Rev.
         assert_eq!(
             cols.iter().map(|c| c.field.as_str()).collect::<Vec<_>>(),
-            ["rev", "ecr", "date", "description", "drawn", "checked", "approved"],
+            ["rev", "date", "description", "drawn", "approved"],
             "the built-in columns"
         );
     }

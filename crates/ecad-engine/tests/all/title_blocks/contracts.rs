@@ -55,8 +55,8 @@ fn frame_parts(h: &mut H, page: PageId) -> Vec<frame::Part> {
     frame::parts(&FrameInput::of(&doc, page, Book::of(&doc)))
 }
 
-/// Row A: every page shows the house block: revision grid with ECR, a red status, function,
-/// location, page/next/of, title, drawing number, Rev; captions are our own words.
+/// Row A: every page shows the house block: revision grid, who and when, a red status, function, location, the sheet and the next,
+/// title, drawing number, Rev; captions are our own words. ECR is a column a project adds.
 #[test]
 fn the_house_block_is_on_every_page() {
     let mut h = H::new(0x0551);
@@ -64,10 +64,26 @@ fn the_house_block_is_on_every_page() {
     h.run("projectprops", json!({"title": "Pump station", "drawing_number": "PS-E-002", "status": "RELEASED", "customer": "Northfield"})).unwrap();
     let t = texts(&mut h, page);
     let has = |s: &str| t.iter().any(|x| x.0 == s);
-    for caption in ["ECR", "Rev", "Description", "Drawn", "Status", "Function", "Location", "Page", "Next", "Of", "Title", "Drawing no.", "Size"] {
+    for caption in [
+        "Rev",
+        "Date",
+        "Description",
+        "Drawn",
+        "Checked",
+        "Approved",
+        "Status",
+        "Function",
+        "Location",
+        "Sheet",
+        "Next",
+        "Title",
+        "Drawing no.",
+        "Size",
+    ] {
         assert!(has(caption), "{caption} in {t:?}");
     }
-    for value in ["Pump station", "PS-E-002", "Northfield", "A3", "1"] {
+    assert!(!has("ECR"));
+    for value in ["Pump station", "PS-E-002", "Northfield", "A3", "1 of 1"] {
         assert!(has(value), "{value} in {t:?}");
     }
     let status = t.iter().find(|x| x.0 == "RELEASED").unwrap();
@@ -75,6 +91,8 @@ fn the_house_block_is_on_every_page() {
     // Nothing moves: the keep-out strip is still 40 mm.
     let doc = h.doc();
     assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
+    h.run("projectprops", json!({"revision_columns": "rev, ecr:ECR, date, description, drawn"})).unwrap();
+    assert!(text_values(&mut h, page).iter().any(|t| t == "ECR"));
 }
 
 /// Each of the project's own fields has a place in the house block; a blank one prints its caption and nothing more.
@@ -93,8 +111,9 @@ fn the_house_block_prints_every_project_field() {
     for (_, caption) in fields {
         assert_eq!(blank.iter().filter(|t| *t == caption).count(), 1, "{caption} in {blank:?}");
     }
-    let mut all: serde_json::Map<String, Value> = fields.iter().map(|(k, _)| (k.to_string(), json!(format!("the {k}")))).collect();
-    all.insert("company".to_string(), json!("the company"));
+    let mut all: serde_json::Map<String, Value> = fields.iter().map(|(k, _)| (k.to_string(), json!(format!("the-{k}")))).collect();
+    all.insert("company".to_string(), json!("the-company"));
+    all.insert("notice".to_string(), json!("the-notice"));
     h.run("projectprops", Value::Object(all.clone())).unwrap();
     let filled = text_values(&mut h, page);
     assert_eq!(filled.len(), blank.len() + all.len(), "only the values are new: {filled:?}");
@@ -104,7 +123,7 @@ fn the_house_block_prints_every_project_field() {
 }
 
 /// The house block keeps its bounds on every preset, and its revision table widens with the sheet; a sheet too narrow for
-/// the table has every other item.
+/// the table has every other item, and one narrower still has an arrangement of its own, with the table.
 #[test]
 fn the_house_block_fits_every_preset() {
     let doc = ecad_model::Document::default();
@@ -112,12 +131,21 @@ fn the_house_block_fits_every_preset() {
     let mut presets: Vec<_> = papers::presets().iter().collect();
     presets.sort_by_key(|p| p.width);
     let whole = laid_out(&doc, 400.0).items.len();
-    let mut without = Vec::new();
+    let (mut without, mut narrow) = (Vec::new(), Vec::new());
     for papers::Preset { name, .. } in presets {
         let spec = SheetSpec::preset(name).unwrap();
         let w = sheet::frame_width(&spec, &sheet::Margins::default());
         let l = laid_out(&doc, w);
         l.check().unwrap_or_else(|e| panic!("{name}: {e}"));
+        if w < 250.0 {
+            assert_eq!(l.size, (w, 66.0), "{name}");
+            let bind = |i: &BlockItem| if let BlockItem::Field { bind, .. } = i { Some(format!("{bind:?}")) } else { None };
+            let fields = |l: &TitleBlockLayout| l.items.iter().filter_map(bind).collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(fields(&l), fields(&laid_out(&doc, 400.0)), "{name}: nothing is left out");
+            assert!(l.items.iter().any(|i| matches!(i, BlockItem::RevTable { .. })), "{name}");
+            narrow.push(name);
+            continue;
+        }
         assert_eq!(l.size, (w, 40.0), "{name}");
         match l.items.iter().find_map(|i| if let BlockItem::RevTable { at, .. } = i { Some(at.w) } else { None }) {
             Some(table) => {
@@ -136,7 +164,9 @@ fn the_house_block_fits_every_preset() {
         }
     }
     without.sort_unstable();
-    assert_eq!(without, ["A4 portrait", "Legal portrait", "Letter portrait"]);
+    narrow.sort_unstable();
+    assert_eq!(without, ["A3 portrait", "A4", "Letter", "Tabloid portrait"]);
+    assert_eq!(narrow, ["A4 portrait", "Legal portrait", "Letter portrait"]);
 }
 
 /// The smallest and largest rows, columns and Rev box, in every mix that squeezes something, still make a block that keeps
@@ -162,9 +192,9 @@ fn the_house_block_holds_together_at_the_ends_of_every_range() {
             l.check().unwrap_or_else(|e| panic!("{name} {mix:b}: {e}"));
             for i in &l.items {
                 let b = i.bounds().unwrap();
-                assert!(b.x >= -1e-9 && b.right() <= w + 1e-9 && b.y >= -1e-9 && b.top() <= 40.0 + 1e-9, "{name} {mix:b}: {i:?}");
+                assert!(b.x >= -1e-9 && b.right() <= w + 1e-9 && b.y >= -1e-9 && b.top() <= l.size.1 + 1e-9, "{name} {mix:b}: {i:?}");
                 if !matches!(i, BlockItem::Line { .. }) {
-                    assert!(b.w > 5.0 && b.h >= 2.5, "{name} {mix:b}: {i:?}");
+                    assert!(b.w > 5.0 && b.h > 2.5, "{name} {mix:b}: {i:?}");
                 }
             }
         }
@@ -414,7 +444,7 @@ fn logos_fit_their_box_and_bad_files_are_refused() {
     assert_eq!(dxf::logo(dxf(&many, &[]).as_bytes()).unwrap_err().to_string(), "The logo has 3 400 shapes; 2 000 at most. Simplify it first.");
     assert!(dxf::logo(b"\x89PNG\r\n\x1a\nnot a dxf").unwrap_err().to_string().starts_with("This file is not a DXF we can read"));
     assert_eq!(dxf::logo(dxf(&[], &[]).as_bytes()).unwrap_err().to_string(), dxf::EMPTY);
-    // Into a frame's logo item: fitted, centred, proportions kept (119 × 50 into 76 × 10).
+    // Into a frame's logo item: fitted, centred, proportions kept (119 × 50 into 40 × 31, so as wide as the box).
     let mut h = H::new(0x0558);
     let page = h.first_page();
     let id = new_frame(&mut h, "A3");
@@ -426,23 +456,16 @@ fn logos_fit_their_box_and_bad_files_are_refused() {
     assert_eq!(h.head(), head + 1);
     let doc = h.doc();
     let (parts, _) = frame::drawn(&FrameInput::of(&doc, page, Book::of(&doc)));
-    let ys: Vec<f64> = parts
+    let tall = 50.0 * 40.0 / 119.0;
+    let drawn = parts
         .iter()
-        .filter_map(|p| match &p.kind {
-            // The logo's lines: vertical, in the logo box (zone ticks and centre marks are in the margins).
-            EntityKind::Line(l)
-                if (l.a.x - l.b.x).abs() < 1e-9
-                    && l.a.y.min(l.b.y) > 20.0
-                    && l.a.y.max(l.b.y) < 50.0
-                    && (1.0..10.5).contains(&(l.a.y - l.b.y).abs()) =>
-            {
-                Some((l.a.y - l.b.y).abs())
-            }
-            _ => None,
+        .filter(|p| match &p.kind {
+            // The logo's lines: vertical, and as high as the fitted logo.
+            EntityKind::Line(l) => (l.a.x - l.b.x).abs() < 1e-9 && ((l.a.y - l.b.y).abs() - tall).abs() < 1e-6,
+            _ => false,
         })
-        .collect();
-    assert_eq!(ys.len(), 120, "every shape drawn");
-    assert!(ys.iter().all(|h| (h - 10.0).abs() < 1e-6), "fitted to the box's height: {ys:?}");
+        .count();
+    assert_eq!(drawn, 120, "every shape drawn, fitted to the box's width");
 }
 
 /// Row G: Import DXF makes a frame of line and text items at 1:1; too large is refused in words.

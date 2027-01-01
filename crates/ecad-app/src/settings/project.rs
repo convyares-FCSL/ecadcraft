@@ -40,7 +40,7 @@ type Chosen = (Option<ImageId>, Option<ImageId>);
 pub(crate) const EDIT_BLOCK: &str = "settings.project.edit_title_block";
 
 /// The project's details, in display order.
-pub(crate) const DETAILS: [&str; 7] = ["title", "project_number", "drawing_number", "customer", "site", "company", "status"];
+pub(crate) const DETAILS: [&str; 8] = ["title", "project_number", "drawing_number", "customer", "site", "company", "notice", "status"];
 
 /// The words of the detail `key`.
 pub(crate) fn detail_label(key: &str) -> &'static str {
@@ -51,6 +51,7 @@ pub(crate) fn detail_label(key: &str) -> &'static str {
         "customer" => tr!("settings.project.customer"),
         "site" => tr!("settings.project.site"),
         "company" => tr!("settings.project.company"),
+        "notice" => tr!("settings.project.company_notice"),
         _ => tr!("cables.list.status"),
     }
 }

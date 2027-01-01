@@ -76,12 +76,11 @@
 "page.report.header_height" = 7  # ecad.table-header
 "page.report.line_weight" = 0.25
 "page.report.row_height" = 5  # ecad.table-row: rows per A3 sheet are computed from these
-"page.title_block.drawing_column" = 65
-"page.title_block.middle_row" = 12.5  # the bottom row takes what is left of the height
-"page.title_block.page_column" = 30
-"page.title_block.project_column" = 80
-"page.title_block.rev_box" = 25
-"page.title_block.revision_rows" = 7
+"page.title_block.drawing_column" = 76
+"page.title_block.middle_row" = 10  # the bottom row takes what is left of the height
+"page.title_block.project_column" = 60
+"page.title_block.rev_box" = 34
+"page.title_block.revision_rows" = 6
 "page.title_block.top_row" = 15
 "page.type" = "schematic"
 
@@ -185,7 +184,7 @@
 
 # Revisions.
 "revisions.cloud_arc" = 5
-"revisions.columns" = "rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22"
+"revisions.columns" = "rev@10, date@20, description, drawn@17, approved@17"
 "revisions.custom_width" = 20
 "revisions.page.columns" = "same"
 "revisions.page.order" = "newest"
@@ -538,24 +537,24 @@ height = 1.2
 weight = "regular"
 
 [styles.text.title_caption]
-height = 1.5
-weight = "regular"
+height = 1.8
+weight = "bold"
 
 [styles.text.title_main]
-height = 2.5
+height = 5
 weight = "bold"
 
 [styles.text.title_number]
-height = 2.5
+height = 4
 weight = "bold"
 
 [styles.text.title_page]
 height = 2.5
-weight = "regular"
+weight = "bold"
 
 [styles.text.title_rev]
-height = 2.5
-weight = "regular"
+height = 4
+weight = "bold"
 
 [styles.text.title_value]
 height = 2.5

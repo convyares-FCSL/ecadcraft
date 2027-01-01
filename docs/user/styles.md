@@ -42,7 +42,7 @@ The built-in heights match printed A3 drawings: judge a size on paper, not on th
 | Wire label | 1.5 mm | regular |
 | Cable text (core labels, the cable's label box) | 1.5 mm | regular |
 | Location label | 1.5 mm | regular |
-| Title block caption / value / title / drawing number / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title and drawing number bold) |
+| Title block caption / value / title / drawing number / page number / revision | 1.8 / 2.5 / 5 / 4 / 2.5 / 4 mm | bold (value regular) |
 | Frame grid label | 2.5 mm | regular |
 | Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
 | Free text | 2 mm | regular |

@@ -35,7 +35,6 @@ crate::word_enum! {
         TopRow,
         MiddleRow,
         /// and of a column.
-        PageColumn,
         DrawingColumn,
         ProjectColumn,
         RevBox,
@@ -48,7 +47,7 @@ impl TrackSize {
         match self {
             TrackSize::Drawn | TrackSize::Rest => None,
             TrackSize::TopRow | TrackSize::MiddleRow => Some(true),
-            TrackSize::PageColumn | TrackSize::DrawingColumn | TrackSize::ProjectColumn | TrackSize::RevBox => Some(false),
+            TrackSize::DrawingColumn | TrackSize::ProjectColumn | TrackSize::RevBox => Some(false),
         }
     }
 }

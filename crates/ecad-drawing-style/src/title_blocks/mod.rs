@@ -18,7 +18,6 @@ pub fn fitted(doc: &Document, block: &TitleBlockLayout, width: f64, text: &Frame
     let length = |t: TrackSize| match t {
         TrackSize::TopRow => size(&pages::TITLE_TOP_ROW),
         TrackSize::MiddleRow => size(&pages::TITLE_MIDDLE_ROW),
-        TrackSize::PageColumn => size(&pages::TITLE_PAGE_COLUMN),
         TrackSize::DrawingColumn => size(&pages::TITLE_DRAWING_COLUMN),
         TrackSize::ProjectColumn => size(&pages::TITLE_PROJECT_COLUMN),
         TrackSize::RevBox => size(&pages::TITLE_REV_BOX),

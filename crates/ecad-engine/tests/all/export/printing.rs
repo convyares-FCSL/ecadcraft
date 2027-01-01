@@ -720,7 +720,8 @@ fn revision_columns_and_custom_fields() {
     issue(&mut h, "First issue", "2026-11-10");
     let texts = frame_texts(&mut h, page);
     assert!(texts.iter().any(|t| t == "ECR") && texts.iter().any(|t| t == "ECR-1"), "{texts:?}");
-    assert!(!texts.iter().any(|t| t == "Checked"), "columns not listed are hidden: {texts:?}");
+    let approved = |t: &[String]| t.iter().filter(|t| *t == "Approved").count();
+    assert_eq!(approved(&texts), 1, "columns not listed are hidden, and the box of who approved it stays: {texts:?}");
     let e = refused(&mut h, "projectprops", json!({"props": {"rev.1.ecr": "x"}}));
     assert_eq!(e, "Rev A is issued and cannot change.");
     // The revision list page.
@@ -745,8 +746,9 @@ fn revision_columns_and_custom_fields() {
     assert_eq!(ecad_electrical::releases::revisions::field_of(h.doc().project(), 1, "ecr").as_deref(), Some("ECR-1"));
     h.activate(page);
     let texts = frame_texts(&mut h, page);
-    // The built-in columns now hold ECR, so its value shows again.
-    assert!(texts.iter().any(|t| t == "Checked") && texts.iter().any(|t| t == "ECR-1"), "back to the built-in columns: {texts:?}");
+    assert!(approved(&texts) == 2 && !texts.iter().any(|t| t == "ECR-1"), "back to the built-in columns: {texts:?}");
+    h.run("projectprops", json!({"revision_columns": "rev, ecr:ECR, description"})).unwrap();
+    assert!(frame_texts(&mut h, page).iter().any(|t| t == "ECR-1"), "its value shows again with its column");
 }
 
 // ------------------------------------------------------------------------------------ tag style

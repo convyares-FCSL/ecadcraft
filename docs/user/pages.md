@@ -165,15 +165,27 @@ otherwise ([Show and hide text](styles.md#show-and-hide-text)). **Reset** gives 
 
 ## Title blocks
 
-The title block fills itself in, from **Settings ▸ Project** and the page's properties. The built-in one has the revisions (newest at the top), the
-logo with the Company under it, Site, Project number, Project title, Customer, Status, Title, Drawing no., Rev, Function, Location, Size, and the
-Page, Next and Of numbers. A value left blank prints blank.
+The title block fills itself in, from **Settings ▸ Project** and the page's properties. The built-in one is a strip over the
+whole width of the frame. From the left it has:
+
+- the revisions, the newest at the top, and under them the company's notice, such as who owns the drawing
+- who drew, checked and approved the newest revision, and when
+- the logo over the Company
+- the Project title, Project number, Status, Customer and Site
+- the page's Title, its Function, Location and Size, the Sheet (`2 of 14`, or the number alone where it is higher than the number of
+  pages) and the Next one, the Drawing no. and Rev.
+
+A value left blank prints blank. One that is too long goes on over a second line, and is made narrower only when two lines do not hold it.
 
 **Settings ▸ Project** shows the title block as it prints now, also while you type. A field that prints is lit: click it to go to its box. One that no
 title block of the project has says so under its box.
 
-On A4, Letter and Legal portrait there is no room for the revision table. The block has the rest, **Rev** included; a Revision history page lists the
+On A4, Letter and Legal portrait the block is higher, with all the same: the three newest revisions are over the rest. A Revision history page lists
+them all. On A4 and Letter landscape, and on A3 and Tabloid portrait, there is no room for the
 revisions.
+
+The revisions have the columns Rev, Date, Description, Drawn and Approved. Another, such as Checked or ECR, is added in **Settings ▸ Lists and release ▸
+Revisions** ([Revisions page](releases.md#revisions-page)).
 
 The rows, the columns and the number of revisions of the built-in one are set in **Settings ▸ Sheets**.
 

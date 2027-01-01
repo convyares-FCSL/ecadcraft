@@ -38,7 +38,7 @@ tags.case = Choice("upper") `upper`
 tags.sub.separator = Text("space") `space`
 tags.box_shows = Choice("both") `both`
 text.tag.form = Choice("tag") `tag`
-revisions.columns = Text("rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22") `rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22`
+revisions.columns = Text("rev@10, date@20, description, drawn@17, approved@17") `rev@10, date@20, description, drawn@17, approved@17`
 revisions.page.columns = Text("same") `same`
 revisions.custom_width = Length(20.0) `20`
 revisions.pending = Choice("star") `star`
@@ -359,12 +359,11 @@ front.cover.body = Number(0.35) `0.35`
 front.cover.column_head = Number(0.24) `0.24`
 front.cover.customer = Number(0.38) `0.38`
 page.title_block.top_row = Length(15.0) `15`
-page.title_block.middle_row = Length(12.5) `12.5`
-page.title_block.page_column = Length(30.0) `30`
-page.title_block.drawing_column = Length(65.0) `65`
-page.title_block.project_column = Length(80.0) `80`
-page.title_block.rev_box = Length(25.0) `25`
-page.title_block.revision_rows = Number(7.0) `7`
+page.title_block.middle_row = Length(10.0) `10`
+page.title_block.drawing_column = Length(76.0) `76`
+page.title_block.project_column = Length(60.0) `60`
+page.title_block.rev_box = Length(34.0) `34`
+page.title_block.revision_rows = Number(6.0) `6`
 page.report.row_height = Length(5.0) `5`
 page.report.header_height = Length(7.0) `7`
 page.report.line_weight = Length(0.25) `0.25`
@@ -640,10 +639,10 @@ styles.text.title_value "Title block value"
 styles.text.title_value.height = Length(2.5) `2.5`
 styles.text.title_value.weight = Choice("regular") `regular`
 styles.text.title_caption "Title block caption"
-styles.text.title_caption.height = Length(1.5) `1.5`
-styles.text.title_caption.weight = Choice("regular") `regular`
+styles.text.title_caption.height = Length(1.8) `1.8`
+styles.text.title_caption.weight = Choice("bold") `bold`
 styles.text.title_main "Title"
-styles.text.title_main.height = Length(2.5) `2.5`
+styles.text.title_main.height = Length(5.0) `5`
 styles.text.title_main.weight = Choice("bold") `bold`
 styles.text.grid "Grid label"
 styles.text.grid.height = Length(2.5) `2.5`
@@ -659,12 +658,12 @@ styles.text.free.height = Length(2.0) `2`
 styles.text.free.weight = Choice("regular") `regular`
 styles.text.title_page "Title block page number"
 styles.text.title_page.height = Length(2.5) `2.5`
-styles.text.title_page.weight = Choice("regular") `regular`
+styles.text.title_page.weight = Choice("bold") `bold`
 styles.text.title_rev "Title block revision"
-styles.text.title_rev.height = Length(2.5) `2.5`
-styles.text.title_rev.weight = Choice("regular") `regular`
+styles.text.title_rev.height = Length(4.0) `4`
+styles.text.title_rev.weight = Choice("bold") `bold`
 styles.text.title_number "Title block drawing number"
-styles.text.title_number.height = Length(2.5) `2.5`
+styles.text.title_number.height = Length(4.0) `4`
 styles.text.title_number.weight = Choice("bold") `bold`
 styles.text.table_heading "Table heading"
 styles.text.table_heading.height = Length(2.5) `2.5`

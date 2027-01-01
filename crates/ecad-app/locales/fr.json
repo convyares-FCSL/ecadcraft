@@ -1976,7 +1976,6 @@
   "defaults.pages.table_row": "Hauteur des lignes de tableau",
   "defaults.pages.title_drawing_column": "Largeur de la colonne du numéro de plan",
   "defaults.pages.title_middle_row": "Hauteur de la ligne du milieu du cartouche",
-  "defaults.pages.title_page_column": "Largeur de la colonne du numéro de folio",
   "defaults.pages.title_project_column": "Largeur de la colonne du projet",
   "defaults.pages.title_rev_box": "Largeur de la case Rév",
   "defaults.pages.title_revision_rows": "Lignes de révision dans le cartouche",
