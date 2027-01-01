@@ -1157,8 +1157,9 @@ branches or the history's length.
   branch's first write makes an automatic snapshot.
 - **Switching branch** writes the shown branch first, loads the other branch as opening does, and writes
   `meta.active`. A read-only file switches and writes nothing; with changes the file does not have it does not switch.
-- **The invariant check of a loaded snapshot** runs in debug builds and after a crash repair, not on every release
-  open. Chunk hashes are checked on every open.
+- **What is read is checked in every build, at every open:** each chunk against its hash, each record by its types, and the whole state of the
+  snapshot against every invariant. What breaks one is [damage](#damage-and-verify). A value that reads and cannot be used is a row in Checks
+  (`value-unread`).
 - **After a crash**, redb's quick-repair is on for every write transaction, so reopening is fast.
 
 ## Saving

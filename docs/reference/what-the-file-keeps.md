@@ -11,7 +11,7 @@ stored is in [the file format](file-format.md).
 | Nothing in it is lost when it is brought up to date | our aim | a promise |
 | The file as it was is kept beside the new one | always | always |
 | A file ECADCraft cannot read is never changed | always | always |
-| An older ECADCraft opens a file a newer one saved | no | no, unless the file version is the same |
+| An older ECADCraft opens a file a newer one saved | only when the file version is the same | only when the file version is the same |
 
 - **An aim is not a promise.** Until 1.0.0 we may have to change the file in a way that an older project does not come through. We would say so in
   [What's new](../user/whats-new/README.md), with what to do. So keep your own copy of work that matters, and a PDF of each release.
