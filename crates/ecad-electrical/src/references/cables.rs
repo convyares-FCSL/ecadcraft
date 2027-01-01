@@ -511,7 +511,7 @@ pub fn plan_continue(
             let mut out = Vec::with_capacity(list.len());
             // A wire as people know it; one that is not in the project, as given.
             let said = |w: &str| match WireId::parse(w).filter(|w| doc.wires().contains_key(w)) {
-                Some(w) => crate::cables::slash::bare_wire_name(doc, w),
+                Some(w) => crate::cables::slash::wire_words(doc, w),
                 None => w.to_string(),
             };
             for w in list.iter().map(|w| w.hex()) {
@@ -1117,7 +1117,7 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[Crossing])
         match crate::cables::slash::cable_at(doc, *at) {
             Some(other) => not.push(match at {
                 CorePosition::Wire(w) => {
-                    format!("Wire {} is a core of {}.", crate::cables::slash::bare_wire_name(doc, *w), title(doc, other))
+                    format!("Wire {} is a core of {}.", crate::cables::slash::wire_words(doc, *w), title(doc, other))
                 }
                 CorePosition::Route { .. } | CorePosition::Unplaced => format!("A line it crosses is a core of {}.", title(doc, other)),
             }),

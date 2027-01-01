@@ -126,7 +126,7 @@ pub fn potential_at(doc: &Document, page: PageId, at: Pt) -> Option<String> {
 pub fn carried_at(doc: &Document, page: PageId, at: Pt) -> Option<String> {
     let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::ON_WIRE).first()?;
     let wire = crate::wires::routes::wire_of_route(doc, route);
-    let own = wire.and_then(|w| ecad_model::connectivity::wiring::own_number(doc, w)).map(str::to_string);
+    let own = wire.and_then(|w| ecad_model::connectivity::wiring::wire_number(doc, w));
     let conn = doc.connectivity();
     let net = || ecad_model::connectivity::wiring::number_seen(doc, conn.net(conn.net_of_conductor(wire?)?)?);
     own.or_else(net).or_else(|| potential_of_route(doc, route))

@@ -234,6 +234,13 @@ make a definition or a device (`SEED_FILES`, each with its reason): the kind is 
 stored from then on. Looking a symbol up for a drawing question is not checked. What a built-in symbol says where the
 stored drawing leaves it open (how a push button works) another crate gets as plain data from `symbols::built_in`.
 
+## A wire is called by the number it shows
+
+`wire_name_guards.rs`. The number stored on a wire may not be the one it shows: a net that two numbers meet on shows one of them, and a
+wire drawn onto a numbered net may have none stored. What a wire is called is asked of `wires/words.rs` in `ecad-electrical`, and its
+number of `wiring::wire_number`. Above `ecad-model` the guard refuses a read of the stored number (`number_text()`, `own_number(`) in any
+file that is not on `READ_STORED`, each with its reason. The developer views (`dev/`) show what is stored and are not read.
+
 ## Every default has a reader
 
 `defaults_guards.rs`. A default shows in Settings, so one that nothing reads is a setting that does nothing, and the compiler cannot

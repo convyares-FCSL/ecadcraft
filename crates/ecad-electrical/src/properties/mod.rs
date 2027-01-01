@@ -1198,12 +1198,13 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     let conn = doc.connectivity();
     let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
     let wire = doc.wires().get(&w);
-    let (name, from_continuation, fixed) = match net {
+    let fixed = wiring::wire_number_fixed(doc, w);
+    let (name, from_continuation) = match net {
         Some(net) => {
             let pot = wiring::net_potential(doc, net);
-            (pot.name, pot.from_continuation, wiring::net_fixed(net))
+            (pot.name, pot.from_continuation)
         }
-        None => (wire.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)), false, wire.is_some_and(|x| x.number_fixed())),
+        None => (wire.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)), false),
     };
     let mut top = vec![
         Row::rw(wiring::WIRE_NUMBER_KEY, "Wire number", wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())),
