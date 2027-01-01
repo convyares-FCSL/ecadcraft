@@ -526,7 +526,7 @@ fn project(d: &Document) -> Value {
         "location": d.project().location.map(|l| location_tag(d, l)),
         "function": d.project().function.map(|f| function_code(d, f)),
         "revisions": revisions,
-        "reference_style": format!("{:?}", d.settings().reference_style()),
+        "reference_style": format!("{:?}", d.reference_style()),
         // What one wire number counts.
         "number_by": ecad_model::Word::word(d.settings().wiring.number_by),
         "versions": d.versions().iter().map(|(p, at)| json!({"kind": match p.kind() { ecad_model::PointKind::Version => "Version", ecad_model::PointKind::Revision => "Revision" }, "name": p.key(), "shown": point_text(d, p), "at": at})).collect::<Vec<_>>(),

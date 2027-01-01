@@ -178,7 +178,7 @@ impl Plc {
             let Some(r) = doc.representations().get(&rid) else { return "?".into() };
             let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin);
             at.and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
-                .map_or_else(|| crate::references::cables::page_number_words(doc, r.page), |p| p.text(doc.settings().reference_style()))
+                .map_or_else(|| crate::references::cables::page_number_words(doc, r.page), |p| p.text(doc.reference_style()))
         };
         let mut highest: Option<u32> = None;
         for (i, ch) in slot.chans.iter().filter(|(_, ch)| !ch.not_used) {

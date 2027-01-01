@@ -238,7 +238,7 @@ fn elsewhere_parts(doc: &Document, page: PageId, out: &mut Vec<Part>) {
 fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Representation, out: &mut Vec<Part>) {
     let Subject::Device(c) = r.subject else { return };
     let Some(s) = crate::devices::tags::rep_starter(doc, r) else { return };
-    let Some((w, _)) = crate::symbols::cells::cell_shape(s.key) else { return };
+    let Some((w, _)) = crate::plc::points::cell_shape_in(doc, s.key) else { return };
     if piece(doc, c, rid, r).is_some() {
         return;
     }
@@ -247,7 +247,7 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
     let lines = [((-h, CELL_TOP), (h, CELL_TOP)), ((-h, CELL_TOP), (-h, div)), ((h, CELL_TOP), (h, div))];
     let mut shapes: Vec<Shape> = lines.iter().map(|(a, b)| Shape::Line(pl.apply(Pt::new(a.0, a.1)), pl.apply(Pt::new(b.0, b.1)))).collect();
     shapes.extend(marks::lines_of(&crate::symbols::cells::mark(s.key), |p| pl.apply(p)));
-    shapes.extend(marks::roles_of(s.key).map(|(name, x)| Shape::Text {
+    shapes.extend(marks::roles_of(doc, s.key).map(|(name, x)| Shape::Text {
         kind: TextKind::PointLabel,
         at: pl.apply(Pt::new(x + ROLE_AT.0, CELL_TOP - ROLE_AT.1)),
         value: name.to_string(),

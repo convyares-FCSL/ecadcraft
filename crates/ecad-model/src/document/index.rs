@@ -143,6 +143,8 @@ pub(crate) struct Index {
     pub(crate) route_tees: Multi<RouteId, RouteId>,
     /// Net → its wires.
     pub(crate) net_wires: Multi<NetId, WireId>,
+    /// What the project's libraries say otherwise than the program's.
+    pub(crate) said: crate::registry::layers::Kept,
 }
 
 impl Index {

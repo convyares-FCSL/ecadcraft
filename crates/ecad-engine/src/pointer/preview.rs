@@ -7,6 +7,7 @@ use ecad_canvas::doc::color::Color as CColor;
 use ecad_canvas::doc::{Circle, Entity, EntityKind, Handle, Line, Text};
 use ecad_canvas::geom::{Vec2, Vec3};
 use ecad_model::Pt;
+use ecad_model::geometry::colour::ColourTable;
 use ecad_model::objects::wire::Colours;
 use ecad_model::palette::Sheet;
 
@@ -46,8 +47,8 @@ pub(crate) fn line_kind(a: Pt, b: Pt) -> EntityKind {
 }
 
 /// A wire along `path` as a click would draw it, in `colours` on `sheet`: the first colour, and the others dashed over it.
-pub(crate) fn coloured_wire(s: &Session, path: &[Pt], colours: &Colours, sheet: &Sheet) -> Option<Vec<Entity>> {
-    let of = ecad_electrical::cables::words::wire_colours(colours, sheet)?;
+pub(crate) fn coloured_wire(s: &Session, path: &[Pt], (table, colours): (&ColourTable, &Colours), sheet: &Sheet) -> Option<Vec<Entity>> {
+    let of = ecad_electrical::cables::words::wire_colours(table, colours, sheet)?;
     let line = |a: Pt, b: Pt, c| {
         let mut e = preview_entity(s, line_kind(a, b), CONNECTION_POINT_ACI);
         e.common.color = CColor::True(crate::cables::draw::rgb(c));

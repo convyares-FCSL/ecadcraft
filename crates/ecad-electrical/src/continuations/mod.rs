@@ -353,7 +353,7 @@ pub struct End {
 /// O(m log m).
 pub fn ends_joined(doc: &Document, places: &mut Places<'_>, by: &Joined) -> Vec<End> {
     let Some((_, members)) = group_joined(doc, by) else { return Vec::new() };
-    let unlocated = ecad_model::connectivity::derive::unlocated(doc.settings().reference_style()).to_string();
+    let unlocated = ecad_model::connectivity::derive::unlocated(doc.reference_style()).to_string();
     let mut out: Vec<End> = members
         .into_iter()
         .filter_map(|rid| {
@@ -423,11 +423,7 @@ impl<'m> Cache<'m> {
     fn text(&mut self, doc: &Document, places: &mut Places<'_>, a: &Arrow) -> (String, bool) {
         let max = self.settings.max;
         let text = joined(doc, a.aid).map(|by| text_for(self.ends(doc, places, by), a.rep, true, max)).unwrap_or_default();
-        if text.is_empty() {
-            (ecad_model::connectivity::derive::unlocated(doc.settings().reference_style()).to_string(), true)
-        } else {
-            (text, false)
-        }
+        if text.is_empty() { (ecad_model::connectivity::derive::unlocated(doc.reference_style()).to_string(), true) } else { (text, false) }
     }
 }
 

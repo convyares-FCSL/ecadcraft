@@ -78,7 +78,7 @@ fn old_pages_resolve_their_type_without_a_property() {
     assert_eq!((ty(&mut h, first), ty(&mut h, cover), ty(&mut h, bom)), ("schematic".into(), "front".into(), "report".into()));
     // The sheet is the project's.
     let d = h.doc();
-    assert_eq!(sheet_of(&d, first), d.settings().sheet());
+    assert_eq!(sheet_of(&d, first), d.sheet());
 }
 
 #[test]
@@ -147,15 +147,15 @@ fn a_type_sheet_reaches_its_pages_and_undo_restores_it() {
     let d = h.doc();
     assert_eq!(sheet_of(&d, p1).text(), "A2", "a schematic page takes its type's sheet");
     assert_eq!(sheet_of(&d, own).text(), "A1", "a page's own sheet still wins");
-    assert_eq!(sheet_of(&d, cover), d.settings().sheet(), "another type keeps the project's");
+    assert_eq!(sheet_of(&d, cover), d.sheet(), "another type keeps the project's");
     h.run("u", Value::Null).unwrap();
     let d = h.doc();
-    assert_eq!(sheet_of(&d, p1), d.settings().sheet());
+    assert_eq!(sheet_of(&d, p1), d.sheet());
     // `project` takes the project's sheet back.
     h.run("redo", Value::Null).unwrap();
     h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"sheet": "project"}})).unwrap();
     let d = h.doc();
-    assert_eq!(sheet_of(&d, p1), d.settings().sheet());
+    assert_eq!(sheet_of(&d, p1), d.sheet());
     h.check();
 }
 
@@ -363,7 +363,7 @@ fn hostile_types_and_starts_read_as_absent_with_their_rows() {
     let d = h.doc();
     let draw = ptype::draw_of(&d, &StyleRef::Builtin("schematic".into()));
     assert_eq!((draw.holds, draw.zones, draw.sheet), (ecad_model::objects::styles::page::Holds::None, true, None));
-    assert_eq!(sheet_of(&d, p1), d.settings().sheet());
+    assert_eq!(sheet_of(&d, p1), d.sheet());
     let rows = kinds(&mut h);
     // A folder start naming no folder cannot be stored, so only the type record is hostile here.
     // A page type record holds typed values, so only the unknown type is reported.
@@ -450,6 +450,7 @@ fn the_symbol_legend_shows_symbols_used() {
 #[test]
 fn wire_colour_lines_merge_equal_wire_types() {
     let l = ecad_electrical::pages::front::WireLine {
+        table: Default::default(),
         names: vec![
             ecad_electrical::checks::Sentence::subject("L1"),
             ecad_electrical::checks::Sentence::subject("L2"),
@@ -461,7 +462,7 @@ fn wire_colour_lines_merge_equal_wire_types() {
     };
     assert_eq!(l.text(Language::English), "L1, L2, L3 · 2.5 mm² · black");
     let gnye = ecad_model::objects::wire::Colours::parse("GNYE").expect("GNYE");
-    assert_eq!(ecad_electrical::pages::front::colour_words(Language::English, &gnye), "green / yellow");
+    assert_eq!(ecad_electrical::pages::front::colour_words(&Default::default(), Language::English, &gnye), "green / yellow");
 }
 
 /// The built-in Plain type has Checks and references off. Its pages get no
@@ -1073,13 +1074,13 @@ fn a_types_sheet_reaches_its_pages_and_undo_restores() {
 }
 
 /// The chain page `sheet` → type's stored sheet (project record, then standard record) →
-/// `settings.sheet()` → A3; a malformed stored sheet does not read.
+/// the project's own sheet → A3; a malformed stored sheet does not read.
 #[test]
 fn sheet_of_reads_the_type_record_then_falls_through() {
     let (mut h, p) = pages(0x54_0602, 2);
     assert!(sheet_text(&mut h, p[0]).starts_with("A3"), "A3 by default");
     h.run("projectprops", json!({"sheet": "A1"})).unwrap();
-    assert!(sheet_text(&mut h, p[0]).starts_with("A1"), "settings.sheet()");
+    assert!(sheet_text(&mut h, p[0]).starts_with("A1"), "sheet()");
     h.run("standard", json!({"new": "House"})).unwrap();
     h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "layer": "standard", "fields": {"sheet": "A0"}})).unwrap();
     assert!(sheet_text(&mut h, p[0]).starts_with("A0"), "the standard's record");
@@ -1091,7 +1092,7 @@ fn sheet_of_reads_the_type_record_then_falls_through() {
     // `project` in the project's record means the project's sheet, not the standard's
     // record below it.
     h.run("setstyle", json!({"catalogue": "page", "id": "schematic", "fields": {"sheet": "project"}})).unwrap();
-    assert!(sheet_text(&mut h, p[1]).starts_with("A1"), "`project`: settings.sheet()");
+    assert!(sheet_text(&mut h, p[1]).starts_with("A1"), "`project`: sheet()");
 }
 
 /// A type record whose `sheet` does not parse or is out of limits (`A0 999x999`, a 10 000-character

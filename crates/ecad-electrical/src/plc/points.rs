@@ -2,15 +2,16 @@
 //!
 //! # Semantics
 //! - A [`Wiring`] lists one channel's points (roles), in the order its cell draws them: those are the
-//!   rows of `library/base/channel_points.csv`.
+//!   rows of `library/base/channel_points.csv`, or of the project's own copy of them.
 //! - A channel is wired as its signal says ([`Wiring::of`]): each channel of a slot its own way.
 //! - A channel cell draws exactly the points of the wiring it declares ([`cell_points`]), one step of the slot's grid
 //!   apart ([`POINT_PITCH`]). A signal with no cell of its own (a position or a measurement) has no wiring here.
 //! - Not here: pins (the slot's pin layout, [`crate::plc::channels::pins_for`]) and the cells'
 //!   marks ([`crate::symbols`]).
 
-use ecad_model::ChannelRole;
+use ecad_library::lists::ChannelPoints;
 use ecad_model::objects::plc::{AnalogSensor, ChannelKind, Signal};
+use ecad_model::{ChannelRole, Document, LayerList};
 
 use crate::symbols::StarterKey;
 
@@ -103,9 +104,14 @@ impl Wiring {
         }
     }
 
-    /// One channel's points, in its cell's order.
-    pub fn points(self) -> &'static [ChannelRole] {
-        ecad_iso::channel_points().iter().find(|p| p.row.key == self.word()).map_or(&[], |p| &p.points)
+    /// One channel's points, in its cell's order, as the libraries of `doc` have them.
+    pub fn points(self, doc: &Document) -> &[ChannelRole] {
+        let own = doc.said_list(LayerList::ChannelPoints, ecad_library::file::copied_channel_points);
+        self.among(if let Some(own) = own { own } else { ecad_iso::channel_points() })
+    }
+
+    fn among(self, all: &[ChannelPoints]) -> &[ChannelRole] {
+        all.iter().find(|p| p.row.key == self.word()).map_or(&[], |p| &p.points)
     }
 
     /// The cell that draws it.
@@ -127,15 +133,26 @@ pub fn cell_of(key: StarterKey) -> Option<Wiring> {
     Wiring::ALL.into_iter().find(|w| w.cell() == key)
 }
 
-/// The points cell `key` draws, in order.
+/// The points cell `key` draws, in order, as the symbol in the program does.
 pub fn cell_points(key: StarterKey) -> &'static [ChannelRole] {
-    cell_of(key).map_or(&[], Wiring::points)
+    cell_of(key).map_or(&[], |w| w.among(ecad_iso::channel_points()))
 }
 
 /// A cell's width and its points' places along it (role, x from its centre): [`POINT_PITCH`] apart, and as wide as
-/// [`POINT_PITCH`] for each point.
-pub fn cell_shape(key: StarterKey) -> Option<(f64, Vec<(ChannelRole, f64)>)> {
-    let points = cell_points(key);
+/// [`POINT_PITCH`] for each point. The cell is the symbol in the program; one on a page is as [`cell_shape_in`] says.
+pub fn cell_shape(key: StarterKey) -> Option<Shape> {
+    shape(cell_points(key))
+}
+
+/// [`cell_shape`] by the points that the libraries of `doc` give a channel.
+pub fn cell_shape_in(doc: &Document, key: StarterKey) -> Option<Shape> {
+    shape(cell_of(key)?.points(doc))
+}
+
+/// A cell's width, and its points: role, x from its centre.
+pub type Shape = (f64, Vec<(ChannelRole, f64)>);
+
+fn shape(points: &[ChannelRole]) -> Option<Shape> {
     if points.is_empty() {
         return None;
     }

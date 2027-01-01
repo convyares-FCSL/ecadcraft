@@ -198,7 +198,7 @@ impl App {
             let last = ecad_electrical::releases::revisions::issued(doc).first().map(|r| r.rev().to_string()).unwrap_or_default();
             let pending = ecad_electrical::releases::revisions::pending_rev(doc);
             let dirty = ecad_electrical::releases::revisions::is_pending(&p.ledger);
-            let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.settings().sheet());
+            let sheet = page.map(|pg| ecad_model::document::sheet::sheet_of(doc, pg)).unwrap_or_else(|| doc.sheet());
             let sheet = sheet.preset_name().map_or_else(|| sheet.size_name(), crate::settings::sheets::size_words);
             ((last, pending, dirty), sheet, doc.devices().len(), ecad_electrical::symbols::project::project_symbols(doc).len())
         });

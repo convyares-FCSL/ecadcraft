@@ -188,15 +188,10 @@ impl DataSet {
         let Some(cat) = self.catalogues.iter().copied().find(|c| c.builtins.iter().any(|x| std::ptr::eq(x, b))) else {
             return Vec::new();
         };
-        let mut out: Vec<(&'static str, Value<'static>)> = cat
-            .fields
+        cat.fields
             .iter()
             .filter_map(|f| self.values.loaded().iter().find_map(|file| file.field_value(cat, Some(b.id), f.key)).map(|v| (f.key, v)))
-            .collect();
-        if let Some(adjust) = cat.adjust {
-            adjust(b, &mut out);
-        }
-        out
+            .collect()
     }
 
     /// The data's problems: each file's, then each entry or style field with no value in any file.

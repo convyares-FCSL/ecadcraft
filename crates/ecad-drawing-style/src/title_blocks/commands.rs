@@ -51,7 +51,7 @@ pub fn frame(doc: &Document, id: Option<&str>, name: Option<&str>) -> Result<Sty
 pub fn sheet(doc: &Document, text: Option<&str>) -> Result<SheetSpec, CmdError> {
     match text.map(str::trim) {
         Some(t) => Ok(SheetSpec::parse(t)?),
-        None => Ok(doc.settings().sheet()),
+        None => Ok(doc.sheet()),
     }
 }
 
@@ -215,7 +215,7 @@ pub fn pages_using(doc: &Document, id: &StyleRef) -> Vec<PageId> {
 
 /// The margins of frame `id` (its field, else the default).
 fn margins(doc: &Document, id: &StyleRef) -> Margins {
-    sheet::frame_margins(doc, id).unwrap_or_default()
+    sheet::frame_margins(doc, id)
 }
 
 /// The layout frame `id` draws on `spec`: its own, or the house block for that sheet in `text`'s
@@ -269,7 +269,7 @@ pub struct TitleBlockRow {
 
 /// One row of `titleblocks`.
 fn row_of(doc: &Document, row: &ecad_model::registry::styles::Row, text: &FrameText) -> TitleBlockRow {
-    let spec = sheet::frame_spec(doc, &row.id).unwrap_or(doc.settings().sheet());
+    let spec = sheet::frame_spec(doc, &row.id).unwrap_or(doc.sheet());
     let layout = layout_of(doc, &row.id, &spec, text);
     TitleBlockRow {
         id: row.id.text(),

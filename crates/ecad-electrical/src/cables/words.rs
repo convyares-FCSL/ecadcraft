@@ -3,7 +3,7 @@
 //! wires of several colours on a page get their dashes. Pure rules over the document; the cable fan
 //! drawing that uses them stays in `draw`.
 
-use ecad_model::geometry::colour::ConductorColour;
+use ecad_model::geometry::colour::{ColourTable, ConductorColour};
 use ecad_model::objects::wire::Colours;
 use ecad_model::{Document, PageId, Pt, WireId};
 
@@ -17,8 +17,8 @@ pub use crate::phrases::shorten;
 pub use crate::wires::WIRE_WEIGHT;
 
 /// The colours offered first for a wire or a core: the ones most have.
-pub fn usual_colours() -> Vec<Colours> {
-    unlisted::text(&unlisted::USUAL_COLOURS).split(',').filter_map(Colours::parse).collect()
+pub fn usual_colours(doc: &Document) -> Vec<Colours> {
+    unlisted::text(doc, &unlisted::USUAL_COLOURS).split(',').filter_map(Colours::parse).collect()
 }
 
 /// The colours of a colour code: one colour (`BU`, `BLU`, `blue`), or two, the first solid and
@@ -42,15 +42,16 @@ pub fn colour_code(code: &str) -> Option<(usize, Option<usize>)> {
     }
 }
 
-/// How a wire of colours `colours` is drawn on `sheet`: its solid colour, and the dashes of the second and the third.
-pub fn wire_colours(colours: &Colours, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::wire::WireColors> {
-    ecad_model::palette::wire::WireColors::of(colours.list().iter().map(|c| drawn(*c, sheet)))
+/// How a wire of colours `colours` is drawn on `sheet`, as the libraries of the project have them (`table`, [`Document::colours`]): its solid
+/// colour, and the dashes of the second and the third.
+pub fn wire_colours(table: &ColourTable, colours: &Colours, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::wire::WireColors> {
+    ecad_model::palette::wire::WireColors::of(colours.list().iter().map(|c| drawn(table, *c, sheet)))
 }
 
 /// `ecad.wire_colour.*`: the colour `c` is drawn in on `sheet`, its shade for the dark sheet ([`ecad_model::palette::Sheet::dark`]) or for the
 /// paper.
-pub fn drawn(c: ConductorColour, sheet: &ecad_model::palette::Sheet) -> ecad_model::palette::Color {
-    c.drawn(sheet.dark)
+pub fn drawn(table: &ColourTable, c: ConductorColour, sheet: &ecad_model::palette::Sheet) -> ecad_model::palette::Color {
+    table.drawn(c, sheet.dark)
 }
 
 /// [`drawn`] for the conductor colour at `index` in [`ConductorColour::ALL`]; `None` past the last.
@@ -58,13 +59,14 @@ pub fn drawn(c: ConductorColour, sheet: &ecad_model::palette::Sheet) -> ecad_mod
 /// # Example
 /// ```
 /// use ecad_electrical::cables::words::{code_drawn, drawn};
-/// use ecad_model::geometry::colour::ConductorColour;
+/// use ecad_model::geometry::colour::{ColourTable, ConductorColour};
 /// use ecad_model::palette::sheet::DARK;
-/// assert_eq!(code_drawn(1, &DARK), Some(drawn(ConductorColour::Brown, &DARK)));
-/// assert_eq!(code_drawn(99, &DARK), None);
+/// let table = ColourTable::default();
+/// assert_eq!(code_drawn(&table, 1, &DARK), Some(drawn(&table, ConductorColour::Brown, &DARK)));
+/// assert_eq!(code_drawn(&table, 99, &DARK), None);
 /// ```
-pub fn code_drawn(index: usize, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::Color> {
-    ConductorColour::ALL.get(index).map(|c| drawn(*c, sheet))
+pub fn code_drawn(table: &ColourTable, index: usize, sheet: &ecad_model::palette::Sheet) -> Option<ecad_model::palette::Color> {
+    ConductorColour::ALL.get(index).map(|c| drawn(table, *c, sheet))
 }
 
 /// The colour code a conductor's route is drawn in: its wire
@@ -90,7 +92,7 @@ pub const MAX_DASHES: usize = 4_000;
 /// ```
 /// use ecad_electrical::cables::words::{dashes_along, wire_colours};
 /// use ecad_model::{Pt, objects::wire::Colours, palette::sheet::PAPER};
-/// let of = wire_colours(&Colours::parse("WH/BU/RD").unwrap(), &PAPER).unwrap();
+/// let of = wire_colours(&Default::default(), &Colours::parse("WH/BU/RD").unwrap(), &PAPER).unwrap();
 /// let dashes = dashes_along(&[Pt::new(0.0, 0.0), Pt::new(6.0, 0.0)], &of);
 /// assert_eq!(dashes.iter().map(|(a, b, _)| (a.x, b.x)).collect::<Vec<_>>(), [(0.0, 2.0), (2.0, 4.0)]);
 /// ```

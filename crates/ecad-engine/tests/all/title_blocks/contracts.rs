@@ -69,7 +69,7 @@ fn the_house_block_is_on_every_page() {
     assert_eq!(status.1, Some(ecad_engine::title_blocks::layout::RED_ACI), "the status is red");
     // Nothing moves: the keep-out strip is still 40 mm.
     let doc = h.doc();
-    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
+    assert_eq!(sheet::keep_out(&doc, page), doc.title_block_height());
 }
 
 /// Each of the project's own fields has a place in the house block; a blank one prints its caption and nothing more.

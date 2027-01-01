@@ -471,12 +471,12 @@ impl Style {
     /// (a [`Case`] word) read as the defaults registry reads them: a value that is not one of the
     /// words is the built-in. `ecad-electrical` registers the same keys and defaults.
     pub fn of(doc: &crate::Document) -> Style {
-        let b = crate::naming::builtins::builtins();
+        let b = &doc.said().settings;
         let stored = |key: &str| doc.display.get(key).map(String::as_str);
         let builtin_dash = crate::naming::words::flag(b.tag_dash).unwrap_or(true);
         let builtin_case = <Case as crate::naming::words::Word>::parse(b.tag_case).unwrap_or_default();
         Style {
-            padding: doc.settings.tag_padding().min(MAX_PADDING),
+            padding: doc.tag_padding().min(MAX_PADDING),
             dash: stored(DASH_KEY).and_then(crate::naming::words::flag).unwrap_or(builtin_dash),
             case: stored(CASE_KEY).and_then(<Case as crate::naming::words::Word>::parse).unwrap_or(builtin_case),
         }

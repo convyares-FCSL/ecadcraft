@@ -3,6 +3,7 @@
 
 use ecad_drawing_style::REGISTRY;
 use ecad_electrical::terminal_strips::terminal_blocks::TYPES;
+use ecad_model::StyleRef;
 use ecad_model::naming::builtins::builtins;
 use ecad_model::registry::styles::Catalogue;
 use ecad_model::registry::{Resolved, Source, Value};
@@ -17,6 +18,10 @@ fn catalogue(c: &'static Catalogue, out: &mut Vec<String>) {
     for b in c.builtins {
         out.push(format!("styles.{}.{} {:?}", c.catalogue, b.id, b.name));
         out.extend(b.values().iter().map(|(k, v)| format!("styles.{}.{}.{k} = {}", c.catalogue, b.id, said(*v))));
+        // What is read from a default value stands with the style's own.
+        let id = StyleRef::Builtin(b.id.into());
+        let by = c.fields.iter().filter_map(|f| Some((f.key, c.said_by.and_then(|of| of(&id, f.key))?.builtin())));
+        out.extend(by.map(|(k, v)| format!("styles.{}.{}.{k} = {}", c.catalogue, b.id, said(v))));
     }
 }
 

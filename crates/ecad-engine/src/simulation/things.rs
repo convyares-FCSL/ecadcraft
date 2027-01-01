@@ -520,7 +520,7 @@ impl Project {
         let mut by_wire: BTreeMap<PotentialId, Vec<(Color, usize)>> = BTreeMap::new();
         for (id, w) in doc.wires() {
             let Some(potential) = w.potential else { continue };
-            let Some(colours) = conductor_colour_in(doc, &draws, *id).and_then(|code| wire_colours(&code, sheet)) else { continue };
+            let Some(colours) = conductor_colour_in(doc, &draws, *id).and_then(|code| wire_colours(doc.colours(), &code, sheet)) else { continue };
             let of = by_wire.entry(potential).or_default();
             match of.iter_mut().find(|(c, _)| *c == colours.solid) {
                 Some((_, n)) => *n += 1,

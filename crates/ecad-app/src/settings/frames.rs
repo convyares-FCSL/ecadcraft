@@ -85,7 +85,7 @@ pub struct Offered {
 /// paper and name. The ready-made one of the size that the project's own sheet has is the same picture again, and is there only
 /// where it is `shown`, used or changed.
 pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> {
-    let project = doc.settings().sheet();
+    let project = doc.sheet();
     let mut out: Vec<Offered> =
         rows(doc, shown).into_iter().map(|r| Offered { sheet: frame_spec(doc, &r.id).unwrap_or(project), name: r.name, id: r.id }).collect();
     out.sort_by_cached_key(|f| (!f.id.is_builtin(), u64::from(f.sheet.width) * u64::from(f.sheet.height), f.name.to_lowercase()));
@@ -95,7 +95,7 @@ pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> 
 /// The frames of `doc`, each with the name it has on every screen ([`name_of`]). The ready-made one that is the same picture again is
 /// there as [`offered`] says.
 pub(crate) fn rows(doc: &Document, shown: Option<&StyleRef>) -> Vec<ecad_model::registry::styles::Row> {
-    let project = doc.settings().sheet();
+    let project = doc.sheet();
     let again = |r: &ecad_model::registry::styles::Row| {
         let sized = r.id.is_builtin() && frame_spec(doc, &r.id) == Some(project);
         sized && !r.overridden && shown != Some(&r.id) && crate::title_blocks::uses(doc, &r.id).is_empty()
@@ -109,7 +109,7 @@ pub(crate) fn rows(doc: &Document, shown: Option<&StyleRef>) -> Vec<ecad_model::
 
 /// The name of frame `id`, the one name it has on every screen.
 pub(crate) fn name_of(doc: &Document, id: &StyleRef) -> String {
-    let sheet = frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+    let sheet = frame_spec(doc, id).unwrap_or(doc.sheet());
     name_on(id, &ecad_model::registry::styles::name(doc, &CATALOGUE, id), &sheet)
 }
 
@@ -154,7 +154,7 @@ impl Kept {
     fn read(doc: &Document, seen: (u64, u64, Option<StyleRef>), active: Option<PageId>) -> Kept {
         let project = project_frame(doc);
         let shown = seen.2.clone().filter(|id| frame_exists(doc, id)).unwrap_or_else(|| project.clone());
-        let project_sheet = doc.settings().sheet();
+        let project_sheet = doc.sheet();
         let tiles = offered(doc, Some(&shown)).into_iter().map(|f| Tile { draw: draw_of(doc, &f.id), name: f.name, sheet: f.sheet, id: f.id });
         Kept {
             seen,

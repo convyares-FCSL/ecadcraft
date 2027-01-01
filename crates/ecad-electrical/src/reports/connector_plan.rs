@@ -119,7 +119,7 @@ fn drawn_at(doc: &Document, points: &[Vec<ConnectionPointId>; 2]) -> String {
     let mut out: Vec<String> = Vec::new();
     for (page, at) in drawings(doc, points) {
         let at = ecad_model::connectivity::wiring::place(doc, page, at);
-        if let Some(at) = at.map(|p| p.text(doc.settings().reference_style())).filter(|at| !out.contains(at)) {
+        if let Some(at) = at.map(|p| p.text(doc.reference_style())).filter(|at| !out.contains(at)) {
             out.push(at);
         }
     }
