@@ -21,7 +21,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "ser
 rayon = { workspace = true }
 # Command parameters' JSON Schemas: a type description, no I/O.
 schemars = { workspace = true }
-# The built-in project settings are TOML data (`defaults/settings.toml`).
+# The colours (`defaults/colours.toml`) and the default values this crate computes with (`library/`) are TOML.
 toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
 
 [dev-dependencies]

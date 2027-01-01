@@ -54,6 +54,11 @@ craft-platform = { workspace = true }
 craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
+[build-dependencies]
+# The default values of the libraries in the program are checked with what each may be.
+ecad-drawing-style = { workspace = true }
+ecad-library = { workspace = true }
+
 [dev-dependencies]
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }

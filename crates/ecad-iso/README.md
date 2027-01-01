@@ -3,34 +3,38 @@
 Layer: Core
 
 ## Purpose
-The ISO library inside the program: one library file, made of [`library/iso`](../../library/README.md) while the program is built, and opened and read as
-any `.ecadlib` is.
+The libraries inside the program: ISO and the base it stands on, each one library file, made of [`library/iso` and `library/base`](../../library/README.md)
+while the program is built, and opened and read as any `.ecadlib` is.
 
 ## What it is not
 - It is not a reader, a checker or a maker of libraries: that is `ecad-library`, which this crate only calls.
 - It does not say what a symbol is in a project, and does not keep one that was read: that is `ecad-electrical`.
+- It does not say what a default value may be: that is in the entries of `ecad-electrical` and `ecad-drawing-style`, so the build of `ecad-desktop` checks the values.
 - It writes nothing. The file is part of the program.
 
 ## How it works together
 ```text
-library/iso/**.toml --build.rs: read, check, build of ecad-library--> iso.ecadlib, in the program
+library/iso, library/base --build.rs: read, check, build of ecad-library--> iso.ecadlib, base.ecadlib, in the program
 iso.ecadlib --LibraryFile--> symbols(), the list, kept --> ecad-electrical: the catalogue and the tag letters
                          \--> symbol(key), one symbol   --> ecad-electrical: its definition, hashed and kept
+                         \--> terminal_types(), kept    --> ecad-electrical: the terminal types, their levels and descriptions
+both         --LibraryFile--> values(), as text, kept   --> the registry of ecad-electrical and ecad-drawing-style
 ```
-1. Whatever the checker finds in the folder stops the build, a note too, and is printed with its file and line.
-2. A start opens nothing. The file is opened when a symbol, the list or a tag letter is first wanted.
-3. A file that does not read gives an error or an empty list, never a panic. The tests read all of it.
+1. Whatever the checker finds in the folders stops the build, a note too, and is printed with its file and line.
+2. The files are opened when something of one is first wanted: a symbol, a list, a terminal type or a value.
+3. ISO stands first in every list of the two, so the nearest layer gives a value.
+4. A file that does not read gives an error or an empty list, never a panic. The tests read all of it.
 
 ## Contents
-- `build.rs`: makes the library file.
-- `src/lib.rs`: `library`, `symbols` and `symbol`.
-- `tests/all/`: the file held to the text it was made of.
+- `build.rs`: makes the library files.
+- `src/lib.rs`: `libraries`, `library`, `symbols`, `symbol`, `terminal_types` and `values`.
+- `tests/all/`: the files held to the text they were made of.
 
 ## Must not depend on
 Core rules. Never on `ecad-electrical`, which uses it; of ours only `ecad-library`.
 
 ## Key types
-`ecad_library::file::LibraryFile`, `ecad_library::contents::{About, Symbol}`.
+`ecad_library::file::LibraryFile`, `ecad_library::contents::{About, Symbol, TerminalType}`.
 
 ## How to test
 ```bash

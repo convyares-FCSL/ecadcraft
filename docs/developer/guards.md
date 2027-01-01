@@ -159,7 +159,7 @@ reads every comment and every string literal (a message or a `#[doc = …]` carr
 `#[cfg(test)]` module is left out) in every `src/` of the workspace, the comments of each crate's `tests/` (their
 strings are fixtures and expected words),
 the `#` comments of the built-in data under
-each crate's `defaults/` (`.toml`) and of each crate's `Cargo.toml`, and every line of the current docs (the
+each crate's `defaults/` (`.toml`), of the libraries' `defaults.toml` and of each crate's `Cargo.toml`, and every line of the current docs (the
 Markdown under `docs` outside `archive/` and `briefs/`, fenced code blocks left out). It refuses a section
 mark, who decided something and when, an issue or pull request number, brief, design, lane or finding numbers, the
 old requirement ids, and dates. In the source and its manifests it also refuses what a doc may say on purpose:
@@ -240,7 +240,7 @@ stored drawing leaves it open (how a push button works) another crate gets as pl
 tell: the registry lists every default, and the functions that hand one out are `pub`. The guard names each default (its key) that
 no code reads. It follows a default through the functions and tables of `src/defaults/` that name it, those a macro writes included,
 until code outside uses one; the registry's lists, `use` lines, `NAME.key` and the pages that only show it (`ONLY_SHOWS`) are no
-readers. A key of `defaults/*.toml` declared in a way the guard does not know fails too, so a new way of declaring cannot pass
+readers. A key of `library/iso/defaults.toml` or `library/base/defaults.toml` declared in a way the guard does not know fails too, so a new way of declaring cannot pass
 unseen: teach the guard that way. To put a failure right, read the default where it applies, or take it out.
 
 ## No unsafe code

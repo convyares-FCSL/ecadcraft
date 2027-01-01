@@ -1,10 +1,7 @@
 //! Entries: project settings with a built-in.
 //!
-//! The settings' built-ins live only in ecad-model's data (`ecad-model/defaults/settings.toml`;
-//! the registry reads them from `ecad_model::naming::builtins`, never a copy. Their project level is the
-//! settings field, absent when the project chose none. They have no standard level: ecad-model
-//! reads the project's choice or the built-in, never the standard. The project sheet's built-in
-//! (`page.sheet`) is ecad-model's alone: a sheet is structured, not one value.
+//! Their project level is the settings field, absent when the project chose none. They have no standard level: ecad-model
+//! reads the project's choice or the built-in ([`ecad_model::naming::builtins`]), never the standard.
 
 use ecad_model::ProjectSettings;
 use ecad_model::naming::builtins as mb;
@@ -94,5 +91,17 @@ pub(crate) static REFERENCE_STYLE: Entry = Entry {
     project: ProjectSource::Settings(reference_style),
 };
 
-/// Every entry of this file.
+/// The sheet of a project (`A3`). A person sets it as a sheet, so no list has it.
+pub(crate) static SHEET: Entry = Entry {
+    key: mb::SHEET,
+    label: "Sheet",
+    group: "Pages",
+
+    kind: Kind::Parsed { max_chars: 64, parse: |t| ecad_model::SheetSpec::parse(t).is_ok() },
+    slot: Slot::new(&crate::defaults::data::DATA),
+    levels: &[],
+    project: ProjectSource::Settings(|_| None),
+};
+
+/// Every entry of this file, [`SHEET`] apart.
 pub(crate) static ENTRIES: &[&Entry] = &[&TAG_PADDING, &WIRE_DIGITS, &COLOUR_STYLE, &PAGE_NUMBER_STEP, &REFERENCE_STYLE];

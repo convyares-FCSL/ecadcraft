@@ -253,7 +253,7 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
         assert!(!crosses, "label {} crosses the strip line at y {y}: {l}", l["value"]);
     }
     for t in ecad_electrical::terminal_strips::terminal_blocks::TYPES.iter().filter(|t| t.multi()) {
-        for key in t.level_starters {
+        for key in &t.level_starters {
             for g in &ecad_electrical::symbols::catalogue::starter(*key).definition().unwrap().graphics {
                 if let ecad_model::Primitive::Line { a, b } = &g.shape {
                     let above = a.y > 1.5 && b.y > 1.5 && a.x.abs() < 1.5 && b.x.abs() < 1.5;

@@ -81,7 +81,7 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
   pieces of a sentence (a text cut to a length, a list of names), the fields a company names itself. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
 - `dev.rs`: test counters. `checks/dev.rs`: three readings of a device's poles, for the test that compares them all (`references::poles` in
   `ecad-mcp`). Built only with the `test-counts` feature, which the tests of the engine and of `ecad-mcp` turn on.
-- `defaults/`, beside `src/`: the built-in data as TOML. `examples/check_panel_drawing.rs`: reads a panel drawing file, for the SolidCraft plugin's tests.
+- `defaults/`, beside `src/`: the built-in tables that are not in a library yet, as TOML: supplies, core colours, connector families, wire types and the points of PLC slots. `examples/check_panel_drawing.rs`: reads a panel drawing file, for the SolidCraft plugin's tests.
 
 The look (text styles, fonts, the text, location and frame catalogues, the built-in title block)
 is `ecad-drawing-style`; the rules reach it only through `ecad_model::look::Look` and the

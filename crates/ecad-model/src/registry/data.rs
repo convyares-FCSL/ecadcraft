@@ -1,26 +1,24 @@
 //! The built-in values as data.
 //!
 //! Every registry entry's built-in value, every style field's built-in and every built-in style's
-//! field values live in TOML files, one per area, that the crate declaring them embeds at build time
-//! (a [`DataSet`]). Only values: an entry's kind, range, levels and words stay in its Rust [`Entry`],
-//! so no data file can widen what is allowed.
+//! field values come from the libraries in the program, as files of values ([`Values`]) that the sets of entries ([`DataSet`]) share. Only
+//! values: an entry's kind, range, levels and words stay in its Rust [`Entry`], so no library can widen what is allowed.
 //!
 //! # Semantics
-//! - [`load_in`] reads one file (a built-in file now, a company standard file later). It never panics
+//! - [`load_in`] reads one file for the entries of one set. It never panics
 //!   and never gives a value outside its entry's range: a file too large or nested too deep is
 //!   refused before parsing, a syntax error refuses the whole file, an unknown key is listed and
 //!   ignored, a value of the wrong kind or out of range is listed and left out, so the layer below
 //!   is used.
-//! - A data set's files are parsed once, on first use. Each entry, field and built-in style keeps
+//! - The files are made and parsed once, on first use, for all the sets that read them. The first that gives a value is taken, so the nearest
+//!   layer stands first. Each entry, field and built-in style keeps
 //!   its own value in a [`Slot`] that names its data set, filled on its first read, so resolving is
 //!   a field read after that: no hashing by key on the hot path.
-//! - A file whose text has to be made first ([`DataSet::with_later`]) is made and parsed when a value is in none of the others, so that
-//!   nobody waits for it who asks for something else.
+//! - Values that other things of a library say, such as the tag letter of a symbol, are made and parsed when a value is in none of the files
+//!   ([`DataSet::with_later`]), so that nobody waits for them who asks for something else.
 //! - A built-in that still fails to load (not reachable in a tested build: tests check every
 //!   file) takes its kind's safe value ([`safe_value`]) and is listed by [`DataSet::problems`],
 //!   which Checks reports as `defaults-damaged`.
-//! - The keys [`crate::naming::builtins::KEYS`] names take their built-in from this crate's own data
-//!   (`defaults/settings.toml`); no data set names them.
 //!
 //! Excluded: loading a company file from disk, numbered built-in sets, and `miette` reports (the
 //! errors already carry the file and the byte span it needs).
@@ -41,12 +39,6 @@ pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_DEPTH: usize = 16;
 /// The unknown keys listed one by one; the rest are counted in one problem.
 pub const MAX_LISTED: usize = 50;
-
-/// Whether this crate holds `key`'s built-in ([`crate::naming::builtins::KEYS`]: what the lowest
-/// crate needs lives only there). No data set's files name it.
-pub fn in_model(key: &str) -> bool {
-    crate::naming::builtins::KEYS.contains(&key)
-}
 
 /// A problem with a defaults file. Each names the file and, where it has one, the byte span the
 /// TOML parser reports (what a `miette` report underlines).
@@ -70,10 +62,35 @@ pub enum DefaultsError {
     Missing { file: String, key: String },
 }
 
-/// One crate's built-in data: its files, and the entries and catalogues whose built-ins they hold.
+/// Files of values, made when one is first wanted and parsed once: the nearest layer first.
+pub struct Values {
+    /// Gives each file as its name and its text.
+    texts: fn() -> Vec<(&'static str, &'static str)>,
+    loaded: OnceLock<Vec<Loaded<'static>>>,
+}
+
+impl fmt::Debug for Values {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.loaded.get().into_iter().flatten().map(|l| &l.file)).finish()
+    }
+}
+
+impl Values {
+    /// The files `texts` gives, each as its name and its text.
+    pub const fn new(texts: fn() -> Vec<(&'static str, &'static str)>) -> Self {
+        Values { texts, loaded: OnceLock::new() }
+    }
+
+    /// The files, parsed once. Their problems are those of a whole file: what its keys are depends on the set that reads it.
+    pub fn loaded(&'static self) -> &'static [Loaded<'static>] {
+        self.loaded.get_or_init(|| (self.texts)().into_iter().map(|(name, text)| parsed(name, text)).collect())
+    }
+}
+
+/// One crate's entries and catalogues, and the files their built-ins are in.
 pub struct DataSet {
-    /// The files, as `(name, text)`: one per area.
-    pub files: &'static [(&'static str, &'static str)],
+    /// The files, which other sets may read too.
+    values: &'static Values,
     /// The crate's registry entries, one list per area.
     pub lists: &'static [&'static [&'static Entry]],
     /// Entries with a built-in value in these files that are not listed in the registry (a field
@@ -81,51 +98,52 @@ pub struct DataSet {
     pub unlisted: &'static [&'static Entry],
     /// The crate's style catalogues.
     pub catalogues: &'static [&'static Catalogue],
-    /// The file a missing style field belongs in, for the message.
-    pub fields_file: &'static str,
-    /// Files that are read only when a value is in none of `files`: the name of each, and what gives its text. They hold values of
-    /// entries, and no fields or styles.
-    later: &'static [(&'static str, fn() -> &'static str)],
-    loaded: OnceLock<Vec<Loaded<'static>>>,
-    loaded_later: OnceLock<Vec<Loaded<'static>>>,
+    /// Values that are made only when one is in none of the files. They are of entries of this set, and no fields or styles.
+    later: Option<&'static Values>,
     problems: OnceLock<Vec<DefaultsError>>,
 }
 
 impl fmt::Debug for DataSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_list().entries(self.files.iter().map(|(name, _)| name)).finish()
+        f.debug_list().entries(self.entries().map(|e| e.key)).finish()
     }
 }
 
 impl DataSet {
-    /// A data set; its files are parsed on first use.
+    /// A data set whose values are in `values`.
     pub const fn new(
-        files: &'static [(&'static str, &'static str)], lists: &'static [&'static [&'static Entry]], unlisted: &'static [&'static Entry],
-        catalogues: &'static [&'static Catalogue], fields_file: &'static str,
+        values: &'static Values, lists: &'static [&'static [&'static Entry]], unlisted: &'static [&'static Entry],
+        catalogues: &'static [&'static Catalogue],
     ) -> Self {
-        DataSet {
-            files,
-            lists,
-            unlisted,
-            catalogues,
-            fields_file,
-            later: &[],
-            loaded: OnceLock::new(),
-            loaded_later: OnceLock::new(),
-            problems: OnceLock::new(),
-        }
+        DataSet { values, lists, unlisted, catalogues, later: None, problems: OnceLock::new() }
     }
 
-    /// The same set with files that are read only when a value is in none of the others: the name of each, and what gives its text.
-    pub const fn with_later(mut self, later: &'static [(&'static str, fn() -> &'static str)]) -> Self {
-        self.later = later;
+    /// The same set with values that are made only when one is in none of the files.
+    pub const fn with_later(mut self, later: &'static Values) -> Self {
+        self.later = Some(later);
         self
     }
 
-    /// Every file of this set as its name and its text, the later ones too.
-    pub fn texts(&self) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
-        let (files, later) = (self.files, self.later);
-        files.iter().copied().chain(later.iter().map(|(name, text)| (*name, text())))
+    fn later(&self) -> &'static [Loaded<'static>] {
+        self.later.map_or(&[], Values::loaded)
+    }
+
+    /// Whether the value of `entry` is said by another thing of a library, so that no file of values has to.
+    fn is_later(&self, entry: &Entry) -> bool {
+        self.later().iter().any(|f| f.has(entry.key))
+    }
+
+    /// The keys a file of values has for this set, each as a library writes it: of its entries (`text.tag.show`), but for those whose
+    /// value another thing says, and of the fields of its styles (`fields.text.height`).
+    pub fn keys(&'static self) -> impl Iterator<Item = String> {
+        let entries = self.valued().filter(|e| !self.is_later(e)).map(|e| e.key.to_string());
+        entries.chain(self.fields().map(|(c, f)| format!("fields.{}.{}", c.catalogue, f.key)))
+    }
+
+    /// The fields whose built-ins stand in the files. One of a catalogue of typed records does not.
+    fn fields(&self) -> impl Iterator<Item = (&'static Catalogue, &'static Field)> + use<> {
+        let of = |c: &'static Catalogue| c.fields.iter().map(move |f| (c, f));
+        self.catalogues.iter().copied().filter(|c| c.typed.is_none()).flat_map(of)
     }
 
     /// The registry entries of this set, in list order.
@@ -145,22 +163,10 @@ impl DataSet {
         self.valued().find(|e| e.key == key)
     }
 
-    /// The files, parsed once.
-    pub fn loaded(&'static self) -> &'static [Loaded<'static>] {
-        self.loaded.get_or_init(|| self.files.iter().map(|(name, text)| load_in(self, name, text)).collect())
-    }
-
-    fn loaded_later(&'static self) -> &'static [Loaded<'static>] {
-        self.loaded_later.get_or_init(|| self.later.iter().map(|(name, text)| load_in(self, name, text())).collect())
-    }
-
-    /// `entry`'s built-in value from the data (what [`Entry::builtin`] caches): this crate's own for
-    /// its keys, else the set's files.
+    /// `entry`'s built-in value from the data (what [`Entry::builtin`] caches).
     pub fn builtin_value(&'static self, entry: &Entry) -> Value<'static> {
-        let in_files = || self.loaded().iter().find_map(|f| f.value(entry));
-        let later = || self.loaded_later().iter().find_map(|f| f.value(entry));
-        let found = if in_model(entry.key) { model_value(entry) } else { in_files().or_else(later) };
-        found.unwrap_or_else(|| safe_value(entry.kind))
+        let in_files = self.values.loaded().iter().find_map(|f| f.value(entry));
+        in_files.or_else(|| self.later().iter().find_map(|f| f.value(entry))).unwrap_or_else(|| safe_value(entry.kind))
     }
 
     /// The catalogue of this set that declares `f`.
@@ -174,7 +180,7 @@ impl DataSet {
         if let Some(typed) = cat.typed {
             return (typed.field)(f);
         }
-        self.loaded().iter().find_map(|file| file.field_value(cat, None, f.key)).unwrap_or_else(|| safe_value(f.kind))
+        self.values.loaded().iter().find_map(|file| file.field_value(cat, None, f.key)).unwrap_or_else(|| safe_value(f.kind))
     }
 
     /// Built-in style `b`'s field values from the data, in its catalogue's field order (what
@@ -189,7 +195,7 @@ impl DataSet {
         let mut out: Vec<(&'static str, Value<'static>)> = cat
             .fields
             .iter()
-            .filter_map(|f| self.loaded().iter().find_map(|file| file.field_value(cat, Some(b.id), f.key)).map(|v| (f.key, v)))
+            .filter_map(|f| self.values.loaded().iter().find_map(|file| file.field_value(cat, Some(b.id), f.key)).map(|v| (f.key, v)))
             .collect();
         if let Some(adjust) = cat.adjust {
             adjust(b, &mut out);
@@ -199,39 +205,28 @@ impl DataSet {
 
     /// The data's problems: each file's, then each entry or style field with no value in any file.
     /// Empty in a tested build; Checks reports any as `defaults-damaged`.
+    ///
+    /// A key of the files that this set does not know may be another set's, so that is not said here: the checker of libraries says it.
     pub fn problems(&'static self) -> &'static [DefaultsError] {
         self.problems.get_or_init(|| {
-            let files: Vec<&Loaded<'_>> = self.loaded().iter().chain(self.loaded_later()).collect();
-            let mut out: Vec<DefaultsError> = files.iter().flat_map(|f| f.problems.iter().cloned()).collect();
-            for e in self.valued() {
-                let found = if in_model(e.key) { model_value(e).is_some() } else { files.iter().any(|f| f.has(e.key)) };
-                if !found {
-                    let file = if in_model(e.key) { crate::naming::builtins::FILE } else { self.area_file(e.key) };
-                    out.push(DefaultsError::Missing { file: file.to_string(), key: e.key.to_string() });
-                }
-            }
+            let (files, later) = (self.values.loaded(), self.later());
+            let of = |f: &Loaded<'_>| {
+                let own = f.table.iter().flat_map(|t| check(self, &f.file, t));
+                f.problems.iter().cloned().chain(own).collect::<Vec<_>>()
+            };
+            let strange = |p: &DefaultsError| matches!(p, DefaultsError::UnknownKey { .. } | DefaultsError::MoreUnknownKeys { .. });
+            let mut out: Vec<DefaultsError> = files.iter().flat_map(of).filter(|p| !strange(p)).collect();
+            out.extend(later.iter().flat_map(of));
+            // The lowest layer gives the last answer.
+            let last = files.last().map(|f| f.file.as_str()).unwrap_or_default();
+            let mut missing = |key: String| out.push(DefaultsError::Missing { file: last.to_string(), key });
+            self.valued().filter(|e| !files.iter().chain(later).any(|f| f.has(e.key))).for_each(|e| missing(e.key.to_string()));
             // A typed catalogue's missing default is a field its struct leaves `None`, which the
             // field's safe value covers; a damaged typed file fails its own read test.
-            for cat in self.catalogues.iter().filter(|c| c.typed.is_none()) {
-                for f in cat.fields {
-                    if !files.iter().any(|file| file.has_field(crate::Word::word(cat.catalogue), f.key)) {
-                        out.push(DefaultsError::Missing { file: self.fields_file.to_string(), key: format!("fields.{}.{}", cat.catalogue, f.key) });
-                    }
-                }
-            }
+            let gone = |c: &Catalogue, f: &Field| !files.iter().any(|file| file.has_field(crate::Word::word(c.catalogue), f.key));
+            self.fields().filter(|(c, f)| gone(c, f)).for_each(|(c, f)| missing(format!("fields.{}.{}", c.catalogue, f.key)));
             out
         })
-    }
-
-    /// The file a missing key belongs in, by its area (for the message only).
-    fn area_file(&self, key: &str) -> &'static str {
-        let area = key.split('.').next().unwrap_or_default();
-        let names = self.files.iter().map(|(n, _)| *n);
-        names
-            .clone()
-            .find(|n| n.trim_end_matches(".toml").trim_end_matches('s') == area)
-            .or_else(|| self.files.first().map(|(n, _)| *n))
-            .unwrap_or("")
     }
 }
 
@@ -262,6 +257,11 @@ impl Registry {
     /// The listed entry with this key.
     pub fn find(&self, key: &str) -> Option<&'static Entry> {
         self.entries().find(|e| e.key == key)
+    }
+
+    /// Every key that the layers of a standard have to give a value for ([`DataSet::keys`]).
+    pub fn keys(&self) -> impl Iterator<Item = String> {
+        self.sets().flat_map(DataSet::keys)
     }
 
     /// Every style catalogue, set by set.
@@ -323,11 +323,8 @@ impl<'i> Loaded<'i> {
         &self.problems
     }
 
-    /// The file's valid value of `entry`, if it sets one (never one of this crate's own keys).
+    /// The file's valid value of `entry`, if it sets one.
     pub fn value<'a>(&'a self, entry: &Entry) -> Option<Value<'a>> {
-        if in_model(entry.key) {
-            return None;
-        }
         let v = self.section("values")?.get(entry.key)?;
         convert(entry.kind, v.get_ref(), false).ok()
     }
@@ -366,6 +363,14 @@ fn sub<'t, 'i>(t: &'t DeTable<'i>, key: &str) -> Option<&'t DeTable<'i>> {
 
 /// Read one defaults file named `file`, checked against the entries and catalogues of `set`. Never fails and never panics; see [`Loaded::problems`].
 pub fn load_in<'i>(set: &DataSet, file: &str, text: &'i str) -> Loaded<'i> {
+    let mut out = parsed(file, text);
+    let found = out.table.as_ref().map(|t| check(set, file, t));
+    out.problems.extend(found.into_iter().flatten());
+    out
+}
+
+/// The file `file` parsed. Only what is wrong with the whole of it is found.
+fn parsed<'i>(file: &str, text: &'i str) -> Loaded<'i> {
     let mut out = Loaded { file: file.to_string(), table: None, problems: Vec::new() };
     if text.len() > MAX_BYTES {
         out.problems.push(DefaultsError::TooLarge { file: out.file.clone(), bytes: text.len() });
@@ -376,11 +381,7 @@ pub fn load_in<'i>(set: &DataSet, file: &str, text: &'i str) -> Loaded<'i> {
         return out;
     }
     match DeTable::parse(text) {
-        Ok(t) => {
-            let t = t.into_inner();
-            out.problems = check(set, file, &t);
-            out.table = Some(t);
-        }
+        Ok(t) => out.table = Some(t.into_inner()),
         Err(e) => {
             let span = e.span().unwrap_or(0..0);
             let (line, column) = line_column(text, span.start);
@@ -418,7 +419,7 @@ fn check(set: &DataSet, file: &str, t: &DeTable<'_>) -> Vec<DefaultsError> {
             "values" => {
                 for (k, v) in body.iter() {
                     let key = k.get_ref().as_ref();
-                    match set.find(key).filter(|e| !in_model(e.key)) {
+                    match set.find(key) {
                         Some(e) => bad(&mut problems, key.to_string(), e.kind, v, false),
                         None => unknown_key(&mut problems, key.to_string(), k.span()),
                     }
@@ -524,19 +525,6 @@ pub fn safe_value(kind: Kind) -> Value<'static> {
         Kind::Style(cat) => Value::Text(cat.builtins.first().map_or("none", |b| b.id)),
         Kind::Text { .. } | Kind::Parsed { .. } => Value::Text(""),
     }
-}
-
-/// This crate's built-in of `entry`, valid for its kind.
-fn model_value(entry: &Entry) -> Option<Value<'static>> {
-    use crate::naming::builtins::BuiltinValue;
-    let v = match (entry.kind, crate::naming::builtins::get(entry.key)?) {
-        (Kind::Number { .. }, BuiltinValue::Number(x)) => Value::Number(x),
-        (Kind::Length { .. }, BuiltinValue::Number(x)) => Value::Length(x),
-        (Kind::Choice(words), BuiltinValue::Word(w)) => Value::Choice(words.iter().copied().find(|x| *x == w)?),
-        (Kind::Flag, BuiltinValue::Word(w)) => parse_value(Kind::Flag, w)?,
-        _ => return None,
-    };
-    entry.accepts(&v).then_some(v)
 }
 
 /// 1-based line and column of byte `at`.

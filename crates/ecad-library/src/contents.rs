@@ -191,19 +191,35 @@ pub struct TerminalType {
     pub key: String,
     pub name: String,
     pub names: BTreeMap<Language, String>,
+    /// The symbol of the whole terminal. Level 2 of a terminal with more than one is drawn by the symbol of that key and `.2`.
     pub symbol: Option<Link>,
-    /// The name of each level, level 1 first; none for a terminal of one level.
+    /// What a count of terminals names it by (`PE` in `12+2PE`); empty for the one that a bare number means.
+    pub code: String,
+    /// What it is called in a sentence and over a plan: `two-level`.
+    pub short_name: String,
+    /// The name of each level of one deck, level 1 first; none for a terminal of one level.
     pub levels: Vec<String>,
+    /// How many decks repeat those levels, when it is more than one. Level 2 of deck 2 is then named `2` and the name of level 2.
+    pub decks: Option<u8>,
     /// The levels joined inside, by number.
     pub bridged: Vec<Vec<u8>>,
     /// Whether it opens the circuit between its two clamps.
     pub breaks: bool,
     /// The level that is PE.
     pub pe_level: Option<u8>,
+    /// Where it stands in a list: the lowest first, those without one after them.
+    pub order: Option<u16>,
     pub replaces: Option<String>,
     pub was: Vec<String>,
     /// Its cells as they were written.
     pub written: Cells,
+}
+
+impl TerminalType {
+    /// How many levels it has, on all its decks.
+    pub fn count(&self) -> usize {
+        self.levels.len().max(1) * usize::from(self.decks.unwrap_or(1))
+    }
 }
 
 /// A figure or a rating as it was written, with its unit; none for a word or a count.

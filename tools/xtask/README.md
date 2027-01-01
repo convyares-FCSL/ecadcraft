@@ -29,7 +29,7 @@ there is one. What each guard prevents is in [Guards](../../docs/developer/guard
   `src/errors.rs` (typed errors), `src/test_paths.rs` (tests filed by feature), `src/readme.rs` (a README per crate whose Contents names real files), and
   the `src/*_guards.rs` modules (typed model, views, engine rules, starters, no `unsafe` in the repository but in the
   SolidCraft plugin's generated glue and the one module of `twincat-ads` that calls TwinCAT's library, no history in the comments of
-  `src/` or `defaults/*.toml`, one file ending, git libraries held to one commit).
+  `src/`, `defaults/*.toml` or the libraries' `defaults.toml`, one file ending, git libraries held to one commit).
 - `licences` (`src/licences.rs`): the licence of every package against `licenses/allowed.json`, and the notices `ATTRIBUTION.md` names.
 - `lint`, `ci`: fmt, clippy, tests (slow set included), layers, licences (the QA gate's run).
 - `doc`: the API docs, private items included, with every rustdoc warning an error (not in `lint` or `ci`).

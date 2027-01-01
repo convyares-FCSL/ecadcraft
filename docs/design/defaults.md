@@ -23,20 +23,23 @@ pages, the weights of cables and busbars) are defaults. Each has a range within 
 the others are set to; what follows from another size (the title block's bottom row, the Function and Location boxes) is
 worked out, not set.
 
-## One entry per default, values in TOML
+## One entry per default, values in a library
 
 - **The registry** (`ecad-model/src/registry/`) is the mechanism: an `Entry` has a stable key
   (`text.tag.height`, never renamed once released), words for the Standard page, a kind with its
   range (length, number, choice, switch, text, parsed text, style), the levels that may override it,
   and where the project level is stored.
-- **Each crate declares the entries it knows**, with their built-in values in its own data set:
-  electrical the electrical ones, drawing-style the look ones, ecad-model the project settings it
-  computes with (tag padding, dash and case). `ecad-drawing-style` assembles them into one
+- **Each crate declares the entries it knows**, in a data set of its own: electrical the electrical
+  ones, drawing-style the look ones. `ecad-drawing-style` assembles them into one
   `REGISTRY`; the engine passes it to commands and views.
-- **The values are TOML files**, one per area, embedded at build time with `include_str!`:
-  `ecad-electrical/defaults/*.toml`, `ecad-drawing-style/defaults/{text,styles}.toml`,
-  `ecad-model/defaults/{settings,colours}.toml`. The build never reads the disk for its built-ins,
-  so a damaged or partial install still has them.
+- **The values are in the libraries inside the program** ([the library file](library-file.md#6-iso-in-the-program)):
+  `library/iso/defaults.toml` has what only ISO can say, `library/base/defaults.toml` the rest. Every data
+  set reads the two, ISO first. Tag letters, level names and descriptions of terminals are said by their
+  symbol or terminal type. The program never reads the disk for its built-ins, so a damaged or partial
+  install still has them.
+- **Eight values have a second way in.** ecad-model computes with them (tags, wire numbers, colour codes,
+  the sheet, page numbers, references) and lies below the reader of libraries, so it reads the same two
+  files as text. A test holds both ways to each other.
 - **Only values live in data.** Kind, range, levels and words stay in the Rust `Entry`, so no data
   file can widen what is allowed. Keys under `[values]` are registry keys exactly as a project
   stores them and as `setdefault` takes them; lengths are millimetres with no unit in the value;

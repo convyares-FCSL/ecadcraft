@@ -9,7 +9,7 @@ use ecad_library::findings::Weight;
 use ecad_library::source::Opened;
 use ecad_model::{Ledger, ProjectId};
 
-use crate::common::{Memory, PARTS, built_in, checked, disk, empty, example, header, iso, lines, symbol};
+use crate::common::{Memory, PARTS, base, built_in, checked, disk, empty, example, header, iso, lines, symbol};
 
 const WRITER: &str = "a test";
 /// The start of a PNG and of a PDF, with something after it.
@@ -103,7 +103,7 @@ fn round_trip(from: &Memory) {
     assert_eq!(first.hashes().unwrap(), again.hashes().unwrap());
     // The checker finds the same in the file as in the folder, and takes the same out of it.
     let (of_folder, mut of_file) = (read_one(from), [first.read()]);
-    ecad_library::check(&mut of_file, &With { built_in: Some(built_in()), ..With::default() });
+    ecad_library::check(&mut of_file, &With { built_in: built_in(), ..With::default() });
     let [of_file] = of_file;
     assert_eq!(of_file.contents.header, of_folder.contents.header);
     assert_eq!(plain(of_file.contents.clone()), plain(of_folder.contents.clone()));
@@ -117,8 +117,9 @@ fn the_made_up_library_is_the_same_as_a_file_and_as_text_again() {
 }
 
 #[test]
-fn the_iso_library_is_the_same_as_a_file_and_as_text_again() {
+fn the_libraries_of_the_program_are_the_same_as_a_file_and_as_text_again() {
     round_trip(&iso());
+    round_trip(&base());
 }
 
 /// A folder in another order, in other units and with other files gives the same library once it was written out.

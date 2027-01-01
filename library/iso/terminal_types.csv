@@ -1,0 +1,12 @@
+key,name,short_name,code,symbol,levels,decks,bridged,breaks,pe_level,order
+terminal_block,Feed-through terminal,feed-through,,terminal_block,,,,no,,1
+terminal_block2,Two-level terminal,two-level,x2,terminal_block2,"1,2",,,no,,3
+terminal_block2_bridged,"Two-level terminal, bridged",two-level bridged,x2B,terminal_block2_bridged,"1,2",,"1,2",no,,4
+terminal_block3,Three-level terminal,three-level,x3,terminal_block3,"1,2,3",,,no,,5
+terminal_block3_bridged,"Three-level terminal, bridged",three-level bridged,x3B,terminal_block3_bridged,"1,2,3",,"1,2,3",no,,6
+terminal_block_disconnect,Disconnect terminal,disconnect,DIS,terminal_block_disconnect,,,,yes,,10
+terminal_block_fuse,Fuse terminal,fuse,FUSE,terminal_block_fuse,,,,yes,,11
+terminal_block_lnpe,L/N/PE terminal,L/N/PE,LNPE,terminal_block_lnpe,"L,N,PE",,,no,3,7
+terminal_block_pe,PE terminal,PE,PE,terminal_block_pe,,,,no,1,2
+terminal_block_sensor,Sensor terminal,sensor,SEN,terminal_block_sensor,"S,+,-",,,no,,8
+terminal_block_sensor2,"Sensor terminal, two decks",two-deck sensor,SEN2,terminal_block_sensor2,"S,+,-",2,,no,,9

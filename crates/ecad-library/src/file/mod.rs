@@ -19,7 +19,7 @@ mod build;
 mod out;
 mod show;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,7 +32,7 @@ use ecad_store::db::Database;
 use toml::de::DeTable;
 use toml::{Table, Value};
 
-use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, Written};
+use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
 use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
@@ -366,6 +366,71 @@ impl LibraryFile {
         let Some(says) = self.thing(&Kind::Symbol.key(key))? else { return Ok(None) };
         let read = symbol_text(key, &says, &mut Findings::default(), source::symbol)?;
         Ok(Some(read.is))
+    }
+
+    /// Every type of terminal, by its key. A row that does not read is named in the findings.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn terminal_types(&self) -> Result<(Vec<TerminalType>, Findings), LibraryError> {
+        let (mut out, mut findings) = (Vec::new(), Findings::default());
+        self.rows()?.text_rows_from(LIST, &Kind::TerminalType.key(""), &mut |key, row| {
+            self.count.add(false, row.len());
+            let read = hashed(row).and_then(|(hash, row)| {
+                let says = unpacked(row)?;
+                if hash_of(key, &says)? != hash { Err(LibraryError::Damaged("it does not match its hash".into())) } else { cells(&says, "") }
+            });
+            match read {
+                Ok(own) => out.extend(table::rows(&key.into(), &out::types_text(&[&own]), &mut findings, &mut 0).into_iter().map(|t| t.is)),
+                Err(e) => out::left_out(&mut findings, key, &e.to_string()),
+            }
+            Ok(())
+        })?;
+        Ok((out, findings))
+    }
+
+    /// The default values as the text of their file, `defaults.toml`; empty when it has none. A row that does not read is named in the
+    /// findings.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn defaults(&self) -> Result<(String, Findings), LibraryError> {
+        let mut findings = Findings::default();
+        let mut values = BTreeMap::new();
+        self.values_into(&mut values, &mut |key, e| out::left_out(&mut findings, &format!("{VALUE}{key}"), &e.to_string()))?;
+        Ok((out::values_text(&values), findings))
+    }
+
+    /// The keys of its default values.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub(crate) fn value_keys(&self) -> Result<HashSet<String>, LibraryError> {
+        let mut out = HashSet::new();
+        self.rows()?.text_rows(VALUES, &mut |key, row| {
+            self.count.add(false, row.len());
+            out.insert(key.to_string());
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    /// Puts each default value in `out` by its key, as far as the table reads. One that does not read is handed to `wrong`.
+    fn values_into(&self, out: &mut BTreeMap<String, Value>, wrong: &mut dyn FnMut(&str, LibraryError)) -> Result<(), LibraryError> {
+        self.rows()?.text_rows(VALUES, &mut |key, row| {
+            self.count.add(false, row.len());
+            let one = hashed(row).and_then(|(hash, rest)| {
+                let mut one: Table = unpacked(rest)?;
+                let sound = hash_of(&format!("{VALUE}{key}"), &one)? == hash && text::is_a_value(key);
+                one.remove("is").filter(|_| sound).ok_or_else(|| LibraryError::Damaged("it does not match its hash".into()))
+            });
+            match one {
+                Ok(v) => drop(out.insert(key.to_string(), v)),
+                Err(e) => wrong(key, e),
+            }
+            Ok(())
+        })?;
+        Ok(())
     }
 
     /// The part with this number, and its terminals; `None` when the library has none. The description counts only where no manufacturer

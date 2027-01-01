@@ -17,7 +17,7 @@ use ecad_model::{ContentHash, SymbolFamily, Word};
 use ecad_store::disk;
 use toml::{Table, Value};
 
-use super::{Kind, LIST, LibraryError, LibraryFile, TERMINALS, THINGS, VALUE, VALUES, cells, hash_of, hashed, terminals, unpacked};
+use super::{Kind, LIST, LibraryError, LibraryFile, TERMINALS, THINGS, VALUE, cells, terminals};
 use crate::contents::{Cells, PartTerminal, TerminalType};
 use crate::findings::{Findings, Place, Weight};
 use crate::rules::{clip, is_key};
@@ -46,6 +46,15 @@ fn rank<R: Record>(word: &str) -> usize {
 
 pub(super) fn terminals_text(rows: &[&Cells]) -> String {
     text::table(rows, rank::<PartTerminal>)
+}
+
+pub(super) fn types_text(rows: &[&Cells]) -> String {
+    text::table(rows, rank::<TerminalType>)
+}
+
+/// `defaults.toml` with `values`.
+pub(super) fn values_text(values: &BTreeMap<String, Value>) -> String {
+    text::defaults(values.iter().map(|(k, v)| (k.as_str(), v)))
 }
 
 /// A file of the folder.
@@ -177,7 +186,7 @@ impl<'f> Folded<'f> {
         }
         if !types.is_empty() {
             let rows: Vec<&Cells> = types.iter().collect();
-            self.files.insert("terminal_types.csv".into(), Text::Whole(text::table(&rows, rank::<TerminalType>)));
+            self.files.insert("terminal_types.csv".into(), Text::Whole(types_text(&rows)));
         }
         parts.write(&mut self.files);
     }
@@ -217,23 +226,9 @@ impl<'f> Folded<'f> {
     }
 
     fn values(&mut self) {
-        let mut values: BTreeMap<String, Value> = BTreeMap::new();
-        let mut wrong = Vec::new();
-        let read = self.library.again().and_then(|l| {
-            Ok(l.rows()?.text_rows(VALUES, &mut |key, row| {
-                self.library.count.add(false, row.len());
-                let one = hashed(row).and_then(|(hash, rest)| {
-                    let mut one: Table = unpacked(rest)?;
-                    let sound = hash_of(&format!("{VALUE}{key}"), &one)? == hash && text::is_a_value(key);
-                    one.remove("is").filter(|_| sound).ok_or_else(|| LibraryError::Damaged("it does not match its hash".into()))
-                });
-                match one {
-                    Ok(v) => drop(values.insert(key.to_string(), v)),
-                    Err(e) => wrong.push((format!("{VALUE}{key}"), e.to_string())),
-                }
-                Ok(())
-            })?)
-        });
+        // What was read before the table was found damaged is kept.
+        let (mut values, mut wrong) = (BTreeMap::new(), Vec::new());
+        let read = self.library.again().and_then(|l| l.values_into(&mut values, &mut |key, e| wrong.push((format!("{VALUE}{key}"), e.to_string()))));
         if let Err(e) = read {
             wrong.push(("the table `values`".into(), format!("{e}, and the rest of it is not read")));
         }
@@ -241,8 +236,7 @@ impl<'f> Folded<'f> {
             self.left_out(&key, &why);
         }
         if !values.is_empty() {
-            let text = text::defaults(values.iter().map(|(k, v)| (k.as_str(), v)));
-            self.files.insert("defaults.toml".into(), Text::Whole(text));
+            self.files.insert("defaults.toml".into(), Text::Whole(values_text(&values)));
         }
     }
 

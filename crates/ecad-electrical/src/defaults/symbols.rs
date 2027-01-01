@@ -404,7 +404,7 @@ pub fn prefix(doc: &Document, key: crate::symbols::StarterKey) -> String {
 }
 
 /// The tag letters of the symbols as a file of values, from the list of the ISO library.
-pub(crate) fn letters() -> &'static str {
+pub(super) fn letters() -> &'static str {
     static TEXT: LazyLock<String> = LazyLock::new(|| {
         let mut out = String::from("[values]\n");
         for s in ecad_iso::symbols().iter().filter(|s| !s.letter.is_empty()) {

@@ -142,7 +142,7 @@ fn closed_word_sets_are_listed() {
 fn every_terminal_block_type_has_its_listed_word() {
     use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, TYPES, by_word};
     assert_eq!(TYPE_WORDS.len(), TYPES.len());
-    for (w, t) in TYPE_WORDS.iter().zip(&TYPES) {
+    for (w, t) in TYPE_WORDS.iter().zip(TYPES.iter()) {
         assert!(by_word(w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
     }
 }

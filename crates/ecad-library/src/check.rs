@@ -2,13 +2,13 @@
 //!
 //! # Semantics
 //! - It works on [`Contents`] and on nothing else, and takes out of them what must not be used. It says so in the findings.
-//! - The libraries given are the ones that are open, and beside them the one that is handed in as built in ([`With::built_in`]), unless its own
-//!   source is given.
+//! - The libraries given are the ones that are open, and beside them those that are handed in as built in ([`With::built_in`]), but for one
+//!   whose own source is given.
 //! - Two things with one key are both left out, as nobody can say which is meant.
 //! - A link to something that is not there is a note: the thing that has it can still be used.
 //! - Everything is found by a table of keys, so twice the parts cost twice the work.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -28,13 +28,16 @@ use crate::text;
 /// The most libraries a standard stands on.
 const MAX_LAYERS: usize = 8;
 
+/// What is said of the default values when nothing says what each may be ([`With::registry`]).
+pub const NO_REGISTRY: &str = "its values are not checked here: nothing says what each may be";
+
 /// What a check is given beside the libraries.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct With {
     /// The default values there are, with their ranges; without them `defaults.toml` is checked for its form alone.
     pub registry: Option<&'static Registry>,
-    /// A library of the program, which is always open. A symbol of it is read when one of the others names it.
-    pub built_in: Option<&'static LibraryFile>,
+    /// The libraries of the program, which are always open. A symbol of one is read when one of the others names it.
+    pub built_in: &'static [LibraryFile],
     /// Says what the parts do not give, too: blank is never wrong, so this is for whoever asks.
     pub missing: bool,
 }
@@ -50,10 +53,11 @@ pub fn check(libraries: &mut [Opened], with: &With) {
         }
     }
     same_id(libraries, with);
-    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: with.built_in, read: RefCell::default() };
+    let open = Open { given: libraries.iter().map(Known::of).collect(), built_in: with.built_in, read: RefCell::default(), types: OnceCell::new() };
     let layers: Vec<Vec<At>> = libraries.iter_mut().enumerate().map(|(i, l)| layers(&open, i, &mut l.findings)).collect();
     for (own, (library, layers)) in libraries.iter_mut().zip(&layers).enumerate().filter(|(_, (l, _))| !l.findings.refused()) {
         never_count(library, &open);
+        no_value(library, &open, layers, with.registry);
         over_the_lower(library, &open, layers);
         links(library, &open, own, layers);
     }
@@ -100,9 +104,24 @@ fn alone(c: &mut Contents, findings: &mut Findings) {
     twice(&mut c.symbols, findings, |s| Some(s.is.about.key.clone()), |s| format!("the symbol `{}`", s.about.key));
     twice(&mut c.symbols, findings, |s| Some(s.is.about.number), |s| format!("the number {:#x}", s.about.number));
     twice(&mut c.terminal_types, findings, |t| Some(t.is.key.clone()), |t| format!("the terminal type `{}`", t.key));
+    let code = |t: &Placed<TerminalType>| Some(t.is.code.to_lowercase()).filter(|c| !c.is_empty());
+    twice(&mut c.terminal_types, findings, code, |t| format!("the code `{}`", t.code));
+    c.terminal_types.retain(|t| {
+        let fits = t.is.count() <= usize::from(u8::MAX);
+        if !fits {
+            says(
+                findings,
+                Weight::LeftOut,
+                t.at(),
+                format!("it has {} levels on its decks, and {} is the most", t.is.count(), u8::MAX),
+                "Correct it",
+            );
+        }
+        fits
+    });
     for t in &mut c.terminal_types {
         let place = (&t.file, t.place);
-        let levels = t.is.levels.len().max(1);
+        let levels = t.is.count();
         let there = |n: &u8| usize::from(*n) <= levels;
         if !t.is.bridged.iter().flatten().all(there) {
             says(findings, Weight::LeftOut, place, format!("bridged: it has {levels} levels, and another is named"), "Correct it");
@@ -141,7 +160,7 @@ fn points_fault(s: &Symbol) -> Option<String> {
 fn defaults(c: &mut Contents, registry: Option<&'static Registry>, findings: &mut Findings) {
     let Some(first) = c.defaults.first() else { return };
     let Some(registry) = registry else {
-        return says(findings, Weight::Note, (&first.file, Place::File), "its values are not checked here: nothing says what each may be".into(), "");
+        return says(findings, Weight::Note, (&first.file, Place::File), NO_REGISTRY.into(), "");
     };
     c.defaults.retain(|d| {
         let text = text::defaults([(d.is.key.as_str(), &d.is.is)]);
@@ -203,7 +222,7 @@ fn same_id(libraries: &mut [Opened], with: &With) {
     let at: Arc<str> = "library.toml".into();
     for (l, h) in libraries.iter_mut().zip(&headers) {
         let Some(h) = h else { continue };
-        if let Some(b) = with.built_in.map(LibraryFile::header).filter(|b| b.id == h.id && b.short != h.short) {
+        if let Some(b) = with.built_in.iter().map(LibraryFile::header).find(|b| b.id == h.id && b.short != h.short) {
             says(&mut l.findings, Weight::Refused, (&at, Place::File), format!("its ID is that of {}", b.name), AGAIN);
         }
         if by_id.get(&h.id).is_some_and(|all| all.len() > 1) {
@@ -228,6 +247,7 @@ struct Known {
     uses: BTreeMap<String, LibraryId>,
     symbols: HashMap<String, Points>,
     terminal_types: HashSet<String>,
+    values: HashSet<String>,
 }
 
 impl Known {
@@ -240,6 +260,7 @@ impl Known {
             uses: header.map(|h| h.uses.clone()).unwrap_or_default(),
             symbols: l.contents.symbols.iter().map(|s| (s.is.about.key.clone(), points(&s.is.definition))).collect(),
             terminal_types: l.contents.terminal_types.iter().map(|t| t.is.key.clone()).collect(),
+            values: l.contents.defaults.iter().map(|d| d.is.key.clone()).collect(),
         }
     }
 }
@@ -248,30 +269,50 @@ impl Known {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum At {
     Given(usize),
-    BuiltIn,
+    BuiltIn(usize),
 }
 
 /// Everything that is open.
 struct Open {
     given: Vec<Known>,
-    built_in: Option<&'static LibraryFile>,
-    /// The points of the built-in symbols that were asked for, `None` for one that is not there: each is read once.
-    read: RefCell<HashMap<String, Option<Points>>>,
+    built_in: &'static [LibraryFile],
+    /// The points of the built-in symbols that were asked for, by library and key, `None` for one that is not there: each is read once.
+    read: RefCell<HashMap<(usize, String), Option<Points>>>,
+    /// The keys of the terminal types of each built-in library.
+    types: OnceCell<Vec<HashSet<String>>>,
 }
 
 impl Open {
     fn at(&self, id: LibraryId) -> Option<At> {
         let given = self.given.iter().position(|k| k.id == Some(id)).map(At::Given);
-        given.or_else(|| self.built_in.filter(|b| b.header().id == id).map(|_| At::BuiltIn))
+        given.or_else(|| self.built_in.iter().position(|b| b.header().id == id).map(At::BuiltIn))
+    }
+
+    /// The library that the one at `at` stands on.
+    fn below(&self, at: At) -> Option<LibraryId> {
+        match at {
+            At::Given(i) => self.given.get(i).and_then(|k| k.stands_on),
+            At::BuiltIn(i) => self.built_in.get(i).and_then(|b| b.header().stands_on),
+        }
+    }
+
+    fn has_type(&self, at: At, key: &str) -> bool {
+        let keys = |b: &LibraryFile| b.terminal_types().map(|(all, _)| all.into_iter().map(|t| t.key).collect()).unwrap_or_default();
+        match at {
+            At::Given(i) => self.given.get(i).is_some_and(|k| k.terminal_types.contains(key)),
+            At::BuiltIn(i) => self.types.get_or_init(|| self.built_in.iter().map(keys).collect()).get(i).is_some_and(|t| t.contains(key)),
+        }
     }
 
     /// The points of symbol `key` of the library `at`.
     fn symbol(&self, at: At, key: &str) -> Option<Points> {
-        let At::Given(i) = at else {
-            let read = || self.built_in?.symbol(key).ok().flatten().map(|s| points(&s.definition));
-            return self.read.borrow_mut().entry(key.to_string()).or_insert_with(read).clone();
-        };
-        self.given.get(i)?.symbols.get(key).cloned()
+        match at {
+            At::Given(i) => self.given.get(i)?.symbols.get(key).cloned(),
+            At::BuiltIn(i) => {
+                let read = || self.built_in.get(i)?.symbol(key).ok().flatten().map(|s| points(&s.definition));
+                self.read.borrow_mut().entry((i, key.to_string())).or_insert_with(read).clone()
+            }
+        }
     }
 
     /// What `link` leads to from library `own`, which stands on `layers`.
@@ -282,7 +323,7 @@ impl Open {
             From::Here => read(one(At::Given(own)).or_else(|| layers.iter().find_map(|l| one(*l)))),
             From::Standard => {
                 let given = self.given.iter().enumerate().filter(|(_, k)| k.standard).map(|(i, _)| At::Given(i));
-                read(given.chain([At::BuiltIn]).find_map(one))
+                read(given.chain((0..self.built_in.len()).map(At::BuiltIn)).find_map(one))
             }
             From::Used(word) => match self.given.get(own).and_then(|k| k.uses.get(word)) {
                 None => Found::NoWord,
@@ -314,10 +355,7 @@ fn layers(open: &Open, i: usize, findings: &mut Findings) -> Vec<At> {
             return refuse(findings, &format!("it stands on more than {MAX_LAYERS} others"));
         }
         out.push(lower);
-        next = match lower {
-            At::Given(i) => open.given.get(i).and_then(|k| k.stands_on),
-            At::BuiltIn => None,
-        };
+        next = open.below(lower);
     }
     out
 }
@@ -326,9 +364,35 @@ fn layers(open: &Open, i: usize, findings: &mut Findings) -> Vec<At> {
 fn never_count(library: &mut Opened, open: &Open) {
     let Opened { contents: Contents { header: Some(h), defaults, .. }, findings, .. } = library else { return };
     let Some(d) = defaults.first() else { return };
-    if h.stands_on.is_none() && h.id != ISO && !open.given.iter().any(|k| k.stands_on == Some(h.id)) {
+    let stands_on_it = |at: At| open.below(at) == Some(h.id);
+    let all = (0..open.given.len()).map(At::Given).chain((0..open.built_in.len()).map(At::BuiltIn));
+    if h.stands_on.is_none() && !all.into_iter().any(stands_on_it) {
         let what = "the library stands on none and none that is open stands on it, so its values never count".into();
         says(findings, Weight::Note, (&d.file, Place::File), what, "Say in the header what it stands on");
+    }
+}
+
+/// The default values that a standard has to give, as what it stands on gives none. A house style stands on a standard, and gives what
+/// differs.
+fn no_value(library: &mut Opened, open: &Open, layers: &[At], registry: Option<&'static Registry>) {
+    /// The most that are named.
+    const NAMED: usize = 8;
+    let (Some(registry), [lower]) = (registry, layers) else { return };
+    // One that is not open is named already.
+    if open.below(*lower).is_some() {
+        return;
+    }
+    let below: HashSet<String> = match *lower {
+        At::Given(i) => open.given.get(i).map(|k| k.values.clone()).unwrap_or_default(),
+        At::BuiltIn(i) => open.built_in.get(i).and_then(|b| b.value_keys().ok()).unwrap_or_default(),
+    };
+    let own: HashSet<&str> = library.contents.defaults.iter().map(|d| d.is.key.as_str()).collect();
+    let gone: Vec<String> = registry.keys().filter(|k| !below.contains(k) && !own.contains(k.as_str())).collect();
+    if !gone.is_empty() {
+        let named: Vec<String> = gone.iter().take(NAMED).map(|k| format!("`{k}`")).collect();
+        let more = if gone.len() > NAMED { format!(" and {} more", gone.len() - NAMED) } else { String::new() };
+        let what = format!("neither this library nor the one it stands on gives a value for {}{more}", named.join(", "));
+        says(&mut library.findings, Weight::Note, (&"defaults.toml".into(), Place::File), what, "Give one");
     }
 }
 
@@ -360,11 +424,9 @@ fn over_the_lower(library: &mut Opened, open: &Open, layers: &[At]) {
         }
         true
     });
-    // The terminal types of the built-in library are no part of its source, so nothing is said of them.
-    let has = |l: &At, key: &str| matches!(l, At::Given(i) if open.given.get(*i).is_some_and(|k| k.terminal_types.contains(key)));
     contents.terminal_types.retain(|t| {
         let is: &TerminalType = &t.is;
-        let clash = is.replaces.is_none() && layers.iter().any(|l| has(l, &is.key));
+        let clash = is.replaces.is_none() && layers.iter().any(|l| open.has_type(*l, &is.key));
         if clash {
             let what = format!("a library below has the terminal type `{}`, which stays in use", is.key);
             says(findings, Weight::LeftOut, t.at(), what, REPLACE);
@@ -411,6 +473,16 @@ fn links(library: &mut Opened, open: &Open, own: usize, layers: &[At]) {
             _ => says(findings, Weight::Note, first, format!("there is no symbol `{link}`{also}"), "A person will have to pick one"),
         }
     }
+    for t in &c.terminal_types {
+        levels_drawn(t, findings, |link| match found.get(link) {
+            Some(Found::Symbol(points)) => Some(points.clone()),
+            Some(_) => None,
+            None => match open.follow(own, layers, link) {
+                Found::Symbol(points) => Some(points),
+                _ => None,
+            },
+        });
+    }
     let parts: HashMap<Number, &[Link]> = c.parts.iter().map(|p| (p.is.number(), p.is.symbols.as_slice())).collect();
     let mut told = HashSet::new();
     for t in &c.part_terminals {
@@ -434,6 +506,27 @@ fn links(library: &mut Opened, open: &Open, own: usize, layers: &[At]) {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// Whether the symbol of a type draws the levels the type says it has: each has its clamps on the symbol of the whole terminal, and a
+/// symbol of its own. `points` gives those of a symbol that is there.
+fn levels_drawn(t: &Placed<TerminalType>, findings: &mut Findings, points: impl Fn(&Link) -> Option<Points>) {
+    let Some((symbol, whole)) = t.is.symbol.as_ref().and_then(|s| Some((s, points(s)?))) else { return };
+    // `.2.1` is clamp 1 of level 2. A symbol with other keys has no levels to compare.
+    let level = |key: &String| key.strip_prefix('.')?.split('.').next()?.parse::<usize>().ok();
+    let Some(drawn) = whole.iter().filter_map(level).max() else { return };
+    let count = t.is.count();
+    if drawn != count {
+        let what = format!("it has {count} levels, and its symbol `{symbol}` draws {drawn}");
+        says(findings, Weight::Note, t.at(), what, "Correct `levels`, or name another symbol");
+    } else if count > 1 {
+        let own = |n: &usize| Link { library: symbol.library.clone(), key: format!("{}.{n}", symbol.key) };
+        let gone: Vec<String> = (1..=count).filter(|n| points(&own(n)).is_none()).map(|n| format!("`{}`", own(&n))).collect();
+        if !gone.is_empty() {
+            let what = format!("there is no symbol {}, which would draw a level of it alone", gone.join(", "));
+            says(findings, Weight::Note, t.at(), what, "Add it");
         }
     }
 }

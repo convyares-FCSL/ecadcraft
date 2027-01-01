@@ -55,6 +55,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 schemars = { workspace = true }
 
 [dev-dependencies]
+ecad-iso = { workspace = true }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The tests drive a page in the page view.

@@ -6,6 +6,7 @@ name = "ISO"
 version = "1"
 made_by = "The ECADCraft contributors"
 language = "english"
+stands_on = "0000ecad00185ea10000000000000002"   # library/base
 licence = "MIT OR Apache-2.0"
 
 [source]

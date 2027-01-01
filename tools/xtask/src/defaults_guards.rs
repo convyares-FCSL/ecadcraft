@@ -13,7 +13,7 @@
 //!   function writes for every number, and is read as one.
 //! - A default whose key is a constant is also read where the constant is named, and one of the model's own
 //!   ([`MODEL_FILE`]) where its field is (`builtins().tag_padding`).
-//! - Every key of `defaults/*.toml` must be declared in a way this reads, so that a new way of declaring one cannot pass
+//! - Every key of the libraries' default values ([`VALUES`]) must be declared in a way this reads, so that a new way of declaring one cannot pass
 //!   unseen.
 //!
 //! Textual, like the other guards: product crates' `src/`, outside `//` comments and outside a file's trailing
@@ -28,6 +28,8 @@ use serde_json::Value;
 const FOLDER: &str = "/src/defaults/";
 /// The file of [`FOLDER`] that lists the entries for the registry.
 const LISTS: &str = "/src/defaults/data.rs";
+/// The default values of the libraries in the program.
+const VALUES: &[&str] = &["library/iso/defaults.toml", "library/base/defaults.toml"];
 /// The places that show a default so that a person can set it.
 const ONLY_SHOWS: &[&str] = &["crates/ecad-app/src/settings/", "crates/ecad-app/src/inspector/"];
 /// The file that holds the built-in values of the model's own keys, each a field named as its constant.
@@ -49,8 +51,8 @@ struct Default<'a> {
 
 enum Key {
     Text(String),
-    /// The constant that holds it.
-    Constant(String),
+    /// The constant that holds it, and the module it is named through.
+    Constant(Option<String>, String),
     /// The function that writes it for each number.
     Numbered(String),
 }
@@ -204,7 +206,11 @@ fn key_of(declaration: &str) -> Option<&str> {
 fn plain_key(expr: &str) -> Option<Key> {
     match super::literals(expr).into_iter().next() {
         Some(text) => Some(Key::Text(text)),
-        None => words(expr).last().map(|w| Key::Constant(w.to_string())),
+        None => {
+            let path: Vec<&str> = words(expr).collect();
+            let (name, before) = path.split_last()?;
+            Some(Key::Constant(before.last().map(ToString::to_string), name.to_string()))
+        }
     }
 }
 
@@ -315,10 +321,13 @@ fn keys_in(toml: &str) -> Vec<String> {
     out
 }
 
-/// The text of the constant `name` and the file that declares it: `own`, else the first that does.
-fn constant<'a>(files: &'a [File], own: usize, name: &str) -> Option<(&'a File, String)> {
+/// The text of the constant `name` and the file that declares it: the one that `from` means in the file `own`, else `own`, else the first
+/// that does.
+fn constant<'a>(files: &'a [File], own: usize, from: Option<&str>, name: &str) -> Option<(&'a File, String)> {
     let start = format!("const {name}: &str = ");
-    files.get(own).into_iter().chain(files).find_map(|f| {
+    let here = files.get(own);
+    let meant = files.iter().filter(|f| from.is_some() && here.is_some_and(|h| h.means(&Ref { from, name }, f, name)));
+    meant.chain(here).chain(files).find_map(|f| {
         let (_, value) = f.code.split_once(&start)?;
         Some((f, super::literals(value.lines().next()?).into_iter().next()?))
     })
@@ -370,7 +379,7 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
     for d in &defaults {
         let (key, by_key) = match &d.key {
             Key::Text(key) => (key.clone(), false),
-            Key::Constant(name) => match constant(&files, d.file, name) {
+            Key::Constant(from, name) => match constant(&files, d.file, from.as_deref(), name) {
                 Some((at, key)) if at.rel == MODEL_FILE => {
                     let field = format!("builtins().{}", name.to_lowercase());
                     (key, files.iter().any(|f| f.rel != MODEL_FILE && f.code.contains(&field)))
@@ -406,6 +415,12 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
     out
 }
 
+/// [`VALUES`], where the workspace has the crate that puts them in the program.
+pub(crate) fn value_files(meta: &Value) -> &'static [&'static str] {
+    let has = meta["packages"].as_array().is_some_and(|all| all.iter().any(|p| p["name"] == "ecad-iso"));
+    if has { VALUES } else { &[] }
+}
+
 /// The guard's problems, if any.
 pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
     let root = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace root")?);
@@ -419,14 +434,10 @@ pub(crate) fn violations(meta: &Value) -> Result<Vec<String>, String> {
         for f in &paths {
             sources.push(read(f)?);
         }
-        if dir.join("src/defaults/data.rs").is_file() {
-            let entries = std::fs::read_dir(dir.join("defaults")).map_err(|e| format!("{}: {e}", dir.display()))?;
-            for f in entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
-                values.push(read(&f)?);
-            }
-        }
     }
-    values.sort();
+    for file in value_files(meta) {
+        values.push(read(&root.join(file))?);
+    }
     Ok(problems(&sources, &values))
 }
 
@@ -505,6 +516,18 @@ mod tests {
     }
 
     #[test]
+    fn a_constant_is_the_one_of_the_module_it_is_named_through() {
+        let by = "use crate::m::keys as k;\npub static GAP: Entry = Entry {\n    key: k::GAP_KEY,\n};\n";
+        let sources = [
+            (AT, by),
+            ("crates/a/src/other.rs", "const GAP_KEY: &str = \"Gap\";\n"),
+            ("crates/c/src/m/keys.rs", "pub const GAP_KEY: &str = \"a.gap\";\n"),
+        ];
+        let found = problems(&sources.map(|(p, t)| (p.to_string(), t.to_string())), &[]);
+        assert!(matches!(found.as_slice(), [one] if one.contains("`a.gap`")), "{found:?}");
+    }
+
+    #[test]
     fn a_table_of_defaults_has_a_key_for_every_number() {
         let table = "pub(crate) static SHOWN: [Entry; 5] = {\n    entry(n.show_key(), KIND)\n};\nconst OTHER: Entry = x;\n";
         let keys = "fn show_key(self) -> &'static str {\n    match self { $(N::$no => concat!(\"a.user_\", $n, \".show\"),)+ }\n}\n";
@@ -515,7 +538,7 @@ mod tests {
                 ("crates/c/src/b.rs".to_string(), reading.to_string()),
             ];
             let toml = "[values]\n\"a.user_1.show\" = \"no\"\n\"a.user_12.show\" = \"no\"\n\"a.user_x.show\" = \"no\"\n";
-            problems(&sources, &[("defaults/a.toml".to_string(), toml.to_string())])
+            problems(&sources, &[("library/a/defaults.toml".to_string(), toml.to_string())])
         };
         let read = of("fn f() { resolve(doc, &crate::defaults::a::SHOWN[n]) }");
         assert_eq!(read.len(), 1, "{read:?}");
@@ -525,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_value_with_no_declaration_is_reported() {
-        let values = ("crates/c/defaults/a.toml".to_string(), "[values]\n\"a.gap\" = 1.0\n\"a.odd\" = 2.0\n[fields.x]\n\"no\" = 1\n".to_string());
+        let values = ("library/a/defaults.toml".to_string(), "[values]\n\"a.gap\" = 1.0\n\"a.odd\" = 2.0\n[fields.x]\n\"no\" = 1\n".to_string());
         let sources =
             [(AT.to_string(), PLAIN.to_string()), ("crates/c/src/b.rs".to_string(), "use crate::defaults::a;\nfn f() { a::gap(doc) }".to_string())];
         let found = problems(&sources, &[values]);

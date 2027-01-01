@@ -26,7 +26,7 @@ mod table;
 mod text;
 pub mod units;
 
-pub use check::{With, check};
+pub use check::{NO_REGISTRY, With, check};
 pub use rules::Joins;
 pub use table::MAX_ROWS;
 

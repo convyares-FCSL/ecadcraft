@@ -356,11 +356,15 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
     path.strip_prefix(workspace).is_some_and(|p| build(p) || p == "cargo.lock") || build(path)
 }
 
-/// Folders of the workspace that belong to no package but are read into one at build time
-/// (`include_str!`), with the package that reads them: a change there selects that package.
+/// Folders and files of the workspace that belong to no package but are read into one at build time
+/// (`include_str!`), with the package that reads them: a change there selects every package that does.
 const READ_BY: &[(&str, &str)] = &[
-    // The built-in symbols.
+    // The libraries in the program.
     ("library/iso/", "ecad-iso"),
+    ("library/base/", "ecad-iso"),
+    // The few default values that the model computes with.
+    ("library/iso/defaults.toml", "ecad-model"),
+    ("library/base/defaults.toml", "ecad-model"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
@@ -408,9 +412,10 @@ fn crates_to_test(meta: &Value, repo: &str, changed: &[String], with_dependents:
     }
     let mut hit: BTreeSet<&str> = BTreeSet::new();
     for path in changed.iter().map(|p| norm(p)) {
-        let read_by = path.strip_prefix(workspace.as_str()).and_then(|rest| READ_BY.iter().find(|(folder, _)| rest.starts_with(folder)));
-        if let Some((_, reader)) = read_by {
-            hit.extend(local.iter().find(|(_, name, _)| name == reader).map(|(id, _, _)| id));
+        let rest = path.strip_prefix(workspace.as_str());
+        let readers: Vec<&str> = READ_BY.iter().filter(|(at, _)| rest.is_some_and(|p| p.starts_with(at))).map(|(_, reader)| *reader).collect();
+        if !readers.is_empty() {
+            hit.extend(local.iter().filter(|(_, name, _)| readers.contains(name)).map(|(id, _, _)| id));
             continue;
         }
         if path.ends_with(".md") {
@@ -904,6 +909,7 @@ mod tests {
         // The built-in symbols are made a library file of while ecad-iso is built.
         assert_eq!(pick("library/iso/symbols/contacts/no.toml"), pick("crates/ecad-iso/src/lib.rs"));
         assert!(pick("library/iso/symbols/contacts/no.toml").iter().any(|c| c == "ecad-electrical"));
+        assert!(pick("library/base/defaults.toml").iter().any(|c| c == "ecad-model"));
         // The guides and their pictures are embedded by ecad-app.
         for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {
             assert_eq!(pick(guide), pick("crates/ecad-app/src/lib.rs"), "{guide}");

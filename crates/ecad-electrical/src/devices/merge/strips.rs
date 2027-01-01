@@ -169,7 +169,7 @@ impl Join {
         &self, doc: &Document, after: &mut Device, ours: &mut TerminalStrip, theirs: &mut TerminalStrip, (from, who): (&str, &str),
     ) -> Vec<String> {
         let mut said = Vec::new();
-        for ty in &tt::TYPES {
+        for ty in tt::TYPES.iter() {
             let slot = Slot::Type(ty);
             let ([own, their_own], [bought, their_bought]) = self.lines(doc, &slot);
             let line = match shared(&bought, &their_bought, &own, &their_own) {

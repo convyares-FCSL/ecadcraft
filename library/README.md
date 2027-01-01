@@ -1,14 +1,15 @@
 # Libraries
 
-The symbols the program comes with, one text file each. [`ecad-iso`](../crates/ecad-iso/README.md) makes one library file of them while the program is
-built, and the program reads its symbols from that, so nothing here is looked for on the computer it runs on.
+What the program comes with, as text: `iso`, the symbols, terminal types and values of ISO, and `base`, which it stands on, the values that every standard
+shares. [`ecad-iso`](../crates/ecad-iso/README.md) makes a library file of each while the program is built, and the program reads from those, so nothing here is
+looked for on the computer it runs on.
 
 A folder like `library/iso` is a library's **source folder**: text that people write, read and keep in git. Any other library is written the same
 way, and [commands](../docs/agents/libraries.md) check it, make one file of it (`.ecadlib`) and write such a file out as a folder again.
 
 ```text
 library.toml                    who the library is; the only file that must be there
-defaults.toml                   default values, as the program's own are written
+defaults.toml                   default values, and fields of styles
 symbols/<group>/<key>.toml      one symbol, named after its key
 terminal_types.csv              one row for each type
 parts/*.csv                     one row for each part
@@ -17,7 +18,7 @@ images/                         pictures and data sheets: PNG, JPEG or PDF
 README.md, LICENSE              for people; they are not read
 ```
 
-`library/iso` has the header and the symbols so far. [The library file](../docs/design/library-file.md) says what else will stand in one.
+[The library file](../docs/design/library-file.md) says what else will stand in one.
 
 ## The header
 
@@ -89,7 +90,7 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | --- | --- |
 | `parts/*.csv` | `manufacturer`, `manufacturer_part_no` (the one a row must have), `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`, `unit`, `pack_size`, `stock_length`, `on_bom`, `wire_sizes`, `contacts`, `device_type`, `symbol`, `width`, `height`, `depth`, `behind`, `pitch`, `heat_loss`, `current_drawn`, `inrush`, `boost`, `note`, and the ratings of its device type |
 | `part_terminals/*.csv` | `manufacturer`, `manufacturer_part_no`, `terminal` (what is printed at it), `point` (of the symbol), `channel`, `note` |
-| `terminal_types.csv` | `key`, `name`, `symbol`, `levels` (`"1,2"`), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `replaces`, `was` |
+| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `replaces`, `was` |
 
 `device_type` is a group, or a group and a kind of it: `motor`, `motor.dc`, `protection.mcb`, `power_supply.psu`, `switching.coil`,
 `switching.manual`. A rating that holds more than one value is written as a drawing shows it: `voltages` of a supply (`230 V AC / 24 V DC`),
@@ -97,6 +98,15 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 
 `symbol` names one symbol, or several in order with commas between them, and the first that is there is taken. Each is a key of this library or of one it stands on (`coil`), of the standard a project is drawn in (`standard:coil`), or of a library in
 `[uses]` (`connectors:m12_plug`).
+
+## Changing a value or a terminal type
+
+1. Change it in `defaults.toml`, or in its row. What only a standard can say stands in `iso`, everything else in `base`, and no value in both. A new value
+   needs its entry in the program first, which says what it may be.
+2. Build the program. A value out of its range, a word it does not know, one that is missing and a terminal type whose levels do not fit stop the build, with
+   the file and the line.
+3. Run `cargo test -p ecad-drawing-style built_in`. The test that holds every value names yours. Put the new line it gives in
+   `crates/ecad-drawing-style/tests/all/built_in.txt`.
 
 ## Changing a symbol
 

@@ -355,7 +355,7 @@ As in [`layout.md`](layout.md), and:
 
 - **Docs are part of done.** A change updates, in the same commit, every README, crate and module doc and comment
   it touches so they describe the code as it now is. No "docs later".
-- **No history in source.** Comments in `src/` and in a crate's built-in data (`defaults/*.toml`) say what the
+- **No history in source.** Comments in `src/` and in the built-in data (`defaults/*.toml`) say what the
   code or value is and why, in domain words. No brief, design, lane, review-finding, question or requirement
   numbers, no section marks, no record of who ruled, no dates. History lives in git and in
   `docs/archive`; the current docs follow the same rule; only READMEs may link to documents in `docs`. `cargo xtask layers` enforces this.

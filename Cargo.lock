@@ -2236,8 +2236,10 @@ dependencies = [
  "craft-window",
  "ecad-app",
  "ecad-canvas",
+ "ecad-drawing-style",
  "ecad-engine",
  "ecad-file",
+ "ecad-library",
  "ecad-model",
  "ecad-opcua",
  "ecad-plc-link",
@@ -2297,6 +2299,7 @@ dependencies = [
  "ecad-electrical",
  "ecad-engine",
  "ecad-file",
+ "ecad-iso",
  "ecad-model",
  "ecad-plc-link",
  "ecad-simulation",
@@ -2348,6 +2351,7 @@ version = "0.4.1"
 dependencies = [
  "ecad-library",
  "ecad-model",
+ "toml",
 ]
 
 [[package]]
