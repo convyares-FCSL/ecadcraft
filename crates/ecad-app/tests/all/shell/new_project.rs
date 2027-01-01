@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use crate::canvas::mouse::{doc, harness_with};
 use crate::common::{ById, click_key as press};
 use crate::shell::on_the_demo::H;
+use ecad_app::shell::app::App;
 use ecad_app::shell::home;
 use ecad_app::shell::host::Host;
 use ecad_app::shell::status_bar::SaveState;
@@ -44,9 +45,19 @@ fn window() -> Box<H> {
     h
 }
 
-/// A start of the program after one that ended without closing.
+/// A start of the program after one that ended without closing: Home offers what was left, and Recover opens it.
 fn window_as_started() -> Box<H> {
-    let mut h = Box::new(harness_with(None));
+    let t = App::start::<dyn ecad_app::shell::app::StartMarks>(None, None, None).unwrap();
+    let mut h = Box::new(crate::common::harness(crate::common::Opts::new().app(t)));
+    let ctx = h.ctx.clone();
+    assert!(!h.state().project_open(), "it opens nothing by itself");
+    assert!(h.state_mut().settle_recents(&ctx, Duration::from_secs(60)));
+    h.run_steps(3);
+    press(&mut h, home::RECOVER_GO);
+    h.run_steps(2);
+    assert!(h.state_mut().settle_recents(&ctx, Duration::from_secs(60)));
+    h.run_steps(3);
+    press(&mut h, home::RECOVER_DO);
     h.run_steps(4);
     h
 }
@@ -238,7 +249,7 @@ fn a_first_change_is_kept_when_the_program_ends_at_once() {
 #[ignore = "run by a_first_change_is_kept_when_the_program_ends_at_once in a child process"]
 fn child_ends_at_once() {
     let Some((_dir, mine)) = folder("ecad-new-ends") else { return };
-    // Killed before a frame has passed: the next start brings it back, and it has a file.
+    // Killed before a frame has passed: the next start offers it, and recovered it is as it was and has a file.
     let mut h = window();
     new_as_offered(&mut h);
     wire(&mut h, 40.0);

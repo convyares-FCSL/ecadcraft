@@ -17,7 +17,7 @@ use crate::cables::commands::cables::{CableInput, NewCable, plan_new};
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
-use crate::numbering::commands::plural;
+use crate::numbering::words::plural;
 
 /// How near a slash already drawn must pass a wire to cross it, in drawing units.
 const ON_LINE: f64 = 1e-6;

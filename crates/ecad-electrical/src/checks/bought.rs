@@ -28,6 +28,8 @@ use crate::required_fields::blanks::{self, Blank, Blanks};
 use crate::terminal_strips::checks::accessory_checks;
 use crate::terminal_strips::strip_model::StripData;
 
+pub(crate) use super::key::object_of;
+
 /// A row per box of `page` drawn inside a box whose location is in another branch of the project's locations: neither
 /// above nor under its own. Locations with none above or under them are a list, not branches: boxes of two of those say
 /// nothing, as a panel's box round a field device's does.
@@ -375,17 +377,6 @@ pub(super) fn panel_rows(doc: &Document, e: EnclosureId, items: &[ecad_model::Pa
     let row = |(o, said)| Check { kind: Kind::NoPart, page, at: None, object: object_of(o), said, fix: Some(Fix::ChoosePart(o)) };
     out.extend(read::panel_unbought(doc, e, items).into_iter().map(row));
     out
-}
-
-pub(crate) fn object_of(o: Owner) -> Object {
-    match o {
-        Owner::Device(c) => Object::Device(c),
-        Owner::PanelItem(i) => Object::PanelItem(i),
-        Owner::Enclosure(e) => Object::Enclosure(e),
-        Owner::Gland(k, _) => Object::Cable(k),
-        Owner::Ferrules(w) => Object::Wire(w),
-        Owner::Loose(_) => Object::None,
-    }
 }
 
 /// Every part bought, by what makes it one part, with its supplier part number: one part number bought under two of them
@@ -786,8 +777,11 @@ impl State {
 }
 
 impl super::kept::Checks {
-    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows from `plc`.
-    pub(super) fn read_bought(&mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc) {
+    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows made from `plc`, with
+    /// text measured in `m`.
+    pub(super) fn read_bought(
+        &mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc, m: &dyn ecad_model::look::Look,
+    ) {
         use ecad_model::objects::fields::Object as O;
         let mut s = scope;
         let mut state = std::mem::take(&mut self.bought);
@@ -904,12 +898,13 @@ impl super::kept::Checks {
         }
         if s.plc {
             state.blanks.set_together(Key::PlcProject, blanks::of_plc(plc));
+            let rows = plc.group_rows(doc, m);
             let had: Vec<Key> = self.keys_in(Key::Plc(DeviceId(0))..=Key::Plc(DeviceId(u128::MAX))).collect();
-            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if plc.group_rows().contains_key(g))) {
+            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if rows.contains_key(g))) {
                 self.set(k, Vec::new());
             }
-            for (g, rows) in plc.group_rows() {
-                self.set(Key::Plc(*g), rows.clone());
+            for (g, rows) in rows {
+                self.set(Key::Plc(g), rows);
             }
             self.set(Key::PlcProject, plc.project_rows());
         }

@@ -19,6 +19,7 @@
 
 pub mod beside;
 pub mod commands;
+pub(crate) mod deleted;
 pub mod device_list;
 pub mod hover;
 pub mod json;
@@ -28,10 +29,14 @@ pub mod network;
 pub mod network_page;
 pub mod next_symbol;
 pub mod placing;
+pub(crate) mod point_headings;
+pub(crate) mod points;
 pub mod polarity;
 pub(crate) mod prefixes;
+pub(crate) mod rated;
 pub mod ratings;
 pub mod supply;
+pub(crate) mod symbol_page;
 pub mod tags;
 pub mod text_place;
 pub mod texts;

@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::objects::styles::cable::{CoreOffer, Earth};
+use ecad_model::objects::wire::Colours;
 use ecad_model::{Core, CoreLabel};
 
 /// The `setprop` key of a cable's core offer.
@@ -16,6 +17,8 @@ pub(crate) const CORES_KEY: &str = "cores";
 pub const MAX_CORES: usize = 100;
 /// The green-yellow core of an IEC `G` cable.
 pub const GNYE: &str = ecad_model::objects::styles::cable::EARTH_LABEL;
+/// Longest colour code looked at (characters after trimming).
+pub(crate) const MAX_CODE_CHARS: usize = 16;
 use crate::CmdError;
 use crate::cables::typed_sizes::{BySize, Typed, offer_of_part, read_part};
 use crate::checks::Sentence;
@@ -495,3 +498,29 @@ pub fn clip(t: &str) -> String {
 
 /// Longest core label accepted (Unicode scalar values, after trimming).
 pub const MAX_CORE_CHARS: usize = 32;
+
+/// The one to three colours a core's label or a colour code names; `None` for any other text.
+pub(crate) fn read_code(code: &str) -> Option<Colours> {
+    let c = code.trim();
+    if c.chars().count() > MAX_CODE_CHARS || !c.is_ascii() { None } else { Colours::parse(c) }
+}
+
+/// The colour code of core `i` of a cable (in its core order) labelled `label`: the label itself when it is a
+/// colour code (`GNYE`), else the cable type's colour at that place (`colours`, from
+/// [`crate::styles::cable::core_colours`]). `None` when neither says one.
+///
+/// # Example
+/// ```
+/// use ecad_electrical::cables::words::core_colour;
+/// let type_colours = ["BN".to_string(), "BK".to_string()];
+/// assert_eq!(core_colour("2", 1, &type_colours).as_deref(), Some("BK"));
+/// assert_eq!(core_colour("gnye", 0, &type_colours).as_deref(), Some("GNYE"));
+/// assert_eq!(core_colour("5", 4, &type_colours), None);
+/// ```
+pub fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
+    let l = label.trim();
+    if l.chars().any(|c| c.is_ascii_alphabetic()) && read_code(l).is_some() {
+        return Some(l.to_ascii_uppercase());
+    }
+    colours.get(i).cloned()
+}

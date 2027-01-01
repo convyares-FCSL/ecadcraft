@@ -1,0 +1,29 @@
+# PLC power feed slot
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "plcpm"
+number = 0x40a
+version = 1
+name = "PLC power feed slot"
+search = ["plc", "pm", "power", "card", "potential distribution", "feed terminal", "power module"]
+group = "plc"
+letter = "A"
+joins = "device"
+part = "head"
+device = { plc_slot = { plc_type = { system = "power_feed" } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [-10, 25], polarity = "plus" },
+  { key = "M", at = [10, 25], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-20, 25, 20, 25] },
+  { line = [-20, 25, -20, 15] },
+  { line = [20, 25, 20, 15] },
+]

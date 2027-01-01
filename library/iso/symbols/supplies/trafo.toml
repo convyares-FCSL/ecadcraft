@@ -1,0 +1,33 @@
+# Transformer
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "trafo"
+number = 0xf
+version = 1
+name = "Transformer"
+search = ["control transformer", "isolating transformer", "step down"]
+group = "supplies"
+letter = "T"
+joins = "device"
+part = "head"
+device = { power_supply = { transformer = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1U1", at = [-5, 10] },
+  { key = "1U2", at = [5, 10] },
+  { key = "2U1", at = [-5, -10] },
+  { key = "2U2", at = [5, -10] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 3.5, 5.5] },
+  { circle = [0, -3.5, 5.5] },
+  { line = [-5, 10, -5, 5.7912878474779195] },
+  { line = [-5, -10, -5, -5.7912878474779195] },
+  { line = [5, 10, 5, 5.7912878474779195] },
+  { line = [5, -10, 5, -5.7912878474779195] },
+]

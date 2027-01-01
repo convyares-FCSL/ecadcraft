@@ -1213,7 +1213,7 @@ The project becomes read-only, and Save As goes as for damage found beside the o
 
 ## Not in the format
 
-- Library files (`ecad-library` and library chain seeds exist in code; no library file is written).
+- Library files. They have the same container, `meta` and `assets` with `format` `"ecad-library"`, and other tables: [the library file](../design/library-file.md#3-the-file).
 - Checkpoint records (the type is reserved and refused).
 - History compaction (dropping history) does not exist; engine compaction on Save As drops none.
 - Reading a file from bytes in memory (`Store::from_bytes`) exists for tests; ECAD is desktop-only.

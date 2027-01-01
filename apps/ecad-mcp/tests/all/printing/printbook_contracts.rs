@@ -96,7 +96,7 @@ fn printbook_of_twelve_pages_returns_one_base64_pdf() {
 
 /// A writer whose files go under `write`, and which may read `read`.
 fn with_roots(write: &std::path::Path, read: &std::path::Path, writes: bool) -> Client {
-    let mut mcp = EcadMcp::in_memory("mcp", WRITER_SEED, Options { write: writes, agent: None }).unwrap();
+    let mut mcp = EcadMcp::in_memory("mcp", WRITER_SEED, Options { write: writes, ..Options::default() }).unwrap();
     mcp.set_roots(ecad_canvas::file_access::AutomationRoots::new(Some(read), Some(write)).unwrap()).unwrap();
     Client::new(mcp)
 }

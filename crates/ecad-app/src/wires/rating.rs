@@ -661,7 +661,8 @@ pub(crate) fn catalogue_ui(
                 .size(ui_type::SMALL.size)
                 .color(ecad_widgets::color(s.text_2)),
         );
-        ui.horizontal(|ui| {
+        // The button goes under the name when it has no room beside it.
+        ui.horizontal_wrapped(|ui| {
             ecad_widgets::control::TextEntry::new(&mut name, tr!("history.panel.name"))
                 .placeholder(tr!("history.panel.name"))
                 .read_only(!writable)

@@ -1,0 +1,35 @@
+# Pressure switch, NO
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "pressureno"
+number = 0x20c
+version = 1
+name = "Pressure switch, NO"
+search = ["pressure", "pressostat", "sensor", "vacuum switch"]
+group = "sensors"
+letter = "B"
+joins = "contact that closes"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "pressure" } }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { dashed = [-4, 0.25, -1, 0.25] },
+  { shape = [[-6.5, -1], [-4, -1], [-4, 1.5], [-6.5, 1.5]] },
+  { text = "P", at = [-5.75, -0.5], height = 1.5 },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["13", "14"], pole = "no" }]

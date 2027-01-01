@@ -24,7 +24,7 @@ fn place(c: &mut Client, symbol: &str, at: [f64; 2], tag: Option<&str>) -> Strin
 /// A saved file project with X = `-K01` and a wire.
 fn project(dir: &TempDir, name: &str) -> (Client, String) {
     let path = dir.file(name);
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     let x = place(&mut c, "coil", [0.0, 0.0], Some("-K01"));
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));
@@ -112,7 +112,7 @@ fn is_error(v: &Value) -> bool {
 /// transactions from two commands: refused (the exception is for one finalising issue only).
 #[test]
 fn an_edit_and_a_finalise_issue_with_nothing_provisional_is_refused() {
-    let mut c = Client::new(EcadMcp::in_memory("r026", 0x0E_CAD0_7052, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("r026", 0x0E_CAD0_7052, Options { write: true, ..Options::default() }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     for (f, v) in [("rev", "A"), ("description", "Issue"), ("drawn", "CV")] {
         c.exec("revision", json!({f: v}));

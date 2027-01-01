@@ -26,6 +26,9 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 
 **A script** (`--script`) is a list of such calls from a file, one after the other, with no client.
 
+**Work on a library** opens no project and serves nobody: it checks (`--check-library`), makes one file of a source folder (`--build-library`) or
+writes a file out as text (`--write-library`), prints what is wrong and ends.
+
 ## Contents
 - `src/lib.rs`: `EcadMcp` (the server: the protocol, with the ECAD gate, tools and resources behind it), `Options`,
   and the caps (`MAX_REQUEST_BYTES`, `MAX_BATCH`).
@@ -33,6 +36,8 @@ checked transactions a person gets, recorded as `Author::Agent(<client name>)`.
 - `args`, `launch`: command-line options, and starting the window (`--launch`).
 - `print_file`: `printbook` with a `path`: the PDF in a file of the write folder ([the gate](../../docs/agents/mcp.md#the-gate)).
 - `script`: a list of commands from a file or stdin, run without a client (`--script`, [scripts](../../docs/agents/scripts.md)).
+- `library`: libraries checked, built and written out from the command line ([how](../../docs/agents/libraries.md)). The rules and
+  the file are `ecad-library`'s.
 - `demo`, `src/bin/ecad-demo.rs`: builds the demo project from [`examples/`](../../examples/README.md) (`cargo xtask demo`).
 
 The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `drawing` (the drawing tools'
@@ -41,7 +46,7 @@ what is never offered), `gate` (one `execute` call, its transaction cap `MAX_TRA
 as author, and dry runs), `tools` (`ecad_connection`, `ecad_project`, `ecad_history`, `ecad_inspect`, `describe_command`, `save`) and `agent_name`.
 
 ## Must not depend on
-Programs rule: `ecad-engine`, and `ecad-canvas` without its view; no
+Programs rule: `ecad-engine`, `ecad-canvas` without its view, and for checking a library the Core crates `ecad-library` and `ecad-drawing-style`; no
 Dev crate. Left out on purpose: several agents writing at once, proposals held outside the log,
 library tools, and anything beyond loopback on this machine.
 

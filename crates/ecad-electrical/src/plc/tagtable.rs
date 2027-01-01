@@ -21,6 +21,8 @@
 use crate::CmdError;
 use std::collections::BTreeSet;
 
+pub use crate::plc::address::{Address, key_of, normalise};
+
 /// One tag of a tag table.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TagRow {
@@ -408,87 +410,6 @@ impl Iterator for Records<'_> {
         let broken = quoted;
         self.rest = if broken { "" } else { self.rest.get(end..).unwrap_or_default() };
         Some((fields, broken))
-    }
-}
-
-/// An address read from a tag table.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Address {
-    /// An I/O address, normalised.
-    Io(String),
-    /// Not an I/O address (memory, data block, timer, empty).
-    NotIo,
-    /// Shaped like an I/O address, but not one (`Q2.9`, `Q-1.0`, a byte past the end).
-    Bad,
-}
-
-/// Normalise an address.
-pub fn normalise(raw: &str) -> Address {
-    let mut s: String = raw.chars().filter(|c| !c.is_whitespace() && *c != '%').collect::<String>().to_ascii_uppercase();
-    if s.is_empty() || s.len() > 32 {
-        return if s.is_empty() { Address::NotIo } else { Address::Bad };
-    }
-    if let Some(x) = s.strip_suffix(":P") {
-        s = x.to_string();
-    }
-    // Periphery prefix and German mnemonics.
-    let (dir, rest) = if let Some(r) = s.strip_prefix("PE").or_else(|| s.strip_prefix("PI")) {
-        ('I', r)
-    } else if let Some(r) = s.strip_prefix("PA").or_else(|| s.strip_prefix("PQ")) {
-        ('Q', r)
-    } else if let Some(r) = s.strip_prefix('I').or_else(|| s.strip_prefix('E')) {
-        ('I', r)
-    } else if let Some(r) = s.strip_prefix('Q').or_else(|| s.strip_prefix('A')) {
-        ('Q', r)
-    } else {
-        return Address::NotIo;
-    };
-    // The size letter: X (bit, dropped), B, W, D; nothing is a bit address.
-    let (size, num) = match rest.chars().next() {
-        Some('X') => ("", rest.get(1..).unwrap_or_default()),
-        Some(c @ ('B' | 'W' | 'D')) => (
-            if c == 'B' {
-                "B"
-            } else if c == 'W' {
-                "W"
-            } else {
-                "D"
-            },
-            rest.get(1..).unwrap_or_default(),
-        ),
-        Some(c) if c.is_ascii_digit() => ("", rest),
-        // A sign after the direction: shaped like I/O, but no address.
-        Some('-' | '+') => return Address::Bad,
-        // `AB…`, `IN…`, anything else after I/Q/E/A: not an I/O address.
-        _ => return Address::NotIo,
-    };
-    let digits = |t: &str| t.len() <= 6 && ecad_model::naming::words::is_digits(t);
-    let max = crate::plc::address::MAX_BYTE;
-    if size.is_empty() {
-        let Some((byte, bit)) = num.split_once('.') else { return Address::Bad };
-        if !digits(byte) || bit.len() != 1 || !digits(bit) {
-            return Address::Bad;
-        }
-        let (Ok(b), Ok(t)) = (byte.parse::<u32>(), bit.parse::<u32>()) else { return Address::Bad };
-        if b > max || t > 7 {
-            return Address::Bad;
-        }
-        return Address::Io(format!("{dir}{b}.{t}"));
-    }
-    if !digits(num) {
-        return Address::Bad;
-    }
-    match num.parse::<u32>() {
-        Ok(b) if b <= max => Address::Io(format!("{dir}{size}{b}")),
-        _ => Address::Bad,
-    }
-}
-
-/// The normalised form of an ECAD address (any address style but `slot` and `none`), if it is I/O.
-pub fn key_of(address: &str) -> Option<String> {
-    match normalise(address) {
-        Address::Io(a) => Some(a),
-        _ => None,
     }
 }
 

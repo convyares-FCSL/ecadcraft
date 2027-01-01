@@ -44,6 +44,9 @@ use crate::shell::ribbon::Greyed;
 const HEAD_H: f32 = 44.0;
 const SET_ROW_H: f32 = 50.0;
 const PAGES_PILL: egui::Vec2 = egui::vec2(84.0, 26.0);
+/// The least room the count of the pages is written in, for its first words: with less it says nothing, and the heading of the pages
+/// under it has the count.
+const COUNT_LEAST: f32 = 80.0;
 /// The tick on a chosen thumbnail: its points from the badge's centre, and its stroke, px.
 const TICK: [egui::Vec2; 3] = [egui::vec2(-4.0, 0.0), egui::vec2(-1.0, 3.0), egui::vec2(4.5, -3.5)];
 const TICK_PX: f32 = 1.8;
@@ -555,9 +558,11 @@ impl App {
                             range_tick = true;
                         }
                     }
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(egui::Label::new(egui::RichText::new(&count).color(c32(s.text_2))).truncate());
-                    });
+                    if ui.available_width() >= COUNT_LEAST {
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.add(egui::Label::new(egui::RichText::new(&count).color(c32(s.text_2))).truncate());
+                        });
+                    }
                 });
             });
         });
@@ -993,8 +998,10 @@ impl App {
         };
         let kv = |ui: &mut egui::Ui, k: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(PAGES_PILL, Sense::hover());
-                ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, k, bar::font(ui, ui_type::SMALL), c32(s.text_2));
+                // A longer name in another language takes a second line.
+                let name = ui.painter().layout(k.to_string(), bar::font(ui, ui_type::SMALL), c32(s.text_2), PAGES_PILL.x);
+                let (r, _) = ui.allocate_exact_size(vec2(PAGES_PILL.x, PAGES_PILL.y.max(name.size().y)), Sense::hover());
+                ui.painter().galley(pos2(r.left(), r.center().y - name.size().y / 2.0), name, c32(s.text_2));
                 add(ui);
             });
         };

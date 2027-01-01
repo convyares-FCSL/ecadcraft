@@ -3,7 +3,7 @@
 Layer: Core
 
 ## Purpose
-The storage under the project file: the redb database handle, and the operating-system pieces
+The storage under the project file and the library file: the redb database handle, and the operating-system pieces
 that go with it. It is the one Core crate allowed to touch the OS (disk, lock, clock,
 randomness). It does not know what the bytes mean; that is `ecad-file`.
 
@@ -28,7 +28,7 @@ renamed over it, so there is never half a file under the real name.
 **In tests** `MemoryBackend`, `dev::power` and `dev::drive` take the place of the disk, and fail when they are told to.
 
 ## Contents
-- `db`: `Database`, a redb database as generic storage: open (new, existing, read-only, over a backend, from bytes), read and write transactions, and reopening once after an I/O error. It knows no tables.
+- `db`: `Database`, a redb database as generic storage: open (new, existing, read-only, over a backend, from bytes, over bytes that are part of the program), a whole new file made under a temporary name (`write_whole`), read and write transactions, and reopening once after an I/O error. It knows no tables.
 - `disk`: `FileIdentity` (which file a path names), `WriterLock` (makes one session the writer), atomic replacement (temporary file, rename, folder flush), `AppendFile` (a side file appended and flushed, such as a recovery journal), and the disk and clock reads that `ecad-file` needs.
 - `guard`: `Halt`, which contains a panic inside redb on a damaged file. `limit`: which files may be opened while a command of somebody else runs. `dry_run`: a file whose writes stay in memory. `temporary`: a private folder for files another program is given to read.
 - `random_u128`: the system's randomness, for new ids.

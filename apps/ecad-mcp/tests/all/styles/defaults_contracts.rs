@@ -9,7 +9,7 @@ use crate::mcp_contracts::{AGENT, Client};
 
 #[test]
 fn setdefault_by_the_agent_then_refused_with_writes_off() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp 042", 42, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp 042", 42, Options { write: true, ..Options::default() }).unwrap());
     let n = c.log().len();
     let v = c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "Q"}));
     assert_eq!((v["value"].clone(), v["from"].clone(), v["changed"].clone()), (json!("Q"), json!("project"), json!(true)), "{v}");

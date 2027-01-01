@@ -32,7 +32,7 @@ fn rich_has_every_object_kind() {
     let strips = &models.strips;
     assert!(!strips.is_empty(), "terminal strips");
     assert!(strips.strips.values().any(|s| s.drawn > 0), "terminal blocks on a strip");
-    let plc = ecad_electrical::plc::kept::Plc::build_with(&doc, &ecad_drawing_style::text::fonts::FontLook(FixedWidth));
+    let plc = ecad_electrical::plc::kept::Plc::build(&doc);
     assert!(!plc.nodes.is_empty(), "PLC nodes");
     assert!(!plc.slots.is_empty(), "PLC slots");
     assert!(plc.naming.values().any(|slots| !slots.is_empty()), "slots in nodes");

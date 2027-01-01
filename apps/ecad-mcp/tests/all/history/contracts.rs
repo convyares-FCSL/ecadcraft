@@ -12,7 +12,7 @@ use crate::mcp_contracts::{AGENT, Client, TempDir, reader};
 /// A project file created through MCP with writes on, one wire drawn and saved.
 fn project(dir: &TempDir) -> Client {
     let path = dir.file("history.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
     c.ok("save", json!({}));
     c

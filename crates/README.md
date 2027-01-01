@@ -49,6 +49,7 @@ flowchart TD
     end
     subgraph Core
         style[ecad-drawing-style] --> electrical[ecad-electrical] --> file[ecad-file]
+        electrical --> library[ecad-library]
         simulation[ecad-simulation] --> electrical
         plclink[ecad-plc-link]
         file --> store[ecad-store]
@@ -83,7 +84,7 @@ flowchart TD
 
 Engine and UI kit are siblings: neither uses the other. The Programs may use each other. `xtask` uses no crate of ours, and nothing in the product uses a Dev crate. Only `ecad-desktop` uses `twincat-ads`, which uses no crate of ours, and `ecad-opcua`, which uses `ecad-plc-link` alone.
 
-Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
+Inside Core the order is fixed: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-library`, `ecad-electrical`,
 `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate uses only Core crates before it in that list, so a
 cycle cannot be written. The model defines what things are, electrical what they mean, the
 simulation what a circuit does when it is tried, the PLC link how a PLC is talked to by name, and the drawing style how they look. The UI kit uses `ecad-model` for the canvas palette.
@@ -96,6 +97,7 @@ simulation what a circuit does when it is tried, the PLC link how a PLC is talke
 | [`ecad-merge-derive`](ecad-merge-derive/README.md) | Macro | `derive(Merge3)`: the three-way merge of a stored struct. |
 | [`ecad-model`](ecad-model/README.md) | Core | The document, ops, transactions, history, merge, numbering, nets, the canvas palette. |
 | [`ecad-store`](ecad-store/README.md) | Core | Bytes under the file: media, the writer lock, atomic replace. The only Core crate that touches the OS. |
+| [`ecad-library`](ecad-library/README.md) | Core | The built-in symbols, from the text files of `library/`, the reader and checker of any library's source folder, and the `.ecadlib` file. |
 | [`ecad-file`](ecad-file/README.md) | Core | The `.ecadproj` file: records, integrity chain, read, save, recover. |
 | [`ecad-electrical`](ecad-electrical/README.md) | Core | The electrical rules, in ten parts: words, library, equipment, circuits, on the sheet, lists, panel, book, checks and commands. One folder per feature. |
 | [`ecad-simulation`](ecad-simulation/README.md) | Core | Trying a circuit before it is built: what moves, what is live, what goes wrong, and tests of it. |

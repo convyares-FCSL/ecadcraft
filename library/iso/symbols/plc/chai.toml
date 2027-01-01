@@ -1,0 +1,36 @@
+# PLC analogue input channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chai"
+number = 0x40e
+version = 1
+name = "PLC analogue input channel"
+search = ["plc", "ai", "analogue", "channel", "ai point", "io point", "analog input"]
+group = "plc"
+letter = "A"
+joins = "channel ai"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 4, signal = { analog_in = "current_4_to_20" } }], plc_type = "analog_in" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = ".U+", label = "U+", at = [-30, 5] },
+  { key = ".U-", label = "U-", at = [-10, 5] },
+  { key = ".Uv", label = "Uv", at = [10, 5], polarity = "plus" },
+  { key = ".I+", label = "I+", at = [30, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-40, 5, 40, 5] },
+  { text = "U+", at = [-29, -1.5], height = 1.5 },
+  { text = "U-", at = [-9, -1.5], height = 1.5 },
+  { text = "Uv", at = [11, -1.5], height = 1.5 },
+  { text = "I+", at = [31, -1.5], height = 1.5 },
+  { path = [[-1.5, -9.5], [0, -12.5], [1.5, -9.5]] },
+  { path = [[-3, -14.5], [-1.5, -13.5], [0, -14.5], [1.5, -15.5], [3, -14.5]] },
+]

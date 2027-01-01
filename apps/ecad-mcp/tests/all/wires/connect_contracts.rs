@@ -39,7 +39,13 @@ fn call(s: &mut EcadMcp, id: u64, tool: &str, arguments: Value) -> Value {
 #[test]
 fn with_no_window_a_connect_server_is_headless_and_says_so() {
     let port = free_port();
-    let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(None, false, true), Options { write: true, agent: Some("tester".into()) }).unwrap();
+    let mut s = EcadMcp::connect(
+        port,
+        false,
+        ecad_mcp::opener(None, false, true, Default::default()),
+        Options { write: true, agent: Some("tester".into()), ..Options::default() },
+    )
+    .unwrap();
     let init = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}});
     let r: Value = serde_json::from_str(&s.handle_line(&init.to_string()).unwrap()).unwrap();
     assert_eq!(r["result"]["serverInfo"]["title"], json!("ECAD"));
@@ -63,7 +69,7 @@ fn with_no_window_a_connect_server_is_headless_and_says_so() {
 #[test]
 fn agentaccess_is_refused_to_agents_with_and_without_write() {
     for write in [true, false] {
-        let mut s = EcadMcp::in_memory("aa", 35, Options { write, agent: Some("tester".into()) }).unwrap();
+        let mut s = EcadMcp::in_memory("aa", 35, Options { write, agent: Some("tester".into()), ..Options::default() }).unwrap();
         let before = s.with_session(|s, p| p.read(s, |p, _| p.ledger.log().len()).unwrap()).unwrap();
         for params in [json!({}), json!({"mode": "write"}), json!({"port": 50000})] {
             let r = call(&mut s, 1, "execute", json!({"command": "agentaccess", "params": params}));

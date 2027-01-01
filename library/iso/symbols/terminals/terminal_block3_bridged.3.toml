@@ -1,0 +1,27 @@
+# Three-level terminal, bridged, level 3
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block3_bridged.3"
+number = 0x51e
+version = 1
+name = "Three-level terminal, bridged, level 3"
+search = ["three-level", "stacked", "terminal", "triple deck", "triple deck terminal", "three level", "three tier"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+bridges = [[".1.1", ".1.2", ".2.1", ".2.2", ".3.1", ".3.2"]]
+
+# Where wires join
+terminals = [
+  { key = ".3.1", label = "", at = [0, 1.5] },
+  { key = ".3.2", label = "", at = [0, -1.5] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1] },
+]

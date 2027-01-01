@@ -28,7 +28,7 @@ pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 pub(crate) use columns::{OnScreen, user_cell, wire_cell};
 use ecad_model::look::Look;
 pub use item_order::NOT_GROUPED;
-pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, rank_of, wire_rank};
+pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, in_order, rank_of, wire_rank};
 pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, USER_W, Under, own_widths};
 pub use rows::Split;
 pub(crate) use rows::{group_labelled, runs};
@@ -86,6 +86,8 @@ pub struct ReportModels {
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC nodes and slots.
     pub plc: crate::plc::kept::Plc,
+    /// The rows of the I/O test sheet, made when first read.
+    pub test_sheet: crate::plc::testsheet::Kept,
     /// The graphic strip pages' kept layout and indexes.
     pub strip_pages: crate::terminal_strips::pages::StripPages,
     /// The Checks rows about the reports themselves ([`ReportModels::page_checks`]).
@@ -104,8 +106,8 @@ pub struct ReportModels {
 }
 
 impl ReportModels {
-    /// Every model of `doc`, from scratch, with text measured in `m`.
-    pub fn build_with(doc: &Document, m: &dyn Look) -> ReportModels {
+    /// Every model of `doc`, from scratch. None of them measures text: the look is not read.
+    pub fn build_with(doc: &Document, _: &dyn Look) -> ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut o = ReportModels {
             style: doc.settings().reference_style(),
@@ -120,7 +122,7 @@ impl ReportModels {
         o.add_wires(doc, &cx);
         o.add_ferrules(doc);
         o.strips = crate::terminal_strips::strip_model::Strips::build(doc, &o, &cx);
-        o.plc = crate::plc::kept::Plc::build_with(doc, m);
+        o.plc = crate::plc::kept::Plc::build(doc);
         o.strip_pages = crate::terminal_strips::pages::StripPages::build(doc, &o.strips);
         o.set_orders(doc);
         o.page_checks = crate::pages::generated::continuation_checks(doc, Some(&o));

@@ -210,3 +210,13 @@ fn segment_inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(Pt, Pt)> {
     }
     Some((Pt::new(a.x + t0 * dx, a.y + t0 * dy), Pt::new(a.x + t1 * dx, a.y + t1 * dy)))
 }
+
+/// An upright box on the page: its lower left and upper right corners.
+pub type Box2 = (Pt, Pt);
+
+/// The box round `points`.
+pub fn around(points: &[Pt]) -> Box2 {
+    points.iter().fold((Pt::new(f64::INFINITY, f64::INFINITY), Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
+        (Pt::new(lo.x.min(p.x), lo.y.min(p.y)), Pt::new(hi.x.max(p.x), hi.y.max(p.y)))
+    })
+}

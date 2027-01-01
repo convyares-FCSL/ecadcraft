@@ -1,0 +1,30 @@
+# Indicator lamp
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "lamp"
+number = 0xc
+version = 1
+name = "Indicator lamp"
+search = ["lamp", "light", "pilot", "pilot light", "led", "panel light", "signal lamp"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+device = { indicator = { signal = "steady" } }
+
+# Where wires join
+terminals = [
+  { key = "X1", at = [0, 5], polarity = "plus" },
+  { key = "X2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 2] },
+  { line = [-1.415, -1.415, 1.415, 1.415] },
+  { line = [-1.415, 1.415, 1.415, -1.415] },
+  { line = [0, 2, 0, 5] },
+  { line = [0, -2, 0, -5] },
+]

@@ -2,12 +2,13 @@
 //!
 //! This module reads the document; it changes nothing.
 
-use ecad_model::{ConnectionPointId, Document, RouteId, Subject};
+use ecad_model::{ConnectionPointId, Document, RouteId};
 
-use super::commands::through::{Through, ThroughSymbol};
 use super::dropped::Joined;
 use super::words::route_wire_words;
 use crate::devices::commands::place::{CutWire, InLineWire};
+
+pub use super::commands::through::{through, through_said};
 
 /// The wires `joined` cut, by their names in `doc`, the document before the edit.
 pub fn cut_wires(doc: &Document, joined: &Joined) -> Vec<CutWire> {
@@ -47,25 +48,4 @@ pub fn in_line_said(wires: usize) -> Option<String> {
         1 => Some("1 wire joined in line.".into()),
         n => Some(format!("{n} wires joined in line.")),
     }
-}
-
-/// What lines just drawn did at the symbols they run through; `doc` is the document after the edit.
-pub fn through(doc: &Document, joined: &Joined) -> Through {
-    let tag = |rep| match doc.representations().get(&rep).map(|r| r.subject) {
-        Some(Subject::Device(c)) => crate::devices::tags::tag_words(doc, c),
-        _ => String::new(),
-    };
-    Through {
-        through: joined.cut.iter().map(|(route, rep)| ThroughSymbol { route: *route, representation: *rep, tag: tag(*rep) }).collect(),
-        not_through: joined.not_cut.iter().map(|(rep, _, why)| format!("{} ({}).", why.words(), tag(*rep))).collect(),
-    }
-}
-
-/// `through` in lines for the person.
-pub fn through_said(t: &Through) -> Vec<String> {
-    let mut tags: Vec<&str> = t.through.iter().map(|x| x.tag.as_str()).collect();
-    tags.sort_unstable();
-    tags.dedup();
-    let wired = (!tags.is_empty()).then(|| format!("Wired to both sides of {}.", tags.join(", ")));
-    wired.into_iter().chain(t.not_through.iter().cloned()).collect()
 }

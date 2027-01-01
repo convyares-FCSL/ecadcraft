@@ -68,10 +68,10 @@ impl Client {
 }
 
 fn writer() -> Client {
-    Client::new(EcadMcp::in_memory("tester", SEED, Options { write: true, agent: None }).unwrap())
+    Client::new(EcadMcp::in_memory("tester", SEED, Options { write: true, ..Options::default() }).unwrap())
 }
 fn reader() -> Client {
-    Client::new(EcadMcp::in_memory("tester", SEED, Options { write: false, agent: None }).unwrap())
+    Client::new(EcadMcp::in_memory("tester", SEED, Options { write: false, ..Options::default() }).unwrap())
 }
 
 /// The same project driven through the JSON forms directly, as a person's typed commands are.
@@ -330,7 +330,7 @@ fn with_writes_off_notifications_cannot_change_or_save_the_project() {
     let dir = TempDir::new("notify");
     let path = dir.file("held.ecadproj");
     {
-        let mut w = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut w = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         w.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
         assert_eq!(w.call("save", json!({}))["isError"], json!(null));
     }
@@ -472,7 +472,7 @@ fn saving_in_a_folder_with_spaces_and_reopening_without_ecad_mcp_shows_the_agent
     let dir = TempDir::new("save");
     let path = dir.file("agent project.ecadproj");
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         three_wires(&mut c);
         c.exec("cableslash", json!({"from": [28, -3], "to": [32, 18]}));
         c.exec("u", json!({}));
@@ -501,7 +501,7 @@ fn without_write_the_save_tool_leaves_the_file_byte_for_byte() {
     let dir = TempDir::new("nosave");
     let path = dir.file("p.ecadproj");
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
         c.call("save", json!({}));
     }

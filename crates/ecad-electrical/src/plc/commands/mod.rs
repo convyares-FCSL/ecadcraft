@@ -17,6 +17,7 @@ pub mod iolist;
 pub mod nodes;
 pub mod overview;
 pub mod page;
+pub(crate) mod properties;
 pub mod terminals;
 pub mod variables;
 

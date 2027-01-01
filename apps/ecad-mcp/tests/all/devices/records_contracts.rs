@@ -10,7 +10,7 @@ use crate::mcp_contracts::{AGENT, Client, reader};
 
 #[test]
 fn place_records_the_device_with_its_symbol_s_type() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b", 72, Options { write: true, ..Options::default() }).unwrap());
     let before = c.log().len();
     c.exec("place", json!({"symbol": "mcb1", "at": [50, 50]}));
     let log = c.log();
@@ -35,7 +35,7 @@ fn place_records_the_device_with_its_symbol_s_type() {
 /// agent.
 #[test]
 fn setprop_of_a_text_field_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-text", 73, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-text", 73, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     c.exec("partset", json!({"device": id, "manufacturer": "Siemens", "manufacturer_part_no": "3RT2016"}));
@@ -58,7 +58,7 @@ fn setprop_of_a_text_field_records_modify_device() {
 /// line kept; it is refused, recording nothing, with writes off, with no repeat there and beside another edit.
 #[test]
 fn partline_repeats_records_one_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("part-repeats", 74, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("part-repeats", 74, Options { write: true, ..Options::default() }).unwrap());
     let id = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["device"].as_str().unwrap().to_string();
     c.exec("partset", json!({"device": id, "manufacturer": "Generic", "manufacturer_part_no": "CT-9A"}));
     c.exec("partline", json!({"device": id, "add": {"manufacturer_part_no": "CT-9A", "manufacturer": "Generic"}}));
@@ -82,7 +82,7 @@ fn partline_repeats_records_one_modify_device() {
 /// location fixed.
 #[test]
 fn setlocation_records_modify_device_with_fixed() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-loc", 74, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-loc", 74, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -102,7 +102,7 @@ fn setlocation_records_modify_device_with_fixed() {
 /// `setprop` of a connector's pin count through MCP records one `ModifyDevice` as the agent.
 #[test]
 fn setprop_of_a_connector_field_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-conn", 75, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-conn", 75, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "socket4", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -121,7 +121,7 @@ fn setprop_of_a_connector_field_records_modify_device() {
 /// answers what it read.
 #[test]
 fn setprop_of_a_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-rating", 76, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-rating", 76, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "mcb1", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -141,7 +141,7 @@ fn setprop_of_a_rating_records_modify_device() {
 /// and AC-3 rating as the agent, answers what it read.
 #[test]
 fn setprop_of_a_switching_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-switching", 77, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-switching", 77, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -161,7 +161,7 @@ fn setprop_of_a_switching_rating_records_modify_device() {
 /// the agent, answers what it read.
 #[test]
 fn setprop_of_a_sensor_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-sensor", 78, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-sensor", 78, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "prox3", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -181,7 +181,7 @@ fn setprop_of_a_sensor_rating_records_modify_device() {
 /// typed fuse as the agent, answers what it read.
 #[test]
 fn setprop_of_a_strip_fuse_position_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-strip", 79, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-strip", 79, Options { write: true, ..Options::default() }).unwrap());
     for i in 1..=2 {
         let x = 10 * i;
         c.exec("wire", json!({"points": [[x, 0], [x, 40]]}));
@@ -205,7 +205,7 @@ fn setprop_of_a_strip_fuse_position_rating_records_modify_device() {
 /// the agent, answers what it read.
 #[test]
 fn setprop_of_a_motor_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-motor", 79, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-motor", 79, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "motor3", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -225,7 +225,7 @@ fn setprop_of_a_motor_rating_records_modify_device() {
 /// agent, answers what it read.
 #[test]
 fn setprop_of_a_load_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-load", 80, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-load", 80, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "heater", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -245,7 +245,7 @@ fn setprop_of_a_load_rating_records_modify_device() {
 /// voltage as the agent, answers what it read.
 #[test]
 fn setprop_of_an_indicator_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-lamp", 81, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-lamp", 81, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "lamp", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -265,7 +265,7 @@ fn setprop_of_an_indicator_rating_records_modify_device() {
 /// voltages as the agent, answers what it read.
 #[test]
 fn setprop_of_a_power_supply_rating_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-psu", 82, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-psu", 82, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "psu", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -285,7 +285,7 @@ fn setprop_of_a_power_supply_rating_records_modify_device() {
 #[test]
 fn user_fields_record_their_name_and_a_device_s_value() {
     use ecad_model::objects::fields::{FieldId, Object};
-    let mut c = Client::new(EcadMcp::in_memory("user-fields", 86, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("user-fields", 86, Options { write: true, ..Options::default() }).unwrap());
     let placed = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));
     let id = placed["device"].as_str().unwrap().to_string();
     let before = c.log().len();
@@ -311,7 +311,7 @@ fn user_fields_record_their_name_and_a_device_s_value() {
 /// agent.
 #[test]
 fn device_links_record_add_and_remove_device_link() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072b-link", 87, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072b-link", 87, Options { write: true, ..Options::default() }).unwrap());
     let a = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}))["device"].as_str().unwrap().to_string();
     let b = c.exec("place", json!({"symbol": "coil", "at": [90, 50]}))["device"].as_str().unwrap().to_string();
     let v = c.exec("linkdevices", json!({"kind": "mechanical_interlock", "devices": [a, b]}));
@@ -336,7 +336,7 @@ fn the_device_commands_describe_and_answer_as_their_types() {
     fn read<T: ecad_electrical::commands::run::Reply>(v: Value) -> T {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
-    let mut c = Client::new(EcadMcp::in_memory("typed-devices", 88, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("typed-devices", 88, Options { write: true, ..Options::default() }).unwrap());
     for id in [
         "symbols",
         "devices",
@@ -393,7 +393,7 @@ fn place_answers_each_form_as_its_type() {
     fn read(v: Value) -> PlaceReply {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
-    let mut c = Client::new(EcadMcp::in_memory("typed-place", 89, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("typed-place", 89, Options { write: true, ..Options::default() }).unwrap());
     let d = c.ok("describe_command", json!({"id": "place"}));
     assert!(d["params"].is_object() && d["reply"].is_object(), "{d}");
     let coil = c.exec("place", json!({"symbol": "coil", "at": [50, 50]}));

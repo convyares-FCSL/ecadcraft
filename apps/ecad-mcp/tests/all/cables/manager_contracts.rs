@@ -38,7 +38,7 @@ fn the_cable_manager_commands_are_agent_transactions_and_refused_with_writes_off
     let dir = TempDir::new("lane059");
     let path = dir.file("Cables 059.ecadproj");
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         // Four wires to slash, and a cable not drawn with 3 cores.
         for x in [0, 10, 20, 30] {
             c.exec("wire", json!({"points": [[x, 0], [x, 50]]}));
@@ -114,7 +114,7 @@ fn the_cable_commands_describe_and_answer_as_their_types() {
     use ecad_electrical::cables::commands::cables::{CableeditReply, CablenewReply, CableremoveReply};
     use ecad_engine::cables::commands::{CableaddReply, CablecoreReply, CableslashReply, CableviewReply};
     let dir = TempDir::new("cables-typed");
-    let mut c = Client::new(EcadMcp::create(&dir.file("Typed.ecadproj"), Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&dir.file("Typed.ecadproj"), Options { write: true, ..Options::default() }).unwrap());
     for id in ["cablenew", "cableedit", "cableremove", "cableslash", "cableadd", "cablecore", "cablefan", "cableview", "canvassheet"] {
         let d = c.ok("describe_command", json!({"id": id}));
         assert!(d["params"].is_object() && d["reply"].is_object(), "{id}: {d}");

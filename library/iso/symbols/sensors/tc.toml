@@ -1,0 +1,31 @@
+# Thermocouple
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "tc"
+number = 0x20a
+version = 1
+name = "Thermocouple"
+search = ["thermocouple", "temperature", "sensor", "tc", "type k", "temperature sensor", "temp probe"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "thermocouple", sensing = "temperature" } }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [-5, 5] },
+  { key = "-", at = [5, 5] },
+]
+
+# What is drawn
+drawing = [
+  { path = [[-5, 5], [-5, 0], [0, -2.5]] },
+  { path = [[5, 5], [5, 0], [0, -2.5]] },
+  { line = [5.5, 4.5, 5.5, 0.25] },
+  { circle = [0, -2.5, 0.25] },
+  { circle = [0, -2.5, 0.165] },
+  { circle = [0, -2.5, 0.085] },
+]

@@ -1,0 +1,31 @@
+# Level transmitter, 2-wire
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "leveltx"
+number = 0x213
+version = 1
+name = "Level transmitter, 2-wire"
+search = ["level", "4-20 mA", "sensor", "transducer", "loop powered"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "level" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [-5, 5], polarity = "plus" },
+  { key = "-", at = [-5, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -2.5], [10, -2.5], [10, 2.5], [-10, 2.5]] },
+  { line = [-10, -2.5, 10, 2.5] },
+  { text = "L", at = [-7, 0.25], height = 1.75 },
+  { line = [-5, 5, -5, 2.5] },
+  { line = [-5, -5, -5, -2.5] },
+]

@@ -1556,7 +1556,7 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool, span: 
     // The count in the language shown, then the time it spans.
     let n = g.seqs.len();
     let changes = crate::text::plural_id("history.group.changes", crate::text::count_of(&n), &[("n", n.to_string())]);
-    let rest = if span.is_empty() { changes } else { format!("{changes} \u{b7} {span}") };
+    let rest = if span.is_empty() { changes.clone() } else { format!("{changes} \u{b7} {span}") };
     let label = format!("{} \u{b7} {rest}", author_chip(if agent.is_empty() { None } else { Some(agent.as_str()) }));
     let mut undo = false;
     let row = ui.horizontal(|ui| {
@@ -1564,7 +1564,11 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool, span: 
         let (icon, _) = ui.allocate_exact_size(vec2(ecad_widgets::tokens::size::ICON, ecad_widgets::tokens::size::ICON), Sense::hover());
         ecad_widgets::icons::paint(ui.painter(), icon, chevron, ecad_widgets::color(shell.text_2));
         author_pill(ui, Some(&agent));
-        ui.label(RichText::new(rest).small().color(ecad_widgets::color(shell.text_2)));
+        // Without room for both, the time stands under the count.
+        let words = RichText::new(rest).small().color(ecad_widgets::color(shell.text_2));
+        let wide = egui::WidgetText::from(words.clone()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small);
+        let under = !span.is_empty() && wide.size().x > ui.available_width();
+        ui.label(if under { RichText::new(format!("{changes}\n{span}")).small().color(ecad_widgets::color(shell.text_2)) } else { words });
         let end = ui.min_rect().right();
         if live {
             let b = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.undo_session")).kind(ecad_widgets::prim::Kind::Danger).small());

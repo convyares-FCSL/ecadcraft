@@ -37,6 +37,7 @@ pub mod args;
 pub mod bridge;
 pub mod demo;
 pub mod launch;
+pub mod library;
 mod print_file;
 pub mod script;
 
@@ -72,6 +73,9 @@ pub struct Options {
     pub write: bool,
     /// The author name to record instead of the client's own name (`--agent`).
     pub agent: Option<String>,
+    /// The settings folder a headless project keeps its views and its work with no file in. None unless one is given: this crate
+    /// never looks for the person's own, which only the program does.
+    pub settings: Settings,
 }
 
 /// Opens the headless session and its project when the first headless call needs it
@@ -491,19 +495,13 @@ fn install() -> Result<(), Refused> {
     Ok(())
 }
 
-/// This user's settings folder, from this process's environment.
-#[must_use]
-pub fn user_settings() -> Settings {
-    Settings::for_user(|k| std::env::var_os(k))
-}
-
 /// Whether the row of what this agent did may be written again.
 fn row_due(visit: Option<&(lately::Visit, Option<Instant>)>) -> bool {
     visit.is_some_and(|(_, written)| written.is_none_or(|w| w.elapsed() >= ROW_EVERY))
 }
 
 /// Open the project file at `path` headless; also what opening found, in words.
-fn open_local(path: &str, write: bool) -> Result<(Session, ProjectHandle, String), Refused> {
+fn open_local(path: &str, write: bool, settings: Settings) -> Result<(Session, ProjectHandle, String), Refused> {
     install()?;
     let path = ecad_engine::normalize(path).map_err(|e| Refused::new(ErrorKind::NeedsValue, e.to_string()))?;
     let mut session = Session::empty();
@@ -511,16 +509,16 @@ fn open_local(path: &str, write: bool) -> Result<(Session, ProjectHandle, String
     // database's own bookkeeping (a project file is a redb database).
     let seed = ecad_engine::session_seed();
     let (project, summary) = if write {
-        ProjectHandle::open_file_in(&mut session, &path, seed, user_settings())
+        ProjectHandle::open_file_in(&mut session, &path, seed, settings)
     } else {
-        ProjectHandle::open_file_read_only(&mut session, &path, seed, user_settings())
+        ProjectHandle::open_file_read_only(&mut session, &path, seed, settings)
     }
     .map_err(ProjectError::from)?;
     Ok((session, project, summary))
 }
 
 /// Create the project file at `path` headless (it must not exist yet), saved straight away.
-fn create_local(path: &str) -> Result<(Session, ProjectHandle), Refused> {
+fn create_local(path: &str, settings: Settings) -> Result<(Session, ProjectHandle), Refused> {
     install()?;
     let path = ecad_engine::normalize(path).map_err(|e| Refused::new(ErrorKind::NeedsValue, e.to_string()))?;
     if std::path::Path::new(&path).exists() {
@@ -537,31 +535,31 @@ fn create_local(path: &str) -> Result<(Session, ProjectHandle), Refused> {
     let mut session = Session::empty();
     let name = std::path::Path::new(&path).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
     let project = Project::create_with(&mut session, &name, ecad_engine::session_seed(), Persistence::File)?;
-    project.configure(&mut session, |p| p.display.view_settings = user_settings())?;
+    project.configure(&mut session, |p| p.display.view_settings = settings)?;
     session.execute("saveas", &json!({ "path": path })).map_err(|e| Refused::new(ErrorKind::Failed, e.to_string()))?;
     Ok((session, project))
 }
 
 /// A new project in memory, headless.
-fn memory_local(name: &str, seed: u64) -> Result<(Session, ProjectHandle), Refused> {
+fn memory_local(name: &str, seed: u64, settings: Settings) -> Result<(Session, ProjectHandle), Refused> {
     install()?;
     let mut session = Session::empty();
     let project = Project::create_with(&mut session, name, seed, Persistence::File)?;
-    project.configure(&mut session, |p| p.display.view_settings = user_settings())?;
+    project.configure(&mut session, |p| p.display.view_settings = settings)?;
     Ok((session, project))
 }
 
 /// What opens the headless project for a `--connect` server: `project` (created first with
 /// `create`), else an unsaved project in memory.
-pub fn opener(project: Option<String>, create: bool, write: bool) -> Opener {
+pub fn opener(project: Option<String>, create: bool, write: bool, settings: Settings) -> Opener {
     let mut created = false;
     Box::new(move || match project.as_deref() {
         Some(p) if create && !created => {
             created = true;
-            create_local(p)
+            create_local(p, settings.clone())
         }
-        Some(p) => open_local(p, write).map(|(h, pr, _)| (h, pr)),
-        None => memory_local("Untitled", ecad_engine::session_seed()),
+        Some(p) => open_local(p, write, settings.clone()).map(|(h, pr, _)| (h, pr)),
+        None => memory_local("Untitled", ecad_engine::session_seed(), settings.clone()),
     })
 }
 
@@ -620,7 +618,7 @@ impl EcadMcp {
     /// # Errors
     /// The path is refused, or the file cannot be opened.
     pub fn open(path: &str, opts: Options) -> Result<(Self, String), String> {
-        let (session, project, summary) = open_local(path, opts.write)?;
+        let (session, project, summary) = open_local(path, opts.write, opts.settings.clone())?;
         Ok((Self::with(session, project, opts)?, summary))
     }
 
@@ -630,7 +628,7 @@ impl EcadMcp {
     /// # Errors
     /// The path is refused, the file exists, or creating or saving failed.
     pub fn create(path: &str, opts: Options) -> Result<Self, String> {
-        let (session, project) = create_local(path)?;
+        let (session, project) = create_local(path, opts.settings.clone())?;
         Self::with(session, project, opts)
     }
 
@@ -640,7 +638,7 @@ impl EcadMcp {
     /// # Errors
     /// The project could not be created.
     pub fn in_memory(name: &str, seed: u64, opts: Options) -> Result<Self, String> {
-        let (session, project) = memory_local(name, seed)?;
+        let (session, project) = memory_local(name, seed, opts.settings.clone())?;
         Self::with(session, project, opts)
     }
 

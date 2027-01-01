@@ -1,0 +1,40 @@
+# Black box
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "blackbox"
+number = 0x60f
+version = 1
+name = "Black box"
+search = ["device box", "generic device", "box", "custom device", "module"]
+group = "plc"
+letter = "A"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 10] },
+  { key = "2", at = [5, 10] },
+  { key = "3", at = [10, 10] },
+  { key = "4", at = [15, 10] },
+  { key = "5", at = [0, -10] },
+  { key = "6", at = [5, -10] },
+  { key = "7", at = [10, -10] },
+  { key = "8", at = [15, -10] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-5, -7.5], [20, -7.5], [20, 7.5], [-5, 7.5]] },
+  { line = [0, 7.5, 0, 10] },
+  { line = [0, -7.5, 0, -10] },
+  { line = [5, 7.5, 5, 10] },
+  { line = [5, -7.5, 5, -10] },
+  { line = [10, 7.5, 10, 10] },
+  { line = [10, -7.5, 10, -10] },
+  { line = [15, 7.5, 15, 10] },
+  { line = [15, -7.5, 15, -10] },
+]

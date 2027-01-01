@@ -132,7 +132,7 @@ const CORES: Group = g(
     3,
     &[
         b("Pair", Icon::CableBundle, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::Pair)))),
-        b("Group", Icon::WireSet, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::Group)))),
+        b("reports.panel.group", Icon::WireSet, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::Group)))),
         b("Ungroup", Icon::Disconnect, None, Run::Shell(ShellRun::Cable(CableRun::Together(Grouping::None)))),
     ],
     &[],

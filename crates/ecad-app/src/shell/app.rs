@@ -553,8 +553,8 @@ impl App {
         Ok(t)
     }
 
-    /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows
-    /// (or the work a session left in a project that had no file yet, [`App::open_untitled`]). Marks
+    /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows,
+    /// which offers the work a session left in a project that had no file yet. Marks
     /// [`StartMarks::shell_built`] after the page view is built and [`StartMarks::project_open`]
     /// after the project is open when `timing` is given (ecad-desktop's start-up timing).
     ///
@@ -565,15 +565,11 @@ impl App {
         if let Some(timing) = timing.as_deref_mut() {
             timing.shell_built();
         }
-        match project {
-            Some(path) => {
-                if let Err(e) = t.open_project(path) {
-                    t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
-                }
-            }
-            None => {
-                t.open_untitled(None);
-            }
+        // With none named, work left with no file is offered on Home, and none of it is read here.
+        if let Some(path) = project
+            && let Err(e) = t.open_project(path)
+        {
+            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
         }
         if let Some(timing) = timing {
             timing.project_open();

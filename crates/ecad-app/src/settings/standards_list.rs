@@ -38,6 +38,11 @@ pub(crate) fn source_word(s: Source) -> &'static str {
     }
 }
 
+/// The name of a default in the language shown.
+pub(crate) fn name_of(e: &Entry) -> String {
+    crate::text::item_label(e.label)
+}
+
 /// A badge's tone: the built-in and the standard are quiet, the overrides stand out.
 pub(crate) fn source_tone(s: Source) -> Tone {
     match s {
@@ -79,7 +84,7 @@ pub(crate) fn typed_value(e: &Entry, typed: &str, unit: LengthUnit) -> Result<St
         Some(x) => Ok(x.to_string()),
         None => Err(CmdError::refused(crate::text::format_id(
             "settings.standards_list.length_range",
-            &[("setting", crate::text::label(e.label).to_string()), ("from", length_text(e, min, unit)), ("to", length_text(e, max, unit))],
+            &[("setting", name_of(e)), ("from", length_text(e, min, unit)), ("to", length_text(e, max, unit))],
         ))),
     }
 }
@@ -269,6 +274,12 @@ pub(crate) const NARROWER: f32 = 480.0;
 /// The Setting column's first width when the table is that narrow.
 const SETTING_NARROW_W: f32 = 150.0;
 
+/// The names of the defaults, in English: a table with room for it has them whole in every language.
+static NAMES: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| entries().map(|e| e.label).collect());
+
+/// The groups the defaults stand under, in English.
+static GROUPS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| entries().map(|e| e.group).collect());
+
 /// The defaults as a table source. Keys are the registry's order.
 #[derive(Debug)]
 pub struct DefaultsSource {
@@ -284,20 +295,20 @@ pub struct DefaultsSource {
 impl Default for DefaultsSource {
     fn default() -> Self {
         let cols = vec![
-            Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)),
-            Column::read(GROUP.0, en!("reports.panel.group"), Width::Initial(130.0)).groupable(),
+            Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)).words(&NAMES),
+            Column::read(GROUP.0, en!("cables.cores.group"), Width::Initial(130.0)).words(&GROUPS).groupable(),
             Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
             Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
             Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
         ];
         Self {
             cols_narrow: [
-                cols.iter().filter(|c| c.id != KEY).cloned().collect(),
+                cols.iter().filter(|c| c.id != KEY).cloned().map(|c| Column { words: &[], ..c }).collect(),
                 // Setting and Value alone share what is left of a short window beside the detail.
                 cols.iter()
                     .filter(|c| c.id != KEY && c.id != GROUP)
                     .cloned()
-                    .map(|c| if c.id == SETTING { Column { width: Width::Initial(SETTING_NARROW_W), ..c } } else { c })
+                    .map(|c| if c.id == SETTING { Column { width: Width::Initial(SETTING_NARROW_W), words: &[], ..c } } else { c })
                     .collect(),
             ],
             cols,
@@ -376,7 +387,7 @@ impl TableSource for DefaultsSource {
     fn cell(&self, key: u16, col: ColumnId) -> Cell {
         let Some(r) = self.rows.get(usize::from(key)) else { return Cell::Empty };
         match col {
-            SETTING => Cell::Text(crate::text::label(r.entry.label).to_string()),
+            SETTING => Cell::Text(name_of(r.entry)),
             GROUP => Cell::read(crate::text::label(r.entry.group)),
             VALUE => Cell::Text(r.shown()),
             FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),

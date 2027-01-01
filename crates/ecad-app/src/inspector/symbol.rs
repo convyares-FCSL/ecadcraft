@@ -15,6 +15,8 @@ use crate::inspector::{Cx, InspectorAction};
 
 /// The most the tag's position box takes of its line.
 const POSITION_WIDTH: f32 = 110.0;
+/// The narrowest the box of where the tag stands says anything in: with less room beside the tag it has a line of its own.
+const POSITION_LEAST: f32 = 52.0;
 
 /// The text size box: a size such as 3.5 B and its chevron.
 const SIZE_WIDTH: f32 = 70.0;
@@ -163,7 +165,14 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
         w::section(ui, &mut folded, full, "texts", tr!("inspector.texts.title"), &summary, false, |ui| {
             for text in texts {
                 let size = d.sizes.iter().find(|(k, _)| *k == text.kind()).map(|(_, s)| s.clone()).unwrap_or_default();
-                insp.tick(ui, text, writable, out, |ui, out| insp.text_look(ui, text, &size, writable, out));
+                let mut place = false;
+                insp.tick(ui, text, writable, out, |ui, out| place = insp.text_look(ui, text, &size, writable, out));
+                if place {
+                    ui.horizontal(|ui| {
+                        ui.add_space(space::L);
+                        insp.tag_place(ui, POSITION_WIDTH, writable, out);
+                    });
+                }
                 if text == ShownText::Tag {
                     insp.tag_form(ui, writable, out);
                 }
@@ -350,8 +359,8 @@ impl crate::inspector::Inspector {
     }
 
     /// Beside a text's tick, from the right: its size, a list of the catalogue's styles, and where the tag stands.
-    fn text_look(&self, ui: &mut egui::Ui, text: ShownText, size: &str, writable: bool, out: &mut Vec<InspectorAction>) {
-        let Some(s) = self.style_of(text) else { return };
+    fn text_look(&self, ui: &mut egui::Ui, text: ShownText, size: &str, writable: bool, out: &mut Vec<InspectorAction>) -> bool {
+        let Some(s) = self.style_of(text) else { return false };
         let words = tr!("inspector.layout_tab.style_style", style = s.value.to_string());
         match s.here.filter(|_| writable && !s.styles.is_empty()) {
             Some((level, target)) => {
@@ -369,11 +378,23 @@ impl crate::inspector::Inspector {
                 ui.label(w::rich(ui, size, ui_type::BODY, w::text_2())).on_hover_text(words);
             }
         }
-        if let Some((rep, row)) = self.texts.as_ref().and_then(|t| Some((t.rep, t.rows.first()?))).filter(|_| text == ShownText::Tag)
+        if text != ShownText::Tag {
+            return false;
+        }
+        let room = ui.available_width();
+        if room < POSITION_LEAST {
+            return true;
+        }
+        self.tag_place(ui, room.min(POSITION_WIDTH), writable, out);
+        false
+    }
+
+    /// The box of where the tag stands, `width` wide: nothing where it has no place of its own to pick.
+    fn tag_place(&self, ui: &mut egui::Ui, width: f32, writable: bool, out: &mut Vec<InspectorAction>) {
+        if let Some((rep, row)) = self.texts.as_ref().and_then(|t| Some((t.rep, t.rows.first()?)))
             && row.connection_point.is_none()
         {
-            let room = ui.available_width().clamp(40.0, POSITION_WIDTH);
-            position_box(ui, rep, 0, row, room, writable, out);
+            position_box(ui, rep, 0, row, width, writable, out);
         }
     }
 

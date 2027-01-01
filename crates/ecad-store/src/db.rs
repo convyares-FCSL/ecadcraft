@@ -2,8 +2,9 @@
 //!
 //! - **Open**: a new file with create-new semantics, an existing file for writing (opened for reading until the first
 //!   write: opening and closing a file that is not changed never writes it, not even redb's header) or read-only,
-//!   any storage backend (memory, or a fault-injecting one in tests; writable or read-only), or a copy of a database's
-//!   bytes held in memory.
+//!   any storage backend (memory, or a fault-injecting one in tests; writable or read-only), a copy of a database's
+//!   bytes held in memory, or bytes that are part of the program.
+//! - **A whole new file** ([`Database::write_whole`]): made under a temporary name, and in its place only when it is whole.
 //! - **Transactions**: a consistent read view, and one write transaction with quick-repair on.
 //! - **The handle**: after an I/O error redb refuses every further use of a handle; the next read
 //!   or write reopens the database once, recovering to its last commit. Nothing acknowledged is
@@ -437,10 +438,7 @@ impl Database {
     }
 
     /// Open the file [`Database::create_unflushed`] made again, for writing and still without flushes.
-    ///
-    /// # Errors
-    /// The file could not be opened or is not a redb database.
-    pub fn open_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
+    fn open_unflushed(path: &std::path::Path) -> Result<Self, DbError> {
         Self::unflushed(path, crate::disk::open_existing(path).map_err(engine)?)
     }
 
@@ -574,6 +572,43 @@ impl Database {
         let db = halt.run(|| builder(&flag).open_read_only_with_backend(backend).map_err(open_err))??;
         let reopen: Reopen = Box::new(|| Err(DbError::Engine("a read-only database over a backend is not reopened".into())));
         Ok(Self::new(Db::ReadOnly(db), reopen, flag.load(Ordering::SeqCst), halt))
+    }
+
+    /// Open the database whose bytes are part of the program, for reading only. They stay where they are: redb reads its header, and
+    /// after that the pages it is asked for.
+    ///
+    /// # Errors
+    /// The bytes are not a redb database, or one that was not closed.
+    pub fn from_fixed(bytes: &'static [u8]) -> Result<Self, DbError> {
+        Self::with_backend_read_only(crate::backend::FixedBackend(bytes))
+    }
+
+    /// Make a whole new database file at `path`, so that there is never half a file under that name: `fill` makes and closes the
+    /// file under the name it is given, with [`Database::create_unflushed`]; it is compacted, looked at by `check`, flushed once, and
+    /// given its name. With `replace` it takes the place of a file at `path`. `failed` says a failure of these steps in the caller's
+    /// words; `AlreadyExists` is a file at `path` that was not to be replaced.
+    ///
+    /// The folder's entry for it is not flushed yet ([`crate::disk::settle_entry`]).
+    ///
+    /// # Errors
+    /// What `fill`, `check` or `failed` said. What was at `path` is unchanged, and nothing else is left.
+    pub fn write_whole<E>(
+        path: &std::path::Path, replace: bool, fill: impl FnOnce(&std::path::Path) -> Result<(), E>,
+        check: impl FnOnce(&std::path::Path) -> Result<(), E>, failed: impl Fn(std::io::Error) -> E,
+    ) -> Result<(), E> {
+        let temp = crate::disk::temp_path(path);
+        let made = (|| {
+            fill(&temp)?;
+            Self::open_unflushed(&temp).and_then(|mut db| db.compact()).map_err(|e| failed(std::io::Error::other(e.to_string())))?;
+            check(&temp)?;
+            // The one wait for the disk: from here on the file is whole, whatever happens.
+            crate::disk::flush_file(&temp).map_err(&failed)?;
+            if replace { crate::disk::replace(&temp, path) } else { crate::disk::put_new(&temp, path) }.map_err(&failed)
+        })();
+        if made.is_err() {
+            let _ = crate::disk::remove_file(&temp);
+        }
+        made
     }
 
     /// Open a database from its bytes, held in memory by redb's own in-memory backend. The bytes

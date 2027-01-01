@@ -1,0 +1,30 @@
+# PLC analogue output slot
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "plcao"
+number = 0x406
+version = 1
+name = "PLC analogue output slot"
+search = ["plc", "ao", "analogue", "card", "ao card", "analogue output module", "analog output card"]
+group = "plc"
+letter = "A"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+device = { plc_slot = { groups = [{ count = 4, signal = { analog_out = "current_4_to_20" } }], plc_type = "analog_out" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [-10, 25], polarity = "plus" },
+  { key = "M", at = [10, 25], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-20, 25, 20, 25] },
+  { line = [-20, 25, -20, 15] },
+  { line = [20, 25, 20, 15] },
+]

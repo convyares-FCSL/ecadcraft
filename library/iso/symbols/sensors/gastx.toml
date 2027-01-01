@@ -1,0 +1,33 @@
+# Gas detector, 3-wire
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "gastx"
+number = 0x214
+version = 1
+name = "Gas detector, 3-wire"
+search = ["gas", "leak", "hydrogen", "sensor", "gas sensor", "hydrogen detector", "leak detector", "h2 sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "gas" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [-5, 5], polarity = "plus" },
+  { key = "-", at = [-5, -5], polarity = "minus" },
+  { key = "S", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -2.5], [10, -2.5], [10, 2.5], [-10, 2.5]] },
+  { line = [-10, -2.5, 10, 2.5] },
+  { text = "Q", at = [-7, 0.25], height = 1.75 },
+  { line = [-5, 5, -5, 2.5] },
+  { line = [-5, -5, -5, -2.5] },
+  { line = [5, -5, 5, -2.5] },
+]

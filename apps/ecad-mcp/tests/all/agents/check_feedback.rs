@@ -60,10 +60,10 @@ fn is_loose(l: &str) -> bool {
 /// changed is on the list once that is there.
 #[test]
 fn a_command_before_the_list_is_built_says_so_and_waits_for_nothing() {
-    let mut mcp = EcadMcp::in_memory("p", 0xDE34, Options { write: false, agent: None }).unwrap();
+    let mut mcp = EcadMcp::in_memory("p", 0xDE34, Options { write: false, ..Options::default() }).unwrap();
     // Opened without writes, nothing was started: the first command that changes something finds no list.
     assert!(counts(&mut mcp, |p| p.kept_checks().is_none() && p.warm.running() == 0));
-    let mut mcp = EcadMcp::in_memory("p", 0xDE35, Options { write: true, agent: None }).unwrap();
+    let mut mcp = EcadMcp::in_memory("p", 0xDE35, Options { write: true, ..Options::default() }).unwrap();
     let r = loose_wire(&mut mcp, 100.0);
     let named = new_checks(&r).iter().any(|l| is_loose(l));
     assert!(named || r["checks_pending"].is_string(), "{r}");
@@ -76,7 +76,7 @@ fn a_command_before_the_list_is_built_says_so_and_waits_for_nothing() {
 #[test]
 fn what_a_reply_goes_through_does_not_grow_with_the_project() {
     let compared = |pages: usize| {
-        let mut mcp = in_memory("p", 0xDE32, Options { write: true, agent: None });
+        let mut mcp = in_memory("p", 0xDE32, Options { write: true, ..Options::default() });
         for n in 0..pages {
             execute(&mut mcp, "newpage", json!({"title": format!("Page {n}")}));
             // Each is named, though the last one on the page before reads the same.
@@ -102,7 +102,7 @@ fn what_a_reply_goes_through_does_not_grow_with_the_project() {
 /// Rows can come and go without their subject being touched: a check turned on again, and the whole list built again.
 #[test]
 fn a_check_turned_on_again_is_named_and_a_list_built_again_names_only_what_is_new() {
-    let mut mcp = in_memory("p", 0xDE33, Options { write: true, agent: None });
+    let mut mcp = in_memory("p", 0xDE33, Options { write: true, ..Options::default() });
     loose_wire(&mut mcp, 100.0);
     let off = execute(&mut mcp, "checkrule", json!({"check": "loose-wire", "on": "no"}));
     assert!(new_checks(&off).is_empty(), "{off}");

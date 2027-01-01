@@ -2,6 +2,8 @@
 
 use super::*;
 
+pub(crate) use super::routes::{end_index, end_point};
+
 /// The way out every join refusal names.
 pub(crate) const JOIN_WAY_OUT: &str = "Draw it with join off (join: false), or end it on a connection point.";
 
@@ -202,23 +204,6 @@ pub(crate) fn join_sense(doc: &Document, a: RouteId, b: RouteId) -> Result<(), C
         }
     }
     Ok(())
-}
-
-/// The point at end `e` of route `r`.
-pub(crate) fn end_point(doc: &Document, r: RouteId, e: End) -> Option<Pt> {
-    let v = &doc.routes().get(&r)?.points;
-    match e {
-        End::A => v.first().copied(),
-        End::B => v.last().copied(),
-    }
-}
-
-/// The index of end `e` in a route's `ends`.
-pub(crate) fn end_index(e: End) -> usize {
-    match e {
-        End::A => 0,
-        End::B => 1,
-    }
 }
 
 /// The free route ends at `at` on `page` that a new line may join (not quiet ones).
@@ -494,7 +479,7 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     // 5. The tool's potential, on the wire between two connection points: the row of that name (added here when new).
     let potential = match potential.map(str::trim).filter(|v| !v.is_empty()) {
         Some(v) => {
-            let (id, row) = crate::wires::commands::potentials::potential_ref(doc, v)?;
+            let (id, row) = crate::wires::new_potential::potential_ref(doc, v)?;
             ops.extend(row);
             Some(id)
         }

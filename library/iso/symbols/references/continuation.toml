@@ -1,0 +1,32 @@
+# Reference arrow
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "continuation"
+number = 0x14
+version = 1
+name = "Reference arrow"
+search = ["continuation", "arrow", "potential", "link", "off-page connector", "cross reference", "go to", "wire reference"]
+group = "references"
+joins = "nothing"
+defaults = { family = "references" }
+
+# Where wires join
+terminals = [
+  { key = "1", label = "", at = [0, 0] },
+  { key = "2", label = "", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 0, 0, -5] },
+  { path = [[-1.25, -2.5], [0, -5], [1.25, -2.5]] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { text = "wire_number", at = [-0.75, 0], rotation = 1.5707963267948966, v = "bottom" },
+  { text = "reference_place", at = [0.75, 0], rotation = 1.5707963267948966, v = "top" },
+  { text = "description", at = [0, -5.75], rotation = 1.5707963267948966, h = "right", v = "middle" },
+]

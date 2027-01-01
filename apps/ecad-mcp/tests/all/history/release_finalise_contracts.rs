@@ -18,7 +18,7 @@ fn root(dir: &TempDir) -> PathBuf {
 /// `provisional`, two provisional coils.
 fn project(dir: &TempDir, provisional: bool) -> (Client, String) {
     let path = dir.file("demo.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     c.exec("wire", json!({"points": [[60, 0], [120, 0]]}));
     c.exec("projectprops", json!({"drawing_number": "D-1001"}));
@@ -54,7 +54,7 @@ fn rev_b() -> ecad_model::PointName {
 }
 
 fn versions_on_disk(path: &str) -> Vec<ecad_model::PointName> {
-    let (s, _) = EcadMcp::open(path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     r.doc().versions().keys().cloned().collect()
 }
@@ -109,7 +109,7 @@ fn with_writes_off_odd_rev_text_records_nothing() {
     let dir = TempDir::new("t027-off");
     let (c, path) = project(&dir, false);
     drop(c);
-    let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     let before = r.log();
     for rev in ["", " ", " B ", "b", "B", " a "] {

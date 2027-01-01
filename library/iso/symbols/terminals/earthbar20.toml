@@ -1,0 +1,69 @@
+# Earth bar, 20 screws
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "earthbar20"
+number = 0x60e
+version = 1
+name = "Earth bar, 20 screws"
+search = ["earth rail", "ground bar", "pe bar", "busbar", "earth terminal"]
+group = "terminals"
+letter = "XE"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+bridges = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]]
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 0] },
+  { key = "2", at = [5, 0] },
+  { key = "3", at = [10, 0] },
+  { key = "4", at = [15, 0] },
+  { key = "5", at = [20, 0] },
+  { key = "6", at = [25, 0] },
+  { key = "7", at = [30, 0] },
+  { key = "8", at = [35, 0] },
+  { key = "9", at = [40, 0] },
+  { key = "10", at = [45, 0] },
+  { key = "11", at = [50, 0] },
+  { key = "12", at = [55, 0] },
+  { key = "13", at = [60, 0] },
+  { key = "14", at = [65, 0] },
+  { key = "15", at = [70, 0] },
+  { key = "16", at = [75, 0] },
+  { key = "17", at = [80, 0] },
+  { key = "18", at = [85, 0] },
+  { key = "19", at = [90, 0] },
+  { key = "20", at = [95, 0] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.15], [97.5, -1.15], [97.5, 1.15], [-2.5, 1.15]] },
+  { line = [97.5, 0, 100.5, 0] },
+  { circle = [0, 0, 0.8] },
+  { circle = [5, 0, 0.8] },
+  { circle = [10, 0, 0.8] },
+  { circle = [15, 0, 0.8] },
+  { circle = [20, 0, 0.8] },
+  { circle = [25, 0, 0.8] },
+  { circle = [30, 0, 0.8] },
+  { circle = [35, 0, 0.8] },
+  { circle = [40, 0, 0.8] },
+  { circle = [45, 0, 0.8] },
+  { circle = [50, 0, 0.8] },
+  { circle = [55, 0, 0.8] },
+  { circle = [60, 0, 0.8] },
+  { circle = [65, 0, 0.8] },
+  { circle = [70, 0, 0.8] },
+  { circle = [75, 0, 0.8] },
+  { circle = [80, 0, 0.8] },
+  { circle = [85, 0, 0.8] },
+  { circle = [90, 0, 0.8] },
+  { circle = [95, 0, 0.8] },
+  { line = [100.5, -1.8, 100.5, 1.8] },
+  { line = [101.4, -1.1, 101.4, 1.1] },
+  { line = [102.3, -0.5, 102.3, 0.5] },
+]

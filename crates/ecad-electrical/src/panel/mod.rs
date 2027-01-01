@@ -39,6 +39,7 @@ pub mod depth;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;
+mod fix;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
@@ -68,6 +69,8 @@ use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
 use crate::panel::geometry::{Rect, footprint_rect, item_rect};
 use crate::panel::labels::Box2;
+
+pub use layout::detail_page_of;
 
 /// A rail profile as people write it: `TS35 × 7.5`.
 pub fn profile_text(p: RailProfile) -> &'static str {
@@ -314,33 +317,6 @@ pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> 
 pub fn drilling_page_of(doc: &Document, plate: PanelItemId) -> Option<PageId> {
     let e = doc.panel_items().get(&plate)?.enclosure;
     pages_of(doc, e).find(|p| doc.pages().get(p).is_some_and(|x| x.kind.plate() == Some(plate)))
-}
-
-/// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
-/// names it or holds it, or of a rectangle of its face that holds the whole rail.
-pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
-    use ecad_model::objects::panel::Crop;
-    let it = doc.panel_items().get(&rail)?;
-    let view_of = |p: &PageId| match doc.pages().get(p).map(|x| x.kind) {
-        Some(PageKind::PanelLayout { view, .. }) => Some(view),
-        _ => None,
-    };
-    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop() == Some(Crop::Rail(rail))));
-    own.or_else(|| {
-        let r = geometry::item_rect(&it.kind)?;
-        pages_of(doc, it.enclosure).find(|p| {
-            view_of(p).is_some_and(|v| match v.crop() {
-                Some(Crop::Rails { first, last }) if first == rail || last == rail => true,
-                Some(Crop::Rails { first, last }) => doc
-                    .enclosures()
-                    .get(&it.enclosure)
-                    .and_then(|enc| layout::rails_window(doc, enc, first, last))
-                    .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
-                Some(Crop::Rect { lo, hi }) => v.shows_face(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
-                _ => false,
-            })
-        })
-    })
 }
 
 /// A device placed on a panel layout page.

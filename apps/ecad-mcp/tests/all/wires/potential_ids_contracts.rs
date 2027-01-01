@@ -11,7 +11,7 @@ use crate::mcp_contracts::{Client, TempDir};
 /// A saved file project with two lines (free ends: each keeps the potential given to it); their ids.
 fn project(dir: &TempDir, name: &str) -> (Client, RouteId, RouteId) {
     let path = dir.file(name);
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let a = c.exec("wire", json!({"points": [[0, 40], [60, 40]]}))["route"].as_str().and_then(RouteId::parse).unwrap();
     let b = c.exec("wire", json!({"points": [[0, 80], [60, 80]]}))["route"].as_str().and_then(RouteId::parse).unwrap();
     c.ok("save", json!({}));

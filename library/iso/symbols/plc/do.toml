@@ -1,0 +1,27 @@
+# PLC digital output
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "do"
+number = 0x12
+version = 1
+name = "PLC digital output"
+search = ["plc", "output", "do", "io point"]
+group = "plc"
+letter = "A"
+joins = "channel dq"
+part = "channel"
+device = { plc_slot = { groups = [{ count = 16, signal = { digital_out = "dc24v" } }], plc_type = "digital_out" } }
+
+# Where wires join
+terminals = [
+  { key = ".out", label = "Q0.0", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -2.5], [7.5, -2.5], [7.5, 2.5], [-7.5, 2.5]] },
+  { text = "DO", at = [-2.5, -1.25], height = 2.5 },
+  { line = [0, -2.5, 0, -10] },
+]

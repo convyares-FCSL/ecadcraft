@@ -497,7 +497,7 @@ fn plc_nodes(doc: &Document, o: &ReportModels) -> Option<Table> {
 
 /// I/O test sheet, when it has a channel to test.
 fn io_test(doc: &Document, o: &ReportModels) -> Option<Table> {
-    crate::plc::testsheet::csv_table(doc, &o.plc)
+    crate::plc::testsheet::csv_table(doc, o)
 }
 
 /// Whether `slot` gives a list for `doc` (the check's Writes line, before anything is built):

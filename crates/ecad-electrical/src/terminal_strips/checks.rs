@@ -3,17 +3,9 @@
 //! clashes, missing levels, fuse devices off a strip).
 
 use crate::checks::{Check, Fill, Fix, Kind, Object, Sentence};
-use crate::reports::kept;
-use ecad_model::{DeviceId, Document};
+use ecad_model::Document;
 
-/// Whether the position before gap `gap` of strip `s` is PE (the end gap: the last position).
-pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &str) -> bool {
-    match gap {
-        "start" => false,
-        "end" => s.rows.last().is_some_and(|r| r.pe),
-        l => s.rows.iter().rev().find(|r| r.label == l).is_some_and(|r| r.pe),
-    }
-}
+pub(crate) use crate::terminal_strips::strip_model::{gap_pe, strip};
 
 /// Checks rows of one strip: jumper bars across partitions, jumper bars naming
 /// missing positions. The go-to is the strip's last terminal block, or the jumper bar's first drawn
@@ -69,12 +61,6 @@ pub(crate) fn accessory_checks(s: &crate::terminal_strips::strip_model::StripDat
         });
     }
     out
-}
-
-/// Strip `c` as it is drawn, if there is one.
-pub(crate) fn strip(doc: &Document, c: DeviceId) -> Option<crate::terminal_strips::strip_model::StripData> {
-    crate::terminal_strips::strip_of(doc, c)?;
-    Some(crate::terminal_strips::strip_model::strip_data(doc, c, &kept::ReportModels::default(), &crate::reports::PageCx::of(doc)))
 }
 
 /// The JSON forms that carry out a strip check's fix, one per button: (button words, command,

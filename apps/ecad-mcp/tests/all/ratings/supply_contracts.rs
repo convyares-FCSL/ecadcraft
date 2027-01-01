@@ -40,7 +40,7 @@ fn a_supply_and_a_rated_voltage_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("d4 supply");
     let path = dir.file("Motor feed.ecadproj");
     let (motor, table) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let table = supplied_table(&mut c);
         one_by_agent(&mut c, "wiresettings", json!({"potentials": table.clone()}));
         let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["device"].clone();

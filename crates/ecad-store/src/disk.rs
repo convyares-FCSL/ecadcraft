@@ -874,6 +874,15 @@ pub fn folders_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
+/// Whether nothing is in the folder `dir`.
+///
+/// # Errors
+/// It cannot be listed, or is no folder.
+pub fn is_empty_folder(dir: &Path) -> io::Result<bool> {
+    limit::read(dir)?;
+    Ok(std::fs::read_dir(dir)?.next().is_none())
+}
+
 /// When the file at `path` was last changed.
 ///
 /// # Errors

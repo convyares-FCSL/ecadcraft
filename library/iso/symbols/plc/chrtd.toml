@@ -1,0 +1,35 @@
+# PLC RTD channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chrtd"
+number = 0x410
+version = 1
+name = "PLC RTD channel"
+search = ["plc", "rtd", "temperature", "channel", "temperature input", "rtd input"]
+group = "plc"
+letter = "A"
+joins = "channel rtd"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 4, signal = { analog_in = "pt100" } }], plc_type = "analog_in" } }
+
+# Where wires join
+terminals = [
+  { key = ".I+", label = "I+", at = [-30, 5] },
+  { key = ".S+", label = "S+", at = [-10, 5] },
+  { key = ".S-", label = "S-", at = [10, 5] },
+  { key = ".I-", label = "I-", at = [30, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-40, 5, 40, 5] },
+  { text = "I+", at = [-29, -1.5], height = 1.5 },
+  { text = "S+", at = [-9, -1.5], height = 1.5 },
+  { text = "S-", at = [11, -1.5], height = 1.5 },
+  { text = "I-", at = [31, -1.5], height = 1.5 },
+  { shape = [[-2, -13.5], [2, -13.5], [2, -11.5], [-2, -11.5]] },
+  { line = [-2.5, -14, 2.5, -11] },
+]

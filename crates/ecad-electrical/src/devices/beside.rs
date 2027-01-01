@@ -45,7 +45,7 @@ pub(crate) fn own_style(doc: &Document, c: DeviceId, kind: TextKind, m: &dyn Loo
 /// The texts symbol `rid` of device `c` starts with.
 pub(crate) fn text_set(doc: &Document, c: DeviceId, rid: RepresentationId, r: &Representation, read: &mut Read) -> TextSet {
     use crate::references::devices::classify::{Class, head_of, raw_class};
-    if crate::devices::commands::symbol_links::follows(doc, c, rid) {
+    if follows(doc, c, rid) {
         return TextSet::Linked;
     }
     let contact = raw_class(doc, r) == Class::Child && ecad_model::document::sheet::page_checks(doc, r.page);
@@ -261,4 +261,9 @@ pub(crate) fn place_line(
 /// where they differ from its page's or its box's.
 pub(crate) fn tag_in_slot(doc: &Document, c: DeviceId, r: &Representation, read: &mut Read) -> Option<String> {
     tag_printed_of(doc, c).map(|t| full_tag(doc, c, r, &t, [ShownPlace::Differs; 2], &mut read.boxes))
+}
+
+/// Whether symbol `r` of device `c` is linked and not the leader: its tag is hidden.
+pub fn follows(doc: &Document, c: DeviceId, r: RepresentationId) -> bool {
+    doc.devices().get(&c).is_some_and(|d| d.symbol_links.iter().any(|l| l.follows(r)))
 }

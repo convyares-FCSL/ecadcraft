@@ -1,0 +1,56 @@
+# Electronic circuit protector, 2 channels
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecp2"
+number = 0x115
+version = 1
+name = "Electronic circuit protector, 2 channels"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "device"
+needs_wire = ["L+"]
+part = "head"
+device = { protection = { electronic_protector = { channels = 2 } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [0, 15], polarity = "plus" },
+  { key = "M", at = [0, -15], polarity = "minus" },
+  { key = "1", at = [10, -15] },
+  { key = "2", at = [20, -15] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 15, 0, 8] },
+  { line = [0, -15, 0, -7] },
+  { line = [-1.5, -7, 1.5, -7] },
+  { shape = [[-5, -10], [27.5, -10], [27.5, 11], [-5, 11]] },
+  { line = [0, 8, 20, 8] },
+  { line = [10, 8, 10, 5] },
+  { line = [9.25, 4.25, 10.75, 5.75] },
+  { line = [9.25, 5.75, 10.75, 4.25] },
+  { line = [10, 0, 8, 4.5] },
+  { line = [10, 0, 10, -2] },
+  { shape = [[7.5, -6], [12.5, -6], [12.5, -2], [7.5, -2]] },
+  { text = "I>", at = [8.3, -4.9], height = 2 },
+  { line = [10, -6, 10, -15] },
+  { line = [20, 8, 20, 5] },
+  { line = [19.25, 4.25, 20.75, 5.75] },
+  { line = [19.25, 5.75, 20.75, 4.25] },
+  { line = [20, 0, 18, 4.5] },
+  { line = [20, 0, 20, -2] },
+  { shape = [[17.5, -6], [22.5, -6], [22.5, -2], [17.5, -2]] },
+  { text = "I>", at = [18.3, -4.9], height = 2 },
+  { line = [20, -6, 20, -15] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { text = "rating.1", at = [11.5, 2.5] },
+  { text = "rating.2", at = [21.5, 2.5] },
+]

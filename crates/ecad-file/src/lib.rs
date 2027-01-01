@@ -37,7 +37,10 @@
 //! - **Recovery journal** ([`journal`]): a side file beside the project file holding the transactions not
 //!   saved yet, as the transaction records Save writes, checked against the file before they are offered.
 //!
-//! Not here: library files and checkpoints (neither exists yet; a checkpoint record is refused).
+//! - **What a project shares with a library** ([`container`]): `meta`, `assets`, which of the two a file is, and the versions of its
+//!   form. The tables of a library are `ecad-library`'s.
+//!
+//! Not here: what a library holds, and checkpoints (there are none yet; a checkpoint record is refused).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 // Every byte read here may come from a hostile file: no indexing or slicing that can panic.
 #![deny(clippy::indexing_slicing)]
@@ -49,6 +52,7 @@ pub mod chain;
 pub mod change;
 pub mod chunks;
 pub mod compact;
+pub mod container;
 mod crc;
 pub mod disk;
 mod error;
@@ -63,9 +67,11 @@ pub mod steps;
 pub mod store;
 pub mod verify;
 
+pub use container::TableStat;
 pub use crc::crc32c;
 pub use disk::ReadOnly;
 pub use error::FileError;
 pub use project::{BranchError, Damage, OpenError, Opened, Prepared, Project, Report, SaveError, Saved, StoreHistory, Written};
-pub use record::{SCHEMA_VERSION, definition_hash};
-pub use store::{Reader, Store, StoreError, TableStat, Writer};
+pub use record::{SCHEMA_VERSION, content_hash, definition_hash};
+pub use schema::asset_hash;
+pub use store::{Reader, Store, StoreError, Writer};

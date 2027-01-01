@@ -1,0 +1,28 @@
+# Connector plug pin
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "pinp"
+number = 0x31e
+version = 1
+name = "Connector plug pin"
+search = ["plug pin", "male pin", "connector pin", "connector"]
+group = "connectors"
+letter = "X"
+joins = "plug half"
+may_stay_unwired = true
+part = "pin"
+device = { connector = { family = "plain", mating = true } }
+bridges = [[".s", ".p"]]
+
+# Where wires join
+terminals = [
+  { key = ".p", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, -5, 0, -1.5] },
+  { shape = [[-0.5, -1.5], [0.5, -1.5], [0.5, 1], [-0.5, 1]] },
+]

@@ -123,4 +123,22 @@ mod fixes {
         }
         let _ = (Fix::Panel(PanelFix::Delete(rail)), Kind::DimensionOrphan);
     }
+
+    #[test]
+    fn each_button_of_a_panel_fix_says_what_it_runs() {
+        let (item, device, page) = (ecad_model::PanelItemId(0x40), ecad_model::DeviceId(0x50), ecad_model::PageId(0x30));
+        let (i, d, p) = (item.hex(), device.hex(), page.hex());
+        let of =
+            |f: PanelFix| -> Vec<(String, String)> { f.labels().into_iter().enumerate().map(|(k, l)| (l, f.line(k).unwrap())).collect::<Vec<_>>() };
+        let said = |all: &[(&str, String)]| all.iter().map(|(l, c)| (l.to_string(), c.clone())).collect::<Vec<_>>();
+        assert_eq!(of(PanelFix::CloseUp(item)), said(&[("Close up", format!("closeup {{\"item\":\"{i}\"}}"))]));
+        let scale = format!("pageprops {{\"page\":\"{p}\",\"scale\":\"1:5\"}}");
+        assert_eq!(of(PanelFix::UseScale(page, ecad_model::Scale::S5)), said(&[("Use 1:5", scale)]));
+        let moved = format!("panelmove {{\"by\":[0,0],\"device\":\"{d}\",\"location\":\"move\"}}");
+        let removed = format!("removefootprint {{\"device\":\"{d}\"}}");
+        assert_eq!(of(PanelFix::FootprintLocation(device)), said(&[("Move to this panel", moved), ("Remove from panel", removed)]));
+        assert_eq!(of(PanelFix::Delete(item)), said(&[("Delete", format!("deletepanelitem {{\"item\":\"{i}\"}}"))]));
+        let shown = format!("pageprops {{\"page\":\"{p}\",\"show\":[\"plate\"]}}");
+        assert_eq!(of(PanelFix::ShowFace(page, ecad_model::Face::Plate)), said(&[("Show it on the layout page", shown)]));
+    }
 }

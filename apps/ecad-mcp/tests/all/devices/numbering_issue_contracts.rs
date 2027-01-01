@@ -168,7 +168,7 @@ fn issue_finalise_that_is_refused_records_nothing_and_without_provisional_record
 /// A file project with `-K01` (coil, X), saved; then a branch.
 fn merge_project(dir: &TempDir, name: &str) -> (Client, String) {
     let path = dir.file(name);
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     let x = place(&mut c, "coil", [0.0, 0.0], Some("-K01"));
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));

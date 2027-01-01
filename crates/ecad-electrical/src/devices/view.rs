@@ -34,7 +34,6 @@ use ecad_model::document::effect::{AreaSet, Effect};
 use ecad_model::document::view::{DerivedView, NoteCx, Outcome, Phase, ViewScope};
 use ecad_model::{DeviceId, Document, ObjectRef, PageId, Subject};
 
-use crate::devices::device_list::{DeviceTouch, node_of};
 use crate::title_blocks::{Reach, frame_reach_of};
 use crate::views::Inputs;
 
@@ -237,4 +236,34 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
     fn verify(&self, _doc: &Document, _cx: &Inputs<'i>) -> Option<String> {
         None
     }
+}
+
+/// What a change could change in the Devices list (act only on the ops that
+/// matter): the devices whose row or symbol rows may differ, and whether page numbers moved.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeviceTouch {
+    pub devices: BTreeSet<DeviceId>,
+    /// Pages were added, removed, moved or renamed: the `/page.column` texts may differ.
+    pub pages: bool,
+    /// The project settings changed (tag prefixes, padding): the Devices list shows none of them,
+    /// but the symbol search's prefixes and next tags may differ.
+    pub settings: bool,
+}
+
+impl DeviceTouch {
+    /// Nothing in the list can differ.
+    pub fn is_empty(&self) -> bool {
+        self.devices.is_empty() && !self.pages
+    }
+
+    /// Nothing the symbol search shows can differ (its rows and its second step): no device, no
+    /// page and no setting was touched.
+    pub fn leaves_search(&self) -> bool {
+        self.is_empty() && !self.settings
+    }
+}
+
+/// The node whose slot device `d` is.
+pub(crate) fn node_of(d: &ecad_model::Device) -> Option<DeviceId> {
+    if let ecad_model::DeviceType::PlcSlot(m) = &d.device_type { m.node } else { None }
 }

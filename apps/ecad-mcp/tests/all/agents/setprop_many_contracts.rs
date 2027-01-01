@@ -9,7 +9,7 @@ use crate::mcp_contracts::{AGENT, Client};
 
 #[test]
 fn setprop_on_several_connectors_through_mcp_refuses_what_one_refuses() {
-    let mut c = Client::new(EcadMcp::in_memory("lane060", 60, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane060", 60, Options { write: true, ..Options::default() }).unwrap());
     let ids: Vec<String> = [50, 120]
         .iter()
         .map(|y| {

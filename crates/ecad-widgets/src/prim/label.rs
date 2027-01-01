@@ -114,7 +114,7 @@ fn keycap_parts(keys: &str) -> Vec<&str> {
 }
 
 /// The keys whose names a keyboard writes in its own language. Only these are looked up: `Home` is also a tab's name.
-const NAMED_KEYS: [&str; 3] = ["Ctrl", "Del", "Enter"];
+const NAMED_KEYS: [&str; 4] = ["Ctrl", "Del", "Enter", "Space"];
 
 /// What the cap of `key` says in the language shown: `Strg` for `Ctrl` in German.
 fn key_word<'a>(ui: &Ui, key: &'a str) -> &'a str {

@@ -175,7 +175,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let built = ecad_electrical::plc::kept::Plc::build_with(doc, &*p.derived().look());
+                        let built = ecad_electrical::plc::kept::Plc::build(doc);
                         let took = ms(t);
                         std::hint::black_box(&built);
                         took

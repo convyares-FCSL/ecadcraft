@@ -21,7 +21,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
    command declarations (params + rules, run by the engine's generic runner), its kept view if one
    survives, and its words. `plc/` shows the shape. The one exception is to come with the crate `ecad-library`
    ([Crates](decisions.md#2-crates)): what a feature draws and starts with goes there, in a folder of the same name, so a feature may
-   have a folder in both crates. Inside `ecad-electrical` each file has a layer too
+   have a folder in both crates. Inside `ecad-electrical` each file belongs to one of ten parts too
    ([how it is divided](electrical-modules.md)).
 3. **The engine mirrors the same feature names, for the session only**: drawing (`draw`),
    interaction (`interact`) and the commands that need the session (drawing, cursor, selection,
@@ -47,6 +47,7 @@ is in [`../developer/commands.md`](../developer/commands.md).
 | --- | --- | --- |
 | ecad-model | Core | the typed document and how it changes; definitions (title blocks, text kinds, the registry mechanism), the `Look` trait and the canvas palette |
 | ecad-store | Core | the only crate that touches disk: projects (redb), and the file steps the engine takes |
+| ecad-library | Core | the built-in libraries: the files of `library/`, checked at build time and read into definitions |
 | ecad-file | Core | the `.ecadproj` format: records, chunks, history, verify |
 | ecad-electrical | Core | the electrical rules, one folder per feature |
 | ecad-simulation | Core | trying a circuit before it is built, on the electrical rules |
@@ -109,37 +110,38 @@ flat (backend, db, disk, power, temporary).
 ecad-electrical/src/
   lib.rs, error.rs
   commands/        a command's definition (request.rs), the Generic trait, Cx, Outcome, CmdError, shared argument readers (run.rs, input.rs)
-  views/           the view pipeline: Views, Changes, Lazy
+  views/           the view pipeline: Views, Changes, Lazy, what every view reads (inputs)
   fields.rs        typed input: the grammars of what a person types into a field, with named refusals
+  phrases.rs       small pieces of a sentence: a text cut to a length, a list of names
   defaults/        built-in data, one file per feature
 
-  devices/         devices, kinds, traits, place rules, device links, the device list and its view,
+  devices/         devices, their connection points, kinds, traits, place rules, device links, the device list and its view,
                    ratings/ (each device type's rating reader, the rating tables' dataset)
-  symbols/         symbols (starters, catalogue, bridges, draw rules), the symbol builder, reps, proposals
+  symbols/         the rules for symbols (the built-in ones are in `library/`, read by `ecad-library`), the symbol builder, reps, proposals
   wires/           wires, nets, wire numbers, connect, joining, labels
   cables/          cables, cores (offer, notation, used/spare/over; cablecores), slash, layout, cable words
-  continuations/   continuation arrows (aids)
+  continuations/   continuation arrows (aids), and what each is called (names)
   references/      device references (parse, classify, places, index, table), cable references, the view
   connectors/      connectors, halves, pins
   terminal_strips/ terminal strips, strip pages, terminal blocks and levels, accessories, jumper bars, the
                    strip checks and their fixes
-  plc/             nodes, slots, channels, signals, the I/O list, draw
-  circuits/        wire and cable sizing and circuit maths: circuit (sizing and volt drop), trace, protection,
+  plc/             nodes, slots, channels, signals, the I/O list, a slot's runs on a page (runs), draw
+  circuits/        wire and cable sizing and circuit maths: subject (what is rated), circuit (sizing and volt drop), trace, poles, protection,
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
                    rows. Future power budget, short circuit and selectivity go here, nothing else
   locations/       locations, functions, location boxes, designations
   lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
-  pages/           page types, folders, frames, generated pages, the cover, their views
-  title_blocks/    what a block's fields show (bind), the checks
+  pages/           page types, page numbers, folders, frames, generated pages, the cover, their views
+  title_blocks/    what a block's fields show (bind), what a change reaches through the frames (reach), the checks
   releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
-  reports/         report models and the BOM and their view: mod (rows and tables' types), kept/, bom, view,
+  reports/         report models and the BOM and their view: mod (rows and tables' types), owner, quantity, widths, kept/, bom, view,
                    commands/
   checks/          checks split by family: mod (scope), key (what a check belongs to), nets, places, grid, devices, cables; kept,
                    words_check, the checks view; choice (what the project turned off or ignored), its commands
   styles/          the wire, page, cable and rating table catalogues, what spans every catalogue, project
                    defaults (setdefault); where texts go is devices/text_place.rs
-  properties/      the Properties palette's ECAD section and setprop, one file per object kind
+  properties/      the Properties palette's ECAD section, a row of it (row) and setprop, one file per object kind
   merge.rs         the merge dialog's rules
 ```
 Every command declaration sits in its feature folder, as a `commands.rs` or `commands/` beside the rules it

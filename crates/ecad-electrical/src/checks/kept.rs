@@ -265,7 +265,7 @@ impl Checks {
         ch.set_power(&mut places, power, true, &BTreeSet::new());
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
-        ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc);
+        ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc, m);
         ch
     }
 
@@ -917,7 +917,7 @@ impl Checks {
             self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, &self.lost));
         }
         self.set_power(&mut places, power, scope.power, &scope.devices);
-        self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
+        self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc, m);
         self.texts_behind.extend(scope.pages_of_texts(doc));
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
         self.set_unnumbered();

@@ -706,7 +706,7 @@
   "Grid label": "settings.text_styles.grid_label",
   "Grid settings": "shell.toggles.grid_settings",
   "Grid {GRID_MM} mm · drawn at print size, so 1 square is {GRID_MM} mm on paper": "library.builder.grid_grid_mm_mm_drawn_at",
-  "Group": "reports.panel.group",
+  "Group": "cables.cores.group",
   "Group by": "reports.detail.group_by",
   "Group wires into a cable (opens the ECAD command field)": "commands.tools.group_wires_into_a_cable_opens",
   "Group {name}": "shell.status_bar.group_name",

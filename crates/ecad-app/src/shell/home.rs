@@ -4,9 +4,10 @@
 //! is open, dimmed over the workspace otherwise (the cross or Esc goes back).
 //!
 //! - Head: Home, and a search of the projects on the list (of the guides, in Help).
-//! - Side list: **New project**, **Open project…**; the views **Recent**, **Samples**, **What's new** and **Help**; at the
+//! - Side list: **New project**, **Open project…**; the views **Recent**, **Recover** (while there is something), **Samples**, **What's new** and **Help**; at the
 //!   foot Settings, Report a problem and About ECAD, and the standard a new project starts on.
 //! - Recent ([`list`]): the projects worked on here, with the picked one beside them.
+//! - Recover ([`recover`]): the work that is not in a file.
 //! - About ECAD ([`about`]): what is installed, with **Copy details**, links and licences.
 //! - What's new ([`news`]): what changed, release by release.
 //! - Samples ([`samples`]): the projects that came with ECAD, to look round in or to start from.
@@ -20,6 +21,7 @@ pub(crate) mod list;
 pub(crate) use list::when_words;
 mod new_project;
 mod news;
+mod recover;
 mod rename;
 mod samples;
 
@@ -85,14 +87,12 @@ pub const FIND_FILE: &str = "ecad.home.find";
 pub const DAILY_COPY: &str = "ecad.home.copy";
 pub const ROW: &str = "ecad.home.row.";
 pub const STAR: &str = "ecad.home.star.";
-/// The strip after a crash, its words and its button.
-pub const PUT_BACK: &str = "ecad.home.put_back";
-pub const PUT_BACK_OPEN: &str = "ecad.home.put_back.open";
-/// The notice about projects that never had a file, its cross, and one project's name and cross in it (with its place).
-pub const UNFILED: &str = "ecad.home.unfiled";
-pub const UNFILED_CLOSE: &str = "ecad.home.unfiled.close";
-pub const UNFILED_OPEN: &str = "ecad.home.unfiled.open.";
-pub const UNFILED_LET_GO: &str = "ecad.home.unfiled.let_go.";
+/// The banner about work to recover and its button; in Recover, a row (with its place) and the card's two buttons.
+pub const RECOVER_BANNER: &str = "ecad.home.recover.banner";
+pub const RECOVER_GO: &str = "ecad.home.recover.go";
+pub const RECOVER_ROW: &str = "ecad.home.recover.row.";
+pub const RECOVER_DO: &str = "ecad.home.recover.do";
+pub const RECOVER_DISCARD: &str = "ecad.home.recover.discard";
 /// A sample's two buttons, before its name.
 pub const LOOK_ROUND: &str = "ecad.home.sample.open.";
 pub const USE_SAMPLE: &str = "ecad.home.sample.use.";
@@ -120,6 +120,8 @@ pub struct Home {
     pub guides: String,
     /// The path of the project picked in the list; `None` is the open project, else the newest.
     pub selected: Option<String>,
+    /// The piece of work picked in Recover ([`crate::shell::recents::Left::key`]); `None` is the first.
+    pub(crate) recovering: Option<String>,
     /// ECAD was updated and its What's new has not been read or closed: Home says so.
     pub updated: bool,
     /// The page of Help that is read, and the way back.
@@ -135,6 +137,8 @@ pub struct Home {
 pub enum View {
     #[default]
     Recent,
+    /// Work that is not in a file, while there is some.
+    Recover,
     Samples,
     /// What changed, by release.
     WhatsNew,
@@ -251,10 +255,10 @@ enum Do {
     TakeOff(String),
     FindFile(String),
     DailyCopy(String),
-    /// Open the kept work of a project that never had a file, let go of it, or close the notice about them.
+    /// In Recover: pick a piece of work, recover a project that never had a file, or let go of one.
+    PickLeft(String),
     Unfiled(PathBuf),
     LetGo(PathBuf, String),
-    CloseUnfiled,
     LookRound(Sample),
     UseSample(Sample),
     /// Ask for a project that starts from the one at the path.
@@ -350,7 +354,14 @@ impl App {
                 self.panel_action(Action::OpenProject);
             }
             Do::OpenFile(path) => self.open_in_place(path),
-            Do::View(v) => self.shell.home.view = v,
+            Do::View(v) => {
+                self.shell.home.view = v;
+                if v == View::Recover {
+                    // What the journals hold is read now.
+                    self.recents.looked = false;
+                }
+            }
+            Do::PickLeft(key) => self.shell.home.recovering = Some(key),
             Do::NewsSeen => {
                 self.shell.home.updated = false;
                 self.shell.state.news_seen = crate::shell::whats_new::release().to_string();
@@ -394,7 +405,6 @@ impl App {
             Do::DailyCopy(path) => self.offer_copies_of(&path),
             Do::Unfiled(journal) => self.open_unfiled(journal),
             Do::LetGo(journal, name) => self.ask_sure(crate::shell::sure::Act::LetGo { journal, name }),
-            Do::CloseUnfiled => self.recents.without_file_closed = true,
             Do::LookRound(sample) => {
                 self.shell.home.open = false;
                 self.files.pending_open = Some(sample.path.to_string_lossy().into_owned());
@@ -461,6 +471,10 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
     let over = t.project_open();
     let panel = Rect::from_center_size(under.center(), vec2(PANEL.x.min(under.width() * PART.x), PANEL.y.min(under.height() * PART.y)));
     let mut todo = Vec::new();
+    t.look_for_unfiled(ctx);
+    if t.shell.home.view == View::Recover && t.left_count() == 0 {
+        t.shell.home.view = View::Recent;
+    }
     egui::Area::new(egui::Id::unique("ecad.home")).fade_in(false).order(egui::Order::Middle).fixed_pos(under.min).show(ctx, |ui| {
         ui.set_min_size(under.size());
         ui.set_max_size(under.size());
@@ -490,12 +504,13 @@ pub(crate) fn show(t: &mut App, ctx: &egui::Context, under: Rect) {
         match t.shell.home.view {
             View::Learn => crate::shell::help::view(t, &mut page),
             View::Recent => list::view(t, &mut page, &mut todo),
+            View::Recover => recover::view(t, &mut page, &mut todo),
             view => {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut page, |ui| match view {
                     View::Samples => samples::view(t, ui, &mut todo),
                     View::WhatsNew => todo.extend(news::view(ui, t.has_opc_ua(), &mut t.shell.home.news).map(Do::Follow)),
                     View::About => about::view(t, ui),
-                    View::Recent | View::Learn => {}
+                    View::Recent | View::Recover | View::Learn => {}
                 });
             }
         }
@@ -577,6 +592,15 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
     let samples = t.samples().map_or(0, |s| s.len());
     if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::History, tr!("shell.home.recent_view"), Some(recent), view == View::Recent) {
         todo.push(Do::View(View::Recent));
+    }
+    let left = t.left_count();
+    if left > 0 {
+        let at = row(size::ROW_GROUP, space::XXS);
+        let said = tr!("shell.home.recover");
+        if nav_row(ui, at, Icon::Undo, said, None, view == View::Recover) {
+            todo.push(Do::View(View::Recover));
+        }
+        recover::count(ui, at, left);
     }
     if nav_row(ui, row(size::ROW_GROUP, space::XXS), Icon::Pages, tr!("shell.home.samples_view"), Some(samples), view == View::Samples) {
         todo.push(Do::View(View::Samples));
