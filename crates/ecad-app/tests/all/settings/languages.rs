@@ -675,6 +675,10 @@ fn workspace_surfaces(language: &str) -> Surfaces {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    // What a person wrote is in no language of the program.
+    let details = ["title", "project_number", "drawing_number", "customer", "site", "status", "company", "notice"];
+    let blank = details.iter().map(|k| (k.to_string(), serde_json::Value::Null)).collect();
+    h.state_mut().cad.run("projectprops", serde_json::Value::Object(blank)).unwrap();
     h.run_steps(3);
     let mut out = Vec::new();
     for w in Workspace::ALL {

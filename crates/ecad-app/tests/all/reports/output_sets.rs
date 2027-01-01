@@ -104,7 +104,7 @@ fn a_set_keeps_its_pages_and_settings_and_publish_starts_with_the_last_one() {
     // Opened again, Publish starts with the set shown last.
     press(&mut h, &format!("{}.{}", publish::SET, customer.hex()));
     let export = h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()).unwrap_or_default();
-    assert!(export.ends_with("demo Customer.pdf"), "a file of its own: {export}");
+    assert!(export.ends_with("26014-E-101 Customer.pdf"), "a file of its own: {export}");
     let printed = h.state_mut().print_from_dialog().unwrap();
     assert_eq!(printed.sheets, all - 1);
     press(&mut h, publish::FORMAT_DXF);

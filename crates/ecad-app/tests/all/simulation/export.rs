@@ -205,7 +205,7 @@ fn a_click_shows_the_page_of_a_test_ticks_say_what_goes_in_and_tests_stays_as_it
     s.run_all();
     let before = (head(&mut s.h), doc(&mut s.h));
     s.part("Results");
-    assert!(s.reads("4 of 4 ticked") && s.reads("page 1 of 7"));
+    assert!(s.reads("4 of 4 ticked") && s.reads("page 1 of 8"));
     let summary = s.paper();
     assert!(summary.contains("1 OF 4 FAILED") && summary.contains("FAILED at step 8"), "{summary}");
     assert!(s.row_says(LOST).contains("failed at step 8"));
@@ -257,7 +257,7 @@ fn an_earlier_run_shows_what_came_of_it_then_and_counts_nothing_from_before_a_ch
     let changed = json!({"format": "ecad-test/1", "test": HOLDS, "steps": [{"check": "-K01", "is": "on"}]}).to_string();
     s.change_first(&changed);
     s.run_all();
-    assert!(s.row_says(HOLDS).contains("failed at step 1") && s.reads("page 1 of 7"));
+    assert!(s.row_says(HOLDS).contains("failed at step 1") && s.reads("page 1 of 8"));
     assert!(s.paper().contains("2 OF 4 FAILED"));
 
     s.show_run(&["4 tests", "outdated: 1 of 4 failed"]);
