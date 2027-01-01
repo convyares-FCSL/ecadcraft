@@ -141,7 +141,7 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
-7. **For** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
+7. **Drawn for** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
    can be kept and looked at.
 8. Press **Save to project**. It stands under **This project**; **Place** places it.
 
@@ -181,13 +181,22 @@ It is stored when you save, as a step of its own: undoing a new symbol takes two
 
 ### Panel
 
-The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, and
-for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know.
+The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, for
+one on a rail the **Rail above lower edge**, and for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know: a
+box of the right size with its tag is enough for most layouts.
 
-Until you move one, the terminals of the upper half stand along the top and the others along the bottom. The **grid**
-behind the front is at its real scale, and says what one square is, so you can count a size. To place terminals as they
-are printed on the device, pick one and **click where it is on the front**: the next one is then picked. **Places as
-drawn** takes your places away again.
+The **grid** behind the front is at its real scale, and says what one square is, so you can count a size. The rail is drawn behind the front where the
+device holds on to it: blank, that is the middle.
+
+Turn on **Terminals** to show on the front which terminal is where. It starts with none:
+
+- **Click on the front** where a terminal is. It is the next connection point of the symbol that has no place yet.
+- The list says which connection point each one is. Pick another there; one that is used already swaps with it. **Remove** takes it off the front.
+- **Add all** puts those with no place yet where the drawing suggests.
+
+Turn it off to take them all away. The symbol's connection points on the schematic stay as they are.
+
+A shape the symbol has, such as a raised middle, is kept as it is when you save.
 
 A device uses these values only where it says nothing itself. In its Properties they are shown faint, and typing another is for that device alone. A
 terminal strip takes none of them, as it is as long as its terminals.

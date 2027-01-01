@@ -1786,6 +1786,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
             }),
             mounting: Some(Mounting::Rail),
+            rail_at: None,
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),
             pitch: None,

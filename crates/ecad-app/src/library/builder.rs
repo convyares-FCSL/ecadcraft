@@ -137,8 +137,8 @@ pub struct Builder {
     pub side: Side,
     /// The position How it works shows it in.
     pub position: usize,
-    /// The terminal Panel places with a click, by its place.
-    pub terminal: usize,
+    /// The tag on the front that Panel shows, as a layout of the project writes it.
+    pub(crate) front_tag: Option<ecad_engine::panel::draw::TagOnFront>,
     /// Numbers as they are typed, until they read.
     pub typed: std::collections::BTreeMap<&'static str, String>,
     fitted: bool,
@@ -167,7 +167,7 @@ impl Builder {
             focus: None,
             side: Side::Symbol,
             position: 0,
-            terminal: 0,
+            front_tag: None,
             typed: Default::default(),
             fitted: false,
         }

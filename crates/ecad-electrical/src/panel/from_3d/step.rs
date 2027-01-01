@@ -471,13 +471,15 @@ impl Draft<'_> {
             let last = here.and_then(|f| f.place.in_3d.as_deref());
             let mut place = match here {
                 Some(f) if !taken => {
-                    let there = device_place(&f.place).same(&s.place);
+                    let there = device_place(self.doc, *id, &f.place).same(&s.place);
                     let own = self.rail(f.place.rail, f.place.face);
                     PanelPlacement { rail: own.or_else(|| self.rail(s.rail, f.place.face).filter(|_| there)), ..f.place.clone() }
                 }
                 _ => {
                     let DevicePlace { face, at, turn } = s.place;
-                    PanelPlacement { face, at, turn, rail: self.rail(s.rail, face), plate: None, in_3d: None }
+                    let place = PanelPlacement { face, at, turn, rail: self.rail(s.rail, face), plate: None, in_3d: None };
+                    self.take_rail_at(*id, &place, size);
+                    place
                 }
             };
             // One on a rail names the rail alone.
@@ -506,6 +508,22 @@ impl Draft<'_> {
                 }
             }
             self.put(ids, *id, had.as_ref(), place);
+        }
+    }
+
+    /// Where 3D has device `id` otherwise on its rail than ECAD says, what 3D has becomes the device's own: of a place taken from 3D
+    /// nothing is then left that ECAD shows elsewhere. While nobody said where the rail is, `place` alone has it.
+    fn take_rail_at(&mut self, id: DeviceId, place: &PanelPlacement, size: Option<DeviceSize>) {
+        let (Some(said), Some(size)) = (self.doc.sheet_of(id).and_then(|s| s.rail_at), size) else { return };
+        let Some(PanelItemKind::Rail { from, axis, .. }) = place.rail.and_then(|r| self.item(r)).map(|it| it.kind.clone()) else { return };
+        if (axis == ecad_model::objects::panel::Axis::Vertical) != place.turn.is_sideways() {
+            return;
+        }
+        let [x, y] = place.turn.up();
+        let up = x * (place.at.x.0 - from.x.0) + y * (place.at.y.0 - from.y.0);
+        let there = Mm(((size.height.0 / 2.0 - up) * 100.0).round() / 100.0);
+        if !super::same(said, there) && there.0 > 0.0 && there.0 < size.height.0 {
+            crate::devices::edit_planned(self.doc, &mut self.devices, id, |x| x.datasheet.rail_at = Some(there));
         }
     }
 
@@ -636,7 +654,7 @@ impl Draft<'_> {
                 self.reps.push(Op::UnlinkRepresentation { id: f.rep, rep: before.clone() });
                 continue;
             }
-            let mut place = self.with_its_carrier(&f.place);
+            let mut place = self.with_its_carrier(f.device, &f.place);
             if removal.is_some() {
                 place.in_3d = None;
             }
@@ -648,13 +666,15 @@ impl Draft<'_> {
     }
 
     /// A footprint as it will be when what it is on moves or goes.
-    fn with_its_carrier(&self, place: &PanelPlacement) -> PanelPlacement {
+    fn with_its_carrier(&self, d: DeviceId, place: &PanelPlacement) -> PanelPlacement {
         let mut out = place.clone();
         if let Some(rail) = place.rail {
             let now = self.rail_now(rail);
             out.rail = now.map(|(r, _)| r);
-            if let Some((_, it)) = now {
-                (out.face, out.at) = (it.face, self.with_its_rail(place, rail, it));
+            match now {
+                Some((_, it)) => (out.face, out.at) = (it.face, self.with_its_rail(place, rail, it)),
+                // With no rail it stays where it is seen.
+                None => out.at = self.doc.middle_of(d, place),
             }
         } else if let Some(plate) = place.plate {
             match self.plate_move(plate) {

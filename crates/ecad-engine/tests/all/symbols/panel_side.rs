@@ -89,15 +89,65 @@ fn the_rows_of_a_device_show_its_symbols_values_faint() {
     assert_eq!(row(&mut h, "mounting"), ("plate".to_string(), false));
 }
 
+/// A breaker that says its shape and where its rail is, both off the plain middle.
+fn breaker() -> Value {
+    json!({"size": {"width": 18, "height": 90, "depth": 70}, "mounting": "rail", "rail_at": 50, "shape": {"stepped": {"nose": 45, "shoulder": 44}}})
+}
+
+#[test]
+fn a_shape_and_a_rail_position_are_the_symbols_until_the_device_says_its_own() {
+    use ecad_model::DeviceShape;
+    let mut h = H::new(4961);
+    h.run("symbolnew", with(json!({"panel": breaker()}))).unwrap();
+    let d = placed(&mut h);
+    let row = |h: &mut H, key: &str| {
+        let s = ecad_electrical::properties::device_section(&h.doc(), &ecad_drawing_style::REGISTRY, None, &[d].into(), None);
+        s.rows.into_iter().find(|r| r.key == key).map(|r| (r.value, r.inherited))
+    };
+    let faint = |v: &str| Some((v.to_string(), true));
+    for (key, value) in [("shape", "Stepped"), ("nose", "45"), ("shoulder", "44"), ("rail_at", "50")] {
+        assert_eq!(row(&mut h, key), faint(value), "{key}");
+    }
+    // A length typed on the device makes the shape its own, from what the symbol says.
+    set(&mut h, d, "nose", json!("50"));
+    assert_eq!(row(&mut h, "shoulder"), Some(("44".into(), false)));
+    assert_eq!(h.doc().sheet_of(d).unwrap().shape.as_ref().map(DeviceShape::kind), Some(ecad_model::ShapeKind::Stepped));
+    set(&mut h, d, "shape", Value::Null);
+    assert_eq!(row(&mut h, "nose"), faint("45"));
+    let hex = d.hex();
+    let refused = |h: &mut H, key: &str, value: &str| h.run("setprop", json!({"device": hex, "key": key, "value": value})).unwrap_err();
+    assert!(refused(&mut h, "shape", "box").contains("Custom"), "blank is as the symbol says");
+    set(&mut h, d, "shape", json!("custom"));
+    set(&mut h, d, "blocks", json!("18x90 at 0,0 depth 70"));
+    assert_eq!(
+        ecad_electrical::panel::shape::steps(&h.doc().sheet_of(d).unwrap().size.unwrap(), h.doc().sheet_of(d).unwrap().shape.as_ref()).len(),
+        1
+    );
+    set(&mut h, d, "shape", Value::Null);
+    set(&mut h, d, "rail_at", json!("35"));
+    assert_eq!(row(&mut h, "rail_at"), Some(("35".into(), false)));
+    for (key, value, words) in
+        [("rail_at", "90", "height"), ("rail_at", "0", "one length"), ("rail_at", "low", "one length"), ("size", "18x30", "rail")]
+    {
+        assert!(refused(&mut h, key, value).contains(words), "{key} {value}");
+    }
+    set(&mut h, d, "rail_at", Value::Null);
+    assert_eq!(row(&mut h, "rail_at"), faint("50"));
+    // On a plate it says nothing, and is not asked for.
+    set(&mut h, d, "mounting", json!("plate"));
+    assert!(refused(&mut h, "rail_at", "35").contains("rail first"));
+}
+
 #[test]
 fn terminals_stand_where_the_symbol_says_until_a_line_is_typed() {
     let mut h = H::new(4953);
     h.run("symbolnew", with(json!({"panel": side()}))).unwrap();
     let d = placed(&mut h);
     let said = |from, words: &str| (from, words.to_string());
-    // The fourth has no place of its own: it follows those of the edge the drawing has it at.
-    let all = [said(From::Auto, ""), said(From::Symbol, "2 4"), said(From::Symbol, "3 1"), said(From::Auto, "")];
+    // The fourth has no place: it is not guessed, and is named with the edge the drawing has it at.
+    let all = [said(From::Auto, ""), said(From::Symbol, "2"), said(From::Symbol, "3 1"), said(From::Auto, "")];
     assert_eq!(edges(&mut h, d), all);
+    assert_eq!(lines(&h.doc(), d)[1].not_placed, ["4"]);
     set(&mut h, d, "terminals_left", json!("1"));
     let now = edges(&mut h, d);
     assert_eq!(now[2], said(From::Typed, "1"));
@@ -134,6 +184,9 @@ fn what_is_wrong_with_it_is_said() {
         (json!({"seats": {"9": seat}}), "terminal 9"),
         (json!({"seats": {"1": seat, "2": seat}}), "one place"),
         (json!({"size": {"width": 0, "height": 10}}), "size"),
+        (json!({"size": {"width": 18, "height": 90}, "rail_at": 90}), "rail"),
+        (json!({"rail_at": 0}), "rail"),
+        (json!({"shape": {"stepped": {"nose": 0}}}), "shape"),
         (json!({"colour": "red"}), "colour"),
     ] {
         let why = h.run("symbolnew", with(json!({"panel": panel}))).unwrap_err();
@@ -167,7 +220,12 @@ fn it_is_there_when_the_project_is_opened_again() {
     h.run("symbolnew", with(json!({"panel": side()}))).unwrap();
     h.run("symbolnew", with(json!({"key": "one", "name": "One line", "drawn_for": "single_line"}))).unwrap();
     let d = placed(&mut h);
-    let of = |h: &mut H| (h.doc().sheet_of(d).unwrap().into_owned(), lines(&h.doc(), d));
+    let mut on_rail = with(json!({"panel": breaker()}));
+    on_rail["key"] = json!("rail1");
+    h.run("symbolnew", on_rail).unwrap();
+    let on_rail = id(&h.run("place", json!({"symbol": "rail1", "at": [140, 100]})).unwrap(), "device");
+    set(&mut h, on_rail, "rail_at", json!("35.5"));
+    let of = |h: &mut H| (h.doc().sheet_of(d).unwrap().into_owned(), h.doc().sheet_of(on_rail).unwrap().into_owned(), lines(&h.doc(), d));
     let before = of(&mut h);
     h.close_all();
     let mut again = reopen(&path, 4958);

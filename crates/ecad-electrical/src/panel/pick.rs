@@ -8,7 +8,7 @@
 //! - Anchors are a face's corners, edge midpoints and centre, a run's ends and its rectangle's points, a
 //!   cut-out's points and a footprint's points; the nearest within the tolerance wins, footprints and items
 //!   before the face.
-//! - A rail device over a rail sits on its centre line and butts against the footprints already on it: no gap,
+//! - A rail device over a rail is clipped to its centre line and butts against the footprints already on it: no gap,
 //!   no overlap. Problems are words for the intent line, never refusals.
 
 use ecad_model::objects::panel::{Anchor, Axis, Face, FacePt, ItemPoint, PanelItemKind, PanelPlacement, Size2};
@@ -102,7 +102,7 @@ pub fn rail_under(doc: &Document, e: EnclosureId, face: Face, at: FacePt) -> Opt
         .map(|(id, _)| *id)
 }
 
-/// Where a footprint of `size` (as turned) centred near `at` sits on rail `rail`: on its centre line, moved
+/// Where a footprint of `size` (as turned) near `at` is clipped to rail `rail`: on its centre line, moved
 /// along it to butt against the footprints already on it (`device`'s own left out): no gap, no overlap. Over a
 /// neighbour it moves clear to the side its centre is on; clear of them, it closes up against the nearest one.
 pub fn on_rail(doc: &Document, rail: PanelItemId, device: Option<DeviceId>, size: Size2, at: FacePt) -> FacePt {
@@ -167,7 +167,7 @@ pub fn run_span(a: FacePt, b: FacePt) -> (FacePt, f64, Axis) {
 /// line (`Past the end of the rail by 12 mm.`); `None` when nothing would.
 pub fn problem(doc: &Document, e: EnclosureId, device: DeviceId, size: Size2, place: &PanelPlacement) -> Option<String> {
     let enc = doc.enclosures().get(&e)?;
-    let r = footprint_rect(size, place);
+    let r = footprint_rect(size, (doc.middle_of(device, place), place.turn));
     let face_size = enc.face(place.face)?;
     let off = r.past(face_size);
     if off > 0.5 {

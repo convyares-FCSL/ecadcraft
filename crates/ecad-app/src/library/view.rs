@@ -27,6 +27,9 @@ impl App {
         let writable = self.project_open() && self.writable();
         if let Some(mut b) = self.library.builder.take() {
             let labels = self.read_doc(|doc| b.draft.point_labels(doc)).unwrap_or_else(|| b.draft.point_labels(&ecad_model::Document::default()));
+            b.front_tag = (b.side == super::sides::Side::Panel).then(|| {
+                self.read_doc(|doc| super::sides::tag_on_front(&b, doc)).unwrap_or_else(|| super::sides::tag_on_front(&b, &Default::default()))
+            });
             let acts = crate::shell::in_rect(ui, main, builder::BUILDER, |ui| builder::show(ui, main, &mut b, &labels, sheet, writable));
             self.library.builder = Some(b);
             for a in acts {

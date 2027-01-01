@@ -246,9 +246,10 @@ pub struct NewParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
-    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "rail_at": 35,
+    /// "shape": {"stepped": {"nose": 45, "shoulder": 44}}, "cut_out":
     /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
-    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
     /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
@@ -309,9 +310,10 @@ pub struct ImpactParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
-    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "rail_at": 35,
+    /// "shape": {"stepped": {"nose": 45, "shoulder": 44}}, "cut_out":
     /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
-    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
     /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
@@ -368,9 +370,10 @@ pub struct EditParams {
     /// is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Record>,
-    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "cut_out":
+    /// How its device stands on a panel, as the file says it: `{"size": {"width": 45, "height": 90, "depth": 75}, "mounting": "rail", "rail_at": 35,
+    /// "shape": {"stepped": {"nose": 45, "shoulder": 44}}, "cut_out":
     /// {"round": {"diameter": 22.5}}, "behind": 48, "seats": {"A1": {"edge": "top", "row": 1, "place": 1}}}`, lengths in mm, `seats` by the keys of its
-    /// points. A device says its own first. `{}` says nothing. Left out: as it was.
+    /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
     /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.

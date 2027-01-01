@@ -89,6 +89,8 @@ Each entry of `drawing` is one of these:
 | --- | --- |
 | `size` | `{ width = 28, height = 35, depth = 12 }`, as mounted; `depth` may be left out |
 | `mounting` | `rail`, `plate`, `door`, `wall` or `elsewhere` |
+| `shape` | `"round"`, `{ stepped = { nose = 45, shoulder = 44 } }` (a raised middle that high, and the depth above and below it), or `{ custom = { blocks = [...] } }`, each block `{ at = { x = 0, y = 0 }, size = { width = 18, height = 90 }, depth = 44 }`; left out for a plain box |
+| `rail_at` | For one on a rail: how far the middle of the rail is above the lower edge of the front. Left out: the rail is behind its middle |
 | `cut_out` | The hole in the door or wall: `{ round = { diameter = 22.5 } }` or `{ rect = { width = 92, height = 92 } }` |
 | `behind` | How far it reaches behind that door or wall |
 | `seats` | Where terminals are printed, by their keys: `{ A1 = { edge = "top", row = 1, place = 1 } }`, counted from the edge and from the left or the top |

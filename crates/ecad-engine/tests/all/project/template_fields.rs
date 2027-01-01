@@ -104,7 +104,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("CurrentRange", "high low"),
     ("CustomField", "0"),
     ("CutOutShape", "Rect.height Rect.width Round.diameter"),
-    ("Datasheet", "behind cut_out mounting pitch power shape size"),
+    ("Datasheet", "behind cut_out mounting pitch power rail_at shape size"),
     ("Definition", "behaviour bridges connection_points defaults derived_from device_type drawn_for graphics name origin panel part_role smart states texts"),
     ("Derating", "from slope"),
     ("Device", "\
@@ -215,7 +215,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         Trunking.depth Trunking.from Trunking.length Trunking.part Trunking.trunking_type Trunking.width"),
     ("PanelLabels", "bom_ref own tag"),
     ("PanelPlacement", "at face plate rail turn"),
-    ("PanelSide", "behind cut_out mounting seats size"),
+    ("PanelSide", "behind cut_out mounting rail_at seats shape size"),
     ("PanelView", "cable_entry device_detail holes_from shows"),
     ("PartLine", "\
         behaviour contacts datasheet description link manufacturer manufacturer_part_no on_bom pack_size qty stock_length supplier \

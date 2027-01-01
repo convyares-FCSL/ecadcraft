@@ -88,7 +88,6 @@
     "library.panel.behind": "Depth behind",
     "library.panel.hole": "Hole",
     "library.panel.no_terminals": "None yet: they come from Symbol.",
-    "library.panel.click_where": "Pick one, then click where it is on the front.",
     "library.smart.contacts_bring_theirs": "The contacts bring their own. Connection point (C) adds one more.",
     "simulation.field.position_names": "Names of the positions",
     "simulation.field.rest": "Rests in",
@@ -105,11 +104,15 @@
     "library.panel.half_a_size": "A size needs its width and its height.",
     "library.panel.a_hole": "A diameter, 22.5, or a width and a height, 92x92.",
     "library.panel.used_where_blank": "A panel layout takes these from the symbol where the device says nothing itself.",
-    "library.panel.edge_of": "Edge of {terminal}",
-    "library.panel.as_drawn": "Places as drawn",
-    "library.details.drawn_for": "For",
+    "library.details.drawn_for": "Drawn for",
     "library.details.only_looked_at": "It is kept in the library. It can't go on a schematic page.",
-    "library.panel.grid": "1 square is {mm} mm on the device"
+    "library.panel.grid": "1 square is {mm} mm on the device",
+    "library.panel.rail_at": "Rail above lower edge",
+    "library.panel.terminal_at": "Terminal at {place}",
+    "library.panel.click_adds": "Click on the front to add {terminal}.",
+    "library.panel.no_place_yet": "No place yet: {terminals}",
+    "library.panel.add_all": "Add all",
+    "inspector.datasheet.rail_at": "Rail above lower edge (mm)"
   },
   "fr": {
     "library.sides.works": "Fonctionnement",
@@ -200,7 +203,6 @@
     "library.panel.behind": "Profondeur derrière",
     "library.panel.hole": "Perçage",
     "library.panel.no_terminals": "Aucun pour l'instant : ils viennent de Symbole.",
-    "library.panel.click_where": "Choisissez-en un, puis cliquez où il est sur la face.",
     "library.smart.contacts_bring_theirs": "Les contacts apportent les leurs. Point de connexion (C) en ajoute un.",
     "simulation.field.position_names": "Noms des positions",
     "simulation.field.rest": "Repos en",
@@ -217,11 +219,15 @@
     "library.panel.half_a_size": "Une taille demande sa largeur et sa hauteur.",
     "library.panel.a_hole": "Un diamètre, 22.5, ou une largeur et une hauteur, 92x92.",
     "library.panel.used_where_blank": "Une implantation les prend du symbole quand l'appareil ne dit rien lui-même.",
-    "library.panel.edge_of": "Bord de {terminal}",
-    "library.panel.as_drawn": "Places comme dessinées",
-    "library.details.drawn_for": "Pour",
+    "library.details.drawn_for": "Dessiné pour",
     "library.details.only_looked_at": "Il reste dans la bibliothèque. Il ne peut pas aller sur une page de schéma.",
-    "library.panel.grid": "1 carreau vaut {mm} mm sur l'appareil"
+    "library.panel.grid": "1 carreau vaut {mm} mm sur l'appareil",
+    "library.panel.rail_at": "Rail au-dessus du bord inférieur",
+    "library.panel.terminal_at": "Borne : {place}",
+    "library.panel.click_adds": "Cliquez sur la face pour ajouter {terminal}.",
+    "library.panel.no_place_yet": "Pas encore de place : {terminals}",
+    "library.panel.add_all": "Tout ajouter",
+    "inspector.datasheet.rail_at": "Rail au-dessus du bord inf. (mm)"
   },
   "de": {
     "library.sides.works": "Funktion",
@@ -312,7 +318,6 @@
     "library.panel.behind": "Tiefe dahinter",
     "library.panel.hole": "Bohrung",
     "library.panel.no_terminals": "Noch keine: Sie kommen von Symbol.",
-    "library.panel.click_where": "Wählen Sie einen und klicken Sie auf der Front an, wo er ist.",
     "library.smart.contacts_bring_theirs": "Die Kontakte bringen ihre eigenen mit. Anschlusspunkt (C) fügt einen hinzu.",
     "simulation.field.position_names": "Namen der Stellungen",
     "simulation.field.rest": "Ruht in",
@@ -329,10 +334,14 @@
     "library.panel.half_a_size": "Eine Größe braucht Breite und Höhe.",
     "library.panel.a_hole": "Ein Durchmesser, 22.5, oder Breite und Höhe, 92x92.",
     "library.panel.used_where_blank": "Ein Aufbauplan nimmt sie vom Symbol, wo das Gerät selbst nichts sagt.",
-    "library.panel.edge_of": "Kante von {terminal}",
-    "library.panel.as_drawn": "Plätze wie gezeichnet",
-    "library.details.drawn_for": "Für",
+    "library.details.drawn_for": "Gezeichnet für",
     "library.details.only_looked_at": "Es bleibt in der Bibliothek. Auf eine Schaltplanseite kann es nicht.",
-    "library.panel.grid": "1 Kästchen ist {mm} mm am Gerät"
+    "library.panel.grid": "1 Kästchen ist {mm} mm am Gerät",
+    "library.panel.rail_at": "Schiene über Unterkante",
+    "library.panel.terminal_at": "Klemme an {place}",
+    "library.panel.click_adds": "Klicken Sie auf die Front, um {terminal} hinzuzufügen.",
+    "library.panel.no_place_yet": "Noch ohne Platz: {terminals}",
+    "library.panel.add_all": "Alle hinzufügen",
+    "inspector.datasheet.rail_at": "Schiene über Unterkante (mm)"
   }
 }

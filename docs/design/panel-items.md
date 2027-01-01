@@ -9,7 +9,7 @@ The design of PAN-6, PAN-10 and PAN-24 on the [roadmap](../roadmap.md). All thre
 PanelItemKind::Busbar  { device, rail, ends: Auto | Between { from, to }, edge }        device, ends and edge are new; part goes
 PanelItemKind::Trunking{ …, type: slotted | closed | tray | custom:<name> }             in place of style
 Datasheet            + shape: Round | Stepped { nose, shoulder } | Custom { blocks }     blank: a box
-ConnectionPoint      + seat: { edge, row, place }                                        blank: Auto
+ConnectionPoint      + seat: { edge, row, place }                                        blank: as the symbol says
 Enclosure            + ip_rating                                                         IP65, the type a motor's has
 ```
 
@@ -46,7 +46,7 @@ and Show row.
 
 **What a person does.** On a device's Properties, under its size: **Shape** is Plain box, Round, Stepped or Custom. Stepped, for breakers and other modular
 devices, asks for two figures of the datasheet's drawing. Custom takes blocks typed as `45x45 at 0,22.5 depth 68`. **Terminals** has a line for each
-edge, starting as **Auto** with what it chose shown. To set it, type the labels as printed on the device: `1/L1 3/L2 5/L3 13NO | A1 - - A2`, `|` for
+edge, which shows faint what the symbol says, or what the drawing suggests and no page prints. To set it, type the labels as printed on the device: `1/L1 3/L2 5/L3 13NO | A1 - - A2`, `|` for
 the next row inwards and `-` for a gap. Several equal devices picked together take one typing.
 
 | Field | Kind |
@@ -58,7 +58,7 @@ the next row inwards and `-` for a gap. Several equal devices picked together ta
 | outline, side view, screws, gaps | worked out |
 
 - **The size stays the size.** Width, height and depth are stored once, in `size`; the room on the rail and butting go by it alone. No size, no shape.
-- **Auto** is today's order, from the symbols. Once a line is typed, a point with no seat is listed under it as `not placed: 21 22` and is not drawn
+- **Auto** is what the drawing suggests: shown faint in Properties and never printed. Once a point has a seat, one with none is listed under it as `not placed: 21 22` and is not drawn
   on the front. A label the device does not have is named under the line, left as a gap and not stored. A terminal strip keeps its own order.
 - **3D writes, ECAD reads:** no shape and no seat. A picture from 3D that fits is drawn in place of the typed shape, whose terminals then print no
   labels, as now. **ECAD writes, 3D reads:** `shape` and `terminals` (label, edge, row, place) of each device, so a stand-in is stepped instead of a
