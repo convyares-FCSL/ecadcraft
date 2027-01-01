@@ -200,6 +200,7 @@ fn copy_device(p: &PanelcopyParams, typed: &str, cx: &mut Cx<'_>) -> Result<Outc
         items: Vec::new(),
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     ops.push(Op::LinkRepresentation { id: rep, rep: copy });
     let label = format!("Copy {first} on the panel");

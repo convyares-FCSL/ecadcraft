@@ -109,6 +109,8 @@ pub struct DeviceDetails {
     pub unit: ecad_model::LengthUnit,
     /// The selected symbol is locked in place.
     pub locked: bool,
+    /// What the selected symbol draws here, where its symbol draws itself.
+    pub draws: Option<ecad_electrical::symbols::draws::Shown>,
     /// The selected symbol is an additional main symbol: it can be made the main one.
     pub additional: bool,
     /// Its device's contact table's stored offset from the head (mm), when it was moved there.
@@ -171,6 +173,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         d.place = place_of(&mut places, r);
         d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
         d.locked = r.locked;
+        d.draws = ecad_electrical::symbols::draws::shown(doc, r);
         d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
             Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {
                 Some(ecad_model::objects::devices::ContactTable::At { dx, dy }) => Some((dx, dy)),

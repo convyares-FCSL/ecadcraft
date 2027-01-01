@@ -97,6 +97,7 @@ pub(super) fn project() -> Document {
             items: Vec::new(),
             connection_points: Default::default(),
             locked: false,
+            draws: Default::default(),
         };
         p.representations.insert(RepresentationId(0x61), footprint(K01, Face::Plate, FacePt::new(62.5, 600.0), Some(RAIL)));
         p.representations.insert(RepresentationId(0x62), footprint(S01, Face::DoorOutside, FacePt::new(300.0, 500.0), None));

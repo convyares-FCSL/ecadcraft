@@ -990,6 +990,7 @@ impl Behind {
             texts: Default::default(),
             description: None,
             locked: false,
+            draws: Default::default(),
         };
         let coil = self.p.with_coil(k);
         self.p.edit(vec![

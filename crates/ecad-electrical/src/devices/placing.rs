@@ -250,6 +250,7 @@ pub(crate) fn plan_place_of(
                     items: vec![item],
                     connection_points: shown,
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             // Free line ends lying on its new points land on them; on a terminal's sides, those at its centre too.
@@ -361,6 +362,7 @@ pub(crate) fn plan_place_of(
                     items: vec![item],
                     connection_points: cps.clone(),
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             // A PLC slot's body is its symbol (a slot a channel cell made had the

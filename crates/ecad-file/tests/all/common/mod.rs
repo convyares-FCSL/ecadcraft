@@ -140,6 +140,7 @@ impl Fixture {
                     items: vec![item],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ];
@@ -270,6 +271,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![item],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
             // Its run length: a typed field (12.5 m).
@@ -344,6 +346,7 @@ pub(crate) fn fixture() -> Fixture {
                     items: vec![slash],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ],
@@ -422,6 +425,7 @@ pub(crate) fn fixture() -> Fixture {
         items: vec![corner],
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     // A cable's reference end, with where it leads.
     let (leads, leads_at): (ecad_model::RepresentationId, ecad_model::ItemId) = (f.ids.fresh(), f.ids.fresh());
@@ -1043,6 +1047,7 @@ pub(crate) fn fixture() -> Fixture {
                         items: vec![item],
                         connection_points: Default::default(),
                         locked: false,
+                        draws: Default::default(),
                     },
                 },
             ],
@@ -2052,6 +2057,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 items: Vec::new(),
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ]);

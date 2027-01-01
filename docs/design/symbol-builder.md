@@ -48,7 +48,7 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 
 ## What is stored, and where
 
-**Agreed, not built yet.** Until it is, a symbol is saved as it is drawn with the number it starts with, its panel side stays in the draft, and the builder says so.
+**Built, but for the panel side:** that stays in the draft, and the builder says so.
 
 | Where | What | Left out |
 | --- | --- | --- |
@@ -62,6 +62,8 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 
 - **Which contacts are drawn is the placed symbol's, as one relay can show three poles on one page and two contacts on another.** Where a contact closes is the
   device's, as it is the same contact wherever it is drawn.
+- **A kept picture is found by its symbol, its number and its contacts** (`ecad-model/src/document/pictures.rs`). One placed symbol changed works out one; a wire works
+  out none. A test counts them in a small project and one ten times the size.
 - **Of the panel side the device's own values come first, then its part's, then its symbol's.**
 - **Nothing is stored twice.** A symbol's picture is worked out from the above and kept, one for each symbol, number and set of contacts in use. Whoever
   asks what a placed symbol draws is given that one.

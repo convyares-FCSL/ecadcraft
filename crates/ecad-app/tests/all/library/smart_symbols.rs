@@ -221,3 +221,66 @@ fn the_panel_side_has_every_terminal_and_says_that_it_is_not_kept() {
     assert_eq!(draft(&mut h).shape.panel.placed.keys().collect::<Vec<_>>(), ["c2-2"]);
     shot(&mut h, "smart-4-panel");
 }
+
+/// A placed switch is changed in Properties: which contacts stand here, and where one is closed. A bank draws one more.
+#[test]
+fn a_placed_symbol_is_changed_in_properties() {
+    use serde_json::json;
+    let mut h = shell(crate::pages::project_panel::shots().map(|_| DELTAS.with(Clone::clone)));
+    let run = |h: &mut H, cmd: &str, p: serde_json::Value| h.state_mut().cad.run(cmd, p).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+    let common = |key: &str, prefix: &str| json!({"name": key, "key": key, "slots": [{"text": "tag", "at": [-15, 0]}], "defaults": {"prefix": prefix, "join": "device"}});
+    let way = |n: usize, at: u32| json!({"pole": "no", "points": [format!("c{n}-1"), format!("c{n}-2")], "closed_in": [at]});
+    let mut switch = common("hoa", "S");
+    switch.as_object_mut().unwrap().extend(
+        json!({"graphics": [], "points": [], "smart": {"contacts": {"at": [0, 0], "spacing": 10, "worked_by": "turn"}},
+            "behaviour": {"main": {"kind": "selector", "figures": {"position_names": ["1", "0", "2"], "rest": 1}, "ways": [way(1, 0), way(2, 2)]}}})
+        .as_object()
+        .unwrap()
+        .clone(),
+    );
+    let mut bank = common("bank", "F");
+    bank.as_object_mut().unwrap().extend(
+        json!({"graphics": [{"graphic": {"kind": "line", "a": [0, 5], "b": [0, -5]}, "more": "repeats"}],
+            "points": [{"key": "1", "at": [0, 5], "more": "repeats"}, {"key": "2", "at": [0, -5], "more": "repeats"}],
+            "smart": {"repeat": {"spacing": 10, "allowed": {"fewest": 1, "most": 4}, "count": 3}}})
+        .as_object()
+        .unwrap()
+        .clone(),
+    );
+    run(&mut h, "symbolnew", switch);
+    run(&mut h, "symbolnew", bank);
+    run(&mut h, "place", json!({"symbol": "hoa", "at": [120, 150], "tag": "-S91"}));
+    run(&mut h, "place", json!({"symbol": "bank", "at": [180, 150], "tag": "-F91"}));
+    let copy = |h: &mut H, tag: &str| {
+        let d = doc(h);
+        let (id, _) = d.devices().iter().find(|(_, x)| x.tag.text().is_some_and(|t| t.to_string() == tag)).unwrap();
+        d.representations_of(ecad_model::Subject::Device(*id)).next().unwrap().0
+    };
+    let select = |h: &mut H, rep| {
+        h.state_mut().goto_symbols(&[rep]).unwrap();
+        h.state_mut().open_inspector();
+        crate::inspector::tabs::only(h, ecad_app::shell::cards::Card::Symbol);
+        h.run_steps(6);
+    };
+    let points = |h: &mut H, rep| {
+        let d = doc(h);
+        d.points_of_symbol(&d.representations()[&rep]).len()
+    };
+    let s = copy(&mut h, "-S91");
+    select(&mut h, s);
+    press(&mut h, "ecad.inspector.draws.contact.1.in.2");
+    let said = doc(&mut h);
+    let ecad_model::Subject::Device(device) = said.representations()[&s].subject else { panic!() };
+    assert_eq!(said.devices()[&device].behaviour.as_ref().unwrap().main.closed_in, [(1, vec![0, 2])].into());
+    shot(&mut h, "properties-switch");
+    press(&mut h, "ecad.inspector.draws.contact.2");
+    assert_eq!(points(&mut h, s), 2);
+    let f = copy(&mut h, "-F91");
+    select(&mut h, f);
+    press(&mut h, "ecad.inspector.draws.more");
+    assert_eq!(points(&mut h, f), 8);
+    shot(&mut h, "properties-bank");
+    let before = head(&mut h);
+    press(&mut h, "ecad.inspector.draws.more");
+    assert_eq!(head(&mut h), before, "four is the most there may be");
+}

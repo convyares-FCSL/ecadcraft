@@ -48,6 +48,7 @@ fn footprint(d: DeviceId, face: Face, at: FacePt, rail: Option<PanelItemId>) -> 
         items: Vec::new(),
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     }
 }
 

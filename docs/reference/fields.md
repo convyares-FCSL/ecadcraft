@@ -881,6 +881,7 @@ Stored as `Representation`.
 | Description of what a drawn contact switches | `description` | typed | no |
 | Where its tag, rating, reference and labels go | `texts` | set by moving one (blank: automatic) | no |
 | Locked in place | `locked` | typed | no |
+| How many a symbol that draws itself draws here, and which of its contacts | `draws` | typed (blank: as the symbol starts) | no |
 
 Stored as `Item`.
 
@@ -1085,7 +1086,8 @@ What a field above holds, where that is more than one word or number.
 | A device of blocks | `DeviceShape::custom` | `blocks` |
 | A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
-| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures` |
+| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures`, `closed_in` (of a device alone: the contacts closed in other positions than its symbol says, by number) |
+| What one placed symbol draws of a symbol that draws itself | `Draws` | `count` (how many of what repeats), `contacts` (those drawn here, by their numbers from 1) |
 | A contact or pole of a function | `FunctionWay` | `pole`, `points`, `power` (a main pole), `moves` (when it moves), `closed_in` (the positions a switch that turns has it closed in) |
 | The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions` (how many, where they have no names), `position_names` (in the order they stand in), `rest` (the one it rests in), `springs` (from which it goes back by itself), `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
 | A position that a selector goes back from by itself | `Spring` | `from`, `to` (one it stays in) |

@@ -190,3 +190,255 @@ fn a_merge_joins_what_symbols_are_made_of_and_never_their_pictures() {
     h.close_all();
     verify(&path);
 }
+
+// ---------------------------------------------------------------- what one placed symbol draws
+
+use ecad_model::{ConnectionPointId, Document, Pt, RepresentationId, Subject};
+
+/// The one placed symbol of the device with tag `tag`, or the nth of them.
+fn copy_of(doc: &Document, tag: &str, n: usize) -> RepresentationId {
+    let (id, _) = doc.devices().iter().find(|(_, d)| d.tag.text().is_some_and(|t| t.to_string() == tag)).unwrap_or_else(|| panic!("{tag}"));
+    doc.representations_of(Subject::Device(*id)).nth(n).unwrap().0
+}
+
+/// Where each point of `rep` stands on its page, by its key.
+fn places(doc: &Document, rep: RepresentationId) -> Vec<(ConnectionPointId, String, Pt)> {
+    let r = &doc.representations()[&rep];
+    let (_, at) = ecad_electrical::devices::tags::rep_definition(doc, r).unwrap();
+    let of = |(t, p): (ConnectionPointId, Pt)| (t, doc.connection_points()[&t].key.as_ref().unwrap().to_string(), at.apply(p));
+    doc.points_of_symbol(r).into_iter().map(of).collect()
+}
+
+fn place(h: &mut H, symbol: &str, tag: &str, at: (f64, f64)) -> RepresentationId {
+    h.run("place", json!({"symbol": symbol, "at": [at.0, at.1], "tag": tag})).unwrap();
+    copy_of(&h.doc(), tag, 0)
+}
+
+fn draws(h: &mut H, copy: RepresentationId, what: Value) -> Result<Value, String> {
+    let mut p = json!({"copy": copy.hex()});
+    p.as_object_mut().unwrap().extend(what.as_object().unwrap().clone());
+    h.run("symboldraws", p)
+}
+
+fn sound(h: &mut H) {
+    let doc = h.doc();
+    doc.check_index().unwrap();
+    doc.check().unwrap();
+}
+
+#[test]
+fn one_placed_symbol_draws_more_and_the_others_stay() {
+    let mut h = H::new(4910);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-F91", (300.0, 100.0));
+    let b = place(&mut h, "float1", "-F92", (500.0, 100.0));
+    let head = h.head();
+    draws(&mut h, a, json!({"count": 5})).unwrap();
+    assert_eq!(h.head(), head + 1, "one step");
+    let doc = h.doc();
+    assert_eq!((places(&doc, a).len(), places(&doc, b).len()), (6, 4));
+    sound(&mut h);
+    h.run("undo", json!({})).unwrap();
+    assert_eq!(places(&h.doc(), a).len(), 4);
+    sound(&mut h);
+    h.run("redo", json!({})).unwrap();
+    assert_eq!(places(&h.doc(), a).len(), 6);
+    assert!(draws(&mut h, a, json!({"count": 13})).unwrap_err().contains("may have 1-12"));
+    draws(&mut h, a, json!({"count": 3})).unwrap();
+    assert!(h.doc().representations()[&a].draws.is_empty(), "as its symbol starts is not stored");
+    sound(&mut h);
+}
+
+#[test]
+fn a_lower_number_never_drops_a_wire() {
+    let mut h = H::new(4911);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-F91", (300.0, 100.0));
+    let third = places(&h.doc(), a).into_iter().find(|(_, key, _)| key == "2-3").unwrap().2;
+    h.run("wire", json!({"points": [[third.x, third.y], [third.x, third.y - 30.0]]})).unwrap();
+    let before = h.doc().clone();
+    let why = draws(&mut h, a, json!({"count": 2})).unwrap_err();
+    assert!(why.contains("2-3") && why.contains("removed"), "{why}");
+    assert_eq!(h.doc().clone(), before, "nothing was changed");
+    draws(&mut h, a, json!({"count": 6})).unwrap();
+    assert_eq!((h.doc().wires().len(), h.doc().routes().len()), (before.wires().len(), before.routes().len()));
+    // A wire from one bank to another is named.
+    let b = place(&mut h, "float1", "-F92", (300.0, 40.0));
+    let (from, to) = (places(&h.doc(), a)[1].2, places(&h.doc(), b)[0].2);
+    h.run("wire", json!({"points": [[from.x, from.y], [from.x, 75], [to.x, 75], [to.x, to.y]]})).unwrap();
+    let fed = h.doc().wires().len();
+    assert!(fed > before.wires().len(), "a wire");
+    let second = places(&h.doc(), a).into_iter().find(|(_, key, _)| key == "2-2").unwrap();
+    h.run("wire", json!({"points": [[second.2.x, second.2.y], [second.2.x, 70], [to.x + 90.0, 70]]})).unwrap();
+    assert!(draws(&mut h, a, json!({"count": 1})).unwrap_err().contains("is attached to it"));
+    sound(&mut h);
+}
+
+#[test]
+fn contacts_are_drawn_by_their_numbers_and_keep_their_points() {
+    let mut h = H::new(4912);
+    h.run("symbolnew", selector(&[&[0], &[2], &[1]], json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-S91", (300.0, 100.0));
+    draws(&mut h, a, json!({"contacts": [1, 3]})).unwrap();
+    let doc = h.doc();
+    let keys: Vec<String> = places(&doc, a).into_iter().map(|(_, k, _)| k).collect();
+    assert_eq!(keys.iter().collect::<std::collections::BTreeSet<_>>(), ["c1-1", "c1-2", "c3-1", "c3-2"].map(String::from).iter().collect());
+    sound(&mut h);
+    assert!(draws(&mut h, a, json!({"contacts": []})).unwrap_err().contains("none of its contacts"));
+    assert!(draws(&mut h, a, json!({"contacts": [4]})).unwrap_err().contains("its symbol has 3"));
+    draws(&mut h, a, json!({"contacts": [1, 2, 3]})).unwrap();
+    assert!(h.doc().representations()[&a].draws.is_empty());
+    sound(&mut h);
+}
+
+/// Where a contact is closed is its device's: every copy of it follows, and no other device does.
+#[test]
+fn a_contact_is_closed_elsewhere_on_one_device() {
+    let mut h = H::new(4913);
+    h.run("symbolnew", selector(&[&[0], &[2]], json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-S91", (300.0, 100.0));
+    let b = place(&mut h, "float1", "-S92", (500.0, 100.0));
+    let names = |h: &mut H, rep| {
+        let doc = h.doc();
+        let (d, _) = ecad_electrical::devices::tags::rep_definition(&doc, &doc.representations()[&rep]).unwrap();
+        let text =
+            |g: &ecad_model::Graphic| if let ecad_model::Primitive::Text { value, at, .. } = &g.shape { Some((value.clone(), at.y)) } else { None };
+        d.graphics.iter().filter_map(text).filter(|(_, y)| *y < 0.0).map(|(v, _)| v).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&mut h, a), ["1", "2"]);
+    draws(&mut h, a, json!({"closed_in": {"1": [0, 2]}})).unwrap();
+    assert_eq!((names(&mut h, a), names(&mut h, b)), (vec!["1 2".to_string(), "2".into()], vec!["1".to_string(), "2".into()]));
+    sound(&mut h);
+    assert!(draws(&mut h, a, json!({"closed_in": {"1": [3]}})).unwrap_err().contains("3 positions"));
+    assert!(draws(&mut h, a, json!({"closed_in": {"5": [0]}})).unwrap_err().contains("no contact 5"));
+    draws(&mut h, a, json!({"closed_in": {"1": [0]}})).unwrap();
+    let doc = h.doc();
+    let Subject::Device(d) = doc.representations()[&a].subject else { panic!() };
+    assert!(doc.devices()[&d].behaviour.is_none(), "as its symbol says is not stored");
+}
+
+/// What is drawn of a placed symbol is there again after closing, and its copy on the page has it too.
+#[test]
+fn what_is_drawn_is_there_after_closing_and_in_a_copy_of_the_page() {
+    let d = TempDir::new("smart-draws");
+    let (mut h, path) = saved(&d, 4914);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-F91", (300.0, 100.0));
+    draws(&mut h, a, json!({"count": 7})).unwrap();
+    let pages = h.doc().pages().len();
+    h.run("duplicatepage", json!({})).unwrap();
+    let doc = h.doc();
+    assert_eq!(doc.pages().len(), pages + 1);
+    let sevens = doc.representations().values().filter(|r| r.draws.count == Some(7)).count();
+    assert_eq!(sevens, 2, "the copy of the page draws seven too");
+    sound(&mut h);
+    let was = h.doc();
+    h.close_all();
+    verify(&path);
+    let mut h = reopen(&path, 4918);
+    assert_eq!(h.doc(), was);
+    assert_eq!(places(&h.doc(), a), places(&was, a));
+    sound(&mut h);
+}
+
+/// A symbol edited while copies draw other numbers: each keeps its own as far as the new version has it.
+#[test]
+fn a_new_version_leaves_each_copy_its_number() {
+    let mut h = H::new(4915);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-F91", (300.0, 100.0));
+    draws(&mut h, a, json!({"count": 6})).unwrap();
+    let id = symbols::project::project_by_key(&h.doc(), "float1").unwrap().id;
+    let mut wider = bank(3, json!({"definition": id, "update": "all"}));
+    wider["smart"]["repeat"]["spacing"] = json!(20);
+    h.run("symboledit", wider).unwrap();
+    let doc = h.doc();
+    assert_eq!((places(&doc, a).len(), doc.representations()[&a].draws.count), (7, Some(6)));
+    sound(&mut h);
+}
+
+// ---------------------------------------------------------------- what an edit works out again
+
+/// How many pictures each of three edits works out, in a project with `copies` devices that each have a symbol of their own number and two switches.
+fn worked_out(copies: usize, seed: u64) -> [u64; 3] {
+    let mut h = H::new(seed);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let mut switch = selector(&[&[0], &[2]], json!({}));
+    (switch["key"], switch["name"]) = (json!("float2"), json!("Hand off auto"));
+    h.run("symbolnew", switch).unwrap();
+    for n in 0..copies {
+        let y = 100.0 + 60.0 * n as f64;
+        let bank = place(&mut h, "float1", &format!("-F{}", 100 + n), (300.0, y));
+        draws(&mut h, bank, json!({"count": 4 + n % 5})).unwrap();
+        let s = place(&mut h, "float2", &format!("-S{}", 100 + n), (600.0, y));
+        h.run("place", json!({"symbol": "float2", "at": [800.0, y], "tag": format!("-S{}", 100 + n)})).unwrap();
+        draws(&mut h, s, json!({"closed_in": {"1": [0, 2]}})).unwrap();
+    }
+    let doc = h.doc();
+    let (bank, switch) = (copy_of(&doc, "-F100", 0), copy_of(&doc, "-S100", 0));
+    assert!(doc.representations_of(doc.representations()[&switch].subject).count() > 1, "a switch is drawn twice");
+    drop(doc);
+    let count = |h: &mut H, edit: &mut dyn FnMut(&mut H)| {
+        let before = h.doc().pictures_worked_out();
+        edit(h);
+        h.doc().pictures_worked_out() - before
+    };
+    [
+        count(&mut h, &mut |h| drop(h.run("wire", json!({"points": [[200, 20], [260, 20]]})).unwrap())),
+        count(&mut h, &mut |h| drop(draws(h, bank, json!({"count": 11})).unwrap())),
+        count(&mut h, &mut |h| drop(draws(h, switch, json!({"closed_in": {"2": [1]}})).unwrap())),
+    ]
+}
+
+#[test]
+fn an_edit_works_out_its_own_pictures_however_large_the_project() {
+    let (small, large) = (worked_out(4, 4916), worked_out(40, 4917));
+    println!("pictures worked out (a wire, a number, a contact's positions): {small:?} and {large:?}");
+    assert_eq!(small, large);
+    assert_eq!(small[..2], [0, 1]);
+    assert!(small[2] <= 2, "only the copies of that device: {small:?}");
+}
+
+/// One branch gives a bank another number, the other closes a switch's contact elsewhere: a merge has both.
+#[test]
+fn a_merge_joins_what_placed_symbols_draw() {
+    let d = TempDir::new("smart-draws-merge");
+    let (mut h, path) = saved(&d, 4919);
+    h.run("symbolnew", bank(3, json!({}))).unwrap();
+    let mut switch = selector(&[&[0], &[2]], json!({}));
+    (switch["key"], switch["name"]) = (json!("float2"), json!("Hand off auto"));
+    h.run("symbolnew", switch).unwrap();
+    let f = place(&mut h, "float1", "-F91", (300.0, 100.0));
+    let s = place(&mut h, "float2", "-S91", (500.0, 100.0));
+    raw(&mut h, "branch", json!({"name": "B", "switch": false})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "B"})).unwrap();
+    draws(&mut h, s, json!({"contacts": [2], "closed_in": {"2": [0, 2]}})).unwrap();
+    raw(&mut h, "switchbranch", json!({"branch": "main"})).unwrap();
+    draws(&mut h, f, json!({"count": 6})).unwrap();
+    raw(&mut h, "merge", json!({"from": "B"})).unwrap();
+    let doc = h.doc();
+    assert_eq!((places(&doc, f).len(), places(&doc, s).len()), (7, 2));
+    let Subject::Device(switch) = doc.representations()[&s].subject else { panic!() };
+    assert_eq!(doc.devices()[&switch].behaviour.as_ref().unwrap().main.closed_in, [(2, vec![0, 2])].into());
+    sound(&mut h);
+    h.close_all();
+    verify(&path);
+}
+
+/// Two copies of one device that show the same points: one draws fewer, and the other keeps its own.
+#[test]
+fn a_copy_that_draws_less_takes_no_point_from_another() {
+    let mut h = H::new(4920);
+    h.run("symbolnew", selector(&[&[0], &[2]], json!({}))).unwrap();
+    let a = place(&mut h, "float1", "-S91", (300.0, 100.0));
+    h.run("place", json!({"symbol": "float1", "at": [500, 100], "tag": "-S91"})).unwrap();
+    let doc = h.doc();
+    let b = doc.representations_of(doc.representations()[&a].subject).map(|(id, _)| id).find(|id| *id != a).unwrap();
+    let before = places(&doc, b);
+    draws(&mut h, a, json!({"contacts": [1]})).unwrap();
+    assert_eq!((places(&h.doc(), a).len(), places(&h.doc(), b)), (2, before.clone()));
+    sound(&mut h);
+    draws(&mut h, a, json!({"contacts": [1, 2]})).unwrap();
+    assert_eq!((places(&h.doc(), a).len(), places(&h.doc(), b)), (4, before));
+    sound(&mut h);
+}

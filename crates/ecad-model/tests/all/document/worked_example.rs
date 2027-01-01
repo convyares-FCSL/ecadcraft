@@ -56,6 +56,7 @@ fn worked_example_replays_and_undoes() {
         items: rect.clone(),
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     l.commit(
         Author::User,
@@ -122,6 +123,7 @@ fn worked_example_replays_and_undoes() {
             items: vec![edge],
             connection_points: us.iter().zip([15.0, 10.0, 5.0]).map(|(u, y)| (*u, Pt::new(90.0, y))).collect(),
             locked: false,
+            draws: Default::default(),
         },
     });
     l.commit(Author::User, "Far ends", ops).unwrap();
@@ -149,6 +151,7 @@ fn worked_example_replays_and_undoes() {
                     items: vec![i],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ];

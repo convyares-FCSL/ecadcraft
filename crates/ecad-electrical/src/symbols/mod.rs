@@ -27,6 +27,7 @@ pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+pub mod draws;
 pub mod graphics;
 pub mod groups;
 pub mod lock;

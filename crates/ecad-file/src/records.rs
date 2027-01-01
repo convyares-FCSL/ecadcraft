@@ -556,6 +556,9 @@ pub struct Representation {
     /// A symbol locked in place; left out when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// How many a symbol that draws itself draws here, and which of its contacts; left out when it is as it starts.
+    #[serde(default, skip_serializing_if = "m::objects::smart::Draws::is_empty")]
+    pub draws: m::objects::smart::Draws,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -1812,6 +1815,7 @@ impl From<&m::Representation> for Representation {
             texts: r.texts.clone(),
             description: r.description.clone(),
             locked: r.locked,
+            draws: r.draws.clone(),
         }
     }
 }
@@ -2311,6 +2315,7 @@ impl From<Representation> for m::Representation {
             texts: r.texts,
             description: r.description,
             locked: r.locked,
+            draws: r.draws.clone(),
         }
     }
 }

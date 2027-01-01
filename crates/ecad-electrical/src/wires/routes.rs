@@ -83,6 +83,7 @@ pub fn add_route(ids: &mut IdAllocator, page: PageId, style: Style, points: Vec<
                 items: vec![i],
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

@@ -78,6 +78,7 @@ fn panel(rows: u32, scale: Scale) -> (Document, PictureFiles) {
                     items: Vec::new(),
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 };
                 p.representations.insert(rep(n), footprint);
                 if n % 7 == 0 {

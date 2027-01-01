@@ -288,6 +288,7 @@ impl Drawer {
                 items: vec![item],
                 connection_points: shown,
                 locked: false,
+                draws: Default::default(),
             },
         });
         ops

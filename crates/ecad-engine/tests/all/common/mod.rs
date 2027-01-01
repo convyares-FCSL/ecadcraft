@@ -485,6 +485,7 @@ impl H {
                     items: Vec::new(),
                     connection_points: cps,
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             p.ledger.commit(Author::User, "points", ops).unwrap();
@@ -625,6 +626,7 @@ pub(crate) fn wired_lines(
             items: Vec::new(),
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     (ops, out)
@@ -679,6 +681,7 @@ pub(crate) fn loose_lines(
             items: Vec::new(),
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     (ops, out)

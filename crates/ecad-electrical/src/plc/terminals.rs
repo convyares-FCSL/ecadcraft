@@ -370,6 +370,7 @@ pub(crate) fn plan(
             items: vec![item],
             connection_points: BTreeMap::from([(id, local)]),
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok(id)

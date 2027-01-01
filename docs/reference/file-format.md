@@ -871,6 +871,10 @@ Each field is left out while empty.
   cores (a twist, a screen): a symbol of the cable whose definition has no connection points, so it never touches a net.
 - A representation's `locked` is `true` for a symbol locked in place, and left out otherwise. Moving, aligning and copying in rows
   leave such a symbol where it is; it is wired and edited as any other.
+- A representation's `draws` says what one placed symbol draws of a symbol that draws itself: `{"count": 5, "contacts": [1, 3]}`, the number of
+  repeats and the ready contacts drawn there, counted from 1. Each is left out while it is as the symbol starts, and `draws` with them. The positions a
+  contact is closed in are its device's: `behaviour` `{"main": {"closed_in": {"1": [0, 2]}}}`, by contact, counted from 1, the positions from 0,
+  for the contacts that differ from the symbol. The finished picture is worked out from these and is never in the file.
 - A revision cloud is the aid `{"cloud": n}`, `n` the row of the revision table it marks, counted from 1 (the next row while
   that revision is not in the table yet). Its representation has the role `cloud` and one closed outline.
 - A location box's `label` (left out for the default, inside the top-left corner and upright) is

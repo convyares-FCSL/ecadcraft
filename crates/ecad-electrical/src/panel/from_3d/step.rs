@@ -531,6 +531,7 @@ impl Draft<'_> {
             items: Vec::new(),
             connection_points: Default::default(),
             locked: false,
+            draws: Default::default(),
         };
         self.reps.push(Op::LinkRepresentation { id: rep_id, rep });
     }

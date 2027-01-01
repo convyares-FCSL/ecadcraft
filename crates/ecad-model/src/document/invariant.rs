@@ -1019,6 +1019,11 @@ impl Document {
                 let Some(inst) = instance else {
                     return bad(format!("symbol representation {id} must hold exactly one symbol instance"));
                 };
+                if let Some(d) = self.definitions.get(&inst.definition)
+                    && let Some(why) = r.draws.problem(d.smart.as_deref(), &d.behaviour.main)
+                {
+                    return bad(format!("symbol representation {id} {why}"));
+                }
                 match r.subject {
                     // Without connection points its terminals are matched to the definition by key,
                     // so the symbol shown must be the component's own definition. With them (one
@@ -1081,6 +1086,9 @@ impl Document {
             return bad(format!("representation {id} has the footprint role but is not a footprint"));
         }
         // A symbol's own text places: only on a symbol, and at finite points.
+        if r.form != Form::Symbol && !r.draws.is_empty() {
+            return bad(format!("representation {id} says how many are drawn but is not a symbol"));
+        }
         if !r.texts.is_empty() && r.form != Form::Symbol {
             return bad(format!("representation {id} places texts but is not a symbol"));
         }

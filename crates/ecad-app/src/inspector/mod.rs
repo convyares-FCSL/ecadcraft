@@ -32,6 +32,7 @@ pub mod background;
 pub(crate) mod check_card;
 pub(crate) mod details;
 pub(crate) mod device;
+mod draws;
 pub(crate) mod fields;
 pub mod images;
 pub mod page;

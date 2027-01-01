@@ -142,6 +142,7 @@ impl Client {
                             items: Vec::new(),
                             connection_points: cps,
                             locked: false,
+                            draws: Default::default(),
                         },
                     });
                     p.ledger.commit(Author::User, "points", ops).unwrap();

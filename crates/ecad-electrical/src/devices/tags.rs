@@ -236,11 +236,11 @@ pub fn rep_starter(doc: &Document, r: &Representation) -> Option<&'static Starte
     symbols::catalogue::of_definition(doc.definitions().get(&inst.definition)?)
 }
 
-/// The definition a representation's symbol shows.
+/// The definition a representation's symbol shows, with what is drawn of it there.
 pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a Definition, Placement)> {
     let item = doc.items().get(r.items.first()?)?;
     let ItemKind::Symbol(inst) = &item.kind else { return None };
-    Some((doc.definitions().get(&inst.definition)?, inst.placement))
+    Some((doc.drawn_symbol(*r.items.first()?)?, inst.placement))
 }
 
 /// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.

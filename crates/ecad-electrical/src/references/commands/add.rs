@@ -72,6 +72,7 @@ fn reference_ops(
                 items: vec![item],
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

@@ -243,6 +243,7 @@ fn panel_records_are_shown_raw_and_readable() {
                         items: Vec::new(),
                         connection_points: Default::default(),
                         locked: false,
+                        draws: Default::default(),
                     },
                 },
             ],

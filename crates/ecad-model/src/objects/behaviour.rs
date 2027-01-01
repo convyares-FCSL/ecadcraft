@@ -695,6 +695,9 @@ pub struct SaidFunction {
     pub kind: Option<FunctionKind>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub figures: Figures,
+    /// The ready contacts that are closed in other positions than the symbol says. Only a device says it, of what it is itself.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub closed_in: crate::objects::smart::ClosedIn,
 }
 
 /// The functions of a device: what it is itself, and what else is in it.
@@ -764,10 +767,14 @@ impl Functions<Function> {
 
     /// It with what `said` says over it: a kind and figures, function by function. One that only `said` has comes with no points.
     pub fn with(&self, said: &Said) -> Behaviour {
-        let over = |under: &Function, said: &SaidFunction| Function {
-            kind: said.kind.or(under.kind),
-            figures: said.figures.over(&under.figures),
-            ..under.clone()
+        let over = |under: &Function, said: &SaidFunction| {
+            let mut f = Function { kind: said.kind.or(under.kind), figures: said.figures.over(&under.figures), ..under.clone() };
+            for (number, positions) in &said.closed_in {
+                if let Some(way) = number.checked_sub(1).and_then(|n| crate::objects::smart::contact_way_mut(&mut f, n)) {
+                    way.closed_in.clone_from(positions);
+                }
+            }
+            f
         };
         let mut out = Behaviour { main: over(&self.main, &said.main), further: self.further.clone() };
         for (key, said) in &said.further {
@@ -794,7 +801,16 @@ impl Functions<Function> {
 impl Functions<SaidFunction> {
     /// Why it is not well formed, if it is not.
     pub fn problem(&self) -> Option<String> {
-        self.first_problem(|f| f.figures.problem())
+        let closed = |f: &SaidFunction| {
+            let most = f.figures.count_positions().unwrap_or(MOST_POSITIONS);
+            let is_contact = |n: &usize| (1..=crate::objects::smart::MOST).contains(n);
+            if !f.closed_in.keys().all(is_contact) {
+                return Some("it says where a contact is closed that no symbol has".to_string());
+            }
+            let wrong = f.closed_in.values().flatten().any(|p| *p >= most);
+            wrong.then(|| "a contact is closed in a position it does not have".to_string())
+        };
+        self.first_problem(|f| f.figures.problem().or_else(|| closed(f)))
     }
 
     /// Why it is not well formed on a device of type `t`: also a dial that is set outside the range `t` stores.
@@ -810,8 +826,11 @@ impl Functions<SaidFunction> {
 
     /// It over what `under` says.
     pub fn over(&self, under: &Said) -> Said {
-        let over =
-            |own: &SaidFunction, under: &SaidFunction| SaidFunction { kind: own.kind.or(under.kind), figures: own.figures.over(&under.figures) };
+        let over = |own: &SaidFunction, under: &SaidFunction| SaidFunction {
+            kind: own.kind.or(under.kind),
+            figures: own.figures.over(&under.figures),
+            closed_in: under.closed_in.iter().chain(&own.closed_in).map(|(n, p)| (*n, p.clone())).collect(),
+        };
         let mut out = Said { main: over(&self.main, &under.main), further: under.further.clone() };
         for (key, own) in &self.further {
             let below = under.further.get(key).cloned().unwrap_or_default();

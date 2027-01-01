@@ -120,6 +120,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         aids attachments bom_groups bom_places cables connection_points definitions device_links devices display enclosures folder_order folders \
         images items layers libraries loose_parts output_sets page_order pages panel_items placed_images project reports representations routes settings \
         standard styles underlays wires"),
+    ("Draws", "contacts count"),
     ("Drive", "axes kind"),
     ("ElectronicProtector", "channels contacts current_range poles rated_voltage settings"),
     ("Enclosure", "door heat ip_rating location part plate room size"),
@@ -261,7 +262,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("Repeat", "allowed count direction numbers spacing"),
     ("Report", "form join lists name place release roll_up"),
     ("ReportColumn", "field heading"),
-    ("Representation", "connection_points description form items locked page role subject texts"),
+    ("Representation", "connection_points description draws form items locked page role subject texts"),
     ("RevKind", "Letters.dash_first Letters.skip Numbers.start Numbers.width"),
     ("RevScheme", "stages"),
     ("RevStage", "kind prefix"),
@@ -276,7 +277,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         Drawn.counts Drawn.description Drawn.manufacturer Number.counts Number.description Number.manufacturer Number.manufacturer_part_no \
         Of.description Of.owner Wire.colour Wire.manufacturer Wire.manufacturer_part_no Wire.size"),
     ("SafeState", "Value"),
-    ("SaidFunction", "figures kind"),
+    ("SaidFunction", "closed_in figures kind"),
     ("SavedConnector", "accessories connector layout part"),
     ("Seat", "edge place row"),
     ("Sensor", "contacts ip_rating no_load_current output output_current range safety sensing signal supply"),

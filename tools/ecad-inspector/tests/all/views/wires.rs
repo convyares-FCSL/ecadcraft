@@ -392,6 +392,7 @@ fn cable_reference_points_are_shown_raw_and_readable() {
                     items: vec![item],
                     connection_points: [(point, Pt::new(60.0, 5.0))].into(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ],
@@ -476,6 +477,7 @@ fn a_cable_with_two_slashes_and_one_wire_per_core_is_shown_raw_and_readable() {
             items: vec![item],
             connection_points: Default::default(),
             locked: false,
+            draws: Default::default(),
         },
     };
     l.commit(

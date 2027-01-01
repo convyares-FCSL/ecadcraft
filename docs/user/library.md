@@ -128,7 +128,13 @@ Under **Smart options** in **Details**. Leave them out for a plain symbol.
 2. Set **Goes** (across or down), **Spacing**, **How many** there may be (`1-12`, or only `9, 15, 25`), and how its terminals are numbered.
 3. **What comes of it**, under the drawing, shows it with few, some and many. **Starts with** is how many it is saved with.
 
-**Not built yet:** changing the number once the symbol is saved. Until then save one symbol for each number.
+**On a page** each placed symbol can draw another number. Select it and open **Drawn here** in Properties:
+
+- **How many** draws more or fewer of what repeats.
+- **Contacts drawn** chooses the contacts that stand here. Another copy of the same device can draw the others.
+- **Contact 1 closed in** sets the positions a contact is closed in, for this device wherever it is drawn.
+
+A connection point with a wire on it never goes: ECADCraft refuses the change and names the wire.
 
 ### How it works
 

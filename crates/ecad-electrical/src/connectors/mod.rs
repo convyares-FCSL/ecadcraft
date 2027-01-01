@@ -539,6 +539,7 @@ pub fn symbol_ops(
             items: vec![item],
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok((rep, item, shown))

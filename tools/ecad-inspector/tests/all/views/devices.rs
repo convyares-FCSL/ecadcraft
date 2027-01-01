@@ -418,6 +418,7 @@ fn a_symbol_s_part_and_a_representation_s_role_are_shown_raw_and_readable() {
         items: Vec::new(),
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     shown(
         "072b-roles",

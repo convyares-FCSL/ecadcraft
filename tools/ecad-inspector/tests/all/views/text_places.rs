@@ -44,6 +44,7 @@ fn a_symbols_text_places_are_shown_raw_and_readable() {
         texts,
         description: None,
         locked: false,
+        draws: Default::default(),
     };
     l.commit(
         Author::User,

@@ -11,7 +11,7 @@
 //! - Lengths are millimetres on paper, y up.
 #![deny(clippy::wildcard_enum_match_arm)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -244,8 +244,69 @@ pub struct Smart {
     pub contacts: Option<Contacts>,
 }
 
+/// What one placed symbol draws, where that is not what its symbol starts with.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Draws {
+    /// How many of what repeats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+    /// The ready contacts that are drawn here by their numbers, counted from 1. Left out: all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<BTreeSet<usize>>,
+}
+
+impl Draws {
+    /// Whether it draws what its symbol starts with.
+    pub fn is_empty(&self) -> bool {
+        *self == Draws::default()
+    }
+
+    /// It as far as `smart` with the contacts of `f` has it: the nearest number that is allowed, and no contact that is not there.
+    pub fn on(&self, smart: &Smart, f: &Function) -> Draws {
+        let count = smart.repeat.as_ref().and_then(|r| Some(r.allowed.nearest(self.count?)).filter(|n| *n != r.count));
+        let ready = if smart.contacts.is_some() { stands(f, false).len() } else { 0 };
+        let contacts = self.contacts.as_ref().map(|c| c.iter().copied().filter(|n| (1..=ready).contains(n)).collect::<BTreeSet<_>>());
+        Draws { count, contacts: contacts.filter(|c| !c.is_empty() && c.len() != ready) }
+    }
+
+    /// Why a symbol made of `smart` with the contacts of `f` can't be drawn so, if it can't.
+    pub fn problem(&self, smart: Option<&Smart>, f: &Function) -> Option<String> {
+        if self.is_empty() {
+            return None;
+        }
+        let Some(smart) = smart else { return Some("says how many are drawn, and its symbol draws the same always".into()) };
+        if let Some(n) = self.count {
+            match &smart.repeat {
+                None => return Some(format!("draws {n}, and nothing in its symbol repeats")),
+                Some(r) if !r.allowed.all().contains(&n) => return Some(format!("draws {n}, and its symbol may have {}", r.allowed.text())),
+                Some(_) => {}
+            }
+        }
+        let ready = if smart.contacts.is_some() { stands(f, false).len() } else { 0 };
+        let contacts = self.contacts.as_ref()?;
+        if contacts.is_empty() {
+            return Some("draws none of its contacts".into());
+        }
+        contacts.iter().find(|n| !(1..=ready).contains(*n)).map(|n| format!("draws contact {n}, and its symbol has {ready}"))
+    }
+}
+
+/// All that a picture is worked out of beside its symbol.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Asked {
+    pub count: Option<usize>,
+    pub stands: Vec<ContactStand>,
+    /// The names of the positions, where they are drawn.
+    pub scale: Vec<String>,
+}
+
+/// The ready contacts of a device that are closed in other positions than its symbol says, by their numbers, counted from 1: the positions, counted
+/// from 0.
+pub type ClosedIn = BTreeMap<usize, Vec<u32>>;
+
 /// A ready contact as it is drawn.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ContactStand {
     /// Its number, counted from 0. Its terminals are called after it.
     pub number: usize,
@@ -283,6 +344,12 @@ pub fn contact_labels(i: usize, closed_at_rest: bool) -> [String; 2] {
 pub fn contact_way(f: &Function, number: usize) -> Option<&FunctionWay> {
     let keys = [contact_key(number, false), contact_key(number, true)];
     f.ways.iter().find(|w| w.points == keys)
+}
+
+/// [`contact_way`], to change it.
+pub(crate) fn contact_way_mut(f: &mut Function, number: usize) -> Option<&mut FunctionWay> {
+    let keys = [contact_key(number, false), contact_key(number, true)];
+    f.ways.iter_mut().find(|w| w.points == keys)
 }
 
 /// The ready contacts of `f` at rest, the first to the last. `has_scale`: with the names of the positions they are closed in.
@@ -379,6 +446,17 @@ impl Smart {
         let has_scale = self.has_scale(f);
         let scale: Vec<String> = if has_scale { f.figures.position_names.iter().map(ToString::to_string).collect() } else { Vec::new() };
         self.picture(None, &stands(f, has_scale), &scale)
+    }
+
+    /// What is asked of it where it is placed with `draws` on a device that does `f`.
+    pub fn asked(&self, f: &Function, draws: &Draws) -> Asked {
+        let has_scale = self.has_scale(f);
+        let is_drawn = |s: &ContactStand| draws.contacts.as_ref().is_none_or(|c| c.contains(&(s.number + 1)));
+        Asked {
+            count: draws.count,
+            stands: if self.contacts.is_some() { stands(f, has_scale).into_iter().filter(is_drawn).collect() } else { Vec::new() },
+            scale: if has_scale { f.figures.position_names.iter().map(ToString::to_string).collect() } else { Vec::new() },
+        }
     }
 
     fn repeated(&self, count: Option<usize>) -> Picture {

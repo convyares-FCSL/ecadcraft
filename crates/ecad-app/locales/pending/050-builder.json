@@ -44,7 +44,7 @@
     "library.smart.numbers_behind": "L1, L2, L3",
     "library.smart.numbers_alike": "all as drawn",
     "library.smart.take_repeat": "Take Repeat off",
-    "library.smart.saved_with": "Not built yet: changing the number once the symbol is saved. It is saved with {n}.",
+    "library.smart.saved_with": "It starts with {n}. Each placed symbol can have another number: Properties, Drawn here.",
     "library.smart.what_comes": "What comes of it",
     "library.works.it_is": "It is",
     "library.works.is_switch": "A switch or button",
@@ -98,7 +98,12 @@
     "simulation.field.position_names": "Names of the positions",
     "simulation.field.rest": "Rests in",
     "simulation.kind.names_read": "One short name for each position, with / between: 1 / 0 / 2",
-    "simulation.kind.rest_reads": "A position it stays in."
+    "simulation.kind.rest_reads": "A position it stays in.",
+    "inspector.draws.title": "Drawn here",
+    "inspector.draws.contacts": "Contacts drawn",
+    "inspector.draws.one_stays": "One contact stays.",
+    "inspector.draws.contact_closed_in": "Contact {n} closed in",
+    "cmd.symboldraws": "Change What a Symbol Draws"
   },
   "fr": {
     "library.sides.works": "Fonctionnement",
@@ -145,7 +150,7 @@
     "library.smart.numbers_behind": "L1, L2, L3",
     "library.smart.numbers_alike": "tous comme dessiné",
     "library.smart.take_repeat": "Retirer la répétition",
-    "library.smart.saved_with": "Pas encore construit : changer le nombre une fois le symbole enregistré. Il est enregistré avec {n}.",
+    "library.smart.saved_with": "Il commence avec {n}. Chaque symbole placé peut en avoir un autre nombre : Propriétés, Dessiné ici.",
     "library.smart.what_comes": "Ce que cela donne",
     "library.works.it_is": "C'est",
     "library.works.is_switch": "Un interrupteur ou bouton",
@@ -199,7 +204,12 @@
     "simulation.field.position_names": "Noms des positions",
     "simulation.field.rest": "Repos en",
     "simulation.kind.names_read": "Un nom court par position, séparés par / : 1 / 0 / 2",
-    "simulation.kind.rest_reads": "Une position où il reste."
+    "simulation.kind.rest_reads": "Une position où il reste.",
+    "inspector.draws.title": "Dessiné ici",
+    "inspector.draws.contacts": "Contacts dessinés",
+    "inspector.draws.one_stays": "Un contact reste.",
+    "inspector.draws.contact_closed_in": "Contact {n} fermé en",
+    "cmd.symboldraws": "Modifier ce que dessine un symbole"
   },
   "de": {
     "library.sides.works": "Funktion",
@@ -246,7 +256,7 @@
     "library.smart.numbers_behind": "L1, L2, L3",
     "library.smart.numbers_alike": "alle wie gezeichnet",
     "library.smart.take_repeat": "Wiederholung entfernen",
-    "library.smart.saved_with": "Noch nicht gebaut: die Anzahl nach dem Speichern ändern. Das Symbol wird mit {n} gespeichert.",
+    "library.smart.saved_with": "Es beginnt mit {n}. Jedes gesetzte Symbol kann eine andere Anzahl haben: Eigenschaften, Hier gezeichnet.",
     "library.smart.what_comes": "Was daraus wird",
     "library.works.it_is": "Es ist",
     "library.works.is_switch": "Ein Schalter oder Taster",
@@ -300,6 +310,11 @@
     "simulation.field.position_names": "Namen der Stellungen",
     "simulation.field.rest": "Ruht in",
     "simulation.kind.names_read": "Ein kurzer Name je Stellung, mit / dazwischen: 1 / 0 / 2",
-    "simulation.kind.rest_reads": "Eine Stellung, in der er bleibt."
+    "simulation.kind.rest_reads": "Eine Stellung, in der er bleibt.",
+    "inspector.draws.title": "Hier gezeichnet",
+    "inspector.draws.contacts": "Gezeichnete Kontakte",
+    "inspector.draws.one_stays": "Ein Kontakt bleibt.",
+    "inspector.draws.contact_closed_in": "Kontakt {n} geschlossen in",
+    "cmd.symboldraws": "Ändern, was ein Symbol zeichnet"
   }
 }

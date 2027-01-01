@@ -830,6 +830,7 @@ fn frame_rep(aid: AidId, page: PageId, role: ecad_model::Role, item: ItemId) -> 
         items: vec![item],
         connection_points: BTreeMap::new(),
         locked: false,
+        draws: Default::default(),
     }
 }
 

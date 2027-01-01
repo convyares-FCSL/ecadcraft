@@ -98,7 +98,7 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
     let kept = |i| doc.representation_of_item(i).is_none_or(|(_, r)| matches!(r.subject, Subject::Device(_) | Subject::Route(_)));
     for (id, item) in doc.items_on(of).filter(|(id, _)| kept(*id)) {
         let h = next(&drawn);
-        drawn.push(entity_for(doc, item, h).ok_or(ProjectError::refused("an item of the page cannot be drawn"))?);
+        drawn.push(entity_for(doc, Some(id), item, h).ok_or(ProjectError::refused("an item of the page cannot be drawn"))?);
         map.insert_item(id, h);
     }
     for (rep, r) in doc.representations_on(of).filter(|(_, r)| r.form == ecad_model::Form::Drawn && matches!(r.subject, Subject::Device(_))) {

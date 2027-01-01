@@ -100,6 +100,7 @@ pub fn draw_slash(
                 items: vec![item],
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

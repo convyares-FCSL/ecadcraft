@@ -142,6 +142,8 @@ pub(crate) struct Index {
     pub(crate) route_tees: Multi<RouteId, RouteId>,
     /// Net → its wires.
     pub(crate) net_wires: Multi<NetId, WireId>,
+    /// The pictures of placed symbols that draw themselves ([`crate::document::pictures`]).
+    pub(crate) pictures: crate::document::pictures::Pictures,
 }
 
 impl Index {
@@ -177,6 +179,7 @@ impl Index {
         ix.page_reps = b.page_reps;
         ix.item_reps = b.item_reps;
         ix.connection_point_reps = b.connection_point_reps;
+        ix.pictures = crate::document::pictures::Pictures::build(doc, &ix);
         ix
     }
 
@@ -191,6 +194,7 @@ impl Index {
             ix.representation(*id, r, Delta::Add);
         }
         ix.add_rest(doc);
+        ix.pictures = crate::document::pictures::Pictures::build(doc, &ix);
         ix
     }
 

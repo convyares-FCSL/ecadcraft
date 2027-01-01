@@ -484,6 +484,7 @@ mod tests {
                     items: Vec::new(),
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         });

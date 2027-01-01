@@ -28,7 +28,20 @@ pub(crate) fn block_name(def: DefinitionId) -> String {
 
 /// Definition for a block name, if it is one of ours.
 pub(crate) fn definition_of_block(name: &str) -> Option<DefinitionId> {
-    name.strip_prefix(ECAD_PREFIX).and_then(DefinitionId::parse)
+    let of = name.strip_prefix(ECAD_PREFIX)?;
+    DefinitionId::parse(of.split_once('_').map_or(of, |(of, _)| of))
+}
+
+/// The block of item `id`, which places `def`: one of its own where it draws something else than its symbol starts with.
+pub(crate) fn block_of(doc: &Document, id: ecad_model::ItemId, def: DefinitionId) -> String {
+    doc.picture_of(id).map_or_else(|| block_name(def), |d| format!("{}_{:016x}", block_name(d.of), d.code))
+}
+
+/// The symbol a block of ours shows, as it is drawn there.
+pub(crate) fn symbol_of_block<'a>(doc: &'a Document, name: &str) -> Option<&'a ecad_model::Definition> {
+    let of = definition_of_block(name)?;
+    let Some((_, code)) = name.strip_prefix(ECAD_PREFIX)?.split_once('_') else { return doc.definitions().get(&of) };
+    doc.kept_pictures().find(|d| d.of == of && format!("{:016x}", d.code) == code).map(|d| &d.definition)
 }
 
 fn v3(p: Pt) -> Vec3 {
@@ -161,12 +174,17 @@ fn kind_for_symbol(s: &SymbolInstance) -> EntityKind {
 }
 
 /// The entity for an item, with the given handle.
-pub(crate) fn entity_for(doc: &Document, item: &Item, handle: Handle) -> Option<Entity> {
+///
+/// `id`: the item's, where it is in the document: a symbol that draws itself is drawn as it is there.
+pub(crate) fn entity_for(doc: &Document, id: Option<ecad_model::ItemId>, item: &Item, handle: Handle) -> Option<Entity> {
     let layer = doc.layers().get(&item.style.layer)?;
     let mut kind = match &item.kind {
         ItemKind::Primitive(p) => kind_for_primitive(p),
         ItemKind::Symbol(s) => kind_for_symbol(s),
     };
+    if let (EntityKind::Insert(i), Some(id), ItemKind::Symbol(s)) = (&mut kind, id, &item.kind) {
+        i.block = block_of(doc, id, s.definition);
+    }
     kind.set_fill(item.fill.map(|f| fill_to(f, item.order > 0)));
     // A free text on a page is drawn in the `Free` text style's font and weight (its
     // height and colour are the user's own).
@@ -299,7 +317,11 @@ pub fn item_from(doc: &Document, page: PageId, e: &Entity, order: i32) -> Result
         EntityKind::LwPolyline(p) => p.fill = fill.map(|f| fill_to(f, order > 0)),
         _ => {}
     }
-    match entity_for(doc, &item, e.handle) {
+    // Which of its pictures a symbol shows is said where it is placed, not by its item.
+    if let (EntityKind::Insert(i), ItemKind::Symbol(s)) = (&mut as_kept.kind, &item.kind) {
+        i.block = block_name(s.definition);
+    }
+    match entity_for(doc, None, &item, e.handle) {
         Some(back) if back == as_kept => Ok(item),
         _ => Err(ProjectError::refused(format!("this {} has properties ECAD pages do not record yet", kind_name(&e.kind)))),
     }

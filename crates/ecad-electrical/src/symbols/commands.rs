@@ -14,6 +14,7 @@
 
 use ecad_model::PointKey;
 use ecad_model::geometry::units::Radians;
+use ecad_model::objects::smart::Draws;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
@@ -558,8 +559,23 @@ fn wire_words(doc: &Document, t: ConnectionPointId) -> String {
     }
 }
 
+/// What `r` is to draw of `symbol`: `draws`, or what it draws now as far as `symbol` has it.
+fn draws_of(r: &Representation, symbol: &Definition, draws: Option<&Draws>) -> Draws {
+    symbol.smart.as_deref().map(|s| draws.unwrap_or(&r.draws).on(s, &symbol.behaviour.main)).unwrap_or_default()
+}
+
+/// `symbol` as `r` draws it, or is to draw it.
+fn drawn_at<'a>(doc: &Document, r: &Representation, symbol: &'a Definition, draws: Option<&Draws>) -> std::borrow::Cow<'a, Definition> {
+    ecad_model::document::pictures::drawn_so(symbol, &draws_of(r, symbol, draws), doc.said_of(r))
+}
+
 /// The row of one copy (`item` in `rid`) moving from `old` to `new`.
-fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId, old: &Definition, new: &Definition) -> Option<Row> {
+///
+/// `draws`: what it is to draw from now on; left out, what it draws now, as far as `new` has it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn row(
+    doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId, old: &Definition, new: &Definition, draws: Option<&Draws>,
+) -> Option<Row> {
     let r = doc.representations().get(&rid)?;
     let c = match r.subject {
         Subject::Device(c) => c,
@@ -570,6 +586,7 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
         ItemKind::Symbol(s) => s.placement,
         ItemKind::Primitive(_) => return None,
     };
+    let (old, new) = (&*drawn_at(doc, r, old, None), &*drawn_at(doc, r, new, draws));
     let mut changes = Vec::new();
     let mut clash = None;
     let new_keys: BTreeMap<&PointKey, &ConnectionPointDef> = new.connection_points.iter().map(|t| (&t.key, t)).collect();
@@ -587,6 +604,10 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
             None => match t {
                 Some(t) if doc.has_ends(t) => {
                     clash.get_or_insert_with(|| format!("Point {k} is removed; {} is attached to it.", wire_words(doc, t)));
+                }
+                // A line that goes nowhere yet is no wire, and lands on it all the same.
+                Some(t) if doc.routes_at(t).next().is_some() => {
+                    clash.get_or_insert_with(|| format!("Point {k} is removed; a line is attached to it."));
                 }
                 _ => changes.push(format!("Point {k} removed")),
             },
@@ -653,6 +674,10 @@ fn row(doc: &Document, item: ItemId, rid: RepresentationId, old_id: DefinitionId
     }
     for k in new_keys.keys().filter(|k| !old_keys.contains_key(*k)) {
         changes.push(format!("Point {k} added"));
+        // Another copy of the device has it already: it is the same point.
+        if r.connection_points.is_empty() && doc.connection_points_of(c).any(|(_, x)| x.key.as_ref() == Some(*k)) {
+            continue;
+        }
         if let Some(l) = new_keys.get(k).and_then(|t| t.label.as_ref().map(ToString::to_string)) {
             *labels_after.entry(l).or_default() += 1;
         }
@@ -712,7 +737,7 @@ pub fn impact(doc: &Document, defs: &[DefinitionId], new: &Definition) -> Vec<Ro
         .filter_map(|(item, rid, _)| {
             let ItemKind::Symbol(s) = &doc.items().get(&item)?.kind else { return None };
             let old = doc.definitions().get(&s.definition)?;
-            row(doc, item, rid, s.definition, old, new)
+            row(doc, item, rid, s.definition, old, new, None)
         })
         .collect()
 }
@@ -720,12 +745,20 @@ pub fn impact(doc: &Document, defs: &[DefinitionId], new: &Definition) -> Vec<Ro
 /// The ops moving the copies of `rows` to definition `new_id` (`new`). The
 /// component's own definition follows when it was the copy's old version.
 pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition) -> Result<Vec<Op>, CmdError> {
+    moved_to(doc, ids, rows, new_id, new, None)
+}
+
+/// [`update_ops`], of copies that are to draw `draws` from now on.
+pub(super) fn moved_to(
+    doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition, draws: Option<&Draws>,
+) -> Result<Vec<Op>, CmdError> {
     const GONE: &str = "A copy is gone.";
     let mut ops = Vec::new();
     let mut set_def: BTreeSet<DeviceId> = BTreeSet::new();
     let mut moved_routes = crate::wires::routes::RouteEdits::new(doc);
     // A device drawn twice shows the same point in both copies; it is changed once.
     let mut rewritten: BTreeSet<ConnectionPointId> = BTreeSet::new();
+    let mut added: BTreeSet<(DeviceId, PointKey)> = BTreeSet::new();
     for row in rows {
         if let Some(clash) = &row.clash {
             return Err(CmdError::refused(format!(
@@ -738,6 +771,8 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         let ItemKind::Symbol(inst) = &item.kind else { continue };
         let old = doc.definitions().get(&inst.definition).ok_or(CmdError::refused("A copy's symbol is gone."))?;
         let r = doc.representations().get(&row.rep).ok_or(CmdError::refused(GONE))?;
+        let draws = draws_of(r, new, draws);
+        let (old, new) = (&*drawn_at(doc, r, old, None), &*drawn_at(doc, r, new, Some(&draws)));
         let Some(c) = row.component else {
             if let Subject::Aid(a) = r.subject {
                 ops.extend(crate::continuations::redrawn(doc, a, row.rep, row.item, new_id, new));
@@ -747,7 +782,14 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         let comp = doc.devices().get(&c).ok_or(CmdError::refused("A copy's device is gone."))?;
         let mut after = item.clone();
         after.kind = ItemKind::Symbol(SymbolInstance { definition: new_id, placement: inst.placement });
-        ops.push(Op::ModifyItem { id: row.item, before: item.clone(), after });
+        if after != *item {
+            ops.push(Op::ModifyItem { id: row.item, before: item.clone(), after });
+        }
+        // Another copy of the device that is not changed here shows some of its points too: those stay.
+        let is_shown_elsewhere = |t: ConnectionPointId| {
+            let others = doc.representations_of(Subject::Device(c)).filter(|(id, _)| !rows.iter().any(|r| r.rep == *id));
+            others.into_iter().any(|(_, r)| doc.points_of_symbol(r).iter().any(|(x, _)| *x == t))
+        };
         if comp.definition == Some(inst.definition) && set_def.insert(c) {
             ops.push(Op::SetDeviceDefinition { id: c, before: comp.definition, after: Some(new_id) });
             ops.extend(crate::devices::retype(c, comp, new_id, &new.device_type));
@@ -760,7 +802,9 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
             match new_keys.get(&td.key) {
                 None => {
                     // Rows with a wired removal clash, so this one is unwired.
-                    ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+                    if !is_shown_elsewhere(t) && rewritten.insert(t) {
+                        ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
+                    }
                     cps.remove(&t);
                 }
                 Some(nd) => {
@@ -793,6 +837,12 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
             }
         }
         for nd in new.connection_points.iter().filter(|nd| !old.connection_points.iter().any(|td| td.key == nd.key)) {
+            // A copy that lists no points of its own shows the device's by their keys: one that another copy has is there.
+            let has_it = |(_, x): (ConnectionPointId, &ConnectionPoint)| x.key.as_ref() == Some(&nd.key);
+            if r.connection_points.is_empty() && (added.contains(&(c, nd.key.clone())) || doc.connection_points_of(c).any(has_it)) {
+                continue;
+            }
+            added.insert((c, nd.key.clone()));
             let t: ConnectionPointId = ids.fresh();
             // A clamp or a connector side keeps its key, and is on the position its copy's others are on.
             let beside = nd.key.as_def().is_none().then(|| {
@@ -833,11 +883,11 @@ pub(crate) fn update_ops(doc: &Document, ids: &mut IdAllocator, rows: &[&Row], n
         }
         // The copy's part follows its new definition.
         let role = ecad_model::Role::Part(new.part_role);
-        if cps != r.connection_points || role != r.role {
+        if cps != r.connection_points || role != r.role || draws != r.draws {
             ops.push(Op::ModifyRepresentation {
                 id: row.rep,
                 before: r.clone(),
-                after: Representation { connection_points: cps, role, ..r.clone() },
+                after: Representation { connection_points: cps, role, draws, ..r.clone() },
             });
         }
     }
@@ -1459,6 +1509,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             items: vec![item],
             connection_points: BTreeMap::new(),
             locked: false,
+            draws: Default::default(),
         },
     });
     ops.push(Op::SetDeviceDefinition { id: c, before: comp.definition, after: Some(id) });
@@ -1568,6 +1619,7 @@ pub fn plan_place(
                     items: vec![item],
                     connection_points: cps.clone(),
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             // Free line ends lying on its new points land on them.
@@ -1648,6 +1700,7 @@ pub fn plan_place(
                     items: vec![item],
                     connection_points: BTreeMap::new(),
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             // Free line ends lying on its new points land on them.
