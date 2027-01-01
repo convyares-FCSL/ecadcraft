@@ -107,7 +107,7 @@ impl Wiring {
     /// One channel's points, in its cell's order, as the libraries of `doc` have them.
     pub fn points(self, doc: &Document) -> &[ChannelRole] {
         let own = doc.said_list(LayerList::ChannelPoints, ecad_library::file::copied_channel_points);
-        self.among(own.map_or_else(|| ecad_iso::channel_points(), |own| own.as_slice()))
+        self.among(if let Some(own) = own { own } else { ecad_iso::channel_points() })
     }
 
     fn among(self, all: &[ChannelPoints]) -> &[ChannelRole] {

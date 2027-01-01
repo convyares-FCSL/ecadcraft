@@ -177,6 +177,7 @@ pub struct Listing {
 impl Listing {
     /// Read the listing from `doc` (`None`: no project, built-ins only) and the drafts.
     pub fn read(doc: Option<&Document>, drafts: &[crate::library::Draft]) -> Self {
+        let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
         let mut entries = Vec::new();
         if let Some(doc) = doc {
             for v in symbols::project::project_symbols(doc) {
@@ -234,12 +235,10 @@ impl Listing {
                 placed,
                 versions: None,
                 from: None,
-                prefix: Some(
-                    ecad_electrical::defaults::symbols::library_prefix(doc.unwrap_or_else(|| ecad_engine::project::no_project()), s).to_string(),
-                ),
+                prefix: Some(ecad_electrical::defaults::symbols::library_prefix(by, s).to_string()),
             });
         }
-        Listing { entries, letters: symbols::project::Letters::of(doc.unwrap_or_else(|| ecad_engine::project::no_project())) }
+        Listing { entries, letters: symbols::project::Letters::of(by) }
     }
 
     pub fn project_count(&self) -> usize {

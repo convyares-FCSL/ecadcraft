@@ -404,7 +404,8 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
 /// (`X`), as the libraries of `doc` have it; `None` when the scheme (and the ones it hands on to) does not cover `n`.
 pub fn scheme_colours(doc: &Document, scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
     let own = doc.said_list(LayerList::CoreSchemes, ecad_library::file::copied_schemes);
-    scheme_colours_in(own.map_or_else(|| ecad_iso::core_schemes(), |own| own.as_slice()), scheme, n, earth, 0)
+    let all: &[Scheme] = if let Some(own) = own { own } else { ecad_iso::core_schemes() };
+    scheme_colours_in(all, scheme, n, earth, 0)
 }
 
 fn scheme_colours_in(all: &[Scheme], scheme: CoreScheme, n: usize, earth: bool, depth: usize) -> Option<Vec<Colours>> {

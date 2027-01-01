@@ -138,7 +138,7 @@ fn g15(rel: &str, line: &str) -> bool {
 
 /// What asks the program's libraries for a value, past the copy a project has of them.
 const OF_THE_PROGRAM: &[&str] =
-    &[".builtin()", "builtins()", "potential_names::table()", "ecad_iso::", "ColourTable::default()", "Margins::default()", "no_project()"];
+    &[".builtin()", "builtins()", "potential_names::table()", "ecad_iso::", "ColourTable::default()", "Margins::default()", "project::no_project"];
 
 /// The files that may ask it, with what they ask: the readers themselves, which fall back to it, what has no project at hand, and what a
 /// project has no copy of (the symbols themselves, and lists that only offer something to pick).
@@ -165,11 +165,10 @@ const BY_THE_PROGRAM: &[(&str, &str)] = &[
     ("crates/ecad-electrical/src/terminal_strips/pages.rs", "Margins::default()"),
     ("crates/ecad-electrical/src/symbols/mod.rs", ".builtin()"),
     ("crates/ecad-engine/src/wires/multi.rs", "ColourTable::default()"),
-    ("crates/ecad-engine/src/project/mod.rs", "no_project()"),
-    ("crates/ecad-app/src/shell/app.rs", "no_project()"),
-    ("crates/ecad-app/src/shell/symbol_library.rs", "no_project()"),
-    ("crates/ecad-app/src/library/", "no_project()"),
-    ("crates/ecad-app/src/title_blocks/mod.rs", "no_project()"),
+    ("crates/ecad-app/src/shell/app.rs", "project::no_project"),
+    ("crates/ecad-app/src/shell/symbol_library.rs", "project::no_project"),
+    ("crates/ecad-app/src/library/", "project::no_project"),
+    ("crates/ecad-app/src/title_blocks/mod.rs", "project::no_project"),
     // The symbols of the program, and what is only offered.
     ("crates/ecad-electrical/src/symbols/", "ecad_iso::"),
     ("crates/ecad-electrical/src/defaults/symbols.rs", "ecad_iso::"),
