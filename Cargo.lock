@@ -2259,6 +2259,7 @@ name = "ecad-drawing-style"
 version = "0.4.1"
 dependencies = [
  "ecad-electrical",
+ "ecad-library",
  "ecad-model",
  "schemars",
  "serde",

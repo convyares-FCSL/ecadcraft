@@ -232,13 +232,13 @@ Build runs the [checker](#10-the-checker) first.
 - redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend answers those
   calls with yes, as its `MemoryBackend` does.
 - A database that was not closed cleanly is refused, not repaired, so Build closes the file and opens it once as the program will.
-- Build compacts the file: ISO takes 192 kB, a little less than its text.
+- Build compacts the file: ISO takes 205 kB, as much as its text, and the base 86 kB, as redb gives each table a page of its own at least.
 
 **What is read, and when**
 
 | When | What |
 | --- | --- |
-| The program starts | Nothing, unless its first picture shows a symbol |
+| The program starts | The default values of both, and nothing of a symbol unless the first picture shows one |
 | A list, a search or a tag letter is first wanted | The file is opened and `list` is read once, for all three. It is kept |
 | A symbol is first wanted | Its two rows. Its definition is hashed and kept |
 
@@ -263,7 +263,10 @@ kept the computer busy:
 | Another symbol placed for the first time | 1.2 to 1.7 ms, 5.0 ms | 1.0 to 1.5 ms, 8.2 ms |
 | The same symbol placed again | 0.8 ms, 2.4 ms | 0.7 ms, 5.5 ms |
 
-- A start with no project reads nothing of the library, so what differs there is the computer. One with a project lists the symbols and reads the
+- These are of the symbols alone, before the values and the terminal types came from the files. With those, 30 readings by turns with the program before them,
+  the computer busy: a new project 5.6 ms (worst 7.7) where it took 3.6 (4.6), the first list of the symbols 1.6 ms (4.3) where it took 2.7 (6.7), and the
+  first symbol placed, with the list, 17.3 ms (21.2) where it took 18.0 (21.4). A page opens as it did, in 3.1 ms.
+- A start with no project reads no symbol, so what differs there is the computer. One with a project lists the symbols and reads the
   drawings of some: about 20 while the demo opens. Now and then a project took seconds to open, with either program; why is not known.
 - A list that is read again and again takes 1.4 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
 

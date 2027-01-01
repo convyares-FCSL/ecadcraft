@@ -20,3 +20,5 @@ schemars = { workspace = true }
 [dev-dependencies]
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
+# The libraries of the program are checked with what each value may be.
+ecad-library = { workspace = true }

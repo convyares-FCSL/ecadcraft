@@ -7,8 +7,8 @@
 //!   clamp c); a built-in level has two. A terminal drawn with a point on each side of its circle is level 1, its N
 //!   and W points clamp 1, its S and E points clamp 2; a key that does not start with `.` is level 1, clamp 1
 //!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
-//! - Types, codes, level counts and bridges are what a part *is*, never defaults. They are rows of the ISO library ([`TYPES`]). A project names a type by its library entry, the identity of its whole-terminal starter
-//!   ([`type_ref`]).
+//! - Types, codes, level counts and bridges are what a part *is*, never defaults. They are rows of the ISO library ([`TYPES`]).
+//!   A project names a type by its library entry, the identity of its whole-terminal starter ([`type_ref`]).
 //!
 //! Nothing here changes a project.
 

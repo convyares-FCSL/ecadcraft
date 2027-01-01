@@ -344,8 +344,8 @@ fn every_built_in_lives_in_exactly_one_place() {
             // One that no library is asked for is said by a thing.
             let want = usize::from(asked.iter().any(|k| k == e.key));
             assert_eq!(files.iter().filter(|f| f.has(e.key)).count(), want, "{}", e.key);
-            let said_by_a_thing = (e.key.starts_with("symbol.") && e.key.ends_with(".prefix"))
-                || (e.key.starts_with("terminal_block.") && (e.key.ends_with(".levels") || e.key.ends_with(".description")));
+            let of_a_type = e.key.starts_with("terminal_block.") && (e.key.ends_with(".levels") || e.key.ends_with(".description"));
+            let said_by_a_thing = of_a_type || (e.key.ends_with(".prefix") && e.key != "plc.node.prefix");
             assert_eq!(want == 0, said_by_a_thing, "{}", e.key);
         }
     }
@@ -365,7 +365,7 @@ fn every_built_in_lives_in_exactly_one_place() {
             mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
             other => panic!("{other} is not compared here"),
         };
-        let e = ecad_drawing_style::REGISTRY.find(key).unwrap_or_else(|| panic!("{key} has no entry"));
+        let e = ecad_drawing_style::REGISTRY.sets().flat_map(|s| s.valued()).find(|e| e.key == *key).unwrap_or_else(|| panic!("{key} has no entry"));
         assert_eq!(resolve(&doc, e, Scope::project()).text(), of_model, "{key}");
     }
     // And they are today's values: nothing moves.

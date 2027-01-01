@@ -1,0 +1,79 @@
+//! The libraries of the program checked with what each default value may be.
+
+use std::io;
+use std::path::Path;
+
+use ecad_drawing_style::REGISTRY;
+use ecad_library::disk::Disk;
+use ecad_library::source::{Entry, Folder, read};
+use ecad_library::{With, check};
+
+/// A source folder with one text in one of its files written otherwise.
+struct Changed {
+    folder: Disk,
+    file: &'static str,
+    from: &'static str,
+    to: &'static str,
+}
+
+impl Folder for Changed {
+    fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {
+        self.folder.list(folder)
+    }
+
+    fn read(&self, file: &str, most: u64) -> io::Result<Vec<u8>> {
+        let bytes = self.folder.read(file, most)?;
+        if file != self.file {
+            return Ok(bytes);
+        }
+        let text = String::from_utf8(bytes).unwrap();
+        assert_eq!(text.matches(self.from).count(), 1, "`{}` stands once in {file}", self.from);
+        Ok(text.replace(self.from, self.to).into_bytes())
+    }
+}
+
+/// What the checker finds in ISO and the base, with `from` written as `to` in the file `path`, such as `base/defaults.toml`.
+fn found(path: &'static str, from: &'static str, to: &'static str) -> Vec<String> {
+    let (library, file) = path.split_once('/').unwrap();
+    let mut both = ["iso", "base"].map(|name| {
+        let folder = Disk::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library").join(name)).unwrap();
+        read(&Changed { folder, file: if name == library { file } else { "" }, from, to })
+    });
+    check(&mut both, &With { registry: Some(&REGISTRY), ..With::default() });
+    ["iso", "base"].iter().zip(&both).flat_map(|(name, l)| l.findings.kept().iter().map(move |f| format!("{name}/{f}"))).collect()
+}
+
+/// The place a text has in a file of the base.
+fn line(file: &str, text: &str) -> usize {
+    let all = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library").join(file)).unwrap();
+    all.lines().position(|l| l.contains(text)).unwrap() + 1
+}
+
+#[test]
+fn nothing_is_wrong_in_the_libraries_of_the_program() {
+    assert_eq!(found("base/library.toml", "Base", "Base"), Vec::<String>::new());
+}
+
+/// Each fault is named with its file and its line, or its row.
+#[test]
+fn a_wrong_value_and_a_wrong_terminal_type_are_named() {
+    let at = |text| format!("base/defaults.toml, line {}: ", line("base/defaults.toml", text));
+    let range = found("base/defaults.toml", "\"bom.saw_cut\" = 0", "\"bom.saw_cut\" = -4");
+    assert_eq!(range.len(), 2, "its value is out of range, and so there is none: {range:?}");
+    assert!(range.iter().any(|f| f.starts_with(&at("bom.saw_cut")) && f.contains("out of range")), "{range:?}");
+
+    let unknown = found("base/defaults.toml", "\"plc.slots\" = 32", "\"plc.slots\" = 32\n\"plc.slotz\" = 32");
+    assert!(matches!(unknown.as_slice(), [one] if one.contains("`plc.slotz` is not a value that is known")), "{unknown:?}");
+
+    let missing = found("base/defaults.toml", "\"symbol.point_grid\" = 5", "");
+    assert!(matches!(missing.as_slice(), [one] if one.starts_with("iso/defaults.toml: ") && one.contains("`symbol.point_grid`")), "{missing:?}");
+    let field = found("iso/defaults.toml", "max_temperature = 70", "");
+    assert!(matches!(field.as_slice(), [one] if one.contains("`fields.cable.max_temperature`")), "{field:?}");
+
+    let levels = found("iso/terminal_types.csv", "terminal_block3,\"1,2,3\",", "terminal_block3,\"1,2\",");
+    let row = line("iso/terminal_types.csv", "terminal_block3,");
+    assert!(
+        matches!(levels.as_slice(), [one] if one.starts_with(&format!("iso/terminal_types.csv, row {row}: it has 2 levels, and its symbol `terminal_block3` draws 3"))),
+        "{levels:?}"
+    );
+}
