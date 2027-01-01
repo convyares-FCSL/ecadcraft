@@ -1,4 +1,4 @@
-## Working in the app
+## The window and settings
 
 ### One part has the keys
 
