@@ -21,6 +21,7 @@ pub mod calls;
 pub mod compare;
 pub mod connectors;
 pub mod container;
+pub mod follow;
 pub mod generate;
 pub(crate) mod history;
 pub mod measure;
@@ -260,8 +261,8 @@ pub fn run_tier(tier: Tier, folder: &Path, given: Option<&Path>, scratch: &Path,
 }
 
 /// Measure one group of rows (`measure`, `container`, `history`, `reports`, `strips`, `text`, `wires`, `plc`, `panel`,
-/// `underlay`, `release`, `calls`, `window` or `simulation`) on the written project at `path`, or look there for lines joined to the
-/// wrong contact block (`one-key`), and return them as text.
+/// `underlay`, `release`, `calls`, `follow`, `window` or `simulation`) on the written project at `path`, or look there for
+/// lines joined to the wrong contact block (`one-key`), and return them as text.
 ///
 /// # Errors
 /// An unknown group, or the measurement failed.
@@ -295,6 +296,7 @@ pub fn measure_part(part: &str, path: &Path) -> Result<String, String> {
             Ok(format!("{}\nThe first table took {took} ms.", ecad_inspector::sizes::text(&sizes)))
         }
         "calls" => calls::measure(path, &scratch).map(|m| format!("{m:#?}")),
+        "follow" => follow::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "window" => window::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "template" => template::measure(path, &scratch).map(|m| format!("{m:#?}")),
         "simulation" => simulation::measure(path, runs, &scratch).map(|m| m.to_string()),

@@ -42,6 +42,8 @@ A **part** is one subject timed alone on a file written before (`--write`, then 
   nothing: `--part one-key <file>`.
 - `release` also prints one whole book of any size, with the most memory it took: `--part print <file>`.
 - `compare`: an issued revision read and compared with the project 500 steps later. Alone: `--part compare <file>`.
+- `follow`: the edit, and apart from it what follows it (`Project::catch_up`, which the window waits for), for a value changed,
+  a symbol placed and a text on a PLC channel. Only alone, on a written project: `--part follow <file>`.
 - `window`: the longest frame of the window for a wire drawn by hand, and its parts. Alone: `--part window <file>`.
 - `template`: a project made from another one, the whole of it and the longest frame of the window meanwhile, made beside the window and waited for, and the longest frame when that project is opened. Alone: `--part template <file>`.
 - `measure`, `report`: the timings, the printed table and the JSON written under `target/bench/`.

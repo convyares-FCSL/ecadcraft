@@ -120,8 +120,9 @@ impl Tile {
 /// The pages `c` is drawn on, in book order.
 pub fn pages_of(doc: &Document, c: DeviceId) -> Vec<PageId> {
     let pages: std::collections::BTreeSet<PageId> = doc.representations_of(Subject::Device(c)).map(|(_, r)| r.page).collect();
-    if pages.is_empty() {
-        return Vec::new();
+    // One page is in order by itself.
+    if pages.len() < 2 {
+        return pages.into_iter().collect();
     }
     doc.page_order().iter().filter(|p| pages.contains(p)).copied().collect()
 }

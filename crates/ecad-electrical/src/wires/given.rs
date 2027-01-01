@@ -22,7 +22,7 @@ use crate::circuits::incoming::crossed_from;
 use crate::circuits::kept::Touch;
 use crate::circuits::paths::Paths;
 use crate::circuits::supply::{is_named, potentials_on};
-use crate::styles::wire::{WireFrom, taken_from};
+use crate::styles::wire::{WireDraws, WireFrom, taken_from};
 
 /// See the module's page.
 #[derive(Debug, Default)]
@@ -66,6 +66,13 @@ impl Given {
     /// What wire `w` takes from.
     pub(super) fn from(&self, w: WireId) -> Option<WireFrom> {
         self.wires.get(&w).copied()
+    }
+
+    /// What the wires of `doc`, the document this follows, take from their potentials: no net is traced again for it.
+    pub(crate) fn draws(&self, doc: &Document) -> WireDraws {
+        let conn = doc.connectivity();
+        let of_net = |n: NetKey| conn.net(n).and_then(|net| net.wires.iter().find_map(|w| self.from(*w)));
+        WireDraws::of(doc, self.named.keys().chain(self.fed.keys()).map(|n| (*n, of_net(*n))).collect())
     }
 
     /// The wires that take from potential `p`, if any does.

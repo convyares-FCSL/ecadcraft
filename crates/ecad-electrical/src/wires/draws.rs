@@ -163,11 +163,6 @@ impl WireDraws {
         found
     }
 
-    /// The potential wire `c` takes its type, colour and size from when it has none of its own.
-    pub(crate) fn potential_of(&self, doc: &Document, c: WireId) -> Option<PotentialId> {
-        self.given(doc, c)?.potential()
-    }
-
     /// The wire type of conductor `c` and where it came from.
     pub fn wire_type(&self, doc: &Document, c: WireId) -> (Option<StyleRef>, Option<WireFrom>) {
         let own = doc.wires().get(&c).and_then(|x| x.wire_type.clone());
@@ -190,26 +185,42 @@ impl WireDraws {
         }
     }
 
+    /// The colour and the size of wire `c`, no core of a cable, as [`WireDraws::draw`] has them, and the potential it takes from.
+    pub(crate) fn of_cut(&self, doc: &Document, c: WireId) -> (Option<Colours>, Option<WireSize>, Option<PotentialId>) {
+        let given = self.given(doc, c);
+        let (colour, size) = colour_and_size(doc, c, given.and_then(|g| g.row(doc)).zip(given));
+        (colour.map(|c| c.0), size.map(|s| s.0), given.and_then(WireFrom::potential))
+    }
+
     /// The look of conductor `c`.
     pub fn draw(&self, doc: &Document, c: WireId) -> WireDraw {
         let (wire_type, from) = self.wire_type(doc, c);
-        let wire = doc.wires().get(&c);
         let core = !doc.cables_of(c).is_empty();
         let given = self.given(doc, c);
         let row = given.and_then(|g| g.row(doc));
         // A core takes the look of its potential's lines, and nothing else of it.
-        let wired = row.zip(given).filter(|_| !core);
-        let own_colours = wire.and_then(|w| w.colours.clone()).map(|c| (c, WireFrom::Hand));
-        let of_core = || crate::styles::cable::own_core_size(doc, c);
-        let own_size = wire.and_then(|w| w.size).or_else(of_core).map(|s| (s, WireFrom::Hand));
-        let colour = own_colours.or_else(|| wired.and_then(|(p, g)| Some((p.colours.clone()?, g))));
-        let cross_section = own_size.or_else(|| wired.and_then(|(p, g)| Some((p.smallest_size?, g))));
+        let (colour, cross_section) = colour_and_size(doc, c, row.zip(given).filter(|_| !core));
         let none = LineLook::default();
         let line = LineShown::of(doc, wire_type.as_ref(), row.map_or(&none, |p| &p.look));
         let LineShown { line_colour: (line_colour, _), line_type: (line_type, _), line_weight: (line_weight, _), .. } = line;
         let (label_rule, label_form) = (line.label_rule.0, line.label_form.0);
         WireDraw { wire_type, from, colour, cross_section, line_colour, line_type, line_weight, label_rule, label_form }
     }
+}
+
+/// A value with where it comes from; `None` when nothing states it.
+type Stated<T> = Option<(T, WireFrom)>;
+
+/// The colour and the size of conductor `c`, each with where it comes from: its own, else of `wired`, the potential it takes from.
+fn colour_and_size(
+    doc: &Document, c: WireId, wired: Option<(&ecad_model::connectivity::wiring::PotentialDef, WireFrom)>,
+) -> (Stated<Colours>, Stated<WireSize>) {
+    let wire = doc.wires().get(&c);
+    let own_colours = wire.and_then(|w| w.colours.clone()).map(|c| (c, WireFrom::Hand));
+    let of_core = || crate::styles::cable::own_core_size(doc, c);
+    let own_size = wire.and_then(|w| w.size).or_else(of_core).map(|s| (s, WireFrom::Hand));
+    let colour = own_colours.or_else(|| wired.and_then(|(p, g)| Some((p.colours.clone()?, g))));
+    (colour, own_size.or_else(|| wired.and_then(|(p, g)| Some((p.smallest_size?, g)))))
 }
 
 /// [`WireDraws::draw`] for one conductor: for a reader of a single wire; a loop over wires builds one [`WireDraws`] and

@@ -257,13 +257,13 @@ pub struct Scope {
     pub(crate) styles: bool,
     /// The title block rows (`crate::title_blocks::checks::touches`).
     pub(crate) title_blocks: bool,
-    /// The panel layout rows (`crate::panel::checks::touches`).
+    /// The panel layout rows about more than one enclosure (`crate::panel::checks::touches`).
     pub(crate) panel: bool,
     /// The neutral and earth bond: every net with a row about neutral on earth.
     bond: bool,
-    /// The enclosures to look into again for what meets with the door shut and for busbars on two rails
-    /// (`crate::panel::checks::in_depth`).
-    in_depth: BTreeSet<ecad_model::EnclosureId>,
+    /// The enclosures to read again: what is on the panel, what meets with the door shut, and busbars on two rails
+    /// (`crate::panel::checks::on_panels`).
+    on_panels: BTreeSet<ecad_model::EnclosureId>,
     /// Every Power and Heat row (`crate::circuits::power_checks::touches`).
     pub(crate) power: bool,
     /// The rows of lost pictures ([`images`]).
@@ -310,7 +310,7 @@ impl Scope {
         self.styles |= other.styles;
         self.title_blocks |= other.title_blocks;
         self.panel |= other.panel;
-        self.in_depth.extend(other.in_depth);
+        self.on_panels.extend(other.on_panels);
         self.power |= other.power;
         self.images |= other.images;
         self.enclosures |= other.enclosures;
@@ -334,7 +334,7 @@ impl Scope {
             Key::Styles => self.styles = true,
             Key::TitleBlocks => self.title_blocks = true,
             Key::Panel | Key::From3d | Key::PartViews => self.panel = true,
-            Key::InDepth(e) | Key::BusbarRails(e) => _ = self.in_depth.insert(e),
+            Key::OnPanel(e) | Key::InDepth(e) | Key::BusbarRails(e) => _ = self.on_panels.insert(e),
             Key::PowerOf(_) | Key::Heat(_) | Key::Power => self.power = true,
             Key::Images => self.images = true,
             Key::Stored(h) => _ = self.stored.holders.insert(h),
@@ -373,7 +373,7 @@ impl Scope {
     fn renamed_with(&mut self, doc: &Document, devices: impl IntoIterator<Item = DeviceId>) {
         let conn = doc.connectivity();
         for c in devices {
-            self.in_depth.extend(crate::panel::checks::stands_on(doc, c));
+            self.on_panels.extend(crate::panel::checks::stands_on(doc, c));
             self.component(doc, c);
             self.stored.holders.insert(stored::Holder::Device(c));
             for (t, _) in doc.connection_points_of(c) {
@@ -433,7 +433,7 @@ impl Scope {
         self.text_pages.extend(pages_drawn_on(doc, effect));
         self.title_blocks |= crate::title_blocks::checks::touches(effect);
         self.panel |= crate::panel::checks::touches(doc, effect);
-        crate::panel::checks::in_depth(doc, effect, &mut self.in_depth);
+        crate::panel::checks::on_panels(doc, effect, &mut self.on_panels);
         self.power |= crate::circuits::power_checks::touches(effect);
         stored::note(&mut self.stored, effect);
         self.bought.note(doc, effect);
@@ -1001,7 +1001,8 @@ pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::reg
     let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &power, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
     let reports = follow_reports(doc).then(|| crate::pages::laid_out::ReportPages::build(doc));
-    kept.set_pages(page_rows(doc, reports.as_ref(), m));
+    let cover = crate::pages::front::check_rows(doc, m, &crate::styles::wire::WireDraws::new(doc));
+    kept.set_pages(page_rows(doc, reports.as_ref(), &cover));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
     out.sort(doc);
     out
@@ -1012,12 +1013,13 @@ pub fn follow_reports(doc: &Document) -> bool {
     !doc.bom_orders().is_empty() || crate::pages::generated::has_bom_page(doc)
 }
 
-/// The rows about the generated pages, as the report models `reports` have them ([`Key::ReportPages`]).
-pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::pages::laid_out::ReportPages>, m: &dyn Look) -> Vec<Check> {
+/// The rows about the generated pages, as the report models `reports` have them, with those of the `cover`
+/// ([`Key::ReportPages`]).
+pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::pages::laid_out::ReportPages>, cover: &[Check]) -> Vec<Check> {
     let mut out = match reports {
         Some(o) => o.checks().cloned().collect(),
         None => crate::pages::generated::continuation_checks(doc, None),
     };
-    out.extend(crate::pages::front::check_rows(doc, m));
+    out.extend_from_slice(cover);
     out
 }

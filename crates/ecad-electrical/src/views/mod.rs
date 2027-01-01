@@ -150,6 +150,8 @@ pub struct Pending {
     props: PropsScope,
     /// What reaches the potentials the wires take from.
     given: Touch,
+    /// Whether the rows about the cover may be others.
+    cover: bool,
 }
 
 /// What the changes since the Checks list, the rating results and the load tree were last caught up with reach, each noted
@@ -306,6 +308,8 @@ pub struct Views {
     building: Option<After>,
     /// The rows about the generated pages may be of an earlier state.
     pages_stale: bool,
+    /// The rows about the cover, until a change reaches them ([`crate::pages::front::touches`]).
+    cover: Option<Vec<crate::checks::Check>>,
     work: Work,
     // Stage 3: feeds for the change log.
     tree: TreeFeed,
@@ -337,6 +341,7 @@ impl Views {
             behind: false,
             building: None,
             pages_stale: true,
+            cover: None,
             work: Work::default(),
             tree: TreeFeed,
             devices: DevicesFeed::default(),
@@ -556,11 +561,13 @@ impl Views {
         if self.checks.get().is_none() || !std::mem::take(&mut self.pages_stale) {
             return;
         }
+        let cover = self.cover.take().unwrap_or_else(|| crate::pages::front::check_rows(doc, &*self.inputs.look, &self.given.draws(doc)));
         let reports = crate::checks::follow_reports(doc).then(|| self.reports_with_pages(doc));
-        let rows = crate::checks::page_rows(doc, reports, &*self.inputs.look);
+        let rows = crate::checks::page_rows(doc, reports, &cover);
         if let Some(view) = self.checks.get_mut() {
             view.model_mut().set_pages(rows);
         }
+        self.cover = Some(cover);
     }
 
     /// Mark the check rows as they are on `doc`: [`Views::moved_checks`] tells what changed after it. `false` when the list
@@ -637,6 +644,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
         for effect in &effects {
             pending.given.note(before, effect);
+            pending.cover |= crate::pages::front::touches(before, effect);
         }
         pending
     }
@@ -649,8 +657,19 @@ impl Views {
     /// After phase on the committed transaction's ops, then update every kept view, stage by
     /// stage, and merge their outcomes.
     pub fn finish(&mut self, after: &Document, tx_ops: &[Op], pending: Pending) -> Changes {
-        let Pending { mut references, mut connectors, mut pages, mut frame, after: noted, plc, mut tree, mut devices, mut props, mut given } =
-            pending;
+        let Pending {
+            mut references,
+            mut connectors,
+            mut pages,
+            mut frame,
+            after: noted,
+            plc,
+            mut tree,
+            mut devices,
+            mut props,
+            mut given,
+            mut cover,
+        } = pending;
         let effects = Effects::of(tx_ops);
         let cx = NoteCx { doc: after, phase: Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut references);
@@ -706,10 +725,14 @@ impl Views {
         // The wire of a potential reaches the wires past its contacts too, on any page.
         for effect in &effects {
             given.note(after, effect);
+            cover |= crate::pages::front::touches(after, effect);
         }
         let read = self.given.read();
         let rewired = self.given.update(after, &given);
         self.work.fed += self.given.read() - read;
+        if cover || !rewired.wires.is_empty() {
+            self.cover = None;
+        }
         if self.follows() && !rewired.wires.is_empty() {
             for noted in std::iter::once(&mut self.after).chain(&mut self.building) {
                 noted.checks.note_rewired(after, &rewired);
@@ -753,6 +776,7 @@ impl Views {
         self.behind = false;
         self.building = None;
         self.pages_stale = true;
+        self.cover = None;
         self.rating.reset();
         self.power.reset();
         if let Some(mark) = self.checks.get_mut().and_then(|v| v.model_mut().take_mark()) {
