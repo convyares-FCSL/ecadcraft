@@ -24,6 +24,13 @@ pub fn hex_id(text: &str) -> Option<u128> {
     u128::from_str_radix(text, 16).ok()
 }
 
+/// The ID that `said` always has (FNV-1a, 128 bits), so that two branches that bring the same thing give it one ID.
+pub fn id_of(said: impl IntoIterator<Item = u8>) -> u128 {
+    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    said.into_iter().fold(OFFSET, |h, b| (h ^ u128::from(b)).wrapping_mul(PRIME))
+}
+
 /// The key an ID's JSON Schema says under which object it is the ID of: its type's name (`DeviceId`).
 pub const OBJECT: &str = "x-id-of";
 

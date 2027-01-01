@@ -21,10 +21,7 @@ fn a_strips_typed_data_is_shown_raw_and_readable() {
     let mut ids = IdAllocator::seeded(0x0c7);
     let x: DeviceId = ids.fresh();
     let part = |n: &str| PartLine::one(None, Some(n.parse().unwrap()));
-    let feedthrough = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
-        library: ecad_model::naming::id::LibraryId(0x11),
-        definition: ecad_model::naming::id::DefinitionId(0x22),
-    });
+    let feedthrough = TerminalTypeRef::of(ecad_model::LibraryId(0x11), "terminal_block");
     let block = |l: &str| TerminalBlock::new(PositionLabel::new(l).unwrap(), feedthrough);
     let marked = TerminalBlock { marker: true, levels: [(1, LevelLabel::new("2L").unwrap())].into(), ..block("2") };
     let rating = Fuse { rated_current: Some(ecad_model::geometry::units::Amps(4.0)), ..Fuse::default() };

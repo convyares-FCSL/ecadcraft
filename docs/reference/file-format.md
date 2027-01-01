@@ -762,8 +762,10 @@ Each field is left out while empty.
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
 - `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
   <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
-- `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
-  (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
+- `terminal_parts` (`[{"terminal_type": <type>, "part": <part line>}]`) and `offer`
+  (`[{"terminal_type": <type>, "count": 1..}]`), each type once, at most 999 positions offered.
+- A `terminal_type` is the key of the project's style record of it (`#` and 32 hex digits), made from the library's ID and the type's key
+  there, so it is the same on every branch and in every project.
 - `bar_length` (2 to 50) and `marker_card` (1 to 100).
 
 ### PLC
@@ -850,6 +852,13 @@ Each field is left out while empty.
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
+- A style record that came from a library has an `origin`: `{"library": "<id>", "key": "<its key there>", "hash": "<SHA-256>"}`. The hash is that of
+  the record as it was taken, as canonical JSON and without its origin; a record whose hash is another one now was edited in the project. A
+  ready-made report that was changed has one too, with the hash of the report as its library has it.
+- A terminal type (the style catalogue `terminal_type`, in the project's styles only) has `short_name`, `code`, `symbol` (the `library` and
+  `definition` of the whole terminal), `levels` (their names, of one deck), `decks`, `bridged` (the levels joined inside, `[[1, 3]]`), `breaks`,
+  `pe_level` and `order`, each left out when its library says nothing. The project has one of each type that a strip or its strip parts name; it
+  comes and goes in the step that changes them, and one edited in the project stays.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
 - A cable type may have `rated_voltage` (`{"to_earth": 300.0, "between": 500.0}`; `to_earth` left out when its datasheet gives

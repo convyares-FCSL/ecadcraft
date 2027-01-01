@@ -88,13 +88,9 @@ fn free_id(items: &[StripItem], from: u128) -> StripItemId {
     StripItemId(n)
 }
 
-/// The id of the undrawn block `label` of strip `c`: the same on two branches that both add it (FNV-1a over both).
+/// The id of the undrawn block `label` of strip `c`: the same on two branches that both add it.
 fn undrawn_id(items: &[StripItem], c: DeviceId, label: &str) -> StripItemId {
-    let h =
-        c.0.to_be_bytes().iter().chain(label.as_bytes()).fold(0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128, |h, b| {
-            (h ^ u128::from(*b)).wrapping_mul(0x0000_0000_0100_0000_0000_0000_0000_013b)
-        });
-    free_id(items, h)
+    free_id(items, ecad_model::naming::id::id_of(c.0.to_be_bytes().into_iter().chain(label.bytes())))
 }
 
 /// Take the ends on items the strip no longer has out of its jumper bars; a bar that lost one and has fewer than two
