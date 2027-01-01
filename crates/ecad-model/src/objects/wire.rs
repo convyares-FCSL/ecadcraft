@@ -20,7 +20,7 @@ use ecad_merge_derive::Merge3;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Properties;
-use crate::geometry::colour::{ColourWords, ConductorColour};
+use crate::geometry::colour::ConductorColour;
 use crate::geometry::units::{Amps, Celsius, Mm2, Percent, Volts};
 use crate::naming::id::{ConductorId, ConnectionPointId, DeviceId, NetId};
 use crate::naming::text::Text;
@@ -456,17 +456,15 @@ impl Colours {
     pub fn list(&self) -> &[ConductorColour] {
         &self.0
     }
-
-    /// As drawings, labels and reports show it, in the project's colour words (`GN/YE`,
-    /// `GRN/YEL`, `Green/Yellow`).
-    pub fn shown(&self, words: ColourWords) -> String {
-        self.0.iter().map(|c| c.shown(words)).collect::<Vec<_>>().join("/")
-    }
 }
 
 impl fmt::Display for Colours {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.shown(ColourWords::Code2))
+        for (i, c) in self.0.iter().enumerate() {
+            f.write_str(if i == 0 { "" } else { "/" })?;
+            f.write_str(&c.forms().code2)?;
+        }
+        Ok(())
     }
 }
 

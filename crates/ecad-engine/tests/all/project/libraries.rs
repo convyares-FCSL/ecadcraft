@@ -57,8 +57,8 @@ fn the_copies_say_every_built_in_value() {
         for b in cat.builtins {
             let id = StyleRef::Builtin(b.id.to_string());
             for f in cat.fields {
-                // A catalogue may work one out of another value, which the copy has as that other value.
-                let made = cat.adjust.is_some() && (b.id, f.key) == ("wire_label", "height");
+                // A catalogue may work one out of another value, which the copy has as that value.
+                let made = cat.said_by.is_some_and(|of| of(&id, f.key).is_some());
                 let of = |c: &LayerCopy| c.styles.get(&cat.catalogue)?.get(&id)?.body.entry(f.key);
                 let said = layers.iter().find_map(|(_, c)| of(c));
                 assert!(made || said == b.value(f.key).map(|v| v.text()), "{} {} {}: {said:?}", cat.catalogue, b.id, f.key);

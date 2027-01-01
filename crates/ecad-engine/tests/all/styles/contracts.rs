@@ -623,7 +623,7 @@ pub(crate) fn rgb(c: ecad_model::palette::Color) -> Rgb {
 /// The paper colour an IEC code draws in.
 pub(crate) fn code_colour(code: &str) -> Color {
     Color::True(rgb(ecad_model::objects::wire::Colours::parse(code)
-        .and_then(|c| ecad_electrical::cables::words::wire_colours(&c, &PAPER))
+        .and_then(|c| ecad_electrical::cables::words::wire_colours(&Default::default(), &c, &PAPER))
         .unwrap_or_else(|| panic!("{code} is a colour"))
         .solid))
 }

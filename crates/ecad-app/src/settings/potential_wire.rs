@@ -12,8 +12,9 @@ use std::rc::Rc;
 use ecad_electrical::styles::wire::{CATALOGUE, LineShown, LookFrom, offered_thicknesses, size_lines};
 use ecad_electrical::wires::commands::nets::{PotentialRowParam, PotentialSetting, PulseParam};
 use ecad_electrical::wires::pulses;
+use ecad_model::connectivity::potential_names::PotentialRow;
 use ecad_model::connectivity::wiring::{LabelForm, PotentialKind};
-use ecad_model::geometry::colour::ColourWords;
+use ecad_model::geometry::colour::ColourWriter;
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::objects::styles::wire::{LineColour, LineType, RouteLabelForm, RouteLabels};
 use ecad_model::objects::wire::{Colours, WireSize};
@@ -69,7 +70,11 @@ struct TypeOffer {
 pub struct Offers {
     types: Vec<TypeOffer>,
     /// How the project writes colours.
-    words: ColourWords,
+    colours: ColourWriter,
+    /// The potentials its libraries know by their names.
+    pub(crate) known: Vec<PotentialRow>,
+    /// The thicknesses it offers for a line, mm.
+    thicknesses: Vec<f64>,
 }
 
 fn item(text: impl Into<String>, value: impl Into<String>) -> PickItem {
@@ -89,7 +94,7 @@ impl Offers {
             TypeOffer { id: id.text(), name, sizes }
         };
         let types = ecad_model::registry::styles::rows(doc, &CATALOGUE).into_iter().map(|r| of_type(r.id, r.name)).collect();
-        Offers { types, words: doc.settings().wiring.colour_style() }
+        Offers { types, colours: doc.colour_writer(), known: doc.known_potentials().to_vec(), thicknesses: offered_thicknesses(doc) }
     }
 
     fn with_id(&self, id: Option<&str>) -> Option<&TypeOffer> {
@@ -103,7 +108,7 @@ impl Offers {
 
     /// `r`'s colour as the project writes it; empty for none.
     pub(crate) fn colour(&self, r: &PotentialSetting) -> String {
-        r.colour.as_ref().map(|c| c.shown(self.words)).unwrap_or_default()
+        r.colour.as_ref().map(|c| self.colours.write(c)).unwrap_or_default()
     }
 
     /// What part `col` of `r`'s wire can be; the blank one is first.
@@ -122,7 +127,7 @@ impl Offers {
                 PickList { items: std::iter::once(as_type).chain(all).collect(), find: find(), ..PickList::default() }
             }
             THICKNESS => {
-                let all = offered_thicknesses().iter().map(|&mm| item(thickness(mm), thickness(mm)));
+                let all = self.thicknesses.iter().map(|&mm| item(thickness(mm), thickness(mm)));
                 let now = r.look.line_weight.map(|v| thickness(v.0)).unwrap_or_default();
                 typed(std::iter::once(as_type).chain(all).collect(), tr!("settings.potential_wire.type_a_thickness"), now)
             }
@@ -197,7 +202,7 @@ impl Offers {
         match c {
             LineColour::Ink => tr!("settings.potential_wire.black").into(),
             LineColour::Wire => tr!("settings.potential_wire.the_wires_colour").into(),
-            LineColour::Colour(c) => c.shown(self.words).to_string(),
+            LineColour::Colour(c) => self.colours.table.forms(c).shown(self.colours.words).to_string(),
         }
     }
 }

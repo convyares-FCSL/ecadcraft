@@ -19,7 +19,7 @@
 pub mod catalog;
 
 use ecad_model::document::effect::{Effect, Effects};
-use ecad_model::geometry::colour::ColourWords;
+use ecad_model::geometry::colour::{ColourWords, ColourWriter};
 use ecad_model::objects::wire::Colours;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::styles::Builtin;
@@ -142,7 +142,8 @@ const TWO_COLOURS: &str = "{first}/{second}";
 /// A colour as a report shows it (`BU`, `Blue`, `Green/Yellow`): its name is a word of ECAD's, a code and what a person
 /// typed are as they are.
 pub(crate) fn colour(shown: &str) -> Sentence {
-    let colours = Colours::parse(shown).filter(|c| c.shown(ColourWords::Name) == shown);
+    let own = ColourWriter { words: ColourWords::Name, ..ColourWriter::default() };
+    let colours = Colours::parse(shown).filter(|c| own.write(c) == shown);
     match colours.as_ref().map(Colours::list) {
         Some([one]) => Sentence::new(one.shown(ColourWords::Name)),
         Some([a, b]) => {
@@ -164,8 +165,9 @@ pub(crate) fn setting(
     doc: &Document, entry: &Entry, built_in: impl FnOnce(&'static str) -> Sentence, typed: impl FnOnce(String) -> Sentence,
 ) -> Sentence {
     let r = resolve(doc, entry, Scope::project());
+    // ECAD has the words of its own text; what a library says otherwise is as it stands there.
     match (r.from, entry.builtin()) {
-        (Source::Builtin, Value::Text(t)) => built_in(t),
+        (Source::Builtin, Value::Text(t)) if r.value == Value::Text(t) => built_in(t),
         _ => typed(r.text()),
     }
 }

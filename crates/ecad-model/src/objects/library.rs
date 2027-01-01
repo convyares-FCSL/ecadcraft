@@ -306,10 +306,12 @@ impl Document {
         change(self);
         index.company(self.company(), Delta::Add);
         self.index = index;
+        self.libraries_changed();
     }
 
     pub(crate) fn company_mut(&mut self) -> Option<&mut LayerCopy> {
         let (id, _) = self.company_library()?;
+        self.libraries_changed();
         self.libraries.get_mut(&id)?.copy.as_mut()
     }
 }

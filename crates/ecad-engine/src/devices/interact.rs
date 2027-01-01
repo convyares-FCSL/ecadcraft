@@ -435,7 +435,7 @@ impl Place {
         }
         let found = match symbols::catalogue::by_key(t) {
             Some(exact) => vec![exact],
-            None => symbols::project::search(t),
+            None => read(s, |p, _| Ok(symbols::project::search(p.ledger.document(), t))).unwrap_or_default(),
         };
         match found.as_slice() {
             [one] => {
@@ -462,8 +462,9 @@ impl Place {
     }
 
     fn list(s: &mut Session) {
+        let letters = read(s, |p, _| Ok(symbols::project::Letters::of(p.ledger.document()))).unwrap_or_default();
         for x in symbols::catalogue::STARTERS.iter() {
-            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, x.prefix(), x.labels().join("/"), ecad_model::Word::word(x.key)));
+            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, letters.of_symbol(x.key), x.labels().join("/"), ecad_model::Word::word(x.key)));
         }
     }
 
@@ -543,9 +544,9 @@ impl Place {
         if self.last.is_some() {
             return self.last;
         }
-        let prefix = self.symbol().prefix();
         read(s, |p, _| {
             let doc = p.ledger.document();
+            let prefix = ecad_electrical::devices::prefix_for(doc, self.symbol());
             Ok(p.defaults.last_placed.map(|l| l.device).filter(|c| {
                 ecad_electrical::devices::tags::tag_of(doc, *c).and_then(ecad_model::naming::tag::parse).is_some_and(|(px, _)| px == prefix)
             }))

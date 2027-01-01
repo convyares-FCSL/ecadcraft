@@ -17,6 +17,8 @@ a template for real work, and never real or customer material. The sample projec
 - `demo/tests-plc.json`: eight tests of the demo's PLC: the pump started and stopped by an output in Auto, by hand and in Auto kept apart,
   the stop button and the overload relay in Auto, the motor breaker off, the pressure and its wire cut, the speed setpoint read back, the
   sump level, and the start and stop buttons.
+- `two-pumps/commands.jsonl`: one page with two pumps, the second started by an on-delay timer 5 s after the first, written as the demo is.
+- `two-pumps/test-two-pumps.json`: a test of it for `simulate`.
 - `script/small-page.txt`: a small page as a [script](../docs/agents/scripts.md) for `ecad-mcp --script`.
 
 ## What it may depend on

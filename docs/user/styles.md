@@ -213,6 +213,9 @@ When two [branches](history.md) changed the standard differently, the merge asks
 
 Each says what it will do before anything is written.
 
+**A project keeps the look it was made with.** It has its own copy of what IEC and a standard say: tag letters, text heights, line weights, the
+colours of conductors, which checks are on. A newer ECAD with other defaults changes nothing in a project you have.
+
 ## Style catalogues
 
 Each table of styles is on the page of **Settings** its subject has, on a tab with its name, or under its name, where a click on the name opens it:

@@ -1,0 +1,37 @@
+# Timer coil, on-delay
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "coil_on_delay"
+number = 0x613
+version = 1
+name = "Timer coil, on-delay"
+search = ["timer", "time relay", "timing relay", "ton", "on delay", "delay on make", "slow-operating", "relay coil", "coil", "star-delta timer"]
+group = "actuators"
+letter = "K"
+joins = "device"
+part = "head"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 5], polarity = "plus" },
+  { key = "A2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]] },
+  { line = [-1.25, -1.25, -1.25, 1.25] },
+  { line = [-2.5, -1.25, -1.25, 1.25] },
+  { line = [-2.5, 1.25, -1.25, -1.25] },
+  { line = [0, 1.25, 0, 5] },
+  { line = [0, -1.25, 0, -5] },
+]
+
+# How it works in the simulation
+[works]
+figures = { timing = "on_delay" }
+kind = "timer"
+points = { coil = ["A1", "A2"] }

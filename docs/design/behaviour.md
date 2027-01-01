@@ -18,6 +18,7 @@ The [simulation](../user/simulation.md) reads it. How it is written in the file 
   until the device says which it is.
 - **Only a symbol says points and contacts.** A part and a device have none, so neither can name one that is not there. Where one of
   them says another kind than the symbol, the symbol's contacts move as that kind's do: a relay said to be a timer moves them after its time.
+  A device drawn with a timer's symbols has contacts of both sorts: the delayed ones say so themselves, and the plain ones move with the coil.
 - A device can have **further functions**: the lamp in a push button, the shunt release in a breaker. Each has a key of its own on
   the symbol, and a part or a device says its figures by that key.
 - The built-in symbols say it the same way as the ones a person draws. No table in the program says what a symbol does.

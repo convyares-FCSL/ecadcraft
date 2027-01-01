@@ -68,7 +68,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
                 return Ok(labels);
             }
             // The digit rule lives in the catalogue (a device's outputs are not contacts).
-            symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), if make { &['3', '4'] } else { &['1', '2'] }, &who)
+            symbols::rules::contact_labels(doc, c, s, &used, extra, &who)
         }
         Kind::TerminalBlock => {
             let highest = used.iter().filter_map(|l| l.parse::<u64>().ok()).filter(|n| *n < 1_000_000).max().unwrap_or(0);
@@ -83,7 +83,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             s.name.to_lowercase()
         ))),
         // The label rule lives in the catalogue.
-        Kind::ChangeOver => symbols::rules::sequence_labels(&used, &symbols::rules::outputs(doc, c), &['1', '2', '4'], &who),
+        Kind::ChangeOver => symbols::rules::contact_labels(doc, c, s, &used, extra, &who),
         // A connector half joins by its own rules, through `place`.
         Kind::ConnectorHalf { .. } => Err(CmdError::refused(format!(
             "A {} joins a connector only: place it with Place ▸ Connector, or name a connector.",

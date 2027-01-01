@@ -6,6 +6,7 @@
 //!
 //! This module records nothing in the document.
 
+use ecad_model::geometry::colour::ColourTable;
 use ecad_model::{Document, ItemKind, PageId, Pt, Subject, WireId};
 
 use ecad_electrical::cables::words::{conductor_colour_in, wire_colours};
@@ -139,7 +140,7 @@ pub fn coloured_routes(
         if points.len() < 2 || !points.iter().all(|q| q.x.is_finite() && q.y.is_finite()) {
             continue;
         }
-        let Some(colours) = conductor_colour_in(doc, draws, c).and_then(|code| wire_colours(&code, sheet)) else { continue };
+        let Some(colours) = conductor_colour_in(doc, draws, c).and_then(|code| wire_colours(doc.colours(), &code, sheet)) else { continue };
         if colours.solid == sheet.ink && colours.dashes.is_none() {
             continue;
         }
@@ -214,15 +215,17 @@ pub fn provisional_tag_handles(p: &crate::Project, page: PageId) -> Vec<ecad_can
 
 /// A text style's colour as drawn on `sheet`: its own colour, or its colour code's
 /// first colour on that sheet, as [`colour_rgb`] draws the stored value.
-pub(crate) fn text_colour_rgb(c: ecad_model::look::TextColour, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
+pub(crate) fn text_colour_rgb(
+    table: &ColourTable, c: ecad_model::look::TextColour, sheet: &ecad_model::palette::Sheet,
+) -> Option<ecad_canvas::doc::color::Rgb> {
     match c {
         ecad_model::look::TextColour::Rgb(r, g, b) => Some(ecad_canvas::doc::color::Rgb(r, g, b)),
-        ecad_model::look::TextColour::Code(i) => ecad_electrical::cables::words::code_drawn(i, sheet).map(rgb),
+        ecad_model::look::TextColour::Code(i) => ecad_electrical::cables::words::code_drawn(table, i, sheet).map(rgb),
     }
 }
 
 /// A colour field's value as drawn on `sheet`: `None` for `none` (ink) and anything unknown.
-pub(crate) fn colour_rgb(value: &str, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
+pub(crate) fn colour_rgb(table: &ColourTable, value: &str, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
     let t = value.trim();
     if t.eq_ignore_ascii_case("none") {
         return None;
@@ -230,7 +233,7 @@ pub(crate) fn colour_rgb(value: &str, sheet: &ecad_model::palette::Sheet) -> Opt
     if let Some((r, g, b)) = ecad_model::registry::styles::hex_rgb(t) {
         return Some(ecad_canvas::doc::color::Rgb(r, g, b));
     }
-    let w = ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse(t)?, sheet)?;
+    let w = ecad_electrical::cables::words::wire_colours(table, &ecad_model::objects::wire::Colours::parse(t)?, sheet)?;
     Some(crate::cables::draw::rgb(w.solid))
 }
 

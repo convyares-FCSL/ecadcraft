@@ -451,7 +451,7 @@ pub fn textstyle_reply(doc: &Document, fonts: &crate::text::fonts::Fonts, change
             let colour = f("colour").map(|r| r.text());
             let sh = crate::text::show_entry(*k).map(|e| ecad_model::registry::resolve(doc, e, Scope::project()));
             let default = h.from == Source::Builtin && w.from == Source::Builtin && sh.is_none_or(|r| r.from == Source::Builtin);
-            let builtin = |e: &Entry| Resolved { value: e.builtin(), from: Source::Builtin };
+            let builtin = |e: &Entry| Resolved { value: ecad_model::registry::default_of(doc, e), from: Source::Builtin };
             let cat = &crate::catalogues::text::CATALOGUE;
             let b = |key: &str| cat.builtin(&k.builtin_style()).and_then(|s| s.value(key));
             KindStyle {

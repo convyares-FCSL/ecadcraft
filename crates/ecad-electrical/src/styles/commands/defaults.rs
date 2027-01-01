@@ -142,8 +142,8 @@ fn starter_key(entry: &Entry) -> Option<&'static str> {
 
 /// Set (or with `None` remove) starter `key`'s tag prefix in `s`, as Tag Settings writes it: the
 /// starter's own prefix is stored as none.
-pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
-    crate::devices::set_starter_prefix(s, key, prefix);
+pub(crate) fn set_tag_prefix(doc: &Document, s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
+    crate::devices::set_starter_prefix(doc, s, key, prefix);
 }
 
 /// Write `value` (`None`: remove) into the project setting behind a [`ProjectSource::Settings`]
@@ -151,7 +151,7 @@ pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<
 ///
 /// # Errors
 /// The entry has no setting this command knows (a registry entry added without a writer).
-pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Option<&str>) -> Result<(), CmdError> {
+pub(crate) fn write_setting(doc: &Document, entry: &Entry, s: &mut ProjectSettings, value: Option<&str>) -> Result<(), CmdError> {
     // `None` stores "not chosen", never the built-in's value.
     let number = |v: Option<&str>| v.and_then(|t| t.parse::<f64>().ok());
     // A whole number; the entry's kind has already checked its range.
@@ -178,7 +178,7 @@ pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Optio
         }
         k if k == defaults::settings::REFERENCE_STYLE.key => s.reference_style = value.and_then(ecad_model::ReferenceStyle::parse),
         _ => match starter_key(entry) {
-            Some(key) => set_tag_prefix(s, key, value),
+            Some(key) => set_tag_prefix(doc, s, key, value),
             None => return Err(CmdError::refused(format!("`{}` has no project setting this command can write.", entry.key))),
         },
     }
@@ -228,7 +228,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
             ProjectSource::Settings(_) => {
                 let before = doc.settings().clone();
                 let mut after = before.clone();
-                write_setting(entry, &mut after, value.as_deref())?;
+                write_setting(doc, entry, &mut after, value.as_deref())?;
                 Ok(if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] })
             }
         },
@@ -401,7 +401,7 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
             let mut after = before.clone();
             let of = crate::symbols::catalogue::symbol_named(doc, &symbol)
                 .ok_or_else(|| CmdError::not_found("symbol", format!("No symbol is named {symbol}.")))?;
-            crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
+            crate::devices::set_symbol_prefix(doc, &mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }
         _ => {

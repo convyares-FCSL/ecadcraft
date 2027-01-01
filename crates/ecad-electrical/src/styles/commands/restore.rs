@@ -144,7 +144,7 @@ fn ops(doc: &Document, registry: &'static Registry, entries: &[&'static Entry], 
     for entry in entries {
         match entry.project {
             ProjectSource::Property => take_off(doc, entry.key, &mut ops),
-            ProjectSource::Settings(_) => write_setting(entry, &mut settings, None)?,
+            ProjectSource::Settings(_) => write_setting(doc, entry, &mut settings, None)?,
         }
     }
     let clean = ProjectSettings::default();
@@ -161,7 +161,7 @@ fn ops(doc: &Document, registry: &'static Registry, entries: &[&'static Entry], 
             OwnSetting::ProvisionalTags => take_off(doc, ecad_model::naming::tag::PROVISIONAL_SETTING, &mut ops),
             OwnSetting::TagLetters => {
                 for starter in crate::symbols::catalogue::STARTERS.iter() {
-                    crate::devices::set_symbol_prefix(&mut settings, starter.symbol(), None);
+                    crate::devices::set_symbol_prefix(doc, &mut settings, starter.symbol(), None);
                 }
                 (settings.busbar_prefix, settings.cable_prefix) = (None, None);
             }
@@ -229,7 +229,7 @@ fn values(doc: &Document, registry: &'static Registry, entries: &[&'static Entry
         let yes = |on: bool| ecad_model::naming::words::flag_word(on).to_string();
         let count = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
         match setting {
-            OwnSetting::Sheet => add("", settings.sheet().text()),
+            OwnSetting::Sheet => add("", doc.sheet().text()),
             OwnSetting::ContactTable => add("", settings.contact_mirror.word().to_string()),
             OwnSetting::WireNumbers => add("", settings.wiring.number_by.word().to_string()),
             OwnSetting::RevisionScheme => add("", doc.project().rev_scheme.example()),
@@ -253,13 +253,13 @@ fn values(doc: &Document, registry: &'static Registry, entries: &[&'static Entry
                 }
             }
             OwnSetting::Checks => {
-                let standard = doc.company().map(|s| &s.checks);
+                let standard = Some(doc.standard_checks());
                 for check in ecad_model::objects::checks::CheckKind::ALL {
                     add(check.name(), yes(ecad_model::objects::checks::check_on(standard, &settings.checks, check).0));
                 }
             }
             OwnSetting::RequiredFields => {
-                let standard = doc.company().map(|s| &s.fields);
+                let standard = Some(doc.standard_fields());
                 for field in ecad_model::objects::fields::FieldId::ALL {
                     add(field.word(), yes(ecad_model::objects::fields::required(standard, &settings.fields, field).0));
                 }

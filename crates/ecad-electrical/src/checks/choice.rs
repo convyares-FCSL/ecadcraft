@@ -38,7 +38,7 @@ pub struct IgnoredRow {
 
 /// The checks of `doc` that are off.
 pub fn off(doc: &Document) -> BTreeSet<Kind> {
-    let (standard, project) = (doc.company().map(|s| &s.checks), &doc.settings().checks);
+    let (standard, project) = (Some(doc.standard_checks()), &doc.settings().checks);
     Kind::ALL.iter().copied().filter(|k| !check_on(standard, project, *k).0).collect()
 }
 

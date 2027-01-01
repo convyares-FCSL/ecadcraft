@@ -59,7 +59,7 @@ fn many_values_go_in_one_step_and_the_reply_says_each() {
     let doc = h.doc();
     let gap = ecad_drawing_style::REGISTRY.find("text.run.gap").unwrap();
     assert_eq!(resolve(&doc, gap, Scope::project()).from, Source::Builtin);
-    assert_eq!((doc.settings().sheet(), doc.settings().tag_padding()), (clean.settings().sheet(), clean.settings().tag_padding()));
+    assert_eq!((doc.sheet(), doc.tag_padding()), (clean.sheet(), clean.tag_padding()));
     assert!(doc.settings().checks.is_empty());
     // What was typed as content stays.
     assert_eq!(ecad_electrical::pages::frames::project_text(&doc, "customer"), ecad_electrical::pages::frames::project_text(&set, "customer"));

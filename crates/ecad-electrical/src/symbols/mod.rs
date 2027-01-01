@@ -358,6 +358,13 @@ ecad_model::word_enum! {
         Psuok1,
         Psuok3,
         Psu3,
+        CoilOnDelay,
+        CoilOffDelay,
+        NoOnDelay,
+        NcOnDelay,
+        NoOffDelay,
+        NcOffDelay,
+        NoPulse,
     }
 }
 
@@ -367,6 +374,11 @@ impl StarterKey {
     /// Whether it is a continuation arrow (any head).
     pub const fn is_continuation(self) -> bool {
         matches!(self, K::Continuation | K::ContinuationFilled | K::ContinuationHexagon)
+    }
+
+    /// Whether it is the coil of a relay, a contactor or a timer.
+    pub const fn is_coil(self) -> bool {
+        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -397,6 +409,13 @@ impl StarterKey {
             | K::Ecpchannel
             | K::Ecpreset => DeviceGroup::Protection,
             K::Coil
+            | K::CoilOnDelay
+            | K::CoilOffDelay
+            | K::NoOnDelay
+            | K::NcOnDelay
+            | K::NoOffDelay
+            | K::NcOffDelay
+            | K::NoPulse
             | K::No
             | K::Nc
             | K::Co
@@ -623,6 +642,13 @@ impl StarterKey {
             | K::Psuok1
             | K::Psuok3
             | K::Psu3
+            | K::CoilOnDelay
+            | K::CoilOffDelay
+            | K::NoOnDelay
+            | K::NcOnDelay
+            | K::NoOffDelay
+            | K::NcOffDelay
+            | K::NoPulse
             | K::Socket2
             | K::Socket3
             | K::Socket4
@@ -882,7 +908,10 @@ impl Starter {
     /// (`symbol.<key>.prefix`, [`crate::defaults::symbols`]); empty for a tagless symbol. A
     /// project's own prefix is [`crate::devices::prefix_for`].
     pub fn prefix(&self) -> &'static str {
-        crate::defaults::symbols::prefix_entry(self.key).map_or("", crate::defaults::symbols::builtin_prefix)
+        match crate::defaults::symbols::prefix_entry(self.key).map(|e| e.builtin()) {
+            Some(ecad_model::registry::Value::Text(t)) => t,
+            _ => "",
+        }
     }
 
     /// Whether it can join an existing device (every starter symbol can, within the joining rules).

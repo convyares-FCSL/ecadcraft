@@ -11,11 +11,12 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use std::fmt;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::naming::csv::WrongCell;
+use crate::objects::wire::Colours;
 use crate::palette::Color;
 use crate::palette::sheet::{DARK, PAPER};
 
@@ -68,6 +69,17 @@ pub struct ColourForms {
     pub hex: Rgb,
 }
 
+impl ColourForms {
+    /// The form `words` chooses.
+    pub fn shown(&self, words: ColourWords) -> &str {
+        match words {
+            ColourWords::Code2 => &self.code2,
+            ColourWords::Code3 => &self.code3,
+            ColourWords::Name => &self.name,
+        }
+    }
+}
+
 crate::word_enum! {
     /// Which form drawings, labels and reports show (the `wiring.colour_style` setting).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -95,20 +107,9 @@ impl ConductorColour {
         &table()[self as usize].forms
     }
 
-    /// The colour it is drawn in on a sheet: its shade for the dark one (`dark`) or for the paper. Black is the ink of either.
-    pub fn drawn(self, dark: bool) -> Color {
-        let row = &table()[self as usize];
-        if dark { row.on_dark } else { row.on_paper }
-    }
-
-    /// The form `words` chooses.
+    /// The form `words` chooses, by the program's table. What a project shows or draws is asked of its own ([`ColourTable`]).
     pub fn shown(self, words: ColourWords) -> &'static str {
-        let f = self.forms();
-        match words {
-            ColourWords::Code2 => &f.code2,
-            ColourWords::Code3 => &f.code3,
-            ColourWords::Name => &f.name,
-        }
+        self.forms().shown(words)
     }
 
     /// The colour any of its forms names, in any case, spaces around ignored.
@@ -220,6 +221,74 @@ impl ColourRow {
     }
 }
 
+/// A row of its cells. One that is not what it should be leaves the safe value.
+fn read<'a>(cells: impl Iterator<Item = (&'a str, &'a str)>) -> ColourRow {
+    let mut row = ColourRow::default();
+    for (word, cell) in cells {
+        let _ = row.set(word, cell);
+    }
+    row
+}
+
+/// The colours as the libraries of a project have them ([`crate::Document::colours`]): what each is called and how it is drawn.
+///
+/// What is stored, and what a person types, is read by the program's own table ([`ConductorColour::parse`]), whatever a library calls a colour.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ColourTable(
+    /// `None`: the program's.
+    Option<Arc<[ColourRow; 14]>>,
+);
+
+impl ColourTable {
+    /// Of the rows of a library by their keys; a colour that has none is the program's.
+    pub(crate) fn of<'a, K: AsRef<str> + 'a>(rows: impl Iterator<Item = (&'a K, &'a crate::Properties)>) -> ColourTable {
+        let mut out = table().clone();
+        for (key, cells) in rows {
+            let row = read(std::iter::once(("key", key.as_ref())).chain(cells.iter().map(|(w, c)| (w.as_str(), c.as_str()))));
+            if let Some(held) = row.colour.and_then(|c| out.get_mut(c as usize)) {
+                *held = row;
+            }
+        }
+        ColourTable(Some(Arc::new(out)))
+    }
+
+    fn row(&self, c: ConductorColour) -> &ColourRow {
+        // The place of a colour in the table is its discriminant, as in `ConductorColour::forms`.
+        &self.0.as_deref().unwrap_or_else(|| table())[c as usize]
+    }
+
+    /// The forms of `c`.
+    pub fn forms(&self, c: ConductorColour) -> &ColourForms {
+        &self.row(c).forms
+    }
+
+    /// The colour `c` is drawn in on a sheet: its shade for the dark one (`dark`) or for the paper. Black is the ink of either.
+    pub fn drawn(&self, c: ConductorColour, dark: bool) -> Color {
+        let row = self.row(c);
+        if dark { row.on_dark } else { row.on_paper }
+    }
+}
+
+/// How a project writes the colours of conductors: in which words, and what its libraries call them ([`crate::Document::colour_writer`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ColourWriter {
+    pub words: ColourWords,
+    pub table: ColourTable,
+}
+
+impl ColourWriter {
+    /// `of` as drawings, labels and reports show it: `GN/YE`, `GRN/YEL`, `Green/Yellow`.
+    pub fn write(&self, of: &Colours) -> String {
+        of.list().iter().map(|c| self.table.forms(*c).shown(self.words)).collect::<Vec<_>>().join("/")
+    }
+
+    /// The colour typed or stored as `value` in the same way; what names no colour as it stands.
+    pub fn text(&self, value: &str) -> String {
+        let v = value.trim();
+        Colours::parse(v).map_or_else(|| v.to_string(), |c| self.write(&c))
+    }
+}
+
 /// The row of every colour, one per colour in [`ConductorColour::ALL`]'s order, read once.
 fn table() -> &'static [ColourRow; 14] {
     static T: OnceLock<[ColourRow; 14]> = OnceLock::new();
@@ -229,15 +298,8 @@ fn table() -> &'static [ColourRow; 14] {
 /// Reads the colours from `text`. One whose row is missing or damaged (not reachable in a
 /// tested build) takes its key as name, `?` codes and the ink of the sheet, never a crash.
 pub fn load(text: &str) -> [ColourRow; 14] {
-    let read = |cells: Vec<(String, String)>| {
-        let mut row = ColourRow::default();
-        for (word, cell) in &cells {
-            // A cell that is not what it should be leaves the safe value.
-            let _ = row.set(word, cell);
-        }
-        row
-    };
-    let rows: Vec<ColourRow> = crate::naming::csv::own_table(text).into_iter().map(read).collect();
+    let tables = crate::naming::csv::own_table(text);
+    let rows: Vec<ColourRow> = tables.iter().map(|cells| read(cells.iter().map(|(w, c)| (w.as_str(), c.as_str())))).collect();
     std::array::from_fn(|i| {
         let colour = ConductorColour::ALL.get(i).copied();
         let mut row = rows.iter().find(|r| colour.is_some() && r.colour == colour).cloned().unwrap_or_default();

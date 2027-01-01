@@ -109,7 +109,7 @@ pub(crate) fn drawn_words(doc: &Document, t: ConnectionPointId) -> String {
     let Some((_, r)) = doc.representations_showing(t).next() else { return "no page".into() };
     let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin);
     match at.and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a)) {
-        Some(p) => p.text(doc.settings().reference_style()),
+        Some(p) => p.text(doc.reference_style()),
         None => crate::references::cables::page_number_words(doc, r.page),
     }
 }
@@ -142,7 +142,7 @@ fn point_counts(doc: &Document, c: DeviceId, m: &ecad_model::objects::plc::PlcSl
     (0..n)
         .map(|i| {
             let of_drawn = drawn.get(&i).map(|v| v.iter().map(|(r, _, _)| *r).collect::<BTreeSet<_>>().len());
-            let count = of_drawn.or_else(|| m.signal_of(i).and_then(Wiring::of).map(|w| w.points().len()));
+            let count = of_drawn.or_else(|| m.signal_of(i).and_then(Wiring::of).map(|w| w.points(doc).len()));
             count.and_then(|n| u32::try_from(n).ok()).unwrap_or(0)
         })
         .collect()
@@ -234,10 +234,10 @@ pub fn renumber(doc: &Document, c: DeviceId, from: u32, to: u32) -> Result<(Vec<
 
 /// The roles of channel `i`'s drawn points `v`, in the order of the wiring that draws them.
 fn cell_order(doc: &Document, c: DeviceId, i: u32, v: &[(ChannelRole, ConnectionPointId, String)]) -> Vec<ChannelRole> {
-    let holds = |w: &Wiring| v.iter().all(|(r, _, _)| w.points().contains(r));
+    let holds = |w: &Wiring| v.iter().all(|(r, _, _)| w.points(doc).contains(r));
     let own = wiring_of(doc, c, i).filter(holds);
     match own.or_else(|| Wiring::ALL.into_iter().find(holds)) {
-        Some(w) => w.points().to_vec(),
+        Some(w) => w.points(doc).to_vec(),
         None => v.iter().map(|(r, _, _)| *r).collect(),
     }
 }
@@ -336,7 +336,7 @@ pub fn join(doc: &Document, c: DeviceId, s: &Starter, named: Option<u32>, extra:
     let unfit = |i: Option<u32>| {
         if let Some(w) = alike {
             return CmdError::refused(if w.kind() == cell.kind() {
-                let names: Vec<&str> = w.points().iter().map(|r| r.word()).collect();
+                let names: Vec<&str> = w.points(doc).iter().map(|r| r.word()).collect();
                 format!("{who}'s channels have the points {}; pick a {} cell.", names.join(" "), w.cell().word())
             } else {
                 format!("{who} is a {}; pick a {} channel ({}), or another slot.", ct.noun(), ct.code(), cells_words(w))
@@ -867,7 +867,7 @@ pub(crate) fn channel_words(doc: &Document, c: DeviceId, i: u32) -> String {
 /// 20 mm apart, or place compact di symbols.` Wires exactly one width apart give abutting cells. A
 /// cell with N points also names the other way: N wires per cell, a step of the slot's grid apart.
 pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: Wiring, members: &[crate::cables::slash::Crossing]) -> Option<String> {
-    let (w, points) = crate::symbols::cells::cell_shape(s.key)?;
+    let (w, points) = crate::plc::points::cell_shape_in(doc, s.key)?;
     let said = |v: f64| doc.settings().length_unit.said(v);
     let mut at: Vec<(f64, f64, ecad_model::CorePosition)> = members.iter().map(|m| (m.at.x, m.at.y, m.position)).collect();
     at.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
