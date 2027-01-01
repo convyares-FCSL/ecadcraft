@@ -31,6 +31,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use crate::pages::new_page::At;
 use crate::shell::app::App;
 use crate::shell::theme::Choice;
+use crate::shell::view_shown::{Drawing, ZOOMS};
 use crate::shell::{Workspace, bar};
 
 /// A pill's glyph, its fold chevron, and a glyph in the sheet menu.
@@ -53,6 +54,8 @@ const SAID: &str = "ecad.status.said";
 const SAID_FOR: f64 = 4.0;
 /// The room kept left of the bar's centre for the page shown.
 const SAID_CLEAR: f32 = 220.0;
+/// The room kept at the bar's right for the switches of a drawing that is no page.
+const SWITCHES_CLEAR: f32 = 300.0;
 
 /// Say `words` in the bottom bar for a few seconds, and to a screen reader: a result that has no place of its
 /// own on screen (a table copied as CSV).
@@ -95,8 +98,7 @@ const PILL_H: f32 = 24.0;
 const BTN: f32 = 22.0;
 /// A page button's width.
 const PAGE_BTN: f32 = 32.0;
-/// Zoom steps.
-/// The bottom bar's quick toggles: label, icon and toggle command.
+/// The bottom bar's quick toggles: label, icon and toggle command. The first three are of any drawing, the others of a page.
 const QUICK_TOGGLES: [(&str, Icon, &str); 5] = [
     ("Grid", Icon::Grid, "grid"),
     ("Snap", Icon::Snap, "snap"),
@@ -249,12 +251,12 @@ impl App {
         }
     }
 
-    /// The zoom of the page shown, % (100 % is the paper's size on screen); `None` before it is drawn.
+    /// The zoom of the drawing shown, % (100 % is the paper's size on screen); `None` before it is drawn, or where it can't say.
     pub fn zoom_percent(&self) -> Option<f64> {
-        self.cad.canvas.xf.map(|xf| percent_of(xf.scale)).filter(|z| z.is_finite() && *z > 0.0)
+        self.canvas_shown()?.canvas.xf.map(|xf| percent_of(xf.scale)).filter(|z| z.is_finite() && *z > 0.0)
     }
 
-    /// Zoom the page shown to `percent` about its centre.
+    /// Zoom the drawing shown to `percent` about its centre.
     pub fn zoom_to(&mut self, percent: f64) {
         if let Some(now) = self.zoom_percent()
             && percent.is_finite()
@@ -264,9 +266,9 @@ impl App {
         }
     }
 
-    /// Zoom the page shown by `factor` about its centre (> 1 zooms out).
+    /// Zoom the drawing shown by `factor` about its centre (> 1 zooms out).
     pub fn zoom_by(&mut self, factor: f64) {
-        if let Ok(st) = self.cad.session.state_mut() {
+        if let Some(Ok(st)) = self.canvas_shown_mut().map(|c| c.session.state_mut()) {
             let mut v = st.view();
             let h = v.height * factor;
             if h.is_finite() && h > 0.0 {
@@ -464,7 +466,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     let y = rect.center().y;
     let pill_at = |x: f32, w: f32| Rect::from_min_size(pos2(x, y - PILL_H / 2.0), vec2(w, PILL_H));
     // Settings shows only the status, as Project, Library and Publish.
-    let draw = t.shell.state.workspace.shows_page(t.shell.state.tab()) && !t.shell.settings_open;
+    let drawing = t.drawing_shown().filter(|_| !t.shell.settings_open);
+    let draw = drawing == Some(Drawing::Page);
 
     // ---- Status: saved, revision, checks.
     let save = t.save_state();
@@ -597,7 +600,11 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         // Long words are cut (the whole is in the tooltip) so the page shown, at the bar's centre, stays clear; with no
         // page in the bar they have the rest of it.
         let x = status_right + space::M;
-        let end = if draw { rect.center().x - SAID_CLEAR } else { rect.right() - space::M };
+        let end = match drawing {
+            Some(Drawing::Page) => rect.center().x - SAID_CLEAR,
+            Some(_) => rect.right() - SWITCHES_CLEAR,
+            None => rect.right() - space::M,
+        };
         let room = (end - x).max(0.0);
         let line = ecad_widgets::table::cells::fitted(ui, &words, ui_type::SMALL, ecad_widgets::color(s.text_2), room);
         let end = x + line.size().x;
@@ -622,12 +629,15 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.show_checks();
     }
     t.shell.undoing.passive[1] = None;
+    if let Some(drawing) = drawing.filter(|d| *d != Drawing::Page) {
+        drawing_switches(t, ui, rect, drawing);
+    }
     if !draw {
         return;
     }
 
     // ---- The view, from the right edge.
-    let (zp, zoom_ask) = zoom_pill(ui, rect.right() - space::M, y, t.zoom_percent(), crate::text::label(FIT), &mut t.shell.zoom_edit);
+    let (zp, zoom_ask) = zoom_pill(ui, rect.right() - space::M, y, t.zoom_percent(), crate::text::label(FIT), &mut t.shell.zoom_edit, None);
     t.shell.undoing.passive[1] = Some(zp);
 
     let in_use = t.shell.state.theme;
@@ -687,22 +697,7 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     });
 
     // ---- The quick toggles, left of the view: Grid, Snap, Ortho, Points and Join in line.
-    let settings = t.cad.session.drafting_settings();
-    let view = t.toggle_view();
-    let tw = QUICK_TOGGLES.len() as f32 * BTN + 2.0 * space::XS;
-    let tp = pill_at(vp.left() - space::M - tw, tw);
-    bar::pill(ui, tp);
-    let mut toggled = None;
-    for (i, (label, icon, command)) in QUICK_TOGGLES.into_iter().enumerate() {
-        let r = Rect::from_min_size(pos2(tp.left() + space::XS + i as f32 * BTN, y - BTN / 2.0), vec2(BTN, BTN));
-        let on = crate::shell::toggles::is_on(&settings, view, command);
-        let name = crate::text::label(label);
-        if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, true).on_hover_text(name).clicked() {
-            toggled = Some(command);
-        }
-        let tone = if on { s.accent_text } else { s.text_2 };
-        ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), icon, ecad_widgets::color(tone));
-    }
+    let (tp, toggled) = toggles_pill(t, ui, vp.left() - space::M, y, &QUICK_TOGGLES);
 
     // ---- What clicks and windows take, left of the toggles.
     let fw = crate::shell::filter::width(ui, t.shell.filter, BTN) + 2.0 * space::XS;
@@ -723,16 +718,67 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
         t.shell.state.theme = choice;
     }
     if let Some(c) = toggled {
-        let changes = crate::shell::toggles::click(&settings, view, c);
-        t.apply_toggles(changes);
+        t.click_toggle(c);
     }
-    match zoom_ask {
-        Some(ZoomAsk::Fit) => {
-            t.fit_sheet();
+    t.zoom_asked(zoom_ask);
+}
+
+impl App {
+    /// Do what was asked in the bottom bar's zoom pill.
+    fn zoom_asked(&mut self, ask: Option<ZoomAsk>) {
+        match ask {
+            Some(ZoomAsk::Fit) => _ = self.fit_sheet(),
+            Some(ZoomAsk::To(z)) => self.zoom_to(z),
+            None => {}
         }
-        Some(ZoomAsk::To(z)) => t.zoom_to(z),
-        None => {}
     }
+}
+
+/// The `toggles` in a pill that ends at `right`, each as it is for the drawing shown, grey where that has none; the pill and the
+/// one clicked.
+fn toggles_pill(t: &App, ui: &mut egui::Ui, right: f32, y: f32, toggles: &[(&'static str, Icon, &'static str)]) -> (Rect, Option<&'static str>) {
+    let s = ecad_widgets::SHELL;
+    let w = toggles.len() as f32 * BTN + 2.0 * space::XS;
+    let pill = Rect::from_min_size(pos2(right - w, y - PILL_H / 2.0), vec2(w, PILL_H));
+    bar::pill(ui, pill);
+    let mut toggled = None;
+    for (i, (label, icon, command)) in toggles.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(pill.left() + space::XS + i as f32 * BTN, y - BTN / 2.0), vec2(BTN, BTN));
+        let (on, takes) = (t.toggle_on(command), t.drawing_takes(command));
+        let name = crate::text::label(label);
+        let tip = takes.as_ref().map_or_else(|why| format!("{name}\n{why}"), |()| name.to_string());
+        if bar::hit_with(ui, r, egui::Id::unique(("ecad.status.toggle", command)), name, on, false, takes.is_ok()).on_hover_text(tip).clicked() {
+            toggled = Some(*command);
+        }
+        let tone = match takes {
+            Err(_) => s.text_3,
+            Ok(()) if on => s.accent_text,
+            Ok(()) => s.text_2,
+        };
+        ecad_widgets::icons::paint(ui.painter(), Rect::from_center_size(r.center(), egui::Vec2::splat(GLYPH)), *icon, ecad_widgets::color(tone));
+    }
+    (pill, toggled)
+}
+
+/// What the bar at `rect` has of `drawing`, which is no page: its zoom, and Grid, Snap and Ortho.
+fn drawing_switches(t: &mut App, ui: &mut egui::Ui, rect: Rect, drawing: Drawing) {
+    let y = rect.center().y;
+    let mut right = rect.right() - space::M;
+    let mut ask = None;
+    let zooms = t.drawing_takes(ZOOMS);
+    // A title block that zooms by itself has the zoom over it.
+    if drawing != Drawing::TitleBlock || zooms.is_ok() {
+        let fit = tr!("shell.status_bar.fit");
+        let (pill, asked) = zoom_pill(ui, right, y, t.zoom_percent(), fit, &mut t.shell.zoom_edit, zooms.err().as_ref().map(|why| why.0.as_str()));
+        t.shell.undoing.passive[1] = Some(pill);
+        right = pill.left() - space::M;
+        ask = asked;
+    }
+    let (_, toggled) = toggles_pill(t, ui, right, y, &QUICK_TOGGLES[..3]);
+    if let Some(c) = toggled {
+        t.click_toggle(c);
+    }
+    t.zoom_asked(ask);
 }
 
 /// What was asked in a zoom pill.
@@ -749,11 +795,17 @@ pub(crate) fn percent_of(scale: f64) -> f64 {
 }
 
 /// The zoom of a view, in a pill that ends at `right`: Fit, −, the % that is typed over, and +. `fit_name`: what Fit is
-/// called; `typing`: the % being typed. Returns the pill and what was asked.
+/// called; `typing`: the % being typed; `why_not`: why it is grey. Returns the pill and what was asked.
 pub(crate) fn zoom_pill(
-    ui: &mut egui::Ui, right: f32, y: f32, zoom: Option<f64>, fit_name: &str, typing: &mut Option<String>,
+    ui: &mut egui::Ui, right: f32, y: f32, zoom: Option<f64>, fit_name: &str, typing: &mut Option<String>, why_not: Option<&str>,
 ) -> (Rect, Option<ZoomAsk>) {
     let s = ecad_widgets::SHELL;
+    let can = why_not.is_none();
+    let ink = ecad_widgets::color(if can { s.text_2 } else { s.text_3 });
+    let says = |r: egui::Response| match why_not {
+        Some(why) => r.on_hover_text(why),
+        None => r,
+    };
     let zoom_text = zoom.map_or_else(|| "–".to_string(), |z| format!("{z:.0} %"));
     let fit_w = size::ICON + space::XS + bar::text_width(ui, tr!("shell.status_bar.fit"), ui_type::SMALL) + 2.0 * space::S;
     let zoom_w = bar::text_width(ui, "100 %", ui_type::SMALL) + space::S;
@@ -762,14 +814,15 @@ pub(crate) fn zoom_pill(
     bar::pill(ui, zp);
     let mut x = zp.left() + space::XS;
     let fit_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(fit_w, BTN));
-    let fit = bar::hit(ui, fit_r, fit_name, false, false, true).clicked();
+    let fit = says(bar::hit(ui, fit_r, fit_name, false, false, can)).clicked();
     let icon = Rect::from_center_size(pos2(fit_r.left() + space::S + GLYPH / 2.0, y), egui::Vec2::splat(GLYPH));
-    ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ecad_widgets::color(s.text_2));
-    bar::text_at(ui, icon.right() + space::XS + 2.0, y, tr!("shell.status_bar.fit"), ui_type::SMALL, ecad_widgets::color(s.text_2));
+    ecad_widgets::icons::paint(ui.painter(), icon, Icon::Fit, ink);
+    bar::text_at(ui, icon.right() + space::XS + 2.0, y, tr!("shell.status_bar.fit"), ui_type::SMALL, ink);
     x = fit_r.right();
-    let out =
-        bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Minus, crate::text::label(ZOOM_OUT), 12.0, true)
-            .clicked();
+    let step = |ui: &mut egui::Ui, x: f32, icon, name| {
+        says(bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), icon, name, 12.0, can)).clicked()
+    };
+    let out = step(ui, x, Icon::Minus, crate::text::label(ZOOM_OUT));
     x += BTN;
     let zr = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(zoom_w, BTN));
     // The % is typed over: a click opens the box with the number selected; Enter zooms to it, Esc or a click
@@ -788,8 +841,10 @@ pub(crate) fn zoom_pill(
             *typing = Some(text);
         }
     } else {
-        let zl = bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, zoom.is_some());
-        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
+        let zl =
+            bar::hit_with(ui, zr, egui::Id::unique(ZOOM), &format!("{}: {zoom_text}", crate::text::label(ZOOM)), false, false, can && zoom.is_some());
+        let zl = says(zl);
+        ui.painter().text(zr.center(), egui::Align2::CENTER_CENTER, &zoom_text, bar::font(ui, ui_type::SMALL), ink);
         if zl.clicked()
             && let Some(z) = zoom
         {
@@ -797,8 +852,7 @@ pub(crate) fn zoom_pill(
         }
     }
     x += zoom_w;
-    let zin = bar::icon_button(ui, Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(BTN, BTN)), Icon::Plus, crate::text::label(ZOOM_IN), 12.0, true)
-        .clicked();
+    let zin = step(ui, x, Icon::Plus, crate::text::label(ZOOM_IN));
     let asked = match typed {
         Some(z) => Some(ZoomAsk::To(z)),
         None if fit => Some(ZoomAsk::Fit),

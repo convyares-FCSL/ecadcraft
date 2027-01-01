@@ -10,12 +10,28 @@ and nothing of the other two is asked of it.
 | Side | What it holds | Where it is kept |
 | --- | --- | --- |
 | Symbol | The drawing, its connection points and texts, and the smart options | The symbol |
-| Panel | How it mounts, its real size, and where each terminal is | The draft alone |
+| Panel | How it mounts, its real size, and, once turned on, which terminal is where on its front | The symbol |
 | How it works | What it is in a circuit, its positions, and where each contact closes | The symbol, as its [behaviour](behaviour.md) |
+
+## Where its buttons are
+
+They stand on the ribbon, in Library's Symbols tab, in place of New, Edit and Place for as long as a symbol is open. So no bar stands beside the drawing, and no
+button for the symbols in the browser is live over one that is being drawn. Which groups are there follows the side:
+
+| Side | Groups |
+| --- | --- |
+| Symbol | Symbol, Draw, Add (connection point, text slot, origin, contacts, repeat), Modify |
+| How it works | Symbol, Pick, Its positions |
+| Panel | Symbol: its front is set in the panel at the right |
+
+- **Symbol holds Save to project, Save as new and Close, and never folds,** so saving is in reach at any width and on every side. A grey Save says what is missing.
+- **A draft is never lost by leaving it.** Another tab shows what it says while the symbol waits, and Close keeps what was changed among the drafts. Only
+  Discard, in the list of drafts, throws one away.
+- **Undo and Redo are the draft's while it is on the screen,** by their keys and by their buttons.
 
 ## Smart options
 
-They stand at the right of Symbol, each a button until it is added. A symbol with none is drawn as it always was.
+They stand on the ribbon and at the right of Symbol, each a button until it is added. A symbol with none is drawn as it always was.
 
 **Contacts** are ready drawn. Each is open or closed at rest, and its numbers follow from that and from its place: `13 14`, `23 24`, or `11 12`, `21 22`.
 Contacts are a list: one is added at the end and taken away from the end, never from the middle. The link between them draws itself.
@@ -48,15 +64,14 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 
 ## What is stored, and where
 
-**Built, but for the panel side:** that stays in the draft, and the builder says so.
-
 | Where | What | Left out |
 | --- | --- | --- |
 | The symbol | What was drawn once; the repeat with its direction, spacing, numbers allowed, number it starts with and how terminals are numbered | A plain symbol |
 | Each graphic and connection point of it | What it does when there are more | It is drawn once |
 | The symbol | Its ready contacts: where the first stands, their spacing, what works them | It has none |
 | The symbol's behaviour | The positions each contact is closed in (`closed_in`, the one way to say it); the names of the positions, or how many there are, never both; which is at rest | At rest is 0 |
-| The symbol | Its panel side: size, mounting, door hole and depth behind, in the types of a device's datasheet, and a seat for each terminal | Nobody said it |
+| The symbol | Its panel side: size, shape, mounting, rail position, door hole and depth behind, in the types of a device's datasheet, and a seat for each terminal on its front | Nobody said it |
+| The symbol | Which drawing it is made for | A schematic |
 | A placed symbol | The number of its repeats, and which contacts are drawn there, by contact number | As the symbol says |
 | The device's behaviour | The positions a contact is closed in | As the symbol says |
 
@@ -64,7 +79,14 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
   device's, as it is the same contact wherever it is drawn.
 - **A kept picture is found by its symbol, its number and its contacts** (`ecad-model/src/document/pictures.rs`). One placed symbol changed works out one; a wire works
   out none. A test counts them in a small project and one ten times the size.
-- **Of the panel side the device's own values come first, then its part's, then its symbol's.**
+- **Of the panel side the device's own values come first, then its symbol's** (`Document::sheet_of`, the one place a layout asks). A part says no size
+  yet; it goes between the two once it does. Nothing is copied onto the device, so a new version of the symbol reaches every device that says nothing.
+- **A front is a box with its tag until it is given terminals**, by its symbol or on the device. One with no place is not drawn and not guessed.
+- **Where a device stands on its rail is worked out** from the rail and the rail position (`Document::middle_of`, the one place that does), so another
+  value moves what is shown and no device has to be placed again.
+- **A terminal strip takes nothing of it.** One terminal's size says nothing of a strip, which is as long as its positions.
+- **Which drawing a symbol is made for is said by whoever draws it** (`drawn_for`: a schematic, left out; a single line; a panel), and never worked out
+  from its group or its name. Only one for a schematic goes on a page: a line to any other would count as a wire.
 - **Nothing is stored twice.** A symbol's picture is worked out from the above and kept, one for each symbol, number and set of contacts in use. Whoever
   asks what a placed symbol draws is given that one.
 

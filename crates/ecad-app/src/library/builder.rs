@@ -1,8 +1,8 @@
-//! The builder's main view and tool strip: the symbol on an empty grid,
+//! The builder's main view: the symbol on an empty grid,
 //! `sheet.sheet` ground, `sheet.grid` dots every 2.5 mm and a heavier dot every 5 mm, the origin
 //! as a `sheet.ink_2` cross; connection points as `sheet.connection_point` rings with their key,
 //! text slots as samples in `sheet.ink_2` in a dashed `sheet.placement_preview` box with an anchor
-//! dot; offers dashed. The tools: Select (V), Draw (D: Line, Polyline, Rectangle, Circle,
+//! dot; offers dashed. The tools, on the ribbon ([`super::tools`]): Select (V), Draw (D: Line, Polyline, Rectangle, Circle,
 //! Arc), Modify (M), both the page's ([`crate::sketch`]), Text (T), Connection point (C), Text slot (S), Origin (O).
 //!
 //! The draft is drawn and edited here; nothing reaches the project until Save.
@@ -11,7 +11,7 @@ use ecad_model::geometry::units::Radians;
 use ecad_model::{Primitive, Pt, TextHAlign, TextVAlign};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
-use ecad_widgets::tokens::{Icon, size, space};
+use ecad_widgets::tokens::space;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use crate::library::draft::{self, Draft, GRID_MM, Picked, TEXT_MM};
@@ -63,24 +63,6 @@ pub(crate) const START_SCALE: f32 = 10.0;
 
 pub use crate::sketch::Tool;
 
-/// A strip button: its stable id (author id), key and tooltip.
-pub struct StripButton {
-    pub name: &'static str,
-    pub key: Key,
-    pub tip: &'static str,
-}
-
-/// The strip's buttons, in order.
-pub const STRIP: [StripButton; 7] = [
-    StripButton { name: "library.builder.tool.select", key: Key::V, tip: "Select (V)" },
-    StripButton { name: "library.builder.tool.draw", key: Key::D, tip: "Draw (D)" },
-    StripButton { name: "library.builder.tool.modify", key: Key::M, tip: "Modify (M)" },
-    StripButton { name: "library.builder.tool.text", key: Key::T, tip: "Text (T)" },
-    StripButton { name: "library.builder.tool.point", key: Key::C, tip: "Connection point (C)" },
-    StripButton { name: "library.builder.tool.slot", key: Key::S, tip: "Text slot (S)" },
-    StripButton { name: "library.builder.tool.origin", key: Key::O, tip: "Origin (O)" },
-];
-
 /// Editing an older version than the newest asks first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskVersion {
@@ -125,20 +107,18 @@ pub struct Builder {
     /// The review in the drawer, after Save of an edit.
     pub review: Option<Review>,
     pub ask_version: Option<AskVersion>,
-    /// Cancel of a changed draft asks: "Discard the draft of …?".
-    pub ask_discard: bool,
     /// The intent line's text last frame (tests read it).
     pub intent: String,
-    /// Whose list of tools is open: Draw's or Modify's.
-    pub flyout: Option<&'static str>,
+    /// What is read of the project for it, at the start of each frame.
+    pub(crate) info: super::details::Info,
     /// A Details field to focus next frame (a Missing row's button).
     pub focus: Option<&'static str>,
     /// Which side of the symbol is shown.
     pub side: Side,
     /// The position How it works shows it in.
     pub position: usize,
-    /// The terminal Panel places with a click, by its place.
-    pub terminal: usize,
+    /// The tag on the front that Panel shows, as a layout of the project writes it.
+    pub(crate) front_tag: Option<ecad_engine::panel::draw::TagOnFront>,
     /// Numbers as they are typed, until they read.
     pub typed: std::collections::BTreeMap<&'static str, String>,
     fitted: bool,
@@ -161,22 +141,38 @@ impl Builder {
             refusal: None,
             review: None,
             ask_version: None,
-            ask_discard: false,
             intent: String::new(),
-            flyout: None,
+            info: Default::default(),
             focus: None,
             side: Side::Symbol,
             position: 0,
-            terminal: 0,
+            front_tag: None,
             typed: Default::default(),
             fitted: false,
         }
     }
 
+    /// The canvas session the symbol is drawn in, which the bottom bar, Fit and the line of what a tool asks then act on: none, as it
+    /// is drawn by the editor itself.
+    pub fn canvas(&self) -> Option<&ecad_canvas::view::CadApp> {
+        None
+    }
+
+    /// [`Self::canvas`], to change it.
+    pub fn canvas_mut(&mut self) -> Option<&mut ecad_canvas::view::CadApp> {
+        None
+    }
+
+    /// Whether `tool` can be used on this drawing, and why not.
+    pub(crate) fn takes(&self, tool: Tool) -> Result<(), &'static str> {
+        let draws = tool.is_draw() || tool.is_modify() || matches!(tool, Tool::Text | Tool::Point | Tool::Origin);
+        if self.draft.fixed_drawing() && draws { Err(tr!("library.builder.a_promoted_drawing_keeps_its_shapes")) } else { Ok(()) }
+    }
+
     /// Pick a tool: what was being drawn is dropped.
     pub fn set_tool(&mut self, tool: Tool) {
-        if self.draft.fixed_drawing() && (tool.is_draw() || tool.is_modify() || tool == Tool::Text || tool == Tool::Point || tool == Tool::Origin) {
-            self.at_cursor = Some((tr!("library.builder.a_promoted_drawing_keeps_its_shapes").into(), Pt::new(0.0, 0.0)));
+        if let Err(why) = self.takes(tool) {
+            self.at_cursor = Some((why.into(), Pt::new(0.0, 0.0)));
             return;
         }
         // A tool draws the symbol.
@@ -312,6 +308,17 @@ impl Builder {
         }
     }
 
+    /// Undo or Redo of what is drawn.
+    pub(crate) fn step(&mut self, undo: bool) {
+        // What is typed in place may be of something that goes.
+        self.entry = None;
+        if undo {
+            self.draft.undo()
+        } else {
+            self.draft.redo()
+        };
+    }
+
     /// The builder's keys while the pointer is over it and nothing is typed.
     ///
     /// Taken by the shell's key pass (`shell::keys`), which runs before the page view's hidden frame:
@@ -323,10 +330,10 @@ impl Builder {
         let take = |m: egui::Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if self.side != Side::Symbol {
             if take(egui::Modifiers::COMMAND, Key::Z) {
-                self.draft.undo();
+                self.step(true);
             }
             if take(egui::Modifiers::COMMAND, Key::Y) {
-                self.draft.redo();
+                self.step(false);
             }
             return;
         }
@@ -348,12 +355,21 @@ impl Builder {
         if self.board.is_busy() {
             return;
         }
-        for (b, tool) in STRIP.iter().zip([Tool::Select, self.draw_tool, self.modify_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin]) {
-            if take(egui::Modifiers::NONE, b.key) {
+        let tools = [
+            (Key::V, Tool::Select),
+            (Key::D, self.draw_tool),
+            (Key::M, self.modify_tool),
+            (Key::T, Tool::Text),
+            (Key::C, Tool::Point),
+            (Key::S, Tool::Slot),
+            (Key::O, Tool::Origin),
+        ];
+        for (key, tool) in tools {
+            if take(egui::Modifiers::NONE, key) {
                 // D again steps through the Draw tools, M through the Modify tools.
-                let of: &[Tool] = if b.key == Key::D {
+                let of: &[Tool] = if key == Key::D {
                     &Tool::DRAW
-                } else if b.key == Key::M {
+                } else if key == Key::M {
                     &Tool::MODIFY
                 } else {
                     &[]
@@ -830,148 +846,4 @@ pub fn show(
     b.intent = b.board.ask(ui, rect, place, &mut b.draft, &mut b.tool, own);
     b.at_cursor = b.board.take_said().or(b.at_cursor.take());
     acts
-}
-
-/// The builder's tool strip: its buttons, Draw and Modify with their flyouts.
-pub fn strip(ui: &mut egui::Ui, rect: Rect, b: &mut Builder) {
-    let shell = ecad_widgets::SHELL;
-    ui.painter().rect_filled(rect, 0.0, c32(shell.panel));
-    ui.painter().vline(rect.right() - 0.5, rect.y_range(), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line)));
-    // 54 × 44 buttons, an 18 px icon over a 10 px label, as Draw's strip.
-    let x = rect.center().x - size::TOOL_BUTTON_W / 2.0;
-    let mut y = rect.top() + space::S;
-    let tools = [Tool::Select, b.draw_tool, b.modify_tool, Tool::Text, Tool::Point, Tool::Slot, Tool::Origin];
-    let words = [
-        tr!("commands.actions.select"),
-        tr!("commands.actions.draw"),
-        tr!("shell.ribbon.modify"),
-        tr!("commands.actions.text"),
-        tr!("library.builder.point"),
-        tr!("inspector.layout_tab.slot"),
-        tr!("library.builder.origin"),
-    ];
-    let mut over_flyout = false;
-    for (i, (sb, tool)) in STRIP.iter().zip(tools).enumerate() {
-        if i == 4 {
-            let d = y + space::XS;
-            ui.painter().hline(
-                (rect.left() + space::M)..=(rect.right() - space::M),
-                d.round() + 0.5,
-                Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line_strong)),
-            );
-            y += 2.0 * space::S;
-        }
-        let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
-        y += size::TOOL_BUTTON + space::XS;
-        // Draw and Modify stand for the last of their tools, and open the others beside them.
-        let group = if tool.is_draw() {
-            Some((&Tool::DRAW[..], "draw", tr!("library.builder.draw_d_tools"), tr!("library.builder.draw_d_tool", tool = tool.label().to_string())))
-        } else if tool.is_modify() {
-            let tip = tr!("library.edit_tools.modify_m_tool", tool = tool.label().to_string());
-            Some((&Tool::MODIFY[..], "modify", tr!("library.edit_tools.modify_m_tools"), tip))
-        } else {
-            None
-        };
-        let on = b.side == Side::Symbol && group.as_ref().map_or(b.tool == tool, |(all, ..)| all.contains(&b.tool));
-        let resp = strip_button(ui, r, tool.icon(), words.get(i).copied().unwrap_or(""), sb.name, on);
-        if group.is_some() {
-            let c = if on { c32(shell.on_accent) } else { c32(shell.text_3) };
-            let (cx, cy) = (r.right() - 3.0, r.bottom() - 3.0);
-            ui.painter().add(egui::Shape::convex_polygon(vec![pos2(cx, cy - 4.0), pos2(cx, cy), pos2(cx - 4.0, cy)], c, Stroke::NONE));
-        }
-        let resp = resp.on_hover_text(group.as_ref().map_or_else(|| sb.tip.to_string(), |(_, _, _, tip)| tip.clone()));
-        if resp.clicked() {
-            b.set_tool(tool);
-            b.flyout = None;
-        }
-        let Some((all, name, title, _)) = group else { continue };
-        if resp.hovered() {
-            b.flyout = Some(name);
-        }
-        if b.flyout == Some(name) {
-            let area = egui::Area::new(egui::Id::unique(("library.builder.flyout", name)))
-                .order(egui::Order::Foreground)
-                .fixed_pos(pos2(r.right(), r.top()))
-                .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.set_min_width(160.0);
-                        ecad_widgets::prim::read_value(ui, title);
-                        for t in all.iter().copied() {
-                            let c = ui.add(ecad_widgets::prim::Button::new(t.label()).kind(ecad_widgets::prim::Kind::Quiet).small());
-                            ecad_widgets::prim::author_id(&c, &format!("library.builder.{name}.{}", t.label().to_lowercase()));
-                            if c.clicked() {
-                                b.set_tool(t);
-                                b.flyout = None;
-                            }
-                        }
-                    });
-                });
-            over_flyout =
-                ui.ctx().pointer_hover_pos().is_some_and(|p| area.response.rect.expand(space::S).contains(p) || r.expand(space::S).contains(p));
-        }
-    }
-    if !over_flyout {
-        b.flyout = None;
-    }
-    // The foot: Snap, Grid and Ortho, as Draw's. The builder always snaps to its grid, so they
-    // show as on and say so.
-    let foot = [(tr!("library.builder.snap"), Icon::Snap), (tr!("library.builder.grid"), Icon::Grid), (tr!("library.builder.ortho"), Icon::Ortho)];
-    let mut y = rect.bottom() - space::S - foot.len() as f32 * (size::TOOL_BUTTON + space::XS) + space::XS;
-    ui.painter().hline(
-        (rect.left() + space::M)..=(rect.right() - space::M),
-        (y - space::S).round() + 0.5,
-        Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(shell.line_strong)),
-    );
-    for (label, icon) in foot {
-        let r = Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON_W, size::TOOL_BUTTON));
-        y += size::TOOL_BUTTON + space::XS;
-        ui.painter().rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::TOOL), c32(shell.accent_soft));
-        let ink = c32(shell.accent_text);
-        ecad_widgets::icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON)),
-            icon,
-            ink,
-        );
-        ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, label, ecad_widgets::style::ui_font(size::TOOL_LABEL), ink);
-        ui.interact(r, egui::Id::unique(("library.builder.foot", label)), egui::Sense::hover()).on_hover_text(tr!(
-            "library.builder.label_the_builder_always_draws_on",
-            label = label.to_string(),
-            GRID_MM = GRID_MM.to_string()
-        ));
-    }
-}
-
-/// One builder strip button: the icon over its label `text` (its accessible name), lit while its tool is on; `id`
-/// is its stable id.
-fn strip_button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, id: &str, on: bool) -> egui::Response {
-    let s = ecad_widgets::SHELL;
-    let resp = ui.interact(r, egui::Id::unique(("library.builder.strip", id)), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
-    ecad_widgets::prim::author_id(&resp, id);
-    let fill = if on {
-        Some(s.accent)
-    } else if resp.hovered() {
-        Some(s.hover)
-    } else {
-        None
-    };
-    if let Some(f) = fill {
-        ui.painter().rect_filled(r, ecad_widgets::style::corner(ecad_widgets::tokens::radius::TOOL), c32(f));
-    }
-    let ink = if on {
-        c32(s.on_accent)
-    } else if resp.hovered() {
-        c32(s.text)
-    } else {
-        c32(s.text_2)
-    };
-    ecad_widgets::icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(r.center().x, r.top() + 6.0 + size::TOOL_ICON / 2.0), vec2(size::TOOL_ICON, size::TOOL_ICON)),
-        icon,
-        ink,
-    );
-    ui.painter().text(pos2(r.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, text, ecad_widgets::style::ui_font(size::TOOL_LABEL), ink);
-    resp
 }

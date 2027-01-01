@@ -369,6 +369,9 @@ impl App {
         self.note_steps();
         self.files.keep_open = None;
         self.panel.clear();
+        // A symbol that was being drawn is the project's before, and stands among the drafts of that one.
+        self.library.builder = None;
+        self.library.back_to_page = false;
         // What the project before was told of is not this one's.
         self.say_in_passing(String::new());
         self.dialogs.preview = None;

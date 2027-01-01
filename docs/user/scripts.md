@@ -192,7 +192,7 @@ networkcable {"cable": "-W12", "to": null}
 
 - `setprop {"device": "<id>", "key": "description", "value": "Pump contactor"}`; `"devices": [...]` changes several at once, each value checked as on one.
 - `pageprops {"page": "<id>"}` and `projectprops {}` read; add fields to set them.
-- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `cut_out` (`22.5` for a round hole,
+- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `rail_at` (mm, on a device for a rail), `cut_out` (`22.5` for a round hole,
   `92x92` for a rectangle), `behind` (mm) and, on a terminal strip, `pitch`. An empty value clears one. The rest is under
   [Panel layout](#panel-layout).
 - Power: `heat_loss` (W), `current_drawn`, `inrush` and `boost` (A), `derating` (`40C 2.5%/K`), `diversity_group` (a group's name), and `climate` (`fan`,
@@ -600,7 +600,7 @@ starts drawing by clicks.
 - `panelrotate {"device":"-K01"}` or `{"item":"<id>"}`; `closeup {"item":"<rail id>"}`.
 - `panelcopy {"item":"<id>","by":[0,-150]}`, or `{"device":"-K04","by":[45,0]}` for a new device like it.
 - `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}`.
-- `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `cut_out`, `behind` or `pitch`.
+- `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `rail_at`, `cut_out`, `behind` or `pitch`.
 - `setprop {"device":"<id>","key":"shape","value":"stepped"}` (`box`, `round`, `custom`), then `nose` (the height of the raised middle) and `shoulder`
   (the depth at the terminals), or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`).
 - `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}`, and `terminals_bottom`, `terminals_left` and

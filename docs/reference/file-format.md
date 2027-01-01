@@ -697,8 +697,8 @@ breaks a rule here is a read error, naming the field.
 - `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
-- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `cut_out`,
-  `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `rail_at` (the
+  middle of its rail above the lower edge of its front, in mm; left out, the middle of the front is on the rail), `cut_out`, `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
   `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
   `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
@@ -946,6 +946,10 @@ Each field is left out while empty.
   more, and a connection point has `more` too (`repeats`, `between`, `stretches`, `end`). The finished picture is never written, and the content hash is
   without it. Its ready contacts are the `ways` of its `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. In repeat n of it, point `2` has
   the key `2-n`, and no point may have such a key typed.
+- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "shape", "mounting",
+  "rail_at", "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
+  connection point's `seat`. A device's own values come first. A place is given to a point of the definition alone, and no two have one place.
+- A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. No page has a symbol that is made for another drawing.
 - `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the
   lowest it stays in.
 - A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is

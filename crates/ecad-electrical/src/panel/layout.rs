@@ -131,7 +131,7 @@ pub fn view_size(enc: &Enclosure, view: View) -> Option<Size2> {
 
 /// How far the devices of enclosure `e` stand out of its door, millimetres.
 fn out_of_door(doc: &Document, e: ecad_model::EnclosureId) -> f64 {
-    let out = |d: ecad_model::DeviceId| Some(doc.devices().get(&d)?.datasheet.size?.depth?.0);
+    let out = |d: ecad_model::DeviceId| Some(doc.sheet_of(d)?.size?.depth?.0);
     let on_door = crate::panel::placed(doc, e).into_iter().filter(|(_, face)| *face == Face::DoorOutside);
     on_door.filter_map(|(d, _)| out(d)).fold(0.0, f64::max)
 }

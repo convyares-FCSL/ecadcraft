@@ -413,6 +413,31 @@ fn only_what_was_read_goes_into_the_file() {
     assert!(!String::from_utf8_lossy(&back.files["library.toml"]).contains("colour"));
 }
 
+/// The front on a panel, and the drawing a symbol is made for, are the same in the file made of the text.
+#[test]
+fn a_symbol_says_how_its_device_stands_on_a_panel() {
+    let more = "drawn_for = \"panel\"\npanel = { size = { width = 28, height = 35.5 }, mounting = \"door\", rail_at = 12.5, shape = { custom = { blocks = [{ at = { x = 0, y = 0 }, size = { width = 28, height = 35.5 }, depth = 9 }] } }, cut_out = { round = { diameter = 22.5 } }, seats = { 1 = { edge = \"left\", row = 1, place = 2 } } }\n";
+    let l = Memory::default()
+        .with("library.toml", &header('a', PARTS))
+        .with("symbols/other/bank.toml", &BANK.replacen("terminals", &format!("{more}terminals"), 1));
+    let read = read_one(&l);
+    let side = |read: &Opened| {
+        let s = read.contents.symbols.iter().map(|s| &s.is).find(|s| s.about.key == "bank").unwrap_or_else(|| panic!("{:?}", read.findings));
+        ((*s.definition.panel).clone(), s.definition.drawn_for)
+    };
+    let (panel, drawn_for) = side(&read);
+    assert_eq!(drawn_for, ecad_model::DrawnFor::Panel);
+    assert_eq!((panel.size.map(|s| s.typed()).as_deref(), panel.seats.len()), (Some("28x35.5"), 1));
+    assert_eq!(
+        (panel.rail_at.map(|r| r.0), panel.shape.as_ref().map(ecad_model::DeviceShape::kind)),
+        (Some(12.5), Some(ecad_model::ShapeKind::Custom))
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = LibraryFile::open(&file_of(dir.path(), "a.ecadlib", &l)).unwrap();
+    file.write_out(&dir.path().join("out")).unwrap();
+    assert_eq!(side(&read_one(&disk(&dir.path().join("out")))), (panel, drawn_for));
+}
+
 /// It is read whole, from text and from the file made of it, and what its file says stays what was drawn once.
 #[test]
 fn a_symbol_that_draws_itself_is_read_whole() {

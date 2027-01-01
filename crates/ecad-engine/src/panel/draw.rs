@@ -44,11 +44,11 @@ use ecad_electrical::panel::geometry::{Rect, footprint_rect, item_point, item_re
 use ecad_electrical::panel::layout::{FaceLayout, HeightAt, layout};
 use ecad_electrical::panel::notes::NOTE_LINE;
 use ecad_electrical::panel::part_view::PartView;
-use ecad_electrical::panel::patch::{Block, Front, turned_back};
+use ecad_electrical::panel::patch::{Block, Front, tag_place};
 use ecad_electrical::panel::terminals;
 use ecad_electrical::panel::with_item;
 use ecad_electrical::panel::{
-    BusbarSpan, Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front,
+    BusbarSpan, Footprint, anchor_point, dimension_text, face_title, footprint_area, footprint_size, footprints, hole, leader_box, run_front, stands,
 };
 use ecad_model::geometry::units::number_text;
 use ecad_model::look::TextKind;
@@ -429,6 +429,8 @@ impl BarWords {
 /// A device on the page.
 struct Stood<'a> {
     f: Footprint,
+    /// The middle of its front on its face.
+    middle: FacePt,
     /// The room it takes, where it stands.
     area: Rect,
     /// It has no size yet, so `area` is the standard's.
@@ -446,22 +448,22 @@ struct Stood<'a> {
 impl<'a> Stood<'a> {
     fn new(doc: &Document, f: Footprint, views: &'a Views) -> Stood<'a> {
         let size = footprint_size(doc, f.device);
-        let area = footprint_area(doc, &f);
+        let (area, middle) = (footprint_area(doc, &f), doc.middle_of(f.device, &f.place));
         let from_3d = views.of_device(doc, &f).ok().flatten();
         let shaped = || {
-            let sheet = &doc.devices().get(&f.device)?.datasheet;
+            let sheet = doc.sheet_of(f.device)?;
             ecad_electrical::panel::shape::view(&sheet.size?, sheet.shape.as_ref())
         };
         let picture = from_3d.map(Cow::Borrowed).or_else(|| shaped().map(Cow::Owned));
         let drawn = picture.as_ref().map_or(area, |v| {
             let [w, h] = v.size().map(|n| f64::from(n) / 100.0);
-            Rect::centred(f.place.at, if f.place.turn.is_sideways() { Size2::new(h, w) } else { Size2::new(w, h) })
+            Rect::centred(middle, if f.place.turn.is_sideways() { Size2::new(h, w) } else { Size2::new(w, h) })
         });
         // What 3D said holds for the face it said it of.
         let in_3d = f.place.in_3d.as_ref().filter(|d| d.face == f.place.face).and_then(|d| Some(d.shape?.front.0));
-        let depth = || Some(doc.devices().get(&f.device)?.datasheet.size?.depth?.0);
+        let depth = || Some(doc.sheet_of(f.device)?.size?.depth?.0);
         let front = in_3d.or_else(depth);
-        Stood { area, placeholder: size.placeholder, from_3d: from_3d.is_some(), picture, drawn, front, f }
+        Stood { area, placeholder: size.placeholder, from_3d: from_3d.is_some(), picture, drawn, front, middle, f }
     }
 }
 
@@ -553,7 +555,7 @@ pub(crate) fn drawn_on_page(
         let first = out.len();
         let mut pen = Pen { l: &l, draw, on: View::Face(f.place.face), of: PanelObject::Footprint(f.rep), out: &mut out };
         match &d.picture {
-            Some(view) => pen.picture(view, f.place.at, f.place.turn, Stroke::Medium, true, detail),
+            Some(view) => pen.picture(view, d.middle, f.place.turn, Stroke::Medium, true, detail),
             None => {
                 let (linetype, tone) = if d.placeholder { (DASHED, Tone::Missing) } else { (CONTINUOUS, Tone::Ink) };
                 pen.blank(&d.area);
@@ -992,6 +994,55 @@ pub(super) struct Words {
     pub(super) rim: Vec<(Pt, Pt)>,
 }
 
+/// The room the one line `tag` of `kind` takes, written level.
+fn tag_block(tag: &str, kind: TextKind, draw: &DrawStyles) -> Block {
+    let h = draw.style(kind).height;
+    let half = width_in(draw.fonts_for(kind), draw.style(kind), tag) / 2.0;
+    Block { half, up: h / 2.0, down: h / 2.0 + clear::below(tag, h), rooms: TAG_ROOM.map(|r| r * h), step: h / 4.0 }
+}
+
+/// A tag on the front of a device by itself, millimetres of the device from the middle of its front.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TagOnFront {
+    /// Its middle and its turn in radians; `None` where it has no room, so that a layout writes it beside the device.
+    pub place: Option<(Pt, f64)>,
+    pub height: f64,
+}
+
+/// Where a layout of `doc` at the scale a new one has writes `tag` on a front of `size` with the `hole` it stands in and `taken` by what else is
+/// written on it.
+pub fn tag_on_front(doc: &Document, size: Size2, hole: Option<&CutOutShape>, taken: &[Box2], tag: &str) -> TagOnFront {
+    let draw = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
+    let n = ecad_model::Scale::default().n();
+    let on_paper = |p: Pt| Pt::new(p.x / n, p.y / n);
+    let round = |s: Size2| {
+        let (x, y) = (s.width.0 / 2.0, s.height.0 / 2.0);
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)].map(|(x, y)| on_paper(Pt::new(x, y)));
+        corners.into_iter().zip(corners.into_iter().cycle().skip(1)).collect::<Vec<_>>()
+    };
+    let mut front = Front { outline: round(size), lines: round(size), taken: taken.iter().map(|(a, b)| (on_paper(*a), on_paper(*b))).collect() };
+    if let Some(hole) = hole {
+        let extent = hole.extent();
+        let (x, y) = (extent.width.0 / 2.0 / n + TICK, extent.height.0 / 2.0 / n + TICK);
+        front.lines.extend([(Pt::new(-x, 0.0), Pt::new(x, 0.0)), (Pt::new(0.0, -y), Pt::new(0.0, y))]);
+        match hole {
+            CutOutShape::Rect { .. } => front.lines.extend(round(extent)),
+            CutOutShape::Round { diameter } => {
+                let at = |i: u32| {
+                    let (y, x) = (f64::from(i) * std::f64::consts::TAU / 48.0).sin_cos();
+                    on_paper(Pt::new(x * diameter.0 / 2.0, y * diameter.0 / 2.0))
+                };
+                front.lines.extend((0..48).map(|i| (at(i), at(i + 1))));
+            }
+        }
+    }
+    let place = tag_place(&front, &tag_block(tag, TextKind::PanelTag, &draw), Pt::new(0.0, 0.0), true);
+    TagOnFront {
+        place: place.map(|(p, upwards)| (Pt::new(p.x * n, p.y * n), if upwards { UPWARDS } else { 0.0 })),
+        height: draw.style(TextKind::PanelTag).height * n,
+    }
+}
+
 /// A balloon's diameter in text heights, wider for a number that needs it.
 const RING: f64 = 2.8;
 
@@ -1005,10 +1056,7 @@ impl Words {
 
     /// The room its tag takes, written level.
     fn block(&self, draw: &DrawStyles) -> Block {
-        let (tag, kind, _) = &self.tag;
-        let h = draw.style(*kind).height;
-        let half = width_in(draw.fonts_for(*kind), draw.style(*kind), tag) / 2.0;
-        Block { half, up: h / 2.0, down: h / 2.0 + clear::below(tag, h), rooms: TAG_ROOM.map(|r| r * h), step: h / 4.0 }
+        tag_block(&self.tag.0, self.tag.1, draw)
     }
 
     /// Whether it may be written upwards on its device: not a BOM ref, nor a tag with a second line.
@@ -1037,15 +1085,9 @@ impl Words {
                 return false;
             }
         }
-        if let Some(p) = front.patch(&alone, middle) {
-            pen.text_at(p, tag, *kind, HAlign::Center, VAlign::Middle, 0.0, *tone);
-            return true;
-        }
-        if !self.turns() {
-            return false;
-        }
-        let Some(p) = front.turned().patch(&alone, Pt::new(middle.y, -middle.x)).map(turned_back) else { return false };
-        pen.text_at(p, tag, *kind, HAlign::Center, VAlign::Middle, UPWARDS, *tone);
+        let Some((p, upwards)) = tag_place(front, &alone, middle, self.turns()) else { return false };
+        let rotation = if upwards { UPWARDS } else { 0.0 };
+        pen.text_at(p, tag, *kind, HAlign::Center, VAlign::Middle, rotation, *tone);
         true
     }
 
@@ -1564,9 +1606,9 @@ fn cable_entry(
     }
 }
 
-/// A device front drawn from its size, its shape and its connection points: along each edge its terminals ([`terminals`]), each with its label,
-/// and further rows inwards from the edge. The front turns with the device; its labels stay level. Typed lines on two edges across from
-/// each other have their places in line, as far apart as the longer one's; an Auto line is spread along its edge. A further row with no room before the middle
+/// A device front drawn from its size, its shape and the terminals that are printed on it ([`terminals::printed`]): along each edge its own, each
+/// with its label, and further rows inwards from the edge; with none, the front is blank. The front turns with the device; its labels stay
+/// level. Lines on two edges across from each other have their places in line, as far apart as the longer one's. A further row with no room before the middle
 /// of the front is not drawn. A terminal strip's front is its positions in strip order (1, 2, 3 …) along both edges, however the
 /// schematics draw them. On a `picture` from 3D only a strip's numbers are written: the picture shows where the screws are, and
 /// labels spread evenly along an edge would stand at the wrong ones.
@@ -1578,26 +1620,23 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
     if picture {
         return;
     }
-    let sheet = doc.devices().get(&f.device).map(|d| &d.datasheet);
+    let sheet = doc.sheet_of(f.device);
     // The edge of what is drawn there: a shape does not reach the edge of its size everywhere.
     let inset = |edge, along| {
-        let shaped = sheet.and_then(|s| Some((s.size?, s.shape.as_ref()?)));
+        let shaped = sheet.as_ref().and_then(|s| Some((s.size?, s.shape.as_ref()?)));
         shaped.map_or(0.0, |(size, shape)| ecad_electrical::panel::shape::inset(&size, Some(shape), edge, along))
     };
-    let lines = terminals::lines(doc, f.device);
+    let stands = stands(doc, f);
+    let lines = terminals::printed(doc, f.device);
     let places = |edges: [DeviceEdge; 2]| {
-        let typed = lines.iter().zip(terminals::EDGES).filter(|(l, (e, _))| !l.auto && edges.contains(e));
-        typed.map(|(l, _)| l.places()).max().unwrap_or(0)
+        let here = lines.iter().zip(terminals::EDGES).filter(|(_, (e, _))| edges.contains(e));
+        here.map(|(l, _)| l.places()).max().unwrap_or(0)
     };
     let (level, upright) = (places([DeviceEdge::Top, DeviceEdge::Bottom]), places([DeviceEdge::Left, DeviceEdge::Right]));
     for (line, (edge, _)) in lines.iter().zip(terminals::EDGES) {
         let is_level = matches!(edge, DeviceEdge::Top | DeviceEdge::Bottom);
         let (long, across) = if is_level { (size.width.0, size.height.0) } else { (size.height.0, size.width.0) };
-        let count = match line.auto {
-            true => line.places(),
-            false if is_level => level,
-            false => upright,
-        };
+        let count = if is_level { level } else { upright };
         if count == 0 || usize::from(count) > MAX_SCREWS {
             continue;
         }
@@ -1610,7 +1649,7 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
                 DeviceEdge::Left => (inwards, size.height.0 - along),
                 DeviceEdge::Right => (size.width.0 - inwards, size.height.0 - along),
             };
-            on_device(size, &f.place, x, y)
+            on_device(size, stands, x, y)
         };
         let (from, to) = (at(0.0, 0.0), at(0.0, 1.0));
         let (dx, dy) = (to.x.0 - from.x.0, to.y.0 - from.y.0);
@@ -1643,7 +1682,7 @@ fn device_front(doc: &Document, f: &Footprint, picture: bool, pen: &mut Pen<'_>)
 /// [`device_front`] of a terminal strip, whose positions stand in the middle of the room it takes, with its end brackets beside them.
 /// Every position is numbered while the screws keep apart.
 fn strip_front(doc: &Document, f: &Footprint, size: Size2, picture: bool, pen: &mut Pen<'_>) {
-    let r = footprint_rect(size, &f.place);
+    let r = footprint_rect(size, stands(doc, f));
     let labels = ecad_electrical::terminal_strips::accessories::positions(doc, f.device);
     let (inset, d) = (pen.on_face(SCREW_IN), pen.on_face(SCREW));
     let step = r.width() / labels.len().max(1) as f64;

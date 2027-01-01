@@ -768,6 +768,8 @@ fn paint_tile(ui: &egui::Ui, r: Rect, resp: &egui::Response, chosen: bool, e: &E
         Tile::Project(_) => tr!("inspector.checks_tab.project"),
         _ => e.source.as_str(),
     };
+    let drawn_for = e.def.as_ref().map(|d| d.drawn_for).filter(|d| !d.is_schematic());
+    let src = drawn_for.map_or_else(|| src.to_string(), |d| format!("{src} · {}", super::drawing_words(d)));
     p.text(
         pos2(r.left() + 10.0, (pic.bottom() + 10.0 + name_h).max(r.bottom() - 22.0)),
         Align2::LEFT_TOP,
@@ -832,6 +834,9 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
             kv(ui, tr!("library.browser.key"), &e.key);
         }
         if let Some(d) = &e.def {
+            if !d.drawn_for.is_schematic() {
+                kv(ui, tr!("library.details.drawn_for"), super::drawing_words(d.drawn_for));
+            }
             let keys: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
             kv(ui, tr!("library.browser.connects_at"), &if keys.is_empty() { tr!("properties.none").to_string() } else { keys.join(", ") });
             let slots: Vec<String> = d.texts.iter().map(|sl| crate::library::draft::slot_label(&sl.text.word()).to_string()).collect();

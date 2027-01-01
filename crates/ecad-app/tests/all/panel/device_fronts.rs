@@ -3,7 +3,7 @@
 use ecad_app::inspector;
 use ecad_app::shell::cards::Card;
 use ecad_canvas::geom::{Bounds2, Vec2};
-use ecad_electrical::panel::terminals::lines;
+use ecad_electrical::panel::terminals::{From, lines};
 use ecad_model::objects::panel::{DepthFrom, Face, FacePt, View};
 use ecad_model::{DeviceId, DeviceShape, RepresentationId, Subject};
 use eframe::egui::{self, Key, Modifiers, vec2};
@@ -96,8 +96,8 @@ fn a_line_of_terminals_is_typed_once_for_equal_devices() {
     select(&mut h, &both[..1]);
     assert_eq!(shown(&h, TOP), typed);
     type_into(&mut h, TOP, "");
-    assert!(lines(&doc(&mut h), both[0])[0].auto);
-    assert!(!lines(&doc(&mut h), both[1])[0].auto, "the other one keeps its line");
+    assert_eq!(lines(&doc(&mut h), both[0])[0].from, From::Auto);
+    assert_eq!(lines(&doc(&mut h), both[1])[0].from, From::Typed, "the other one keeps its line");
 }
 
 const SHAPE: &str = "ecad.props.device.shape";

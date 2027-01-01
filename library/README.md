@@ -81,7 +81,19 @@ Each entry of `drawing` is one of these:
 | `{ dashed = [x1, y1, x2, y2] }` | A link, level or upright. `dash` and `gap` set its lengths, 0.75 and 0.5 when left out |
 | `{ text = "M", at = [x, y], height = 1.5 }` | A text |
 
-`panel` is kept for the front on a panel. It is not built, and a file with it is refused.
+`drawn_for` says which drawing the symbol is made for: `schematic` (left out), `single_line` or `panel`. Only one for a schematic can be placed on a page.
+
+`panel` is how its device stands on a panel. Each part is left out while nobody has said it; lengths are in mm, and a device's own values come first.
+
+| Word in `panel` | What it says |
+| --- | --- |
+| `size` | `{ width = 28, height = 35, depth = 12 }`, as mounted; `depth` may be left out |
+| `mounting` | `rail`, `plate`, `door`, `wall` or `elsewhere` |
+| `shape` | `"round"`, `{ stepped = { nose = 45, shoulder = 44 } }` (a raised middle that high, and the depth above and below it), or `{ custom = { blocks = [...] } }`, each block `{ at = { x = 0, y = 0 }, size = { width = 18, height = 90 }, depth = 44 }`; left out for a plain box |
+| `rail_at` | For one on a rail: how far the middle of the rail is above the lower edge of the front. Left out: the rail is behind its middle |
+| `cut_out` | The hole in the door or wall: `{ round = { diameter = 22.5 } }` or `{ rect = { width = 92, height = 92 } }` |
+| `behind` | How far it reaches behind that door or wall |
+| `seats` | Where terminals are printed, by their keys: `{ A1 = { edge = "top", row = 1, place = 1 } }`, counted from the edge and from the left or the top |
 
 ## A symbol that draws itself
 

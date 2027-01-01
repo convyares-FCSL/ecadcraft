@@ -27,7 +27,7 @@ pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, ed: &mut Editor, scale: f32, w
     ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.panel));
     let zoom = percent_of(f64::from(scale));
     let fit = tr!("title_blocks.canvas.fit_the_title_block");
-    let (pill, asked) = zoom_pill(ui, rect.right() - space::M, y, Some(zoom), fit, &mut ed.canvas.zoom_typed);
+    let (pill, asked) = zoom_pill(ui, rect.right() - space::M, y, Some(zoom), fit, &mut ed.canvas.zoom_typed, None);
     let Some(d) = &ed.draft else { return asked };
     let (id, builtin) = (d.id.clone(), d.builtin);
     let name = crate::text::label(&d.now.name).to_string();

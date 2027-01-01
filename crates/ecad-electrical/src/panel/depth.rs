@@ -231,13 +231,13 @@ fn busbar(doc: &Document, id: PanelItemId, it: &ecad_model::PanelItem) -> Option
         face: it.face,
         area: crate::panel::busbar_span(doc, it)?.bar,
         from: rail_front(doc, *rail)?,
-        depth: doc.devices().get(device)?.datasheet.size.and_then(|s| s.depth).map(|d| d.0),
+        depth: doc.sheet_of(*device)?.size.and_then(|s| s.depth).map(|d| d.0),
         behind: Some(0.0),
     })
 }
 
 fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
-    let Some(sheet) = doc.devices().get(&f.device).map(|d| &d.datasheet) else { return Vec::new() };
+    let Some(sheet) = doc.sheet_of(f.device) else { return Vec::new() };
     let rail = f.place.rail.and_then(|r| rail_front(doc, r));
     let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
     let whole = Solid {
@@ -249,7 +249,7 @@ fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
         behind: if through { sheet.behind.map(|b| b.0) } else { Some(0.0) },
     };
     let Some((size, shape)) = sheet.size.zip(sheet.shape.as_ref()) else { return vec![whole] };
-    let part = |s: Step| Solid { area: rect_on_device(size.front(), &f.place, &s.area), depth: s.depth, ..whole };
+    let part = |s: Step| Solid { area: rect_on_device(size.front(), crate::panel::stands(doc, f), &s.area), depth: s.depth, ..whole };
     boxes(&size, Some(shape)).into_iter().map(part).collect()
 }
 

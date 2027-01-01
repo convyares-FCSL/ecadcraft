@@ -73,6 +73,10 @@ pub struct Content {
     pub states: Option<SymbolStates>,
     /// What it is made of, where it draws itself: `graphics` and `points` are then worked out of it.
     pub smart: Option<ecad_model::objects::smart::Smart>,
+    /// How its device stands on a panel; `None` as for `behaviour`.
+    pub panel: Option<ecad_model::PanelSide>,
+    /// Which drawing it is made for; `None` as for `behaviour`.
+    pub drawn_for: Option<ecad_model::DrawnFor>,
 }
 
 impl Content {
@@ -102,6 +106,8 @@ impl Content {
             behaviour: Box::new(self.behaviour.clone().unwrap_or_default()),
             states: Box::new(self.states.clone().unwrap_or_default()),
             smart: self.smart.clone().map(Box::new),
+            panel: Box::new(self.panel.clone().unwrap_or_default()),
+            drawn_for: self.drawn_for.unwrap_or_default(),
         })
     }
 
@@ -118,6 +124,8 @@ impl Content {
             behaviour: Some(Behaviour::clone(&d.behaviour)),
             states: Some(SymbolStates::clone(&d.states)),
             smart: d.smart.as_deref().cloned(),
+            panel: Some((*d.panel).clone()),
+            drawn_for: Some(d.drawn_for),
         }
     }
 }
@@ -322,6 +330,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if let Some(why) = symbols::smart::problem(c, rules.grid.then(|| crate::defaults::symbols::point_grid(rules.doc))) {
         push(ProblemItem::Other, why);
     }
+    if let Some(why) = symbols::panel_side::problem(c.panel.as_ref(), &c.points) {
+        push(ProblemItem::Other, why);
+    }
     if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
         push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
     }
@@ -436,6 +447,9 @@ pub(crate) struct Comes {
     /// What it does in a circuit.
     pub behaviour: Behaviour,
     pub states: SymbolStates,
+    /// How its device stands on a panel, and which drawing it is made for.
+    pub panel: ecad_model::PanelSide,
+    pub drawn_for: ecad_model::DrawnFor,
 }
 
 impl Comes {
@@ -446,6 +460,8 @@ impl Comes {
             bridges: d.bridges.clone(),
             behaviour: Behaviour::clone(&d.behaviour),
             states: SymbolStates::clone(&d.states),
+            panel: (*d.panel).clone(),
+            drawn_for: d.drawn_for,
         }
     }
 }
@@ -477,6 +493,7 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     if c.states.is_none() {
         *d.states = comes.states.clone();
     }
+    symbols::panel_side::goes_on(&mut d, c.panel.as_ref(), c.drawn_for, (&comes.panel, comes.drawn_for));
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
         d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
@@ -768,6 +785,15 @@ pub(super) fn moved_to(
     doc: &Document, ids: &mut IdAllocator, rows: &[&Row], new_id: DefinitionId, new: &Definition, draws: Option<&Draws>,
 ) -> Result<Vec<Op>, CmdError> {
     const GONE: &str = "A copy is gone.";
+    if let Some(why) = symbols::panel_side::not_on_a_page(new).filter(|_| !rows.is_empty()) {
+        return Err(CmdError::refused(format!(
+            "{why} {} placed: save it as a new symbol.",
+            match rows.len() {
+                1 => "1 copy is".to_string(),
+                n => format!("{n} copies are"),
+            }
+        )));
+    }
     let mut ops = Vec::new();
     let mut set_def: BTreeSet<DeviceId> = BTreeSet::new();
     let mut moved_routes = crate::wires::routes::RouteEdits::new(doc);
@@ -1497,6 +1523,9 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     refuse_problems(&content, &Rules { doc, lineage: None, grid: false })?;
     let (id, lineage, item, new_rep): (DefinitionId, DefinitionId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
     let def = version_definition(&content, lineage, 1, &Comes::default())?;
+    if let Some(why) = symbols::panel_side::not_on_a_page(&def) {
+        return Err(CmdError::refused(why));
+    }
     let style = rep.items.first().and_then(|i| doc.items().get(i)).map_or(fallback, |i| i.style.clone());
     let part = def.part_role;
     let mut ops = vec![Op::EmbedDefinition { id, definition: def }, Op::UnlinkRepresentation { id: rid, rep: rep.clone() }];
@@ -1566,6 +1595,9 @@ pub fn plan_place(
     ledger: &Ledger, ids: &mut IdAllocator, tag_high: &mut TagHigh, page: PageId, style: Style, def_id: DefinitionId, def: &Definition,
     pl: Placement, join: Option<DeviceId>, tag: Option<ecad_model::naming::tag::Entry>,
 ) -> Result<PlacedProject, CmdError> {
+    if let Some(why) = symbols::panel_side::not_on_a_page(def) {
+        return Err(CmdError::refused(why));
+    }
     let key = def.defaults.key.as_ref().map(|k| k.to_string()).unwrap_or_default();
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }));

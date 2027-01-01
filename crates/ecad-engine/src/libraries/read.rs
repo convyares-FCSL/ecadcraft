@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use ecad_drawing_style::REGISTRY;
-use ecad_electrical::symbols::taken;
+use ecad_electrical::symbols::{panel_side, taken};
 use ecad_library::contents::{About, Contents, Header};
 use ecad_library::file::{ENDING, LibraryFile};
 use ecad_library::findings::{Finding, Weight};
@@ -130,7 +130,7 @@ impl LibrarySymbol {
     /// Whether it can be placed from a library.
     #[must_use]
     pub fn placed(&self) -> bool {
-        taken::not_placed(self.about.joins).is_none()
+        taken::not_placed(self.about.joins).or_else(|| panel_side::not_on_a_page(&self.definition)).is_none()
     }
 }
 

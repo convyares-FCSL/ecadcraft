@@ -189,6 +189,12 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<o::smart::Smart>(notes, json!({"graphics": graphics, "points": [], "repeat": repeat, "contacts": contacts}));
     let mut drawn = serde_json::to_value(ecad_model::Definition::new("x".parse().unwrap())).unwrap();
     drawn["smart"] = json!({"graphics": [], "points": []});
+    drawn["drawn_for"] = json!("single_line");
+    let seats = json!({"1": {"edge": "top", "row": 1, "place": 1}});
+    let size = json!({"width": 45.0, "height": 90.0, "depth": 75.0});
+    let side = json!({"size": size, "shape": "round", "mounting": "door", "rail_at": 50.0, "cut_out": {"round": {"diameter": 22.5}}, "behind": 48.0, "seats": seats});
+    note::<ecad_model::PanelSide>(notes, side.clone());
+    drawn["panel"] = side;
     note::<ecad_model::Definition>(notes, drawn);
     note::<o::behaviour::SymbolStates>(
         notes,

@@ -171,8 +171,11 @@ fn a_device_shows_its_datasheet_values_as_setprop_takes_them() {
     // A coil: its own current is its control power, so no current drawn; a load, so a diversity group.
     let terminals = [("terminals_top", "A1"), ("terminals_bottom", "A2"), ("terminals_left", ""), ("terminals_right", "")];
     let (lines, sheet): (Vec<_>, Vec<_>) = sheet.into_iter().partition(|(k, _)| k.starts_with("terminals_"));
-    assert_eq!(lines, terminals, "what Auto chose");
-    assert_eq!(sheet, [("size", "45x90x75"), ("shape", "Plain box"), ("mounting", "rail"), ("cut_out", ""), ("heat_loss", ""), ("climate", "")]);
+    assert_eq!(lines, terminals, "what the drawing suggests");
+    assert_eq!(
+        sheet,
+        [("size", "45x90x75"), ("shape", "Plain box"), ("mounting", "rail"), ("rail_at", ""), ("cut_out", ""), ("heat_loss", ""), ("climate", "")]
+    );
     let load: Vec<_> = rated(&s).into_iter().filter(|(k, _)| !k.starts_with("rating.")).collect();
     assert_eq!(load, [("diversity_group".to_string(), String::new())]);
 }

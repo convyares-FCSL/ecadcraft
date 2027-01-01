@@ -217,6 +217,17 @@ impl Default for Editor {
 }
 
 impl Editor {
+    /// The canvas session the title block is drawn in, which the bottom bar, Fit and the line of what a tool asks then act on: none, as it
+    /// is drawn by the editor itself.
+    pub fn canvas(&self) -> Option<&ecad_canvas::view::CadApp> {
+        None
+    }
+
+    /// [`Self::canvas`], to change it.
+    pub fn canvas_mut(&mut self) -> Option<&mut ecad_canvas::view::CadApp> {
+        None
+    }
+
     /// Take the stored drafts.
     pub fn load(&mut self, stored: Option<&str>) {
         self.drafts = Drafts::from_stored(stored);
