@@ -729,6 +729,14 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 | TOOL-16 | Comments that say what the code does or why, in plain professional words: no filler, no history of who did what when. One pass over all of them, then a check that keeps it so | Not checked | Owner |
 | TOOL-24 | An edit made while the reports are worked out off the window's thread costs no more than any other: today it first copies the project, 65 to 115 ms on the large project against 5 | Not built. The time in which it can happen is down from 430 to about 140 ms after an edit | Speed review; looked at in TOOL-25 |
 
+**Single-line drawings**
+
+Needed for the first public release, and before the file is fixed, as they store something new. Built once the symbol builder (SYM-68) is in.
+
+| # | What you get | Today | From |
+| --- | --- | --- | --- |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. It is drawn with single-line symbols of its own and holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | A Single-line page is a look only. An ordinary symbol placed on it is a real device of the project, but there are no single-line symbols, and no one line stands for a whole circuit or cable | Owner |
+
 **Files and format**
 
 | # | What you get | Today | From |
@@ -802,7 +810,6 @@ Made in the same way as those of 0.6.0, by the same tool (SYM-42).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. It is drawn with single-line symbols of its own and holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | A Single-line page is a look only. An ordinary symbol placed on it is a real device of the project, but there are no single-line symbols, and no one line stands for a whole circuit or cable | Owner |
 | DRW-16 | A drawn table that stays a table, from a button. Stores | Command only, drawn as plain lines | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish. Stores | Not built. The watermark says only that a page is not released | Owner |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
@@ -856,7 +863,7 @@ It needs the panel symbols of 0.5.0, where each terminal has its place.
 
 From 0.6.0 the project file is fixed: a release opens every file an earlier release from 0.6.0 on wrote. Until
 then it may change, and older files need not open. After it a row may only **add** to the file, and never changes what is there. These
-will: DRW-24, DRW-16, REP-30 and PLC-15 in 0.8.0, CHK-52 and REP-20 in 0.8.1, PAN-36, PAN-48, PAN-19 and PAN-39
+will: DRW-16, REP-30 and PLC-15 in 0.8.0, CHK-52 and REP-20 in 0.8.1, PAN-36, PAN-48, PAN-19 and PAN-39
 in 0.8.2. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
 FIL-55 are done; they are what is left of [the format release](archive/plans/release-0.2.8.md). A damaged file already opens read-only at
 what is sound (FIL-12).
