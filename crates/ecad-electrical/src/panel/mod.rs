@@ -67,7 +67,7 @@ use ecad_model::{
 
 use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
-use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+use crate::panel::geometry::{Rect, footprint_rect, item_rect, same_front};
 use crate::panel::labels::Box2;
 
 pub use layout::detail_page_of;
@@ -427,7 +427,7 @@ pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
 pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
     let own = footprint_size(doc, d).size;
     let is_strip = doc.devices().get(&d).is_some_and(|x| matches!(x.device_type, DeviceType::TerminalStrip(_)));
-    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && from_3d::same_front(&s.picture.fits, &own));
+    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && same_front(&s.picture.fits, &own));
     in_3d.map_or(own, |s| Size2 { width: s.size.width, ..own })
 }
 

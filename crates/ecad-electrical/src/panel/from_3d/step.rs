@@ -25,7 +25,9 @@ use ecad_model::{
 
 use super::words::{self, Deed, Kind, Tally};
 use super::{Answer, Decision, Plan, QuestionId, Thing, What};
-use super::{Placed as _, device_place, ecad_run, new_picture, part_text, plan, plate_said, run_said, same_size, shape_to_take, strip, type_of};
+use super::{
+    Placed as _, device_place, ecad_run, new_picture, part_text, plan, plate_said, run_kind, run_said, same_size, shape_to_take, strip, type_of,
+};
 use crate::checks::Sentence;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
@@ -161,23 +163,6 @@ fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&
             Ok((id, ops))
         }
     }
-}
-
-/// Run `r` as a panel item of its own; `None` for a profile ECAD does not have.
-pub(super) fn run_kind(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<PanelItemKind> {
-    let part = PartLine {
-        manufacturer: part_text(&r.part.manufacturer),
-        manufacturer_part_no: part_text(&r.part.manufacturer_part_no),
-        ..PartLine::default()
-    };
-    let (from, axis, length) = (r.place.from, r.place.axis, r.length);
-    Some(match &r.kind {
-        DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: (*profile)?, part },
-        DrawnRunKind::Trunking(s) => {
-            let trunking_type = s.clone().unwrap_or_else(|| trunking_type.clone());
-            PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, trunking_type, part }
-        }
-    })
 }
 
 /// `part` becomes the part 3D gives. What was said of the old number to order and look it up goes with it.
