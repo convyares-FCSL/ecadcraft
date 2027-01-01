@@ -88,7 +88,7 @@ is a field read, not a lookup by key.
   built-in is optional in the file: absent means the project follows its standard; present means the
   project chose it, even when the value equals the standard's today.
 - **A value that no copy says** is the program's: a default that came later than the copy, and one whose group is off in every copy that
-  has it.
+  has it. A built-in style that says nothing is in the copy as it is, so what a later version says of it changes no old project.
 - **A project never picks up a machine's files.** A library reaches a project only as a copy inside it, by an
   explicit edit that is recorded and can be undone (`SetLibrary`, and `SetStandard` for the one that is picked).
   No library is read on open.
