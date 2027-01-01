@@ -59,6 +59,8 @@ pub struct Draw {
     pub x0: f64,
     /// The weight of a table's rules.
     pub rule_weight: u16,
+    /// The weight of its other thin lines.
+    pub thin: u16,
     pub out: Vec<Part>,
     /// The lines drawn that have a row in the list the page is made from.
     pub lines: Vec<Line>,
@@ -71,6 +73,7 @@ impl Draw {
             k,
             x0,
             rule_weight: ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::pages::TABLE_LINE),
+            thin: ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::lines::THIN),
             out: Vec::new(),
             lines: Vec::new(),
         }

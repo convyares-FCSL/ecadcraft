@@ -203,7 +203,7 @@ fn the_faces_sit_side_by_side_on_the_sheet_at_the_page_scale() {
     let l = layout::layout(&doc, PAGE, &enc).unwrap();
     assert!(l.fits, "530 + 600 at 1:4 with the gap fits an A3 frame");
     let corner = |f| l.to_page(f, FacePt::new(0.0, 0.0)).unwrap().x;
-    assert!((corner(Face::DoorOutside) - corner(Face::Plate) - (530.0 / 4.0 + layout::FACE_GAP)).abs() < 1e-9);
+    assert!((corner(Face::DoorOutside) - corner(Face::Plate) - (530.0 / 4.0 + ecad_electrical::defaults::panel::view_gap(&doc))).abs() < 1e-9);
     // A face point and back.
     let at = l.to_page(Face::DoorOutside, FacePt::new(100.0, 200.0)).unwrap();
     let (face, p) = l.from_page(&enc, at).unwrap();

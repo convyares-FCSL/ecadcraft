@@ -46,17 +46,18 @@ pub(crate) fn sheet(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: Leng
         let goes = ecad_electrical::symbols::reps::goto_place(doc, b.node.device).and_then(|(page, at)| Some(Goes::spot((page, at?))));
         d.go(from, goes.as_ref());
     }
+    let wide = network_page::Sizes::of(doc).box_width;
     let (port, tag, what) = (draw(TextKind::Reference), draw(TextKind::PanelTag), draw(TextKind::Reference));
     for l in &s.lines {
         let ((x0, y0), (x1, y1)) = (l.from, l.to);
         d.line(at(l.from), at(l.to));
-        let half = Some(network_page::BOX_W / 2.0 - 2.0);
+        let half = Some(wide / 2.0 - 2.0);
         if x0 == x1 {
             // Down from one row to the next: the ports just inside the boxes, right of the line's ends.
             d.text(at((x0 + 1.0, y0 - 2.0)), port, &l.ports[0], HAlign::Left, None, half);
             d.text(at((x1 + 1.0, y1 + 2.0)), port, &l.ports[1], HAlign::Left, None, half);
             let words = [l.tag.as_str(), l.what.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
-            d.text(at((x0 + 1.5, (y0 + y1) / 2.0)), what, &words, HAlign::Left, None, Some(network_page::BOX_W));
+            d.text(at((x0 + 1.5, (y0 + y1) / 2.0)), what, &words, HAlign::Left, None, Some(wide));
             continue;
         }
         let (room, middle) = (Some(x1 - x0 - 2.0), (x0 + x1) / 2.0);

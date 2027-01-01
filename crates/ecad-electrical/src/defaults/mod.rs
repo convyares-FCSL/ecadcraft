@@ -14,6 +14,7 @@ pub mod bom;
 pub mod connectors;
 pub(crate) mod continuations;
 pub mod data;
+pub mod lines;
 pub mod pages;
 pub mod panel;
 pub mod plc;
@@ -38,9 +39,14 @@ pub fn find(key: &str) -> Option<&'static Entry> {
 /// A line's weight, in millimetres.
 pub(crate) const LINE_WEIGHT: Kind = Kind::Length { min: 0.13, max: 1.0 };
 
+/// The number `entry` gives `doc`: of a length, its millimetres.
+pub(crate) fn number(doc: &Document, entry: &Entry) -> f64 {
+    resolve(doc, entry, Scope::project()).number()
+}
+
 /// The line weight `entry` gives `doc`, in hundredths of a millimetre as the page draws it.
 pub fn line_weight(doc: &Document, entry: &Entry) -> u16 {
-    (resolve(doc, entry, Scope::project()).number() * 100.0).round() as u16
+    (number(doc, entry) * 100.0).round() as u16
 }
 
 /// What [`users`] counts for `entry`: `"devices"`, `"wires"` or `"pages"`.

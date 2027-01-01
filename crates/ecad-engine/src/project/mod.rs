@@ -538,6 +538,7 @@ pub(crate) fn project_page_kept(
     // What lies under everything drafted on the page, in drawing order whatever the handles: a device's blank area hides
     // only what is behind the device.
     let mut under: Vec<Arc<Entity>> = Vec::new();
+    let draw = crate::styles::draw::DrawStyles::new(doc, colours);
     // A background drawing: from its read copy, under everything else on the page.
     let underlay = crate::underlay::draw::parts_on_page(doc, page);
     if !underlay.is_empty() {
@@ -546,7 +547,7 @@ pub(crate) fn project_page_kept(
     for part in &underlay {
         let of = crate::panel::draw::PanelObject::Underlay(part.of);
         let h = prev.panel(of, map.panel_parts(of).len()).unwrap_or_else(|| d.new_handle());
-        under.push(Arc::new(crate::underlay::draw::entity(part, h, colours)));
+        under.push(Arc::new(crate::underlay::draw::entity(&draw.lines, part, h, colours)));
         map.add_panel(of, &[h]);
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
@@ -599,7 +600,6 @@ pub(crate) fn project_page_kept(
         }
     }
     // The project's text styles, for every derived text of the page.
-    let draw = crate::styles::draw::DrawStyles::new(doc, colours);
     for (k, f) in &fans {
         map.quiet.extend(f.quiet.iter().copied());
         for (i, part) in f.parts.iter().enumerate() {

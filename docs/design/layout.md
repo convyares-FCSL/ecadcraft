@@ -114,7 +114,7 @@ ecad-electrical/src/
   views/           the view pipeline: Views, Changes, Lazy, what every view reads (inputs)
   fields.rs        typed input: the grammars of what a person types into a field, with named refusals
   phrases.rs       small pieces of a sentence: a text cut to a length, a list of names
-  defaults/        the entries of the default values, one file per feature, and their data set (data.rs)
+  defaults/        the entries of the default values, one file per feature, the line weights of computed pages (lines.rs), and their data set (data.rs)
 
   devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
                    device links, the device list and its view,

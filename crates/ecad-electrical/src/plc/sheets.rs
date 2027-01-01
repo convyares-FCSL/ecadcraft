@@ -140,14 +140,26 @@ pub(crate) fn full_heading(lang: Language, plc: &Plc, slot: &SlotData, at: Optio
 
 // ---------------------------------------------------------------- the node sheet
 
-/// The room of a tile, mm: its outline, and its tag under it.
-pub const TILE_W: f64 = 40.0;
-pub const TILE_H: f64 = 46.0;
+/// The room of a tile, its outline with its tag under it, and between tiles in a row and between rows of tiles, mm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tiles {
+    pub width: f64,
+    pub height: f64,
+    pub gap: f64,
+    pub row_gap: f64,
+}
+
+impl Tiles {
+    /// As `doc` has them set.
+    pub fn of(doc: &Document) -> Tiles {
+        use crate::defaults::plc::{TILE_GAP, TILE_HEIGHT, TILE_ROW_GAP, TILE_WIDTH};
+        let mm = |e| crate::defaults::number(doc, e);
+        Tiles { width: mm(&TILE_WIDTH), height: mm(&TILE_HEIGHT), gap: mm(&TILE_GAP), row_gap: mm(&TILE_ROW_GAP) }
+    }
+}
+
 /// The room of the tag under a tile's outline, mm.
 pub const TILE_TAG: f64 = 6.0;
-/// Between tiles in a row, and between rows of tiles, mm.
-pub const TILE_GAP: f64 = 2.0;
-pub const TILE_ROW_GAP: f64 = 6.0;
 /// A node's heading line, mm.
 pub const NODE_HEAD: f64 = 8.0;
 /// A line of a node's supplies, under its heading, mm.
@@ -159,9 +171,9 @@ pub const SQUARES_PER_ROW: usize = 8;
 /// Rows of squares a tile prints (32 channels); more are counted as `+n`.
 pub const SQUARE_ROWS: usize = 4;
 
-/// Tiles in a row of an area `width` wide (9 on A3).
-pub fn tiles_per_row(width: f64) -> usize {
-    (((width + TILE_GAP) / (TILE_W + TILE_GAP)).floor().max(1.0)) as usize
+/// Tiles in a row of an area `width` wide (9 on A3 at their built-in size).
+pub fn tiles_per_row(size: &Tiles, width: f64) -> usize {
+    (((width + size.gap) / (size.width + size.gap)).floor().max(1.0)) as usize
 }
 
 /// The drawing area of `page`'s sheet in paper millimetres (left, bottom, right, top), as
@@ -190,19 +202,19 @@ fn node_groups(plc: &Plc) -> Vec<(Option<ecad_model::DeviceId>, usize)> {
 }
 
 /// The node sheet's layout: per sheet, the parts of groups in rows of tiles.
-pub fn node_pack(plc: &Plc, width: f64, height: f64) -> (Vec<(Option<ecad_model::DeviceId>, usize)>, Vec<Vec<Seg>>, usize) {
+pub fn node_pack(plc: &Plc, size: &Tiles, width: f64, height: f64) -> (Vec<(Option<ecad_model::DeviceId>, usize)>, Vec<Vec<Seg>>, usize) {
     let groups = node_groups(plc);
-    let per = tiles_per_row(width);
-    let rows: Vec<Vec<f64>> = groups.iter().map(|(_, n)| vec![TILE_H + TILE_ROW_GAP; n.div_ceil(per)]).collect();
+    let per = tiles_per_row(size, width);
+    let rows: Vec<Vec<f64>> = groups.iter().map(|(_, n)| vec![size.height + size.row_gap; n.div_ceil(per)]).collect();
     let supplies = |g: usize| groups.get(g).and_then(|(r, _)| plc.nodes.get(r.as_ref()?)).map_or(0, |r| r.supplies.len());
-    let sheets = pack_rows(&rows, |g, _| NODE_HEAD + SUPPLY_LINE * supplies(g) as f64, TILE_ROW_GAP, height);
+    let sheets = pack_rows(&rows, |g, _| NODE_HEAD + SUPPLY_LINE * supplies(g) as f64, size.row_gap, height);
     (groups, sheets, per)
 }
 
 /// How many sheets the `plcnodes` page `page` needs, from kept counts.
 pub(crate) fn node_sheets(doc: &Document, page: PageId, plc: &Plc) -> usize {
     let (l, b, r, t) = page_area(doc, page);
-    node_pack(plc, r - l, t - b).1.len().max(1)
+    node_pack(plc, &Tiles::of(doc), r - l, t - b).1.len().max(1)
 }
 
 /// `-N01 · <description> · 32 slots, 6 used`.

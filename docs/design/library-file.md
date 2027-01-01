@@ -481,7 +481,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 | The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs`. What a library can't say of it is [below](#the-title-block) | SET-20, SYM-37 |
 | The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 69 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
-| Sizes inside computed drawings that a company would want other | 34 in 11 files | code: [sorted below](#the-sizes-inside-computed-drawings) | SET-20 |
+| Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
 | Text styles | 27 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The style of a location box | 1 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
@@ -503,9 +503,9 @@ moves it. **Code** is Rust. What is in a library file has left.
 | **Company** | | | |
 | Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 50 kinds of thing.** 39 are in the library files already, 5 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **5 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, the arrangement of the cover, and the sizes
-sorted below. The 457 default values have: 258 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+**The count: 50 kinds of thing.** 40 are in the library files already, 4 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **4 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, and the arrangement of the
+cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
@@ -524,23 +524,28 @@ A stored title block needs boxes that share what is left, texts that name a styl
 
 There are about 125 in 14 files, and more in the report of a simulation. Each is one of two kinds.
 
-| A company would want other, so they go to SET-20 | Now | Where |
+**A company would want other: 25 default values,** each with its range, in the base and on the pages of Settings.
+
+| Values | Built in | Keys |
 | --- | --- | --- |
-| Thickness of a bridge and of PE in the drawing of a strip | 0.7, 0.35 mm | `ecad-engine/src/terminal_strips/draw.rs` |
-| Width of a target, a short one and one inside, and the height of the end box | 26, 16, 45 and 8 mm | the same |
-| Thickness of a face, a footprint and a thin line of a layout, and the pitch of its hatching | 0.25, 0.35, 0.13 and 10 mm | `ecad-engine/src/panel/draw.rs` |
-| Room between the faces of a layout, and round a cropped one | 20 and 15 mm | `panel/layout.rs` |
-| Height and run of the watermark, as shares of the sheet; thickness of a revision's triangle | 0.22, 0.6; 0.25 mm | `ecad-engine/src/title_blocks/layout.rs` |
-| The five thicknesses of a simulation's report | 0.05, 0.13, 0.25, 0.5 and 0.7 mm | `ecad-engine/src/simulation/report/sheets.rs` |
-| Box of a network page, and the room between two | 50 x 22, 34 and 8 mm | `devices/network_page.rs` |
-| Tile of a PLC overview, and the room between two | 40 x 46, 2 and 6 mm | `plc/sheets.rs` |
-| Pitch of the rows of a contact table, and the gap between its groups | 4 and 2 mm | `references/devices/table.rs` |
-| Square of the grid that a revision cloud keeps to | 5 mm | `releases/clouds.rs` |
-| Row to sign in, and the least row of the test sheet, as shares of a row | 2 and 1.4 | `plc/testsheet.rs` |
-| Thin line of a computed drawing | 0.25 mm | `pages/frames.rs` |
+| Line weights: fine, thin, medium, thick, heavy | 0.13, 0.25, 0.35, 0.5, 0.7 mm | `page.line.*` |
+| Terminal strip: room for the text below a lead and above it, height of an end device's box | 26, 45, 8 mm | `strippage.target_below`, `strippage.target_above`, `strippage.end_box_height` |
+| Panel layout: room between views, room round a rail by itself (of the panel), distance between hatch lines | 20, 15, 10 mm | `panel.view_gap`, `panel.rail_margin`, `panel.hatch_gap` |
+| Height of the watermark, as a share of the frame's shorter side | 0.22 | `print.draft_height` |
+| Network page: box, room between two and between rows | 50 x 22, 34, 8 mm | `page.network.*` |
+| PLC tile, room between two and between rows | 40 x 46, 2, 6 mm | `plc.tile.*` |
+| Contact table: least height of a row, room between power and auxiliary contacts | 4, 2 mm | `print.contact_table_row_height`, `print.contact_table_group_gap` |
+| Arcs of a revision cloud, for the next clouds drawn | 5 mm | `revisions.cloud_arc` |
+| Test sheet: a line to sign on and the least row, in rows of text | 2, 1.4 | `plc.test_sheet.*` |
+
+The five weights stand for ten sizes that were in five files. What each is used for is said at `Stroke` (`defaults/lines.rs`), and a page reads them once (`LineWeights`).
+
+Lines of symbols have no value yet. They are drawn in the weight of the layer `0`, and so are wires whose type gives none, clouds, arrows to other pages and lines drawn by
+hand: a weight on that layer changes them all.
 
 **The others only hold a drawing together and stay:** how far a text stands off its line, the length of a stub, a tick or a dash, the room for a caption, the smallest width before a text is
-made narrower, the shares of a table's columns. Each was chosen for the others and for the text height, so one changed alone makes texts touch. So do the 2 mm dashes of a
+made narrower, the shares of a table's columns. Each was chosen for the others and for the text height, so one changed alone makes texts touch. The same goes for the stripes of a PE terminal (0.35 mm, as wide as
+they are apart), the faint marks in a graph (0.05 mm), the room for a target on a short sheet (16 mm) and how far the watermark runs (0.6 of the diagonal). So do the 2 mm dashes of a
 wire of two colours: they are a mark of the colours, not a line type.
 
 **What stays in the program**
