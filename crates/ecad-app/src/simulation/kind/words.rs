@@ -93,6 +93,8 @@ pub(super) fn field(is: FunctionKind, field: Field) -> &'static str {
         Field::RatedAmps => tr!("simulation.field.rated_amps"),
         Field::Curve => tr!("inspector.rating.trip_curve"),
         Field::Positions => tr!("simulation.field.positions"),
+        Field::PositionNames => tr!("simulation.field.position_names"),
+        Field::Rest => tr!("simulation.field.rest"),
         Field::Springs => tr!("simulation.field.springs"),
         Field::Timing => tr!("simulation.field.timing"),
         Field::Time => tr!("simulation.steps.time"),

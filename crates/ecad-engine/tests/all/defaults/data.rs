@@ -70,10 +70,10 @@ fn the_data_holds_the_values_the_code_held() {
     let tag = text.builtins.iter().find(|b| b.id == "tag").map(|b| (b.value("height"), b.value("weight")));
     assert_eq!(tag, Some((Some(Value::Length(2.5)), Some(Value::Choice("bold")))));
     // The wire label style's height is the entry, one value in one place.
-    let wl = text.builtins.iter().find(|b| b.id == "wire_label").and_then(|b| b.value("height"));
-    assert_eq!(wl, Some(ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin()));
-    let height = text.field("height").map(|f| f.builtin());
-    assert_eq!(height, Some(Value::Length(2.5)));
+    let (doc, height) = (ecad_model::Document::default(), text.field("height").unwrap());
+    let wl = ecad_model::registry::styles::field(&doc, text, &ecad_model::StyleRef::Builtin("wire_label".into()), height, None);
+    assert_eq!(wl.value, ecad_drawing_style::defaults::text::WIRE_LABEL_HEIGHT.builtin());
+    assert_eq!(height.builtin(), Value::Length(2.5));
 }
 
 /// The problem a hostile file gives, by variant.
@@ -355,6 +355,7 @@ fn every_built_in_lives_in_exactly_one_place() {
     let doc = Document::default();
     for key in ecad_model::naming::builtins::KEYS {
         use ecad_model::Word as _;
+        use ecad_model::connectivity::wiring;
         use ecad_model::naming::builtins as mb;
         let of_model = match *key {
             mb::TAG_PADDING => b.tag_padding.to_string(),
@@ -365,6 +366,10 @@ fn every_built_in_lives_in_exactly_one_place() {
             mb::SHEET => b.sheet.text(),
             mb::PAGE_NUMBER_STEP => b.page_number_step.to_string(),
             mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
+            wiring::NUMBER_AUTO_KEY => ecad_model::naming::words::flag_word(b.numbering.auto).to_string(),
+            wiring::NUMBER_CORES_KEY => ecad_model::naming::words::flag_word(b.numbering.cores).to_string(),
+            wiring::NUMBER_ORDER_KEY => b.numbering.order.word().to_string(),
+            ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY => b.number_pattern.clone(),
             other => panic!("{other} is not compared here"),
         };
         let e = ecad_drawing_style::REGISTRY.sets().flat_map(|s| s.valued()).find(|e| e.key == *key).unwrap_or_else(|| panic!("{key} has no entry"));
@@ -416,7 +421,7 @@ fn chosen_and_unset_settings_survive_save_and_open() {
         let doc = h.doc();
         assert_eq!(*doc.settings(), want, "{i}: kept as chosen or not chosen");
         assert_eq!(resolved_all(&doc), resolved, "{i}: every entry resolves the same");
-        assert_eq!((doc.settings().tag_padding(), doc.settings().page_number_step()), (2, 1));
+        assert_eq!((doc.tag_padding(), doc.page_number_step()), (2, 1));
     }
 }
 
@@ -430,7 +435,7 @@ fn setdefault_writes_and_clears_a_settings_entry() {
     h.run("setdefault", json!({"key": "tags.padding", "level": "project", "reset": true})).unwrap();
     assert_eq!(h.doc().settings().tag_padding, None);
     h.run("setdefault", json!({"key": "print.reference_style", "level": "project", "value": "page-column"})).unwrap();
-    assert_eq!(h.doc().settings().reference_style(), ecad_model::ReferenceStyle::PageColumn);
+    assert_eq!(h.doc().reference_style(), ecad_model::ReferenceStyle::PageColumn);
 }
 
 // ---------------------------------------------------------------- drawn text reads its style

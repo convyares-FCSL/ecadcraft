@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::geometry::units::RatedVoltage;
 use ecad_model::naming::words::Word;
 pub use ecad_model::objects::behaviour::{FunctionKind, PointUse, Resets, WayMoves};
-use ecad_model::objects::behaviour::{MOST_POSITIONS, Springs, TimerFunction};
+use ecad_model::objects::behaviour::{MOST_POSITIONS, PositionName, Springs, TimerFunction};
 use ecad_model::objects::devices::{PoleKind, TripCurve};
 use ecad_model::objects::plc::AnalogSignal;
 use ecad_model::objects::signal_range::SignalRange;
@@ -110,6 +110,8 @@ ecad_model::word_enum! {
         RatedAmps,
         Curve,
         Positions,
+        PositionNames,
+        Rest,
         Springs,
         Timing,
         TimeMs,
@@ -164,8 +166,12 @@ pub struct GivenKind {
     /// The current a breaker is made or set for, or the most a power supply gives.
     pub rated_amps: Option<f64>,
     pub curve: Option<TripCurve>,
-    /// How many positions a switch that turns has.
+    /// How many positions a switch that turns has. Where they have names, as many as those.
     pub positions: Option<u32>,
+    /// The names of its positions, in the order they stand in.
+    pub position_names: Vec<String>,
+    /// The position it rests in. Left out: the lowest it stays in.
+    pub rest: Option<u32>,
     /// From which of them it goes back by itself. Left out: as its symbol, its part and the device say.
     pub springs: Option<Springs>,
     pub timing: Option<TimerFunction>,
@@ -231,7 +237,7 @@ impl Asks for FunctionKind {
             FunctionKind::Disconnect | FunctionKind::ResidualCurrentDevice | FunctionKind::Button | FunctionKind::Switch | FunctionKind::Sensor => {
                 table(&[], &[WAYS], true)
             }
-            FunctionKind::Selector => table(&[WAYS, T(Told::Positions)], &[T(Told::Springs)], true),
+            FunctionKind::Selector => table(&[WAYS, T(Told::Positions)], &[T(Told::PositionNames), T(Told::Rest), T(Told::Springs)], true),
             FunctionKind::SwitchedSensor => table(&[P(PointUse::Supply)], &DRAWS, true),
             FunctionKind::Transmitter => table(
                 &[T(Told::Signal)],
@@ -311,6 +317,8 @@ impl Takes {
                 Told::Amps | Told::Watts | Told::RatedAmps => ABOVE_NONE,
                 Told::Curve => "its trip curve",
                 Told::Positions => "how many positions it has",
+                Told::PositionNames => "the names of its positions, one for each, in order",
+                Told::Rest => "the position it rests in, one it stays in, counted from 0",
                 Told::Springs => SPRINGS,
                 Told::Timing => "on_delay, off_delay, pulse or flashing",
                 Told::TimeMs => "its time in milliseconds",
@@ -363,6 +371,8 @@ impl GivenKind {
             rated_amps: None,
             curve: None,
             positions: None,
+            position_names: Vec::new(),
+            rest: None,
             springs: None,
             timing: None,
             time_ms: None,
@@ -405,6 +415,8 @@ impl GivenKind {
                 Told::RatedAmps => self.rated_amps.is_some(),
                 Told::Curve => self.curve.is_some(),
                 Told::Positions => self.positions.is_some(),
+                Told::PositionNames => !self.position_names.is_empty(),
+                Told::Rest => self.rest.is_some(),
                 Told::Springs => self.springs.is_some(),
                 Told::Timing => self.timing.is_some(),
                 Told::TimeMs => self.time_ms.is_some(),
@@ -417,6 +429,11 @@ impl GivenKind {
                 Told::Also => !self.also.is_empty(),
             },
         }
+    }
+
+    /// The position a switch that turns rests in: the one that is said, or the lowest it stays in.
+    pub fn rests_in(&self) -> u32 {
+        self.rest.unwrap_or_else(|| self.springs.as_ref().map(Springs::rests_in).unwrap_or_default())
     }
 
     /// How a safety relay is reset: by hand when let go, if nothing is said.
@@ -555,6 +572,15 @@ impl GivenKind {
         }
         if let Some(springs) = self.springs.as_ref().filter(|s| s.problem(self.positions.unwrap_or(MOST_POSITIONS)).is_some()) {
             wrong.push(unfit(Told::Springs.word(), SPRINGS, serde_json::json!(springs)));
+        }
+        let is_name = |n: &String| PositionName::new(n.trim()).is_ok();
+        let is_named = u32::try_from(self.position_names.len()).ok() == self.positions && self.position_names.iter().all(is_name);
+        if !self.position_names.is_empty() && !is_named {
+            wrong.push(unfit(Told::PositionNames.word(), "a short name for each of its positions", shown(&self.position_names)));
+        }
+        let stays = |p: u32| p < self.positions.unwrap_or(MOST_POSITIONS) && self.springs.as_ref().is_none_or(|s| s.back_from(p).is_none());
+        if let Some(rest) = self.rest.filter(|p| !stays(*p)) {
+            wrong.push(unfit(Told::Rest.word(), Takes::Told(Told::Rest).needs(), rest));
         }
         if self.speed_percent.is_some_and(|part| !(part > 0.0 && part <= 100.0)) {
             wrong.push(unfit(Told::SpeedPercent.word(), Takes::Told(Told::SpeedPercent).needs(), self.speed_percent.unwrap_or_default()));

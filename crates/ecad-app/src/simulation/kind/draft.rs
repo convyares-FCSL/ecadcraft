@@ -33,6 +33,8 @@ pub(super) enum Field {
     RatedAmps,
     Curve,
     Positions,
+    PositionNames,
+    Rest,
     Springs,
     Timing,
     Time,
@@ -88,7 +90,7 @@ const OF_DRIVE: [Field; 14] = [
 ];
 
 /// Those of every other kind.
-const ORDER: [Field; 23] = [
+const ORDER: [Field; 25] = [
     Field::Signal,
     Field::Range,
     Field::Points(PointUse::Supply),
@@ -103,6 +105,8 @@ const ORDER: [Field; 23] = [
     Field::Points(PointUse::Points),
     Field::Joins,
     Field::Positions,
+    Field::PositionNames,
+    Field::Rest,
     Field::Springs,
     Field::Timing,
     Field::Time,
@@ -132,6 +136,8 @@ impl Field {
             Field::RatedAmps => Takes::Told(Told::RatedAmps),
             Field::Curve => Takes::Told(Told::Curve),
             Field::Positions => Takes::Told(Told::Positions),
+            Field::PositionNames => Takes::Told(Told::PositionNames),
+            Field::Rest => Takes::Told(Told::Rest),
             Field::Springs => Takes::Told(Told::Springs),
             Field::Timing => Takes::Told(Told::Timing),
             Field::Time => Takes::Told(Told::TimeMs),
@@ -299,6 +305,8 @@ impl Draft {
                 | Field::RatedAmps
                 | Field::Curve
                 | Field::Positions
+                | Field::PositionNames
+                | Field::Rest
                 | Field::Springs
                 | Field::Timing
                 | Field::Time
@@ -336,6 +344,9 @@ impl Draft {
                 Springs::AllStay => Springs::AllStay,
                 Springs::Back(back) => Springs::Back(back.into_iter().filter(|s| s.from.max(s.to) < positions).collect()),
             }),
+            // Names and a rest are of the number they were said for.
+            position_names: form.position_names.iter().filter(|_| u32::try_from(form.position_names.len()) == Ok(positions)).cloned().collect(),
+            rest: form.rest.filter(|rest| *rest < positions),
             signal: form.signal.clone().filter(|_| is_asked(Field::Signal)),
             speed_percent: form.speed_percent.filter(|_| is_asked(Field::SpeedPercent)),
             ..form.clone()
@@ -411,6 +422,8 @@ impl Draft {
             | Field::RatedAmps
             | Field::Curve
             | Field::Positions
+            | Field::PositionNames
+            | Field::Rest
             | Field::Springs
             | Field::Timing
             | Field::Time
@@ -487,6 +500,8 @@ impl Draft {
                     }
                 }
                 Field::Positions => tr!("simulation.kind.positions_read").to_string(),
+                Field::PositionNames => tr!("simulation.kind.names_read").to_string(),
+                Field::Rest => tr!("simulation.kind.rest_reads").to_string(),
                 Field::Springs => tr!("simulation.springs.pick").to_string(),
                 Field::Voltage | Field::Gives | Field::Draws | Field::RatedAmps | Field::Time | Field::Up | Field::Down => {
                     tr!("simulation.kind.above_none").to_string()

@@ -51,7 +51,7 @@ pub fn frame(doc: &Document, id: Option<&str>, name: Option<&str>) -> Result<Sty
 pub fn sheet(doc: &Document, text: Option<&str>) -> Result<SheetSpec, CmdError> {
     match text.map(str::trim) {
         Some(t) => Ok(SheetSpec::parse(t)?),
-        None => Ok(doc.settings().sheet()),
+        None => Ok(doc.sheet()),
     }
 }
 
@@ -219,7 +219,7 @@ pub fn pages_using(doc: &Document, id: &StyleRef) -> Vec<PageId> {
 
 /// The margins of frame `id` (its field, else the default).
 fn margins(doc: &Document, id: &StyleRef) -> Margins {
-    sheet::frame_margins(doc, id).unwrap_or_default()
+    sheet::frame_margins(doc, id)
 }
 
 /// The block frame `id` draws on `spec`, laid out in `text`'s text styles (the engine passes this machine's fonts).

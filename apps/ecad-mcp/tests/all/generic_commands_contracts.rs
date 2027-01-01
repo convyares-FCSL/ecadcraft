@@ -342,6 +342,14 @@ const DEVICES: &[(&str, Params)] = &[
         older_coil(c);
         json!({})
     }),
+    ("symboldraws", |c, _| {
+        let line = json!({"graphic": {"kind": "line", "a": [0, 5], "b": [0, -5]}, "more": "repeats"});
+        let points = json!([{"key": "1", "at": [0, 5], "more": "repeats"}, {"key": "2", "at": [0, -5], "more": "repeats"}]);
+        let smart = json!({"repeat": {"spacing": 10, "allowed": {"fewest": 1, "most": 4}, "count": 2}});
+        c.exec("symbolnew", float_switch(json!({"key": "bank", "graphics": [line], "points": points, "smart": smart})));
+        let placed = c.exec("place", json!({"symbol": "bank", "at": [260, 250]}));
+        json!({"copy": placed["representation"], "count": 3})
+    }),
     ("symbolupdate", |c, _| {
         let (def, rep) = float_switch_placed(c);
         let moved = json!([{"key": "1", "label": "BN", "at": [0, 10]}, {"key": "2", "label": "BU", "at": [0, -5]}]);

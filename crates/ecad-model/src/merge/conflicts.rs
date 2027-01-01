@@ -858,6 +858,7 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
     // What is no layer of the standard that stays has nothing to say.
     let layers: BTreeSet<LibraryId> = m.standard_layers().map(|(id, _)| id).collect();
     m.libraries.retain(|id, l| l.copy.is_none() || layers.contains(id));
+    m.libraries_changed();
 }
 
 /// Library `id` merged: `None` when it goes.

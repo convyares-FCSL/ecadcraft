@@ -282,6 +282,7 @@ fn drawn(subject: Subject, page: PageId, role: ecad_model::Role, items: Vec<Item
         items,
         connection_points: BTreeMap::new(),
         locked: false,
+        draws: Default::default(),
     }
 }
 
@@ -476,6 +477,7 @@ pub fn generate(tier: Tier, variant: Variant) -> Result<Generated, String> {
                     items: vec![item],
                     connection_points: BTreeMap::new(),
                     locked: false,
+                    draws: Default::default(),
                 },
             });
             b.step("Place symbol", ops, "Move", vec![moved(item, symbol, 10.0)])?;

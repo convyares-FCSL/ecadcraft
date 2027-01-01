@@ -77,32 +77,32 @@ pub(crate) fn tag_settings(padding: Option<u64>, prefixes: impl IntoIterator<Ite
     Ok(TagSettings { padding, prefixes: changes, busbar, cable })
 }
 
-/// Apply tag settings read by [`tag_settings`] to `after`: a prefix equal to the built-in one is
+/// Apply tag settings read by [`tag_settings`] to `after`, the settings of `doc`: a prefix that its libraries give is
 /// stored as none.
-pub(crate) fn apply_tag_settings(after: &mut ProjectSettings, settings: TagSettings) {
+pub(crate) fn apply_tag_settings(doc: &Document, after: &mut ProjectSettings, settings: TagSettings) {
     if let Some(n) = settings.padding {
         after.tag_padding = Some(n);
     }
     for (k, v) in settings.prefixes {
-        crate::devices::set_starter_prefix(after, &k, v.as_deref());
+        crate::devices::set_starter_prefix(doc, after, &k, v.as_deref());
     }
     if let Some(p) = settings.busbar {
-        set_busbar_prefix(after, p.as_deref());
+        set_busbar_prefix(doc, after, p.as_deref());
     }
     if let Some(p) = settings.cable {
-        set_cable_prefix(after, p.as_deref());
+        set_cable_prefix(doc, after, p.as_deref());
     }
 }
 
 /// Set (with `None` remove) the project's busbar prefix in `s`: the built-in one, or text that is not a prefix, is
 /// stored as none.
-pub(crate) fn set_busbar_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
-    s.busbar_prefix = prefix.filter(|p| *p != unlisted::text(&unlisted::BUSBAR_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
+pub(crate) fn set_busbar_prefix(doc: &Document, s: &mut ProjectSettings, prefix: Option<&str>) {
+    s.busbar_prefix = prefix.filter(|p| *p != unlisted::text(doc, &unlisted::BUSBAR_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 /// Set (with `None` remove) the project's cable prefix in `s`, as [`set_busbar_prefix`] does the busbar's.
-pub(crate) fn set_cable_prefix(s: &mut ProjectSettings, prefix: Option<&str>) {
-    s.cable_prefix = prefix.filter(|p| *p != unlisted::text(&unlisted::CABLE_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
+pub(crate) fn set_cable_prefix(doc: &Document, s: &mut ProjectSettings, prefix: Option<&str>) {
+    s.cable_prefix = prefix.filter(|p| *p != unlisted::text(doc, &unlisted::CABLE_PREFIX)).and_then(ecad_model::naming::prefix::TagPrefix::stored);
 }
 
 // ---------------------------------------------------------------- ecaddelete
@@ -366,6 +366,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
                 items,
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];
@@ -672,7 +673,7 @@ impl Generic for Tagsettings {
         let settings = tag_settings(p.padding, p.prefixes.unwrap_or_default())?;
         let before = cx.doc.settings().clone();
         let mut after = before.clone();
-        apply_tag_settings(&mut after, settings);
+        apply_tag_settings(cx.doc, &mut after, settings);
         for (letter, words) in p.letter_words.unwrap_or_default() {
             devices::type_letters::set(&mut after, &letter, words.as_deref())?;
         }

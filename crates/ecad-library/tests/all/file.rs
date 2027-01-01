@@ -31,8 +31,35 @@ fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
 const REPORT: &str = "format = 1\nkey = \"fuses\"\nname = \"The fuses\"  # kept as it is written\norder = 1\nin_release = true\n\n\
                       lists = \"fuses\"\ncolumns = [\"fuse\", \"location\"]\n";
 
+/// A fuse bank and a switch 1-0-2, each drawn once.
+const BANK: &str = r#"format = 1
+key = "bank"
+number = 0x2
+version = 1
+name = "Fuse bank"
+group = "other"
+letter = "F"
+joins = "device"
+repeat = { allowed = { fewest = 1, most = 12 }, count = 4, spacing = 10 }
+contacts = { at = [60, 0], spacing = 10, worked_by = "turn" }
+terminals = [
+  { key = "1", label = "L", at = [0, 10] },
+  { key = "2", at = [0, -5], more = "repeats" },
+]
+drawing = [
+  { line = [0, 5, 0, -5], more = "repeats" },
+  { line = [0, 5, 10, 5], more = "between" },
+]
+
+[works]
+figures = { position_names = ["1", "0", "2"], rest = 1 }
+kind = "selector"
+ways = [{ closed_in = [0], points = ["c1-1", "c1-2"], pole = "no" }, { closed_in = [2], points = ["c2-1", "c2-2"], pole = "no" }]
+"#;
+
 fn whole_example() -> Memory {
     let mut l = example()
+        .with("symbols/other/bank.toml", BANK)
         .with("cables.csv", "key;cores\r\nex_cable;3\r\n")
         .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
         .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
@@ -384,4 +411,16 @@ fn only_what_was_read_goes_into_the_file() {
     assert_eq!(back.files["parts/other.csv"], b"manufacturer_part_no\n1\n");
     assert_eq!(back.files["terminal_types.csv"], b"key,name,levels\nfeed,Feed,\"1,2\"\n");
     assert!(!String::from_utf8_lossy(&back.files["library.toml"]).contains("colour"));
+}
+
+/// It is read whole, from text and from the file made of it, and what its file says stays what was drawn once.
+#[test]
+fn a_symbol_that_draws_itself_is_read_whole() {
+    let l = whole_example();
+    let read = read_one(&l);
+    let bank = read.contents.symbols.iter().map(|s| &s.is).find(|s| s.about.key == "bank").unwrap_or_else(|| panic!("{:?}", read.findings));
+    let labels: Vec<String> = bank.definition.connection_points.iter().filter_map(|p| p.label.as_ref().map(ToString::to_string)).collect();
+    assert_eq!(labels, ["L", "1", "2", "3", "4", "13", "14", "23", "24"]);
+    let once = bank.definition.smart.as_ref().expect("it draws itself");
+    assert_eq!((once.points.len(), once.graphics.len()), (2, 2));
 }

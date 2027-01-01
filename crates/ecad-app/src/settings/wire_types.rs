@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use ecad_electrical::CmdError;
-use ecad_electrical::cables::words::usual_colours;
 use ecad_electrical::reports::bom::Qty;
 use ecad_electrical::reports::kept::ReportModels;
 use ecad_electrical::reports::wire_types::WireTypeRow;
@@ -250,8 +249,8 @@ impl TableSource for TypesSource {
 
 /// The colours a size may be ticked in: the usual ones, then any other it has.
 fn offered(line: &SizeLine) -> Vec<Colours> {
-    let mut all = usual_colours();
-    all.extend(line.colours.iter().map(|c| c.colours.clone()).filter(|c| !usual_colours().contains(c)));
+    let mut all = colour::usual();
+    all.extend(line.colours.iter().map(|c| c.colours.clone()).filter(|c| !colour::usual().contains(c)));
     all
 }
 

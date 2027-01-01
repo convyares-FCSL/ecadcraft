@@ -24,7 +24,7 @@ impl Shown {
 }
 
 pub(super) fn standard_rules(doc: &Document) -> Option<&FieldRules> {
-    doc.company().map(|s| &s.fields)
+    Some(doc.standard_fields())
 }
 
 /// How `field` is shown in `doc`, and which level named it ([`RuleSource::Builtin`]: its own label).

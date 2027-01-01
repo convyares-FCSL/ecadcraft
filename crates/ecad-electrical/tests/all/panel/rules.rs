@@ -88,6 +88,7 @@ fn place(doc: &mut Document, d: DeviceId, rep: RepresentationId, at: FacePt, rai
                 items: Vec::new(),
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         );
     });

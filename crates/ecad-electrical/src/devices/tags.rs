@@ -236,11 +236,11 @@ pub fn rep_starter(doc: &Document, r: &Representation) -> Option<&'static Starte
     symbols::catalogue::of_definition(doc.definitions().get(&inst.definition)?)
 }
 
-/// The definition a representation's symbol shows.
+/// The definition a representation's symbol shows, with what is drawn of it there.
 pub fn rep_definition<'a>(doc: &'a Document, r: &Representation) -> Option<(&'a Definition, Placement)> {
     let item = doc.items().get(r.items.first()?)?;
     let ItemKind::Symbol(inst) = &item.kind else { return None };
-    Some((doc.definitions().get(&inst.definition)?, inst.placement))
+    Some((doc.drawn_symbol(*r.items.first()?)?, inst.placement))
 }
 
 /// A device's description: its `description`, else its symbol's name ([`symbol_name`]), else `no description`.
@@ -345,12 +345,12 @@ pub(crate) fn holder_words_of(doc: &Document, h: Holder) -> String {
 
 /// The prefix of new cable tags: the project's `cable_prefix`, else the library's.
 pub fn cable_prefix(doc: &Document) -> String {
-    doc.settings().cable_prefix.as_ref().map_or_else(|| unlisted::text(&unlisted::CABLE_PREFIX).to_string(), |p| p.to_string())
+    doc.settings().cable_prefix.as_ref().map_or_else(|| unlisted::text(doc, &unlisted::CABLE_PREFIX).to_string(), |p| p.to_string())
 }
 
 /// The prefix of new busbar tags: the project's `busbar_prefix`, else the library's.
 pub fn busbar_prefix(doc: &Document) -> String {
-    doc.settings().busbar_prefix.as_ref().map_or_else(|| unlisted::text(&unlisted::BUSBAR_PREFIX).to_string(), |p| p.to_string())
+    doc.settings().busbar_prefix.as_ref().map_or_else(|| unlisted::text(doc, &unlisted::BUSBAR_PREFIX).to_string(), |p| p.to_string())
 }
 
 /// The tag a new cable gets: `typed` as stored (normalised; `-W?` is the next

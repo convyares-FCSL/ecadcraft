@@ -63,7 +63,7 @@ pub(crate) fn wire_cell(c: WireColumn, m: &ReportModels, r: &WireRow) -> Cell {
         WireColumn::ToLocation => end_loc(&r.to),
         WireColumn::CrossSection => Cell::opt(&r.size().cloned(), || "No cross-section, and its wire type gives none.".into()),
         WireColumn::Colour => match r.colour.as_ref().or(r.as_core.colour.as_ref()) {
-            Some(c) => Cell::said(crate::language::colour(&ecad_model::connectivity::wiring::colour_text(m.colour_style, c))),
+            Some(c) => Cell::said(crate::language::colour(&m.colours.text(c))),
             None => Cell::unknown("No colour, and its wire type gives none.".into()),
         },
         WireColumn::Potential => Cell::ok(r.potential.clone().unwrap_or_default()),

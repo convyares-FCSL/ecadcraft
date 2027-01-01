@@ -23,9 +23,13 @@ use serde::{Deserialize, Serialize};
 use crate::document::papers::{self, PORTRAIT, Preset, Series, papers, presets};
 use crate::naming::builtins::builtins;
 use crate::naming::id::PageId;
+use crate::naming::words::flag;
 use crate::objects::shipped_title_block::house;
-use crate::objects::styles::{StyleCatalogue, StyleLayer, StyleRef};
+use crate::objects::styles::frame::FrameSheet;
+use crate::objects::styles::page::{TypeBlock, TypeFrame, TypeSheet};
+use crate::objects::styles::{FrameStyle, PageType, StyleCatalogue, StyleRecord, StyleRef};
 use crate::objects::title_block::TitleBlockLayout;
+use crate::registry::layers::OfStyle;
 use crate::{Document, LengthUnit};
 
 /// The page property holding a page's own sheet spec (text, [`SheetSpec::parse`]).
@@ -310,16 +314,15 @@ fn sized_frame(id: &StyleRef) -> Option<&'static str> {
 
 /// The frame field holding the sheet a frame is drawn for.
 pub const FRAME_SHEET_FIELD: &str = "sheet";
+/// The frame field holding its margins.
+pub(crate) const MARGINS_FIELD: &str = "margins";
 /// Largest margin, in millimetres.
 pub const MAX_MARGIN_MM: f64 = 50.0;
 
 /// Whether `id` names a frame style in `doc`: the built-in, or a record of the project or the
 /// standard (within [`crate::objects::styles::MAX_STYLES_PER_CATALOGUE`]).
 pub fn frame_exists(doc: &Document, id: &StyleRef) -> bool {
-    matches!(id, StyleRef::Builtin(w) if w == BUILTIN_FRAME)
-        || sized_frame(id).is_some()
-        || crate::objects::styles::bounded_record(doc, StyleLayer::Project, FRAME_CATALOGUE, id).is_some()
-        || crate::objects::styles::bounded_record(doc, StyleLayer::Standard, FRAME_CATALOGUE, id).is_some()
+    matches!(id, StyleRef::Builtin(w) if w == BUILTIN_FRAME) || sized_frame(id).is_some() || doc.has_style(FRAME_CATALOGUE, id)
 }
 
 // --- Page-type steps: the page type's sheet, frame,
@@ -331,9 +334,20 @@ fn type_of_page(doc: &Document, page: PageId) -> Option<StyleRef> {
     doc.pages.get(&page).map(|p| page_type_of(doc, p))
 }
 
-/// Page type `id`'s value read by `get`: the project's record, else the standard's.
-fn type_value<T>(doc: &Document, id: &StyleRef, get: impl Fn(&crate::objects::styles::PageType) -> Option<T>) -> Option<T> {
-    [StyleLayer::Project, StyleLayer::Standard].into_iter().find_map(|l| type_record(doc, l, id).and_then(|r| r.body.page()).and_then(&get))
+/// Field `key` of page type `id`, which `get` has from a record and `read` from a text: what the project, its company and its libraries say,
+/// with `program` for what the program's own type says ([`crate::registry::layers`]).
+fn type_value<'a, T>(
+    doc: &'a Document, id: &StyleRef, key: &str, get: impl Fn(&PageType) -> Option<T>, read: impl Fn(&str) -> Option<T>,
+    program: impl Fn() -> Option<T>,
+) -> Option<T> {
+    let (record, text) = (|r: &'a StyleRecord| r.body.page().and_then(&get), |t: &'a str| read(t));
+    let of = OfStyle { record: &record, text: &text, program: &program };
+    doc.style_says(PAGE_CATALOGUE, id, key, &of)
+}
+
+/// What a built-in page type says where it is one of `off`.
+fn off_for(id: &StyleRef, off: &[&str]) -> Option<bool> {
+    matches!(id, StyleRef::Builtin(w) if off.contains(&w.as_str())).then_some(false)
 }
 
 /// The sheet `page`'s page type sets: [`type_sheet`].
@@ -344,9 +358,9 @@ pub fn page_type_sheet(doc: &Document, page: PageId) -> Option<SheetSpec> {
 /// The frame style `page`'s page type names (its `frame` field), when it names an existing one.
 pub fn page_type_frame(doc: &Document, page: PageId) -> Option<StyleRef> {
     let id = type_of_page(doc, page)?;
-    match type_value(doc, &id, |t| t.frame.clone())? {
-        crate::objects::styles::page::TypeFrame::Style(f) => Some(f).filter(|f| frame_exists(doc, f)),
-        crate::objects::styles::page::TypeFrame::Project => None,
+    match type_value(doc, &id, "frame", |t| t.frame.clone(), TypeFrame::parse, || None)? {
+        TypeFrame::Style(f) => Some(f).filter(|f| frame_exists(doc, f)),
+        TypeFrame::Project => None,
     }
 }
 
@@ -354,9 +368,9 @@ pub fn page_type_frame(doc: &Document, page: PageId) -> Option<StyleRef> {
 /// style ID), when it names an existing one.
 pub fn page_type_title_block(doc: &Document, page: PageId) -> Option<StyleRef> {
     let id = type_of_page(doc, page)?;
-    match type_value(doc, &id, |t| t.title_block.clone())? {
-        crate::objects::styles::page::TypeBlock::Style(f) => Some(f).filter(|f| frame_exists(doc, f)),
-        crate::objects::styles::page::TypeBlock::Frame => None,
+    match type_value(doc, &id, "title_block", |t| t.title_block.clone(), TypeBlock::parse, || None)? {
+        TypeBlock::Style(f) => Some(f).filter(|f| frame_exists(doc, f)),
+        TypeBlock::Frame => None,
     }
 }
 
@@ -368,7 +382,7 @@ pub(crate) const PLAIN_TYPE: &str = "plain";
 /// Whether page type `id` has **Checks and references** on: its record's
 /// `checks` field, else the built-in's (Plain off, the others on).
 pub fn type_checks(doc: &Document, id: &StyleRef) -> bool {
-    type_value(doc, id, |t| t.checks).unwrap_or_else(|| !matches!(id, StyleRef::Builtin(w) if w == PLAIN_TYPE))
+    type_value(doc, id, "checks", |t| t.checks, flag, || off_for(id, &[PLAIN_TYPE])).unwrap_or(true)
 }
 
 /// Whether `page` takes part in checks, cross-references and numbering (its page type's
@@ -387,7 +401,7 @@ pub fn checks_off_pages(doc: &Document) -> std::collections::BTreeSet<PageId> {
 /// that does not exist.
 pub fn page_type_zones(doc: &Document, page: PageId) -> Option<bool> {
     let id = type_of_page(doc, page)?;
-    Some(type_value(doc, &id, |t| t.zones).unwrap_or_else(|| !matches!(&id, StyleRef::Builtin(w) if ZONELESS_TYPES.contains(&w.as_str()))))
+    Some(type_value(doc, &id, "zones", |t| t.zones, flag, || off_for(&id, &ZONELESS_TYPES)).unwrap_or(true))
 }
 
 /// The page property naming a frame style whose title
@@ -398,11 +412,12 @@ pub(crate) const TITLE_BLOCK_KEY: &str = "title_block";
 /// page type's frame, else the project's, else the standard's, else the built-in, each only when
 /// it names a frame style that exists. The one frame resolver: `ecad-engine` asks it too.
 pub fn frame_style(doc: &Document, page: PageId) -> StyleRef {
-    let pick = |v: Option<&String>| v.and_then(|t| StyleRef::parse(t)).filter(|id| frame_exists(doc, id));
+    let named = |t: &str| StyleRef::parse(t).filter(|id| frame_exists(doc, id));
+    let pick = |v: Option<&String>| v.and_then(|t| named(t));
     pick(doc.pages.get(&page).and_then(|p| p.display.get(FRAME_STYLE_KEY)))
         .or_else(|| page_type_frame(doc, page).filter(|id| frame_exists(doc, id)))
         .or_else(|| pick(doc.display.get(FRAME_STYLE_KEY)))
-        .or_else(|| pick(doc.company().and_then(|s| s.values.get(FRAME_STYLE_KEY))))
+        .or_else(|| doc.said_values(FRAME_STYLE_KEY, false).find_map(named))
         .unwrap_or_else(|| StyleRef::Builtin(BUILTIN_FRAME.to_string()))
 }
 
@@ -417,12 +432,19 @@ pub fn title_block_style(doc: &Document, page: PageId) -> StyleRef {
         .unwrap_or_else(|| frame_style(doc, page))
 }
 
-/// Frame style `id`'s value read by `get`: the project's record, else the standard's (within the
-/// bound).
-fn frame_value<T>(doc: &Document, id: &StyleRef, get: impl Fn(&crate::objects::styles::FrameStyle) -> Option<T>) -> Option<T> {
-    [StyleLayer::Project, StyleLayer::Standard]
-        .into_iter()
-        .find_map(|l| crate::objects::styles::bounded_record(doc, l, FRAME_CATALOGUE, id).and_then(|r| r.body.frame()).and_then(&get))
+/// Field `key` of frame style `id`, as [`type_value`] reads one of a page type.
+fn frame_value<'a, T>(
+    doc: &'a Document, id: &StyleRef, key: &str, get: impl Fn(&'a FrameStyle) -> Option<T>, read: impl Fn(&str) -> Option<T>,
+    program: impl Fn() -> Option<T>,
+) -> Option<T> {
+    let (record, text) = (|r: &'a StyleRecord| r.body.frame().and_then(&get), |t: &'a str| read(t));
+    let of = OfStyle { record: &record, text: &text, program: &program };
+    doc.style_says(FRAME_CATALOGUE, id, key, &of)
+}
+
+/// The title block frame style `id` has of its own: the project's record's, else that of the nearest layer that has one.
+pub fn own_block<'a>(doc: &'a Document, id: &StyleRef) -> Option<&'a TitleBlockLayout> {
+    frame_value(doc, id, "title_block", |f| f.title_block.as_ref(), |_| None, || None)
 }
 
 /// The images that the logos of the title block of frame style `id` name.
@@ -432,24 +454,16 @@ pub fn frame_logos(doc: &Document, id: &StyleRef) -> Vec<crate::ImageId> {
 
 /// The sheet frame style `id` is drawn for, when it names one (`None` for the page's own).
 pub fn frame_spec(doc: &Document, id: &StyleRef) -> Option<SheetSpec> {
-    match frame_value(doc, id, |f| f.sheet) {
-        Some(crate::objects::styles::frame::FrameSheet::Sheet(s)) => Some(s),
-        Some(crate::objects::styles::frame::FrameSheet::Page) => None,
-        None => sized_frame(id).and_then(parse_frame_sheet),
+    let program = || sized_frame(id).and_then(parse_frame_sheet).map(FrameSheet::Sheet);
+    match frame_value(doc, id, "sheet", |f| f.sheet, FrameSheet::parse, program)? {
+        FrameSheet::Sheet(s) => Some(s),
+        FrameSheet::Page => None,
     }
 }
 
-/// Frame style `id`'s margins, when a record sets them.
-pub fn frame_margins(doc: &Document, id: &StyleRef) -> Option<Margins> {
-    frame_value(doc, id, |f| f.margins).map(|m| m.0)
-}
-
-/// The title block frame style `id` has of its own: the project's record's, else that of the nearest layer of its standard.
-pub fn own_block<'a>(doc: &'a Document, id: &StyleRef) -> Option<&'a TitleBlockLayout> {
-    let edited = [StyleLayer::Project, StyleLayer::Standard];
-    let of_record = |l| crate::objects::styles::bounded_record(doc, l, FRAME_CATALOGUE, id).and_then(|r| r.title_block());
-    let of_layer = |(_, l): (_, &'a crate::Library)| l.copy.as_ref()?.styles.get(&FRAME_CATALOGUE)?.get(id)?.title_block();
-    edited.into_iter().find_map(of_record).or_else(|| doc.standard_layers().find_map(of_layer))
+/// The margins of frame style `id`: its own, else those of a frame that says none.
+pub fn frame_margins(doc: &Document, id: &StyleRef) -> Margins {
+    frame_value(doc, id, MARGINS_FIELD, |f| f.margins.map(|m| m.0), parse_margins, || None).unwrap_or_else(|| doc.margins())
 }
 
 /// The title block that frame style `id` draws, as it is stored, and the frame it is of: its own ([`own_block`]), else that of the frame
@@ -493,7 +507,7 @@ pub fn frame_sheet(doc: &Document, page: PageId) -> Option<SheetSpec> {
 /// The margins of `page`'s frame: its `margins` field when it reads, else the default margins.
 pub fn margins_of(doc: &Document, page: PageId) -> Margins {
     let id = frame_style(doc, page);
-    frame_margins(doc, &id).unwrap_or_default()
+    frame_margins(doc, &id)
 }
 
 /// A text height `height` in drawing units of a project of length unit `unit`, in paper millimetres.
@@ -525,7 +539,7 @@ pub fn own_sheet(doc: &Document, page: PageId) -> SheetSpec {
         .and_then(|p| p.sheet)
         .filter(|s| s.check().is_ok())
         .or_else(|| page_type_sheet(doc, page).filter(|s| s.check().is_ok()))
-        .unwrap_or_else(|| doc.settings.sheet())
+        .unwrap_or_else(|| doc.sheet())
 }
 
 // ---------------------------------------------------------------- page types
@@ -564,33 +578,16 @@ pub fn page_type_of(doc: &Document, page: &crate::Page) -> crate::StyleRef {
 /// Whether `id` names a page type: a built-in one, or a record (within the bound) in the project
 /// or the standard.
 pub fn page_type_exists(doc: &Document, id: &crate::StyleRef) -> bool {
-    use crate::objects::styles::StyleLayer;
-    matches!(id, crate::StyleRef::Builtin(w) if BUILTIN_PAGE_TYPES.contains(&w.as_str()))
-        || type_record(doc, StyleLayer::Project, id).is_some()
-        || type_record(doc, StyleLayer::Standard, id).is_some()
-}
-
-/// The record `layer` holds for page type `id`, within the style bound
-/// ([`crate::objects::styles::MAX_STYLES_PER_CATALOGUE`] in ID order, as `ecad-engine` reads them).
-fn type_record<'a>(
-    doc: &'a Document, layer: crate::objects::styles::StyleLayer, id: &crate::StyleRef,
-) -> Option<&'a crate::objects::styles::StyleRecord> {
-    use crate::objects::styles::MAX_STYLES_PER_CATALOGUE;
-    let map = crate::objects::styles::layer_of(doc, layer)?.get(&PAGE_CATALOGUE)?;
-    let r = map.get(id)?;
-    if map.len() > MAX_STYLES_PER_CATALOGUE && map.range(..id).take(MAX_STYLES_PER_CATALOGUE).count() >= MAX_STYLES_PER_CATALOGUE {
-        return None;
-    }
-    Some(r)
+    matches!(id, crate::StyleRef::Builtin(w) if BUILTIN_PAGE_TYPES.contains(&w.as_str())) || doc.has_style(PAGE_CATALOGUE, id)
 }
 
 /// The sheet page type `id` stores: the project record's `sheet` field, then
 /// the standard record's, when it reads as a sheet within the limits. `None` when neither does or
 /// the type takes the project's sheet (`project`, every built-in's value).
 pub fn type_sheet(doc: &Document, id: &crate::StyleRef) -> Option<SheetSpec> {
-    match type_value(doc, id, |t| t.sheet)? {
-        crate::objects::styles::page::TypeSheet::Sheet(s) => Some(s),
-        crate::objects::styles::page::TypeSheet::Project => None,
+    match type_value(doc, id, "sheet", |t| t.sheet, TypeSheet::parse, || None)? {
+        TypeSheet::Sheet(s) => Some(s),
+        TypeSheet::Project => None,
     }
 }
 
@@ -604,7 +601,8 @@ pub struct Margins {
 }
 
 impl Default for Margins {
-    /// Those of a frame that says none (`margins` under `[fields.frame]` of the libraries): 10 mm left, right and bottom, 7 mm at the top.
+    /// Those the program's libraries give a frame that says none (`margins` under `[fields.frame]`): 10 mm left, right and bottom, 7 mm at the
+    /// top. Those of a project are its frame's ([`frame_margins`]).
     fn default() -> Self {
         builtins().margins
     }

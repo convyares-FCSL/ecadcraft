@@ -901,6 +901,7 @@ fn hostile_documents_derive_without_panicking() {
                     items: vec![item],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         }
@@ -956,6 +957,7 @@ fn hostile_documents_derive_without_panicking() {
                     items: vec![item],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         }
@@ -1014,6 +1016,7 @@ fn twenty_thousand_references_of_one_cable_stay_bounded_and_fast() {
                         items: vec![item],
                         connection_points: Default::default(),
                         locked: false,
+                        draws: Default::default(),
                     },
                 );
             }
@@ -1153,6 +1156,7 @@ fn a_ten_thousand_wire_cable_continues_in_bounded_time() {
                 items: vec![it],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         });
         (cable, ops)
@@ -2345,6 +2349,7 @@ fn ref_rep(subject: Subject, page: PageId, items: Vec<ItemId>) -> Representation
         items,
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     }
 }
 

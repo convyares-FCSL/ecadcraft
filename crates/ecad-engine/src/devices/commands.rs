@@ -554,6 +554,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
                 items: vec![item],
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         });
         let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &ops)?;

@@ -110,7 +110,7 @@ fn a_sheet_size_is_chosen_in_settings_and_for_a_title_block() {
         if shown == "A4 portrait" {
             let _ = take(&h, &deltas, "sheet-sizes-settings.png");
         }
-        let s = doc(&mut h).settings().sheet();
+        let s = doc(&mut h).sheet();
         assert_eq!((s.width, s.height, s.columns, s.rows), stored, "{shown}");
         assert_eq!(s.preset_name(), Some(shown));
 

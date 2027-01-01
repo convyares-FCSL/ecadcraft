@@ -109,6 +109,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("symboledit", "the builder's Save"),
     ("symboldelete", "a right-click in the Symbol library and Library ▸ Symbols: Delete"),
     ("symbolimpact", "the builder's review drawer"),
+    ("symboldraws", "Drawn here, in the Symbol card of Properties"),
     ("makesymbol", "the builder's Save (Make symbol)"),
     // No wheel slot.
     ("contcaption", "the command line and the inspector's Caption row"),

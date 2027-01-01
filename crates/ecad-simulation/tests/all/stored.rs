@@ -27,7 +27,7 @@ pub(super) fn store(doc: &mut Document, setup: &str) {
 }
 
 fn said(kind: Option<FunctionKind>, figures: Figures) -> Option<Box<Said>> {
-    Some(Box::new(Said { main: SaidFunction { kind, figures }, ..Said::default() }))
+    Some(Box::new(Said { main: SaidFunction { kind, figures, closed_in: Default::default() }, ..Said::default() }))
 }
 
 #[test]

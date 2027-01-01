@@ -403,6 +403,7 @@ pub(crate) fn plan_toposition(
             items: rep.items.clone(),
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     for (t, x) in &old {

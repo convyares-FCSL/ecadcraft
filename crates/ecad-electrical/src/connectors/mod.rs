@@ -111,7 +111,7 @@ pub fn side_names(doc: &Document, c: Option<DeviceId>) -> (String, String, Strin
     let p = ecad_model::registry::resolve(doc, &dc::SIDE_PLUG, scope).text();
     if s.eq_ignore_ascii_case(&p) {
         let b = |e: &ecad_model::registry::Entry| {
-            ecad_model::registry::Resolved { value: e.builtin(), from: ecad_model::registry::Source::Builtin }.text()
+            ecad_model::registry::Resolved { value: ecad_model::registry::default_of(doc, e), from: ecad_model::registry::Source::Builtin }.text()
         };
         return (sep, b(&dc::SIDE_SOCKET), b(&dc::SIDE_PLUG));
     }
@@ -539,6 +539,7 @@ pub fn symbol_ops(
             items: vec![item],
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok((rep, item, shown))

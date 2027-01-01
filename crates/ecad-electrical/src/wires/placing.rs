@@ -77,6 +77,7 @@ pub fn plan_tagless(
             items: vec![item],
             connection_points: BTreeMap::new(),
             locked: false,
+            draws: Default::default(),
         },
     });
     let tip_local = arrow_tip_local(doc, symbol)?;

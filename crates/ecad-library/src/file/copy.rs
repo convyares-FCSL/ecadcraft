@@ -14,7 +14,7 @@ use ecad_model::{LayerList, Properties, RowKey};
 use super::{Kind, LIST, LibraryError, LibraryFile};
 use crate::contents::Written;
 use crate::lists::{ChannelPoints, Colour, Listing, Potential, Scheme};
-use crate::table::{Is, Record};
+use crate::table::{Is, Record, Value};
 use crate::units;
 
 type Rows = BTreeMap<RowKey, Properties>;
@@ -62,6 +62,29 @@ impl LibraryFile {
         let cells = |r: &T| r.cells().iter().filter(|(word, _)| *word != key).map(|(word, w)| (word.clone(), text::<T>(word, w))).collect();
         Ok(rows.iter().filter_map(|r| Some((r.key().parse().ok()?, cells(r)))).collect())
     }
+}
+
+/// The rows of a copied list, as the library itself would read them. What does not read is not in them.
+fn read<T: Listing>(rows: &Rows) -> Vec<T> {
+    let row = |(key, cells): (&RowKey, &Properties)| {
+        let mut row = T::default();
+        let first = T::COLUMNS.first().copied().unwrap_or_default();
+        row.set(first, Value::Words(key.as_str())).ok()?;
+        cells.iter().all(|(word, text)| row.set(word, Value::Words(text)).is_ok()).then_some(row)
+    };
+    rows.iter().filter_map(row).collect()
+}
+
+/// The colour schemes of cores that a project's copy has.
+#[must_use]
+pub fn copied_schemes(rows: &BTreeMap<RowKey, Properties>) -> Vec<Scheme> {
+    read(rows)
+}
+
+/// The points of a PLC channel that a project's copy has, by how it is wired.
+#[must_use]
+pub fn copied_channel_points(rows: &BTreeMap<RowKey, Properties>) -> Vec<ChannelPoints> {
+    read(rows)
 }
 
 /// The cell `w` of column `word`, a figure in the program's unit.

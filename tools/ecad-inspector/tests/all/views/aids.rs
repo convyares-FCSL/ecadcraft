@@ -155,6 +155,7 @@ fn a_continuation_aid_and_its_rename_are_shown_raw_and_readable() {
                     items: vec![i],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ],
@@ -223,6 +224,7 @@ fn a_location_box_aid_and_its_edit_are_shown_raw_and_readable() {
                     items: vec![i],
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             },
         ],
@@ -401,6 +403,7 @@ fn a_nodes_overview_is_shown_raw_and_readable() {
         items: vec![i],
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     let ops = vec![
         Op::CreateDevice { id: node, device: Device::default() },

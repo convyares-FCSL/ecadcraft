@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ecad_canvas::doc::{Drawing, Entity, EntityKind, Handle};
 use ecad_model::{CableId, Document, End, Form, ItemId, ItemKind, PageId, Pt, Subject};
 
-use crate::convert::{ECAD_PREFIX, block_name, item_from, kind_for_primitive, marker_position};
+use crate::convert::{ECAD_PREFIX, item_from, kind_for_primitive, marker_position};
 use crate::project::{HandleMap, Mapped, part_entity};
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::laid_out::ReportPages;
@@ -281,13 +281,13 @@ pub fn verify_page_pending(
         let mut e = e.clone();
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && shapes.get(&id) == Some(&e.kind)
-            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
+            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, Some(id), item, e.handle))
         {
             e.kind = own.kind;
         }
         if map.is_coloured(e.handle)
             && let Some(Mapped::Item(id)) = map.get(e.handle)
-            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
+            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, Some(id), item, e.handle))
         {
             e.common.color = own.common.color;
         }
@@ -298,7 +298,7 @@ pub fn verify_page_pending(
                 matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline | ecad_model::Role::Slash)
                     || matches!(r.subject, ecad_model::Subject::Route(_))
             })
-            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, item, e.handle))
+            && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, Some(id), item, e.handle))
         {
             e.common.color = own.common.color;
             e.common.linetype = own.common.linetype;
@@ -471,12 +471,13 @@ pub fn verify_page_pending(
                 let Some(item) = r.items.first() else { continue };
                 let Some(e) = map.item(*item).and_then(|h| entities.get(&h)) else { continue };
                 let Some(ItemKind::Symbol(inst)) = doc.items().get(item).map(|i| &i.kind) else { continue };
-                if !matches!(&e.kind, EntityKind::Insert(i) if i.block == block_name(inst.definition)) {
+                if !matches!(&e.kind, EntityKind::Insert(i) if i.block.strip_prefix(ECAD_PREFIX) == Some(doc.picture_key(*item, inst.definition).as_str()))
+                {
                     problems.push(format!("symbol of representation {rid} is not an insert of its definition's block"));
                     continue;
                 }
                 v.connection_points += points_shown.iter().filter(|(_, rep, _)| rep == rid).count();
-                let want = doc.definitions().get(&inst.definition).map(|d| d.connection_points.iter().map(|t| inst.placement.apply(t.at)).collect());
+                let want = doc.drawn_symbol(*item).map(|d| d.connection_points.iter().map(|t| inst.placement.apply(t.at)).collect());
                 if !want.is_some_and(|w| same_points(block_connection_points(drawing, e), w)) {
                     problems.push(format!("symbol of representation {rid} does not show its connection points where its definition puts them"));
                 }
@@ -489,7 +490,7 @@ pub fn verify_page_pending(
 
     // 4. Blocks: one per definition used on the page, with what of its graphics its symbol draws there.
     for (name, b) in drawing.blocks.iter().filter(|(n, _)| n.starts_with(ECAD_PREFIX)) {
-        let Some(def) = crate::convert::definition_of_block(name).and_then(|id| doc.definitions().get(&id)) else {
+        let Some(def) = name.strip_prefix(ECAD_PREFIX).and_then(|key| doc.symbol_of_key(key)) else {
             problems.push(format!("block {name} has no definition in the document"));
             continue;
         };

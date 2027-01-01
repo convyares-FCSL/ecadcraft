@@ -393,7 +393,7 @@ impl Project {
         let doc = self.ledger.document();
         let device = trial.run().circuit().devices.get(part.0)?;
         let (count, at, springs, turns) = match (device.kind.as_ref()?, trial.run().state(part)?) {
-            (Kind::Hand(Hand::Turns { positions, springs }), State::At { position }) => (*positions, position, springs.clone(), true),
+            (Kind::Hand(Hand::Turns { positions, springs, .. }), State::At { position }) => (*positions, position, springs.clone(), true),
             (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On), Springs::AllStay, false),
             _ => return None,
         };
@@ -520,7 +520,7 @@ impl Project {
         let mut by_wire: BTreeMap<PotentialId, Vec<(Color, usize)>> = BTreeMap::new();
         for (id, w) in doc.wires() {
             let Some(potential) = w.potential else { continue };
-            let Some(colours) = conductor_colour_in(doc, &draws, *id).and_then(|code| wire_colours(&code, sheet)) else { continue };
+            let Some(colours) = conductor_colour_in(doc, &draws, *id).and_then(|code| wire_colours(doc.colours(), &code, sheet)) else { continue };
             let of = by_wire.entry(potential).or_default();
             match of.iter_mut().find(|(c, _)| *c == colours.solid) {
                 Some((_, n)) => *n += 1,

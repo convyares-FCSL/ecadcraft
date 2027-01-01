@@ -139,7 +139,17 @@ fn a_bad_file_does_not_stop_the_others() {
 fn a_symbol_with_a_fault_is_left_out_whole_and_its_line_is_named() {
     let good = symbol("a", 1, &["1"], "");
     for (from, to, want) in [
-        ("joins = \"device\"", "joins = \"device\"\nrepeat = 2", "symbols/a.toml, line 8: `repeat` is not built yet."),
+        ("joins = \"device\"", "joins = \"device\"\npanel = 2", "symbols/a.toml, line 8: `panel` is not built yet."),
+        (
+            "joins = \"device\"",
+            "joins = \"device\"\nrepeat = { spacing = 0, allowed = [2], count = 2 }",
+            "symbols/a.toml: what repeats is not above 0",
+        ),
+        (
+            "{ line = [0, 0, 0, 5] }",
+            "{ line = [0, 0, 0, 5], more = \"repeats\" }",
+            "symbols/a.toml: a piece of it says what it does when there are more",
+        ),
         ("joins = \"device\"", "joins = \"device\"\nlettr = \"K\"", "symbols/a.toml, line 8: `lettr` is not a word of a symbol's file."),
         ("joins = \"device\"", "joins = \"devices\"", "symbols/a.toml, line 7: `joins`: `devices` is not known. Write one of: device, part"),
         ("key = \"a\"", "key = \"b\"", "symbols/a.toml, line 2: its key is `b`, and the file is named after it. Call the file b.toml."),

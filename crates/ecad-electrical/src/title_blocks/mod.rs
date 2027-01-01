@@ -17,17 +17,14 @@ pub mod bind;
 pub mod checks;
 pub(crate) mod reach;
 
-use std::sync::OnceLock;
-
 use ecad_model::document::sheet::{self, SheetSpec};
 
 use crate::defaults::unlisted;
 pub(crate) use crate::title_blocks::reach::{Reach, frame_reach_of};
 
 /// The text sizes offered for a title block (cap height, mm), the smallest first. Any other is typed.
-pub fn text_sizes() -> &'static [f64] {
-    static ALL: OnceLock<Vec<f64>> = OnceLock::new();
-    unlisted::figures(&unlisted::TEXT_SIZES, &ALL)
+pub fn text_sizes(doc: &ecad_model::Document) -> Vec<f64> {
+    unlisted::figures(doc, &unlisted::TEXT_SIZES)
 }
 
 /// Inset of a caption and of a value from its box's edge, mm.

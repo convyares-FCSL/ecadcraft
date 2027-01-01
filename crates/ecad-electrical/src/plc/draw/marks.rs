@@ -101,7 +101,7 @@ pub(super) fn of_run(doc: &Document, run: &Run) -> Vec<Shape> {
     // From each shared common to the farthest contact on its line.
     let mut lines: Vec<(f64, f64)> = Vec::new();
     for c in &run.channels {
-        roles(run, c, &mut out);
+        roles(doc, run, c, &mut out);
         let own = c.first;
         match (relay(doc, run, c), c.common) {
             (Relay::OwnCommon, Some(common)) => {
@@ -147,16 +147,16 @@ pub(super) fn divider_depth(doc: &Document, run: &Run, x: f64, whole: f64) -> f6
 }
 
 /// The names of the points of a cell with several, and where each point is from the cell's middle.
-pub(super) fn roles_of(cell: crate::symbols::StarterKey) -> impl Iterator<Item = (&'static str, f64)> {
-    let points = crate::symbols::cells::cell_shape(cell).map(|(_, p)| p).filter(|p| p.len() > 1).unwrap_or_default();
+pub(super) fn roles_of(doc: &Document, cell: crate::symbols::StarterKey) -> impl Iterator<Item = (&'static str, f64)> {
+    let points = crate::plc::points::cell_shape_in(doc, cell).map(|(_, p)| p).filter(|p| p.len() > 1).unwrap_or_default();
     points.into_iter().map(|(role, x)| (role.word(), x))
 }
 
 /// The names of the points of a cell with several, each right of its point.
-fn roles(run: &Run, c: &Channel, out: &mut Vec<Shape>) {
+fn roles(doc: &Document, run: &Run, c: &Channel, out: &mut Vec<Shape>) {
     // The text's foot is its deeper end, or with the slot turned over its shallower one.
     let depth = if run.dir < 0.0 { ROLE_AT.1 } else { ROLE_AT.1 - ROLE_H };
-    for (name, x) in roles_of(c.cell) {
+    for (name, x) in roles_of(doc, c.cell) {
         let x = if c.reversed { -x } else { x };
         out.push(Shape::Text {
             kind: TextKind::PointLabel,

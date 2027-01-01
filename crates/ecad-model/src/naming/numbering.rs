@@ -366,7 +366,7 @@ impl<'a> Places<'a> {
 
     /// `101-A-2` for `at` on `page`, in the project's reference style.
     pub fn text(&mut self, page: PageId, at: Pt) -> String {
-        let style = self.doc.settings.reference_style();
+        let style = self.doc.reference_style();
         self.place(page, at).map_or_else(|| self.page_number(page), |p| p.text(style))
     }
 
@@ -638,7 +638,7 @@ fn plan_tags(
             id: k.0,
         });
     }
-    let digits = req.digits.unwrap_or_else(|| doc.settings.tag_padding().min(tag::MAX_PADDING));
+    let digits = req.digits.unwrap_or_else(|| doc.tag_padding().min(tag::MAX_PADDING));
     let style = tag::Style::of(doc);
     // Which items are numbered: in a chosen kind, in scope, not fixed, in a numberable form.
     let mut chosen: Vec<(usize, String)> = Vec::new(); // (item index, prefix)
@@ -1101,6 +1101,7 @@ mod tests {
                     items: vec![item],
                     connection_points: BTreeMap::new(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         }

@@ -357,7 +357,7 @@ fn panel_page(doc: &ecad_model::Document, e: &DeviceEntry) -> String {
     if places.is_empty() {
         let page = crate::workspace::rows::page_on_panel(doc, e.id);
         let number = |p| ecad_model::document::book::page_number(doc, p);
-        places.extend(page.map(|p| ecad_model::connectivity::derive::page_place(doc.settings().reference_style(), &number(p))));
+        places.extend(page.map(|p| ecad_model::connectivity::derive::page_place(doc.reference_style(), &number(p))));
     }
     places.join(", ")
 }

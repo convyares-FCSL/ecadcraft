@@ -136,6 +136,7 @@ impl Builder {
                     texts: Default::default(),
                     description: None,
                     locked: false,
+                    draws: Default::default(),
                 };
                 p.representations.insert(RepresentationId(n), rep);
             }

@@ -105,7 +105,7 @@ impl ReportModels {
             .into_iter()
             .map(|((pn, manufacturer, colour, size), (metres, description, pack_size, [datasheet, link, supplier, supplier_part_no]))| {
                 let (colour, size) = (given(colour), given(size));
-                let shown = colour.as_deref().map(|c| ecad_model::connectivity::wiring::colour_text(self.colour_style, c));
+                let shown = colour.as_deref().map(|c| self.colours.text(c));
                 let what = description.map_or(Fill::Word("Wire"), Fill::Text);
                 let after = |v: Sentence| Sentence::new(AFTER).with("value", v);
                 let size_said = size.clone().map_or_else(Sentence::none, |s| after(Sentence::subject(s)));

@@ -429,7 +429,8 @@ fn on_and_off_do_what_fits_the_thing() {
 
     // With a spring it is held until it is let go, however long that is.
     let mut springs = on.clone();
-    springs.0.devices[selector.0].kind = Some(Kind::Hand(Hand::Turns { positions: 3, springs: Springs::Back(vec![Spring { from: 2, to: 1 }]) }));
+    springs.0.devices[selector.0].kind =
+        Some(Kind::Hand(Hand::Turns { positions: 3, rest: 0, springs: Springs::Back(vec![Spring { from: 2, to: 1 }]) }));
     passes(
         &springs,
         r#"{"do":"turn","what":"-S1","to":2}, {"wait_ms":5000}, {"check":"-H1","is":"on"}, {"do":"let_go","what":"-S1"}, {"check":"-H1","is":"off"}"#,

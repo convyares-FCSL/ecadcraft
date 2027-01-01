@@ -432,7 +432,7 @@ fn build_with(
     let mut scratch = base_drawing();
     // The scratch drawing carries ECAD's text styles (Standard, ECAD-BOLD).
     crate::styles::draw::install(&mut scratch, doc);
-    crate::locations::draw::add_linetype(&mut scratch);
+    crate::locations::draw::add_linetype(doc, &mut scratch);
     let mut store = EntityStore::new();
     let mut sheets = Vec::new();
     let mut x = 0.0;

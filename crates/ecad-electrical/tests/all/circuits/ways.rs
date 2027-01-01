@@ -350,6 +350,7 @@ impl Circuit {
                     texts: Default::default(),
                     description: None,
                     locked: false,
+                    draws: Default::default(),
                 };
                 d.representations.insert(RepresentationId(n), r);
             }

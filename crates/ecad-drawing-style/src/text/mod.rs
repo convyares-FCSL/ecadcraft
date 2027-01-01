@@ -176,7 +176,10 @@ pub fn own_style_of(doc: &Document, id: &StyleRef) -> OwnStyle {
 
 /// The text catalogue's built-in cap height in drawing units (only when a field cannot be read).
 fn builtin_height(doc: &Document) -> f64 {
-    let mm = match crate::catalogues::text::CATALOGUE.field("height").map(|f| f.builtin()) {
+    let mm = match crate::catalogues::text::CATALOGUE
+        .field("height")
+        .map(|f| ecad_model::registry::styles::field(doc, &crate::catalogues::text::CATALOGUE, &TextKind::Free.builtin_style(), f, None).value)
+    {
         Some(ecad_model::registry::Value::Length(x)) => x,
         _ => 0.0,
     };
@@ -189,7 +192,7 @@ fn own_with(doc: &Document, style: TextStyle, id: &StyleRef) -> OwnStyle {
         ecad_model::registry::styles::field_of(doc, &crate::catalogues::text::CATALOGUE, id, "font", None).map(|r| r.text()).unwrap_or_default();
     let project = match ecad_model::registry::resolve(doc, &d::FONT, Scope::project()).value {
         ecad_model::registry::Value::Text(t) => t.to_string(),
-        _ => default_family().to_string(),
+        _ => default_family(doc).to_string(),
     };
     let family = (!font.is_empty() && !font.eq_ignore_ascii_case(crate::catalogues::text::PROJECT_FONT) && !font.eq_ignore_ascii_case(&project))
         .then_some(font);
@@ -260,7 +263,7 @@ pub(crate) fn kind_font(doc: &Document, kind: TextKind) -> Option<&str> {
     }
     let project = match ecad_model::registry::resolve(doc, &d::FONT, Scope::project()).value {
         ecad_model::registry::Value::Text(t) => t,
-        _ => default_family(),
+        _ => default_family(doc),
     };
     (!f.eq_ignore_ascii_case(project)).then_some(f)
 }
@@ -315,7 +318,7 @@ pub(crate) fn small_lines(doc: &Document, target: TextTarget, first: bool) -> Sm
     // A connector's and a PLC slot's fields are not a device's: the project says in their rules whether they print, and a page
     // or an object over that, as for a device.
     let own = target.component.and_then(|c| doc.devices().get(&c)).map(|d| ecad_model::objects::user::object_of(&d.device_type));
-    let rules = (doc.company().map(|s| &s.fields), &doc.settings().fields);
+    let rules = (Some(doc.standard_fields()), &doc.settings().fields);
     let of_its_own = own.filter(|o| *o != ecad_model::objects::fields::Object::Device);
     let user = |(entry, n): (&'static Entry, No)| {
         use ecad_model::registry::Source;
@@ -350,8 +353,8 @@ fn place_shown(doc: &Document, target: TextTarget, first: bool, entry: &'static 
 
 /// The family the canvas's resolver looks for when the project's family is missing: the built-in of
 /// `text.font`.
-pub(crate) fn default_family() -> &'static str {
-    match d::FONT.builtin() {
+pub(crate) fn default_family(doc: &Document) -> &str {
+    match ecad_model::registry::default_of(doc, &d::FONT) {
         ecad_model::registry::Value::Text(t) => t,
         _ => "",
     }
@@ -404,7 +407,9 @@ mod tests {
             assert_eq!(s, TextStyle { height: h, weight: w, style_name: w.style_name(), colour: None }, "{kind:?}");
             // The kind's built-in text style carries exactly these values.
             let b = crate::catalogues::text::CATALOGUE.builtin(&kind.builtin_style());
-            assert_eq!(b.and_then(|b| b.value("height")), Some(Value::Length(h)), "{kind:?}");
+            let height = crate::catalogues::text::CATALOGUE.field("height").unwrap();
+            let of_style = ecad_model::registry::styles::field(&doc, &crate::catalogues::text::CATALOGUE, &kind.builtin_style(), height, None);
+            assert_eq!((b.is_some(), of_style.value), (true, Value::Length(h)), "{kind:?}");
             assert_eq!(<TextKind as ecad_model::Word>::parse(kind.word()), Some(kind));
             assert_eq!(crate::text::style_entry(kind).key, format!("text.{}.style", kind.word()));
         }
@@ -486,6 +491,7 @@ mod tests {
                     items: Vec::new(),
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         });

@@ -1,12 +1,11 @@
 //! The default values that no list of settings shows: a library gives them, and a person sets the thing they are for in its own place, such
 //! as the letters of a project's cables in Devices.
 
-use std::sync::OnceLock;
-
+use ecad_model::Document;
 use ecad_model::objects::title_block::{MAX_TEXT_MM, MIN_TEXT_MM};
 use ecad_model::objects::wire::Colours;
 use ecad_model::registry::data::Slot;
-use ecad_model::registry::{Entry, Kind, ProjectSource, Value};
+use ecad_model::registry::{Entry, Kind, ProjectSource, Value, default_of};
 
 const fn unlisted(key: &'static str, label: &'static str, group: &'static str, kind: Kind) -> Entry {
     Entry { key, label, group, kind, slot: Slot::new(&crate::defaults::data::DATA), levels: &[], project: ProjectSource::Settings(|_| None) }
@@ -97,22 +96,23 @@ pub(crate) static ENTRIES: &[&Entry] = &[
     &SIGNED_BY,
 ];
 
-/// The text a library gives for `entry`.
-pub(crate) fn text(entry: &'static Entry) -> &'static str {
-    if let Value::Text(t) = entry.builtin() { t } else { "" }
+/// The text that the libraries of `doc` give for `entry`.
+pub(crate) fn text<'a>(doc: &'a Document, entry: &Entry) -> &'a str {
+    if let Value::Text(t) = default_of(doc, entry) { t } else { "" }
 }
 
-/// The parts of the text a library gives for `entry`, between its commas, read once into `kept`.
-pub(crate) fn parts(entry: &'static Entry, kept: &'static OnceLock<Vec<&'static str>>) -> &'static [&'static str] {
-    kept.get_or_init(|| text(entry).split(',').map(str::trim).filter(|t| !t.is_empty()).collect())
+/// The parts of the text that the libraries of `doc` give for `entry`, between its commas.
+pub(crate) fn parts<'a>(doc: &'a Document, entry: &Entry) -> Vec<&'a str> {
+    text(doc, entry).split(',').map(str::trim).filter(|t| !t.is_empty()).collect()
 }
 
-/// The numbers a library gives for `entry`, read once into `kept`.
-pub(crate) fn figures(entry: &'static Entry, kept: &'static OnceLock<Vec<f64>>) -> &'static [f64] {
-    kept.get_or_init(|| text(entry).split(',').filter_map(|t| t.trim().parse().ok()).collect())
+/// The numbers that the libraries of `doc` give for `entry`.
+pub(crate) fn figures(doc: &Document, entry: &Entry) -> Vec<f64> {
+    text(doc, entry).split(',').filter_map(|t| t.trim().parse().ok()).collect()
 }
 
-/// The dash and the gap that a library gives for `entry`; a line without a gap when it gives none (not reachable in a tested build).
-pub(crate) fn dash(entry: &'static Entry, kept: &'static OnceLock<Vec<f64>>) -> [f64; 2] {
-    if let [dash, gap] = figures(entry, kept) { [*dash, *gap] } else { [1.0, 0.0] }
+/// The dash and the gap that the libraries of `doc` give for `entry`; a line without a gap when they give none (not reachable in a tested
+/// build).
+pub(crate) fn dash(doc: &Document, entry: &Entry) -> [f64; 2] {
+    if let [dash, gap] = figures(doc, entry)[..] { [dash, gap] } else { [1.0, 0.0] }
 }

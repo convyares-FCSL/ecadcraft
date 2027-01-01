@@ -972,12 +972,9 @@ impl Document {
         referrers(&self.index.connection_point_reps, &connection_point).filter_map(|id| self.representations.get(&id).map(|r| (id, r)))
     }
 
-    /// The definition a symbol representation places (its one symbol instance), if any.
+    /// The definition a symbol representation places (its one symbol instance), if any, with what is drawn of it there.
     pub fn rep_definition(&self, r: &Representation) -> Option<&Definition> {
-        r.items.iter().find_map(|i| match &self.items.get(i)?.kind {
-            ItemKind::Symbol(s) => self.definitions.get(&s.definition),
-            ItemKind::Primitive(_) => None,
-        })
+        r.items.iter().find_map(|i| self.drawn_symbol(*i))
     }
 
     /// The connection points symbol `r` draws, in ID order, each with where it sits in the symbol's definition: those it lists,

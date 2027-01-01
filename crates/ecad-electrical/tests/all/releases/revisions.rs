@@ -114,7 +114,7 @@ fn hostile_settings_read_as_absent() {
     doc.edit_parts(|parts| {
         parts.display.insert("tags.dash".into(), "maybe".into());
     });
-    assert_eq!(ecad_electrical::defaults::print::tag_style(&doc), ecad_model::naming::tag::Style::from(doc.settings().tag_padding()));
+    assert_eq!(ecad_electrical::defaults::print::tag_style(&doc), ecad_model::naming::tag::Style::from(doc.tag_padding()));
 }
 
 #[test]

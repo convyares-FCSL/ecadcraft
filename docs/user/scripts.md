@@ -859,6 +859,7 @@ The columns of each:
 | `symboledit {definition, …, update: all \| selected \| none \| new, copies?}` | A new version, and the chosen placed copies updated |
 | `symbolimpact {definition, …}` | Read only: every placed copy, what changes and whether it clashes |
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
+| `symboldraws {copy, count?, contacts?, closed_in?}` | Changes what one placed symbol draws: how many, which contacts (`[1, 3]`), and for its device the positions contacts are closed in (`{"1": [0, 2]}`, counted from 0); refused while a wire is on a point that would go |
 | `symboldelete {lineage}` | Deletes a project symbol with all its versions; refused, naming what uses it, while it is used |
 | `libraryfiles {wait?}` | Read only: the library files of this computer, what each holds and offers, what is left out and what the project took |
 | `libraryopen {file, wait?}` | Opens a library file (not for an agent); `wait` is how many seconds to wait until it is read |

@@ -75,7 +75,7 @@ pub fn source(doc: &Document, c: DeviceId) -> Source {
 
 /// The printed text `t` gives point `role` of channel `i` of slot `c`.
 fn name_at<'a>(doc: &Document, c: DeviceId, t: &'a SlotTerminals, i: u32, role: ChannelRole) -> Option<&'a TerminalName> {
-    let first = wiring_of(doc, c, i).and_then(|w| w.points().first().copied());
+    let first = wiring_of(doc, c, i).and_then(|w| w.points(doc).first().copied());
     t.at_point(i, role, first).map(|x| &x.name)
 }
 
@@ -86,7 +86,7 @@ pub fn pin(doc: &Document, c: DeviceId, i: u32, role: ChannelRole) -> Option<Str
 
 /// The printed texts of channel `i`'s points, drawn or not, in the order its symbol draws them.
 pub(crate) fn pins(doc: &Document, c: DeviceId, i: u32) -> Vec<(ChannelRole, String)> {
-    let roles = wiring_of(doc, c, i).map(|w| w.points()).unwrap_or_default();
+    let roles = wiring_of(doc, c, i).map(|w| w.points(doc)).unwrap_or_default();
     roles.iter().filter_map(|r| Some((*r, pin(doc, c, i, *r)?))).collect()
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn pins(doc: &Document, c: DeviceId, i: u32) -> Vec<(ChannelRole, Str
 /// printed text.
 pub fn beside(doc: &Document, c: DeviceId, i: u32) -> Vec<(TerminalRole, String)> {
     let Some((t, _)) = of(doc, c) else { return Vec::new() };
-    let roles = wiring_of(doc, c, i).map(|w| w.points()).unwrap_or_default();
+    let roles = wiring_of(doc, c, i).map(|w| w.points(doc)).unwrap_or_default();
     let drawn: BTreeSet<&TerminalName> = roles.iter().filter_map(|r| name_at(doc, c, t, i, *r)).collect();
     let own = t.of_channel(i).filter(|x| !drawn.contains(&x.name)).map(|x| (x.role, x.name.to_string()));
     let supplies = t.group_of(i).into_iter().flat_map(|g| g.terminals.iter()).map(|n| (TerminalRole::SupplyIn, n.to_string()));
@@ -138,7 +138,7 @@ fn fed_by(doc: &Document, c: DeviceId, i: u32) -> Option<&[TerminalName]> {
 pub fn own(doc: &Document, c: DeviceId) -> Vec<(&SlotTerminal, &[u16])> {
     let Some((t, _)) = of(doc, c) else { return Vec::new() };
     let at_channel = |x: &SlotTerminal| match (x.point, x.channels.first()) {
-        (Some(p), Some(i)) => wiring_of(doc, c, u32::from(*i)).is_some_and(|w| w.points().contains(&p)),
+        (Some(p), Some(i)) => wiring_of(doc, c, u32::from(*i)).is_some_and(|w| w.points(doc).contains(&p)),
         _ => x.role == TerminalRole::Signal,
     };
     t.terminals().iter().filter(|x| !at_channel(x)).map(|x| (x, t.served(x))).collect()
@@ -370,6 +370,7 @@ pub(crate) fn plan(
             items: vec![item],
             connection_points: BTreeMap::from([(id, local)]),
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok(id)

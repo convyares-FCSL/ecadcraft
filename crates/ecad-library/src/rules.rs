@@ -122,6 +122,8 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "device",
     "bridges",
     "defaults",
+    "repeat",
+    "contacts",
     "terminals",
     "drawing",
     "texts",
@@ -130,8 +132,8 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
 ];
 /// Those of them that only the drawing and the simulation need. The others say what the symbol is.
 pub(crate) const DRAWN_WORDS: &[&str] = &["part", "device", "bridges", "defaults", "terminals", "drawing", "texts", "works", "also_works"];
-/// Words kept for what is not built yet: a part that repeats, and the front on a panel.
-const KEPT: &[&str] = &["repeat", "panel"];
+/// A word kept for what is not built yet: the front on a panel.
+const KEPT: &[&str] = &["panel"];
 
 /// The words of a header, in the order the program writes them, and those of its table `[source]`.
 pub(crate) const HEADER_WORDS: &[&str] =

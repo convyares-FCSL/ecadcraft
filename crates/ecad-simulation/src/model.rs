@@ -259,9 +259,10 @@ pub enum Hand {
     SpringsBack,
     /// Stays until it is worked again: a selector of two positions, an emergency stop.
     Stays,
-    /// Turns through so many positions, and begins in the lowest one it stays in. Its ways are [`Moves::InPositions`].
+    /// Turns through so many positions, and begins in the one it rests in. Its ways are [`Moves::InPositions`].
     Turns {
         positions: u32,
+        rest: u32,
         springs: Springs,
     },
 }

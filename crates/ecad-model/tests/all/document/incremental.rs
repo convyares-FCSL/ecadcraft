@@ -258,6 +258,7 @@ pub(crate) fn base() -> Base {
         items: vec![sym],
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     // The wire the route below runs, and a second wire, with no route, on two points of its own
     // (a route-less wire sharing a point with the route would be rewritten away).
@@ -278,6 +279,7 @@ pub(crate) fn base() -> Base {
         items: vec![item],
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     let cable = ids.fresh();
     let cable_v = Cable { cores: vec![Core::on_wire(wire, None)], ..Cable::default() };
@@ -1184,6 +1186,7 @@ impl Gen {
                 items: vec![*iid],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             };
         }
         // Sometimes a symbol of any definition with connection points of the component's own
@@ -1206,6 +1209,7 @@ impl Gen {
                 items: vec![*iid],
                 connection_points,
                 locked: false,
+                draws: Default::default(),
             };
         }
         let subject = match self.rng.below(3) {
@@ -1249,6 +1253,7 @@ impl Gen {
             items,
             connection_points,
             locked: false,
+            draws: Default::default(),
         }
     }
 

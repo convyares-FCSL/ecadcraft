@@ -74,24 +74,26 @@ impl PotentialRow {
     }
 }
 
-/// The rows of ISO's table, read once. A cell that does not read is left out (not reachable in a tested build).
+/// The rows of ISO's table, read once.
 pub fn table() -> &'static [PotentialRow] {
     static ROWS: OnceLock<Vec<PotentialRow>> = OnceLock::new();
     ROWS.get_or_init(|| {
-        let read = |cells: Vec<(String, String)>| {
-            let mut row = PotentialRow::default();
-            for (word, cell) in &cells {
-                let _ = row.set(word, cell);
-            }
-            row
-        };
-        crate::naming::csv::own_table(POTENTIALS).into_iter().map(read).collect()
+        crate::naming::csv::own_table(POTENTIALS).iter().map(|cells| read(cells.iter().map(|(w, c)| (w.as_str(), c.as_str())))).collect()
     })
 }
 
-/// The kind the table gives the potential named `name`; `None` for a name it does not have, and for one that says its voltage.
-pub fn listed(name: &str) -> Option<PotentialKind> {
-    table().iter().find(|r| r.name.as_ref().is_some_and(|n| n.as_str().eq_ignore_ascii_case(name))).and_then(|r| r.kind)
+/// A row of its cells. One that does not read is left out (not reachable in a tested build).
+pub(crate) fn read<'a>(cells: impl Iterator<Item = (&'a str, &'a str)>) -> PotentialRow {
+    let mut row = PotentialRow::default();
+    for (word, cell) in cells {
+        let _ = row.set(word, cell);
+    }
+    row
+}
+
+/// The kind that the table `rows` gives the potential named `name`; `None` for a name it does not have, and for one that says its voltage.
+pub fn listed(rows: &[PotentialRow], name: &str) -> Option<PotentialKind> {
+    rows.iter().find(|r| r.name.as_ref().is_some_and(|n| n.as_str().eq_ignore_ascii_case(name))).and_then(|r| r.kind)
 }
 
 /// The highest voltage a name with no sign and no `DC` is taken as DC, in volts: extra-low voltage.
@@ -105,20 +107,20 @@ pub struct Said {
     pub supply: Option<Supply>,
 }
 
-/// What the potential's name `name` says.
+/// What the potential's name `name` says, by the table `rows`: a project's ([`crate::Document::known_potentials`]), or the program's ([`table`]).
 ///
 /// # Example
 /// ```
-/// use ecad_model::connectivity::potential_names::said_by;
+/// use ecad_model::connectivity::potential_names::{said_by, table};
 /// use ecad_model::connectivity::wiring::PotentialKind;
-/// let said = said_by("-10V");
+/// let said = said_by(table(), "-10V");
 /// assert_eq!((said.kind, said.supply.map(|s| s.to_string())), (Some(PotentialKind::DcMinus), Some("-10 V DC".to_string())));
-/// assert_eq!(said_by("0V").kind, Some(PotentialKind::Dc0V));
+/// assert_eq!(said_by(table(), "0V").kind, Some(PotentialKind::Dc0V));
 /// ```
-pub fn said_by(name: &str) -> Said {
+pub fn said_by(rows: &[PotentialRow], name: &str) -> Said {
     let name = name.trim().to_uppercase().replace('\u{2212}', "-").replace(',', ".");
     let kind = |k| Said { kind: Some(k), ..Said::default() };
-    if let Some(k) = listed(&name) {
+    if let Some(k) = listed(rows, &name) {
         return kind(k);
     }
     let Some((volts, dc)) = voltage(&name) else { return Said::default() };
@@ -187,7 +189,7 @@ mod tests {
             ("PE", (Some(PotentialKind::Earth), None)),
             ("PEN", (Some(PotentialKind::Pen), None)),
         ] {
-            let said = said_by(name);
+            let said = said_by(table(), name);
             assert_eq!((said.kind, said.supply.map(|s| s.to_string())), want, "{name}");
         }
     }
@@ -195,7 +197,7 @@ mod tests {
     #[test]
     fn any_other_name_says_nothing() {
         for name in ["", "24", "24VA", "CTRL", "V24", "+", "-V", "1.2.3V", "L4", "SAFE-24V"] {
-            assert_eq!(said_by(name), Said::default(), "{name}");
+            assert_eq!(said_by(table(), name), Said::default(), "{name}");
         }
     }
 }

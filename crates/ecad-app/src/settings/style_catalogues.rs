@@ -275,8 +275,7 @@ pub fn detail(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Detail {
             let at = |l| {
                 ecad_model::registry::styles::record(doc, l, cat.catalogue, id).and_then(|rec| ecad_model::registry::styles::record_text(rec, f.key))
             };
-            let builtin = cat.builtin(id).and_then(|b| b.value(f.key)).unwrap_or_else(|| f.builtin());
-            let builtin = ecad_model::registry::Resolved { value: builtin, from: Source::Builtin };
+            let builtin = ecad_model::registry::styles::library_field(doc, cat, id, f);
             FieldDetail {
                 key: f.key,
                 label: f.label,

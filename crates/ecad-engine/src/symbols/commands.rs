@@ -39,7 +39,7 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- content
 
-use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Shapes, Slots, with_letter_words};
+use ecad_electrical::symbols::builder::{Bridges, ContentFields, Points, Record, Shapes, Slots, with_letter_words};
 
 // ---------------------------------------------------------------- make symbol
 
@@ -76,6 +76,12 @@ pub struct MakeParams {
     /// Groups of point keys bridged inside the device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bridges: Option<Bridges>,
+    /// What it does in a circuit, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Record>,
+    /// How it draws itself, as in `symbolnew`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Record>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -141,6 +147,8 @@ impl Command for Makesymbol {
             defaults: p.defaults,
             bridges: p.bridges,
             states: None,
+            behaviour: p.behaviour,
+            smart: p.smart,
         };
         let content = fields.content()?;
         let replace = p.replace.unwrap_or(true);

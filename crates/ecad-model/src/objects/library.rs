@@ -78,6 +78,58 @@ crate::word_enum! {
     }
 }
 
+impl LibraryGroup {
+    /// The group of the default value `key`; `None` for a key the program does not know, which no group turns off.
+    #[must_use]
+    pub fn of_value(key: &str) -> Option<LibraryGroup> {
+        use LibraryGroup as G;
+        let (area, rest) = key.split_once('.')?;
+        Some(match area {
+            "symbol" | "tags" | "cable" | "busbar" if area != "symbol" || rest.ends_with(".prefix") => G::Tags,
+            "symbol" => G::Symbols,
+            "wiring" if rest == "digits" || rest.starts_with("number_") => G::Tags,
+            "rating" | "power" => G::Rules,
+            "wiring" if rest.starts_with("incoming_") => G::Rules,
+            "wiring" | "wire" => G::Wires,
+            "terminal_block" | "connector" | "strip" => G::Terminals,
+            "bom" => G::Reports,
+            "plc" if rest.starts_with("test_sheet.") => G::Reports,
+            "plc" => G::Plc,
+            "page" if rest == "number_step" => G::Tags,
+            "print" if rest == "reference_style" => G::Tags,
+            "revisions" if rest == "columns" => G::Company,
+            "page" | "print" | "front" | "strippage" | "revisions" | "continuation" => G::Pages,
+            "text" | "line" | "location" => G::Text,
+            "panel" | "underlay" => G::Panel,
+            _ => return None,
+        })
+    }
+
+    /// The group of the styles of `catalogue`.
+    #[must_use]
+    pub fn of_style(catalogue: StyleCatalogue) -> LibraryGroup {
+        match catalogue {
+            StyleCatalogue::Text | StyleCatalogue::Location => LibraryGroup::Text,
+            StyleCatalogue::Frame | StyleCatalogue::Page => LibraryGroup::Pages,
+            StyleCatalogue::Wire | StyleCatalogue::Cable | StyleCatalogue::Gland => LibraryGroup::Wires,
+            StyleCatalogue::RatingTable => LibraryGroup::Rules,
+            StyleCatalogue::Connector | StyleCatalogue::PartType | StyleCatalogue::TerminalType => LibraryGroup::Terminals,
+            StyleCatalogue::HeatTransfer => LibraryGroup::Panel,
+            StyleCatalogue::PlcPart => LibraryGroup::Plc,
+        }
+    }
+
+    /// The group of `list`.
+    #[must_use]
+    pub fn of_list(list: LayerList) -> LibraryGroup {
+        match list {
+            LayerList::ConductorColours | LayerList::CoreSchemes => LibraryGroup::Wires,
+            LayerList::ChannelPoints => LibraryGroup::Plc,
+            LayerList::Potentials => LibraryGroup::Rules,
+        }
+    }
+}
+
 crate::word_enum! {
     /// A list that a drawing is read by, so that a layer's copy has it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -219,10 +271,12 @@ impl Document {
         change(self);
         index.company(self.company(), Delta::Add);
         self.index = index;
+        self.libraries_changed();
     }
 
     pub(crate) fn company_mut(&mut self) -> Option<&mut LayerCopy> {
         let (id, _) = self.company_library()?;
+        self.libraries_changed();
         self.libraries.get_mut(&id)?.copy.as_mut()
     }
 }

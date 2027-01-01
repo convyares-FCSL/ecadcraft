@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::commands::{self as rules, Content, ContentInput, MAX_COPIES, MAX_POINTS, MAX_SHAPES, MAX_SLOTS, PointInput, SlotInput, Update};
+use super::smart;
 use crate::commands::input::{Bounded, Point};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
@@ -32,6 +33,8 @@ pub type Slots = Bounded<SlotParam, 0, MAX_SLOTS>;
 pub type Bridges = Bounded<Bounded<String, 0, MAX_POINTS>, 0, MAX_POINTS>;
 /// The states of a symbol: a file record, read when the content is checked.
 pub type States = Map<String, Value>;
+/// A file record that is read when the content is checked.
+pub type Record = Map<String, Value>;
 /// Representation IDs of placed copies.
 pub type Copies = Bounded<RepresentationId, 0, MAX_COPIES>;
 
@@ -65,6 +68,9 @@ pub struct PointParam {
     /// point's marking says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<ecad_model::PointRole>,
+    /// What it does when there are more, in a symbol with `smart`: `repeats` or `end`. Left out: it is there once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<ecad_model::objects::smart::Role>,
 }
 
 /// A slot's horizontal alignment.
@@ -117,6 +123,8 @@ pub struct ContentFields {
     pub defaults: Option<BTreeMap<String, String>>,
     pub bridges: Option<Bridges>,
     pub states: Option<States>,
+    pub behaviour: Option<Record>,
+    pub smart: Option<Record>,
 }
 
 impl ContentFields {
@@ -125,19 +133,24 @@ impl ContentFields {
     /// # Errors
     /// A shape that is not a file record, or the rules of [`rules::content`].
     pub fn content(self) -> Result<Content, CmdError> {
+        let mut given = smart::Given { smart: self.smart, ..smart::Given::default() };
         let mut graphics = Vec::new();
         for m in self.graphics.map(|b| b.0).unwrap_or_default() {
             // Read as the one it is, so that what is wrong with it is named.
-            let in_states = m.contains_key("hidden_in");
+            let in_states = m.contains_key("graphic");
             let value = Value::Object(m);
             let rec = if in_states {
                 serde_json::from_value(value).map(ecad_file::records::Graphic::Hidden)
             } else {
                 serde_json::from_value(value).map(ecad_file::records::Graphic::Shape)
             };
-            graphics.push(rec.map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?.into());
+            let rec = rec.map_err(|e| CmdError::input(format!("A shape could not be read: {e}")))?;
+            given.graphics.push(rec.more());
+            graphics.push(rec.into());
         }
-        let points = self.points.map(|b| b.0).unwrap_or_default().into_iter().map(|p| PointInput {
+        let points = self.points.map(|b| b.0).unwrap_or_default();
+        given.points = points.iter().map(|p| p.more).collect();
+        let points = points.into_iter().map(|p| PointInput {
             key: p.key.map(|k| match k {
                 PointKey::Text(t) => t,
                 PointKey::Number(n) => n.to_string(),
@@ -175,7 +188,7 @@ impl ContentFields {
             defaults: self.defaults.unwrap_or_default(),
             bridges: self.bridges.map(|b| b.0.into_iter().map(|g| g.0).collect()),
         })?;
-        Ok(Content { states: states.map(Into::into), ..content })
+        smart::drawn(Content { states: states.map(Into::into), behaviour: smart::behaviour(self.behaviour)?, ..content }, given)
     }
 }
 
@@ -210,6 +223,18 @@ pub struct NewParams {
     /// as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub states: Option<States>,
+    /// What it does in a circuit, as the file says it, with points by their keys: `{"main": {"kind": "selector", "figures": {"position_names":
+    /// ["1", "0", "2"], "rest": 1}, "ways": [{"pole": "no", "points": ["c1-1", "c1-2"], "closed_in": [0]}]}}`. `givekind` says it by labels. Left
+    /// out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Record>,
+    /// How it draws itself: then `graphics` and `points` are what is drawn once, each with `more` where it does something when there are more
+    /// (`repeats`, `between`, `stretches`, `end`; a shape as `{"graphic": <shape>, "more": "repeats"}`). `repeat` is `{"spacing": 10, "allowed":
+    /// {"fewest": 1, "most": 12}, "count": 3}`, with `direction` `down` and `numbers` `by_tens`, `behind` or `alike`. `contacts` is `{"at": [0, 0],
+    /// "spacing": 10, "worked_by": "turn"}`; they are the ways of `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. Left out: it is as it
+    /// is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Record>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,6 +278,18 @@ pub struct ImpactParams {
     /// as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub states: Option<States>,
+    /// What it does in a circuit, as the file says it, with points by their keys: `{"main": {"kind": "selector", "figures": {"position_names":
+    /// ["1", "0", "2"], "rest": 1}, "ways": [{"pole": "no", "points": ["c1-1", "c1-2"], "closed_in": [0]}]}}`. `givekind` says it by labels. Left
+    /// out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Record>,
+    /// How it draws itself: then `graphics` and `points` are what is drawn once, each with `more` where it does something when there are more
+    /// (`repeats`, `between`, `stretches`, `end`; a shape as `{"graphic": <shape>, "more": "repeats"}`). `repeat` is `{"spacing": 10, "allowed":
+    /// {"fewest": 1, "most": 12}, "count": 3}`, with `direction` `down` and `numbers` `by_tens`, `behind` or `alike`. `contacts` is `{"at": [0, 0],
+    /// "spacing": 10, "worked_by": "turn"}`; they are the ways of `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. Left out: it is as it
+    /// is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Record>,
     /// Also the copies of an edited built-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtins: Option<bool>,
@@ -292,6 +329,18 @@ pub struct EditParams {
     /// as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub states: Option<States>,
+    /// What it does in a circuit, as the file says it, with points by their keys: `{"main": {"kind": "selector", "figures": {"position_names":
+    /// ["1", "0", "2"], "rest": 1}, "ways": [{"pole": "no", "points": ["c1-1", "c1-2"], "closed_in": [0]}]}}`. `givekind` says it by labels. Left
+    /// out: as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behaviour: Option<Record>,
+    /// How it draws itself: then `graphics` and `points` are what is drawn once, each with `more` where it does something when there are more
+    /// (`repeats`, `between`, `stretches`, `end`; a shape as `{"graphic": <shape>, "more": "repeats"}`). `repeat` is `{"spacing": 10, "allowed":
+    /// {"fewest": 1, "most": 12}, "count": 3}`, with `direction` `down` and `numbers` `by_tens`, `behind` or `alike`. `contacts` is `{"at": [0, 0],
+    /// "spacing": 10, "worked_by": "turn"}`; they are the ways of `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. Left out: it is as it
+    /// is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Record>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
     /// blank: nothing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -454,6 +503,8 @@ impl Generic for Symbolnew {
             defaults: p.defaults,
             bridges: p.bridges,
             states: p.states,
+            behaviour: p.behaviour,
+            smart: p.smart,
         };
         let content = fields.content()?;
         let plan = rules::plan_new(cx.doc, cx.ids, &content, p.from)?;
@@ -477,6 +528,8 @@ impl Generic for Symbolimpact {
             defaults: p.defaults,
             bridges: p.bridges,
             states: p.states,
+            behaviour: p.behaviour,
+            smart: p.smart,
         };
         let content = fields.content()?;
         let builtins = p.builtins.unwrap_or(false);
@@ -513,6 +566,8 @@ impl Generic for Symboledit {
             defaults: p.defaults,
             bridges: p.bridges,
             states: p.states,
+            behaviour: p.behaviour,
+            smart: p.smart,
         };
         let content = fields.content()?;
         let update = Update::or_all(p.update.map(|u| u.0));

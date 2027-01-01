@@ -32,6 +32,8 @@ use crate::objects::signal_range::SignalRange;
 pub type FunctionKey = Text<32>;
 /// The key of a state of a symbol (`on`).
 pub type StateKey = Text<32>;
+/// The name of a position of a switch (`1`, `Auto`).
+pub type PositionName = Text<12>;
 /// The name of a state of a symbol, as a person reads it.
 pub type StateName = Text<64>;
 
@@ -333,9 +335,15 @@ pub struct Figures {
     pub dial_amps: Option<Amps>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curve: Option<TripCurve>,
-    /// How many positions a switch that turns has.
+    /// How many positions a switch that turns has. Left out where they have names, which are as many.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<u32>,
+    /// The names of its positions, in the order they stand in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub position_names: Vec<PositionName>,
+    /// The position it rests in, and is drawn in. Left out: the lowest it stays in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<u32>,
     /// From which of them it goes back by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub springs: Option<Springs>,
@@ -363,6 +371,16 @@ pub struct Figures {
 }
 
 impl Figures {
+    /// How many positions it has: as many as have names, or the number that is said.
+    pub fn count_positions(&self) -> Option<u32> {
+        if self.position_names.is_empty() { self.positions } else { u32::try_from(self.position_names.len()).ok() }
+    }
+
+    /// The position it rests in: the one that is said, or the lowest it stays in.
+    pub fn rests_in(&self) -> u32 {
+        self.rest.unwrap_or_else(|| self.springs.as_ref().map(Springs::rests_in).unwrap_or_default())
+    }
+
     /// These, and where one is left out that of `under`. Amps and watts say one thing: `under`'s count only where neither is said
     /// here.
     pub fn over(&self, under: &Figures) -> Figures {
@@ -375,7 +393,14 @@ impl Figures {
             rated_amps: self.rated_amps.or(under.rated_amps),
             dial_amps: self.dial_amps.or(under.dial_amps),
             curve: self.curve.or(under.curve),
-            positions: self.positions.or(under.positions),
+            // Names and a count say one thing: what is under counts only where neither is said here.
+            positions: if self.position_names.is_empty() { self.positions.or(under.positions) } else { self.positions },
+            position_names: if self.position_names.is_empty() && self.positions.is_none() {
+                under.position_names.clone()
+            } else {
+                self.position_names.clone()
+            },
+            rest: self.rest.or(under.rest),
             springs: self.springs.clone().or_else(|| under.springs.clone()),
             timing: self.timing.or(under.timing),
             time_ms: self.time_ms.or(under.time_ms),
@@ -407,8 +432,23 @@ impl Figures {
         if self.positions.is_some_and(|n| !(FEWEST_POSITIONS..=MOST_POSITIONS).contains(&n)) {
             return Some(format!("its positions are not {FEWEST_POSITIONS} to {MOST_POSITIONS}"));
         }
-        if let Some(why) = self.springs.as_ref().and_then(|s| s.problem(self.positions.unwrap_or(MOST_POSITIONS))) {
+        if self.positions.is_some() && !self.position_names.is_empty() {
+            return Some("it has both names of its positions and how many there are".into());
+        }
+        if !self.position_names.is_empty() && !(FEWEST_POSITIONS..=MOST_POSITIONS).contains(&self.count_positions().unwrap_or_default()) {
+            return Some(format!("the names of its positions are not {FEWEST_POSITIONS} to {MOST_POSITIONS}"));
+        }
+        let positions = self.count_positions().unwrap_or(MOST_POSITIONS);
+        if let Some(why) = self.springs.as_ref().and_then(|s| s.problem(positions)) {
             return Some(why);
+        }
+        if let Some(rest) = self.rest {
+            if rest >= positions {
+                return Some(format!("it rests in position {rest}, which it does not have"));
+            }
+            if self.springs.as_ref().is_some_and(|s| s.back_from(rest).is_some()) {
+                return Some(format!("it rests in position {rest}, where it does not stay"));
+            }
         }
         if self.speed_percent.is_some_and(|p| !(p.0 > 0.0 && p.0 <= 100.0)) {
             return Some("its speed_percent is not above 0, to 100".into());
@@ -637,7 +677,7 @@ impl Function {
             if way.points.len() != count {
                 return Some(format!("a contact or pole of kind {} does not have {count} points", way.pole.word()));
             }
-            let positions = self.figures.positions.unwrap_or(MOST_POSITIONS);
+            let positions = self.figures.count_positions().unwrap_or(MOST_POSITIONS);
             if way.closed_in.iter().any(|p| *p >= positions) {
                 return Some("a contact is closed in a position it does not have".into());
             }
@@ -655,6 +695,9 @@ pub struct SaidFunction {
     pub kind: Option<FunctionKind>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub figures: Figures,
+    /// The ready contacts that are closed in other positions than the symbol says. Only a device says it, of what it is itself.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub closed_in: crate::objects::smart::ClosedIn,
 }
 
 /// The functions of a device: what it is itself, and what else is in it.
@@ -724,10 +767,14 @@ impl Functions<Function> {
 
     /// It with what `said` says over it: a kind and figures, function by function. One that only `said` has comes with no points.
     pub fn with(&self, said: &Said) -> Behaviour {
-        let over = |under: &Function, said: &SaidFunction| Function {
-            kind: said.kind.or(under.kind),
-            figures: said.figures.over(&under.figures),
-            ..under.clone()
+        let over = |under: &Function, said: &SaidFunction| {
+            let mut f = Function { kind: said.kind.or(under.kind), figures: said.figures.over(&under.figures), ..under.clone() };
+            for (number, positions) in &said.closed_in {
+                if let Some(way) = number.checked_sub(1).and_then(|n| crate::objects::smart::contact_way_mut(&mut f, n)) {
+                    way.closed_in.clone_from(positions);
+                }
+            }
+            f
         };
         let mut out = Behaviour { main: over(&self.main, &said.main), further: self.further.clone() };
         for (key, said) in &said.further {
@@ -754,7 +801,16 @@ impl Functions<Function> {
 impl Functions<SaidFunction> {
     /// Why it is not well formed, if it is not.
     pub fn problem(&self) -> Option<String> {
-        self.first_problem(|f| f.figures.problem())
+        let closed = |f: &SaidFunction| {
+            let most = f.figures.count_positions().unwrap_or(MOST_POSITIONS);
+            let is_contact = |n: &usize| (1..=crate::objects::smart::MOST).contains(n);
+            if !f.closed_in.keys().all(is_contact) {
+                return Some("it says where a contact is closed that no symbol has".to_string());
+            }
+            let wrong = f.closed_in.values().flatten().any(|p| *p >= most);
+            wrong.then(|| "a contact is closed in a position it does not have".to_string())
+        };
+        self.first_problem(|f| f.figures.problem().or_else(|| closed(f)))
     }
 
     /// Why it is not well formed on a device of type `t`: also a dial that is set outside the range `t` stores.
@@ -770,8 +826,11 @@ impl Functions<SaidFunction> {
 
     /// It over what `under` says.
     pub fn over(&self, under: &Said) -> Said {
-        let over =
-            |own: &SaidFunction, under: &SaidFunction| SaidFunction { kind: own.kind.or(under.kind), figures: own.figures.over(&under.figures) };
+        let over = |own: &SaidFunction, under: &SaidFunction| SaidFunction {
+            kind: own.kind.or(under.kind),
+            figures: own.figures.over(&under.figures),
+            closed_in: under.closed_in.iter().chain(&own.closed_in).map(|(n, p)| (*n, p.clone())).collect(),
+        };
         let mut out = Said { main: over(&self.main, &under.main), further: under.further.clone() };
         for (key, own) in &self.further {
             let below = under.further.get(key).cloned().unwrap_or_default();
@@ -915,7 +974,7 @@ impl SymbolStates {
                 return Some(format!("its state {} is of a function it does not have", state.name));
             };
             if let StateWhen::Position(p) = state.when
-                && p >= function.figures.positions.unwrap_or(MOST_POSITIONS)
+                && p >= function.figures.count_positions().unwrap_or(MOST_POSITIONS)
             {
                 return Some(format!("its state {} is of a position it does not have", state.name));
             }

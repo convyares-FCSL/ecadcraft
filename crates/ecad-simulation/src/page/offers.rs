@@ -163,7 +163,7 @@ fn of_part(run: &Run, part: Part, has_failed: bool, out: &mut Offers) {
             }
         }
         Kind::Hand(Hand::Stays) => out.click(Act::Press(part)),
-        Kind::Hand(Hand::Turns { positions, springs }) => {
+        Kind::Hand(Hand::Turns { positions, springs, .. }) => {
             let at = if let State::At { position } = state { position } else { 0 };
             if springs.back_from(at).is_some() {
                 out.click(Act::LetGo(part));

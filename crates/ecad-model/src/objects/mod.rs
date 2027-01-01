@@ -28,6 +28,7 @@ pub mod shipped_reports;
 pub mod shipped_title_block;
 pub mod signal_range;
 pub mod slot_terminals;
+pub mod smart;
 pub mod styles;
 pub mod sub_part;
 pub mod symbol_link;

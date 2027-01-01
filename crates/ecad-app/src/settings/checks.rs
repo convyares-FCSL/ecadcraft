@@ -105,7 +105,7 @@ pub struct Snapshot {
     pub project_rules: usize,
     /// The checks each level turns on or off.
     pub project_checks: CheckSwitches,
-    pub standard_checks: Option<CheckSwitches>,
+    pub standard_checks: CheckSwitches,
 }
 
 /// What is picked on the left: a group of checks or an object type's fields.
@@ -119,7 +119,7 @@ impl Snapshot {
     /// Whether `check` is on and which level said so: as the project resolves it, or as the standard does on its own.
     fn check(&self, check: CheckKind, at_standard: bool) -> (bool, RuleSource) {
         let none = CheckSwitches::new();
-        check_on(self.standard_checks.as_ref(), if at_standard { &none } else { &self.project_checks }, check)
+        check_on(Some(&self.standard_checks), if at_standard { &none } else { &self.project_checks }, check)
     }
 
     /// The checks of `group` on in the project, and all of them.
@@ -200,7 +200,7 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
             standard: doc.company_library().map(|(_, l)| l.name.to_string()),
             project_rules: own.keys().filter(|f| f.user_no().is_none()).count(),
             project_checks: doc.settings().checks.clone(),
-            standard_checks: doc.company().map(|s| s.checks.clone()),
+            standard_checks: doc.standard_checks().clone(),
         }
     })
     .ok()

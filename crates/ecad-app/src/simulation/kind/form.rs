@@ -159,6 +159,8 @@ impl Draft {
                 Field::SpeedPercent => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "%")),
                 Field::Speed => self.speed_by(ui),
                 Field::Positions => line(ui, words::field(self.form.is, field), false, |ui| self.number(ui, field, "")),
+                Field::PositionNames => self.position_names(ui),
+                Field::Rest => self.rest(ui),
                 Field::Springs => self.springs(ui, for_one),
                 Field::Curve | Field::Timing | Field::Resets | Field::Signal => self.picks(ui, field),
                 Field::Range => self.range(ui),
@@ -179,6 +181,36 @@ impl Draft {
         let name = words::field(is, Field::Points(role));
         let points = self.form.points.entry(role).or_default();
         line(ui, name, is_guess, |ui| group(ui, points, labels, counts(is, role), name, placeholders(is, role)))
+    }
+
+    /// The names of its positions, typed with a stroke between, as a description has them.
+    fn position_names(&mut self, ui: &mut egui::Ui) -> bool {
+        let name = words::field(self.form.is, Field::PositionNames);
+        let now = self.form.position_names.join(" / ");
+        let mut text = self.typed.get(&Field::PositionNames).cloned().unwrap_or(now);
+        let wrong = self.wrong_at(Some(Field::PositionNames));
+        let entry = prim::property_row(ui, name, |ui| {
+            TextEntry::new(&mut text, name).placeholder(tr!("simulation.kind.not_said")).width(CHOICE_W).invalid(wrong).show(ui)
+        });
+        if entry.changed() {
+            self.form.position_names = text.split('/').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+            self.typed.insert(Field::PositionNames, text);
+        }
+        if entry.lost_focus() {
+            self.typed.remove(&Field::PositionNames);
+        }
+        entry.changed()
+    }
+
+    /// The position it rests in, and is drawn in.
+    fn rest(&mut self, ui: &mut egui::Ui) -> bool {
+        let name = words::field(self.form.is, Field::Rest);
+        let names = self.form.position_names.clone();
+        let all: Vec<u32> = (0..self.form.positions.unwrap_or_default().min(TICKED)).collect();
+        let word = |p: u32| usize::try_from(p).ok().and_then(|p| names.get(p)).cloned().unwrap_or_else(|| p.to_string());
+        let now = self.form.rest;
+        let new = prim::property_row(ui, name, |ui| choice(ui, now, &all, word, name, Some(tr!("simulation.kind.not_said"))));
+        new.map(|rest| self.form.rest = rest).is_some()
     }
 
     /// What a switch that turns does when it is let go: as is said elsewhere, it stays, or it goes back from the positions picked here.
@@ -292,6 +324,8 @@ impl Draft {
             | Field::Curve
             | Field::Timing
             | Field::Resets
+            | Field::PositionNames
+            | Field::Rest
             | Field::Springs
             | Field::Signal
             | Field::Range
@@ -346,6 +380,8 @@ impl Draft {
             | Field::Curve
             | Field::Timing
             | Field::Resets
+            | Field::PositionNames
+            | Field::Rest
             | Field::Springs
             | Field::Signal
             | Field::Range
@@ -417,6 +453,8 @@ impl Draft {
             | Field::Draws
             | Field::RatedAmps
             | Field::Positions
+            | Field::PositionNames
+            | Field::Rest
             | Field::Springs
             | Field::Time
             | Field::Range

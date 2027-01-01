@@ -35,8 +35,8 @@ const MAX_WORD: usize = ecad_model::objects::styles::MAX_NAME_CHARS + 16;
 /// Most characters of a position label.
 pub const MAX_LABEL_CHARS: usize = 16;
 /// The jumper bar size when neither the strip nor the project sets one.
-pub fn usual_bar() -> usize {
-    match crate::defaults::unlisted::JUMPER_BAR.builtin() {
+pub fn usual_bar(doc: &Document) -> usize {
+    match ecad_model::registry::default_of(doc, &crate::defaults::unlisted::JUMPER_BAR) {
         ecad_model::registry::Value::Number(n) => n as usize,
         _ => 1,
     }
@@ -368,9 +368,9 @@ pub fn strip_part(strip: &TerminalStrip, defaults: &StripDefaults, p: &StripPart
     }
 }
 
-/// The bar size strip `strip` uses: its own, else the project's, else [`usual_bar`].
-pub fn bar_of(strip: &TerminalStrip, defaults: &StripDefaults) -> usize {
-    strip.bar_length.or(defaults.bar_length).and_then(|n| usize::try_from(n).ok()).unwrap_or_else(usual_bar)
+/// The bar size strip `strip` of `doc` uses: its own, else the project's, else [`usual_bar`].
+pub fn bar_of(doc: &Document, strip: &TerminalStrip, defaults: &StripDefaults) -> usize {
+    strip.bar_length.or(defaults.bar_length).and_then(|n| usize::try_from(n).ok()).unwrap_or_else(|| usual_bar(doc))
 }
 
 /// The marker card size strip `strip` uses, when it or the project sets one.

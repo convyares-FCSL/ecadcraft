@@ -56,7 +56,7 @@ pub struct DeviceRow {
 /// `symbols {query?}`'s result.
 pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
     let q = query.unwrap_or("");
-    let symbols = symbols::project::search(q)
+    let symbols = symbols::project::search(doc, q)
         .into_iter()
         .map(|s| {
             let (w, h) = s.size();

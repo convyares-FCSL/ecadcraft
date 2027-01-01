@@ -27,6 +27,7 @@ pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+pub mod draws;
 pub mod graphics;
 pub mod groups;
 pub mod lock;
@@ -38,6 +39,7 @@ pub mod project;
 pub mod proposals;
 pub mod reps;
 pub mod rules;
+pub(crate) mod smart;
 pub mod starter_update;
 pub mod table_rows;
 pub mod taken;
@@ -908,7 +910,10 @@ impl Starter {
     /// (`symbol.<key>.prefix`, [`crate::defaults::symbols`]); empty for a tagless symbol. A
     /// project's own prefix is [`crate::devices::prefix_for`].
     pub fn prefix(&self) -> &'static str {
-        crate::defaults::symbols::prefix_entry(self.key).map_or("", crate::defaults::symbols::builtin_prefix)
+        match crate::defaults::symbols::prefix_entry(self.key).map(|e| e.builtin()) {
+            Some(ecad_model::registry::Value::Text(t)) => t,
+            _ => "",
+        }
     }
 
     /// Whether it can join an existing device (every starter symbol can, within the joining rules).

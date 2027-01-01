@@ -40,6 +40,7 @@ use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
 
 pub use build::build;
+pub use copy::{copied_channel_points, copied_schemes};
 pub use show::Shown;
 
 /// The ending of a library file.

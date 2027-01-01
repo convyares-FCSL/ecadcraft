@@ -823,6 +823,7 @@ Stored as `Definition`.
 | What a device made from it starts with | `defaults` | typed, as below | no |
 | What the device it draws does in a circuit | `behaviour` | typed ([behaviour](../design/behaviour.md)), `Functions` below | no |
 | What it can be drawn as while a circuit is tried | `states` | typed, `SymbolStates` below | no |
+| How it draws itself for the number that is asked of it | `smart` | typed ([smart symbols](../design/symbol-builder.md)), `Smart` below | no |
 
 Stored as `Functions`.
 
@@ -844,6 +845,14 @@ Stored as `SymbolStates`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Its states; what is drawn in some of them alone | `list`, `only_in` | typed | no |
+
+Stored as `Smart`. In the file its pieces stand in `graphics` and `connection_points` of the symbol, and the finished picture is not written.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| What was drawn once | `graphics`, `points` | drawn, `Once` below | no |
+| The part that repeats | `repeat` | typed, `Repeat` below | no |
+| Ready contacts: which there are is said by its behaviour | `contacts` | typed, `Contacts` below | no |
 
 Stored as `SymbolDefaults`.
 
@@ -875,6 +884,7 @@ Stored as `Representation`.
 | Description of what a drawn contact switches | `description` | typed | no |
 | Where its tag, rating, reference and labels go | `texts` | set by moving one (blank: automatic) | no |
 | Locked in place | `locked` | typed | no |
+| How many a symbol that draws itself draws here, and which of its contacts | `draws` | typed (blank: as the symbol starts) | no |
 
 Stored as `Item`.
 
@@ -1094,12 +1104,17 @@ What a field above holds, where that is more than one word or number.
 | A device of blocks | `DeviceShape::custom` | `blocks` |
 | A block of a device's shape | `ShapeBlock` | `at` (from the device's bottom-left corner), `size`, `depth` |
 | Where a terminal is on its device's front | `Seat` | `edge` (Top, Bottom, Left or Right), `row` (inwards from the edge), `place` (from the left, or from the top) |
-| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures` |
+| One function, as a part or a device says it | `SaidFunction` | `kind`, `figures`, `closed_in` (of a device alone: the contacts closed in other positions than its symbol says, by number) |
+| What one placed symbol draws of a symbol that draws itself | `Draws` | `count` (how many of what repeats), `contacts` (those drawn here, by their numbers from 1) |
 | A contact or pole of a function | `FunctionWay` | `pole`, `points`, `power` (a main pole), `moves` (when it moves), `closed_in` (the positions a switch that turns has it closed in) |
-| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions`, `springs` (from which it goes back by itself), `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
+| The figures of a function | `Figures` | `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps` (what it is set to), `curve`, `positions` (how many, where they have no names), `position_names` (in the order they stand in), `rest` (the one it rests in), `springs` (from which it goes back by itself), `timing`, `time_ms`, `resets`, `signal`, `range`, `speed_percent`, `up_ms`, `down_ms` |
 | A position that a selector goes back from by itself | `Spring` | `from`, `to` (one it stays in) |
 | A state of a symbol | `SymbolState` | `key`, `name`, `when`, `function` (blank: what the device is itself) |
 | A shape of a symbol that some states hide | `Graphic` | `graphic`, `hidden_in` |
+| A line, a text or a connection point that was drawn once | `Once` | `piece`, `more` (what it does when there are more: repeats, between, stretches or end) |
+| How a part of a symbol repeats | `Repeat` | `direction`, `spacing`, `allowed` (how many there may be), `count` (how many it starts with), `numbers` (how its terminals are numbered) |
+| How many there may be, as a range | `Allowed` | `fewest`, `most` |
+| The ready contacts of a symbol | `Contacts` | `at` (the first), `spacing`, `worked_by` |
 | A shape that is drawn in some states alone | `OnlyIn` | `states`, `graphic` |
 | Where a symbol stands | `Placement` | `origin`, `rotation`, `mirror`, `scale` |
 | A drawn symbol | `SymbolInstance` | `definition`, `placement` |
