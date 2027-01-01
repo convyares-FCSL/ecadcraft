@@ -110,8 +110,8 @@ pub(crate) fn server_in(port: u16, write: bool, name: &str, folder: Option<PathB
     let (rep_tx, rx) = channel::<Value>();
     let name = name.to_string();
     std::thread::spawn(move || {
-        let opts = Options { write, agent: Some(name) };
-        let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(None, false, write), opts).unwrap();
+        let opts = Options { write, agent: Some(name), ..Options::default() };
+        let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(None, false, write, Default::default()), opts).unwrap();
         s.set_roots(ecad_canvas::file_access::AutomationRoots::new(folder.as_deref(), folder.as_deref()).unwrap()).unwrap();
         for msg in req_rx {
             if msg == json!("mode") {
@@ -268,7 +268,7 @@ fn agent_wires_are_the_agents_and_a_persons_edit_between_them_is_the_persons() {
 fn refusals_read_the_same_over_the_bridge_as_headless() {
     let (mut h, port) = live_app();
     let mut a = server(port, true, "tester");
-    let mut local = EcadMcp::in_memory("same", 1, Options { write: true, agent: Some("tester".into()) }).unwrap();
+    let mut local = EcadMcp::in_memory("same", 1, Options { write: true, agent: Some("tester".into()), ..Options::default() }).unwrap();
     let headless = |s: &mut EcadMcp, cmd: &str, params: Value| -> String {
         let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"command": cmd, "params": params}}});
         let r: Value = serde_json::from_str(&s.handle_line(&line.to_string()).unwrap()).unwrap();
@@ -624,15 +624,15 @@ fn a_headless_read_leaves_the_file_for_the_window_and_the_bridged_write_is_recor
     let dir = std::env::temp_dir().join(format!("ecad-035-lock-{}", ecad_engine::session_seed()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("lock.ecadproj").to_string_lossy().into_owned();
-    drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    drop(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let port = free_port();
     // The server is given the file, and its first call is a read while no window is open.
     let (tx, req_rx) = channel::<Value>();
     let (rep_tx, rx) = channel::<Value>();
     let file = path.clone();
     std::thread::spawn(move || {
-        let opts = Options { write: true, agent: Some("tester".into()) };
-        let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(Some(file), false, true), opts).unwrap();
+        let opts = Options { write: true, agent: Some("tester".into()), ..Options::default() };
+        let mut s = EcadMcp::connect(port, false, ecad_mcp::opener(Some(file), false, true, Default::default()), opts).unwrap();
         for msg in req_rx {
             let r = s.handle_line(&msg.to_string()).map_or(Value::Null, |r| serde_json::from_str(&r).unwrap());
             if rep_tx.send(r).is_err() {
@@ -938,7 +938,7 @@ impl Agent {
                 return;
             };
             // As `main.rs` starts it for `--connect PORT`.
-            let opener = ecad_mcp::opener(project, create, options.write);
+            let opener = ecad_mcp::opener(project, create, options.write, options.settings.clone());
             let Ok(mut s) = ecad_mcp::EcadMcp::connect(port, launch, opener, options) else { return };
             let _ = s.serve(BufReader::new(Pipe { rx, buf: Vec::new(), at: 0 }), Lines { tx, buf: Vec::new() });
         });

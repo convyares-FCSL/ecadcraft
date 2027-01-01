@@ -11,7 +11,7 @@ use std::io::{BufRead as _, Write as _};
 /// A project at `path`, then `n` wires by the agent, and the server is gone before they are in the file (dropped, as
 /// a kill leaves it).
 fn left_by_a_crash(path: &str, n: u32) {
-    let mut c = Client::new(EcadMcp::create(path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(path, Options { write: true, ..Options::default() }).unwrap());
     c.ok("save", json!({}));
     for i in 0..n {
         let y = 10 * i;
@@ -28,7 +28,7 @@ fn every_change_an_agent_made_is_there_again_with_its_author() {
     let dir = TempDir::new("journal-recover");
     let path = dir.file("j.ecadproj");
     left_by_a_crash(&path, 3);
-    let (s, _) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: true, ..Options::default() }).unwrap();
     let mut c = Client::new(s);
     let log = c.log();
     let last = &log[log.len() - 3..];
@@ -36,7 +36,7 @@ fn every_change_an_agent_made_is_there_again_with_its_author() {
     // Saved, and nothing is put back twice.
     c.ok("save", json!({}));
     drop(c);
-    let (s, summary) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
+    let (s, summary) = EcadMcp::open(&path, Options { write: true, ..Options::default() }).unwrap();
     assert!(!summary.contains("change"), "{summary}");
     assert_eq!(Client::new(s).log().len(), log.len());
 }

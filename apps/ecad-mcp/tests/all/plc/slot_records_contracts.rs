@@ -10,7 +10,7 @@ use crate::mcp_contracts::{AGENT, Client};
 
 #[test]
 fn setprop_on_a_slot_records_modify_device() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072c", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072c", 72, Options { write: true, ..Options::default() }).unwrap());
     c.exec("place", json!({"symbol": "plccpu", "at": [40, 40]}));
     let slot = c.exec("place", json!({"symbol": "plcdi", "at": [140, 40]}));
     let id = slot["device"].as_str().unwrap().to_string();

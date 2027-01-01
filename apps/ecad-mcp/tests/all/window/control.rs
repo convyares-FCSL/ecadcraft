@@ -226,8 +226,8 @@ fn a_script_stops_when_control_is_taken_back() {
     let (tx, answers) = std::sync::mpsc::channel::<Vec<u8>>();
     let (to, lines) = std::sync::mpsc::channel::<Vec<u8>>();
     let script = std::thread::spawn(move || {
-        let opts = ecad_mcp::Options { write: true, agent: Some("script".into()) };
-        let mut s = ecad_mcp::EcadMcp::connect(port, false, ecad_mcp::opener(None, false, true), opts).unwrap();
+        let opts = ecad_mcp::Options { write: true, agent: Some("script".into()), ..ecad_mcp::Options::default() };
+        let mut s = ecad_mcp::EcadMcp::connect(port, false, ecad_mcp::opener(None, false, true, Default::default()), opts).unwrap();
         s.run_script(std::io::BufReader::new(Lines(lines, Vec::new())), Answers(tx), false).unwrap()
     });
     let ask = |h: &mut H, y: f64| {

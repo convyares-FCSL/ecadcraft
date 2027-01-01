@@ -13,7 +13,7 @@ fn page_of(v: &serde_json::Value) -> PageId {
 
 #[test]
 fn page_commands_through_mcp_record_modify_page_by_the_agent() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072e", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072e", 72, Options { write: true, ..Options::default() }).unwrap());
     let page = page_of(&c.exec("newpage", json!({"title": "Supply"})));
     let before = c.log().len();
 
@@ -66,7 +66,7 @@ fn page_commands_through_mcp_record_modify_page_by_the_agent() {
 /// location adds its entry beside the `ModifyPage` or `ModifyProject`. Refused with writes off.
 #[test]
 fn tree_commands_through_mcp_record_their_entry_s_op_by_the_agent() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072e2", 72, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072e2", 72, Options { write: true, ..Options::default() }).unwrap());
     let page = page_of(&c.exec("newpage", json!({"title": "Supply"})));
     let agent = Author::Agent(AGENT.into());
 

@@ -15,7 +15,7 @@ fn a_rating_field_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("d4 rating fields");
     let path = dir.file("Fields.ecadproj");
     let motor = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let m = c.exec("place", json!({"symbol": "motor3", "at": [100, 100]}))["device"].clone();
         let fields = c.exec("deviceprops", json!({"device": m}))["rating_fields"].clone();
         assert_eq!(fields[2]["key"], json!("rating.current"));
@@ -47,7 +47,7 @@ fn a_datasheet_field_by_the_agent_is_saved_and_read_back() {
     let dir = TempDir::new("d4 indicator fields");
     let path = dir.file("Lamp.ecadproj");
     let lamp = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let l = c.exec("place", json!({"symbol": "lamp", "at": [100, 100]}))["device"].clone();
         let n = c.log().len();
         c.exec("setprop", json!({"device": l, "key": "rating.ip_rating", "value": "IPX4"}));

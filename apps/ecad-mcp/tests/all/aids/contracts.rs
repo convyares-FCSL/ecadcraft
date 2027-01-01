@@ -17,7 +17,7 @@ fn last_aid(c: &mut Client) -> (Author, Vec<Op>) {
 
 #[test]
 fn continuations_through_mcp_are_aids() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072f", 0x72f, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072f", 0x72f, Options { write: true, ..Options::default() }).unwrap());
     let a = c.exec("place", json!({"symbol": "continuation", "at": [20, 20], "name": "24V"}));
     let a = a["aid"].as_str().unwrap().to_string();
     let (author, ops) = last_aid(&mut c);
@@ -58,7 +58,7 @@ fn continuations_through_mcp_are_aids() {
 /// not have is refused with nothing recorded.
 #[test]
 fn location_boxes_through_mcp_are_aids() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072f-box", 0x72fb, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072f-box", 0x72fb, Options { write: true, ..Options::default() }).unwrap());
     let v = c.exec("locationbox", json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]}));
     let b = v["aid"].as_str().unwrap_or_else(|| panic!("the box answers its aid: {v}")).to_string();
     let (author, ops) = last_aid(&mut c);
@@ -97,7 +97,7 @@ fn location_boxes_through_mcp_are_aids() {
 /// a box names it as a box.
 #[test]
 fn a_location_boxs_own_style_through_mcp() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072f-box-style", 0x72fc, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072f-box-style", 0x72fc, Options { write: true, ..Options::default() }).unwrap());
     let v = c.exec("locationbox", json!({"location": "+CP1", "corners": [[10, 10], [80, 60]]}));
     let b = v["aid"].as_str().unwrap_or_else(|| panic!("the box answers its aid: {v}")).to_string();
 
@@ -131,7 +131,7 @@ fn a_location_boxs_own_style_through_mcp() {
 /// refused in words, never cut, with nothing recorded.
 #[test]
 fn bom_items_through_mcp_are_loose_parts() {
-    let mut c = Client::new(EcadMcp::in_memory("lane072f-loose", 0x72f2, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("lane072f-loose", 0x72f2, Options { write: true, ..Options::default() }).unwrap());
     let v = c.exec("bomitem", json!({"description": "DIN rail 35x7.5", "qty": "1.5", "unit": "m", "location": "+CP1"}));
     let item = v["item"].as_str().unwrap_or_else(|| panic!("the item answers its id: {v}")).to_string();
     let (author, ops) = last_aid(&mut c);

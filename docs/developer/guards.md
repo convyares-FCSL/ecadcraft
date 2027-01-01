@@ -221,6 +221,13 @@ never flags what it cannot place.
 - a view note routing a property key by its prefix (`.starts_with("`): a key's meaning belongs in its
   definition.
 
+## The person's own settings folder
+
+`settings_guards.rs`. No test uses the settings folder of whoever runs it: work that a test leaves there is offered to that person by
+the program. Only the programs look the folder up (`Settings::for_user`; `OWN_FOLDER`, each with its reason). Every crate below them
+is handed its folder, and uses none when it is handed none. A test that starts `ecad-mcp` or `ecad-desktop` sets `ECAD_SETTINGS_DIR`
+to a folder of its own where it starts it.
+
 ## Device kind from the symbol
 
 `starter_guards.rs`. What kind of device something is comes from `Device.device_type`, never from the symbol that

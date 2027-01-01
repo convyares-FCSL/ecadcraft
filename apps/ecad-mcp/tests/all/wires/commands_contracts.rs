@@ -55,7 +55,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
     let dir = TempDir::new("t032 Leitungen ä");
     let path = dir.file("Netze (W).ecadproj");
     let (survivor, cable, p2) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
 
         // `wire` merging: one transaction labelled Wire that grows the line (routes draw, wires
         // connect), no new route.
@@ -178,7 +178,7 @@ fn wire_joinwires_cableslash_cablecontinue_wiresettings_by_the_agent_then_refuse
 /// the new symbol's point (a `ModifyRoute`) and forms the wire; refused with writes off.
 #[test]
 fn place_on_a_free_line_end_lands_it_by_the_agent_then_refused_with_writes_off() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp", 0x31, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp", 0x31, Options { write: true, ..Options::default() }).unwrap());
     c.points_at(&[(0.0, 0.0)]);
     c.exec("wire", json!({"points": [[0, 0], [60, 0]]}));
     assert!(c.doc().wires().is_empty(), "a line with a free end carries no wire");

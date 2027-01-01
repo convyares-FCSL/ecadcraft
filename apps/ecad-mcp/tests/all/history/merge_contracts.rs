@@ -13,7 +13,7 @@ use crate::mcp_contracts::{AGENT, Client, TempDir};
 /// A project file with one device (`-K01`, description "Pump") and one wire, saved.
 fn project(dir: &TempDir, name: &str) -> (Client, String, String) {
     let path = dir.file(name);
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let coil = c.exec("place", json!({"symbol": "coil", "at": [0, 0]}))["device"].as_str().unwrap().to_string();
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump"}));
     c.exec("wire", json!({"points": [[0, 40], [60, 40]]}));
@@ -172,7 +172,7 @@ fn with_writes_off_the_merge_preview_reads_and_merge_is_refused() {
     c.exec("setprop", json!({"device": coil, "key": "description", "value": "Pump 1"}));
     c.ok("save", json!({}));
     drop(c);
-    let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut c = Client::new(s);
     let before = c.log().len();
     let pv: Value = c.exec("merge", json!({"from": "Option B", "into": "main", "preview": true}));

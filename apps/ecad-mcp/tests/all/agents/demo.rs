@@ -8,7 +8,7 @@ use crate::common::on_the_demo;
 
 #[test]
 fn the_demo_command_list_builds_the_control_panel() {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, ..Options::default() }).unwrap();
     let n = demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
     assert!(n > 60, "{n} commands");
     let (doc, log) = mcp.with_session(|s, p| p.read(s, |p, _| (p.ledger.document().clone(), p.ledger.full_log().unwrap())).unwrap()).unwrap();
