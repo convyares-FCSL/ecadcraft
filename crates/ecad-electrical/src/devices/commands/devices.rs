@@ -185,7 +185,7 @@ pub(crate) fn plan_delete(doc: &Document, doomed: &Doomed) -> Result<Deleted, Cm
     for w in &doomed.wires {
         let routes = direct_routes(doc, doc.wires().get(w).ok_or(CmdError::NotFound(Noun::Wire))?);
         if routes.is_empty() {
-            let which = if one { "This wire".to_string() } else { format!("Wire {}", crate::cables::slash::bare_wire_name(doc, *w)) };
+            let which = if one { "This wire".to_string() } else { format!("Wire {}", crate::cables::slash::wire_words(doc, *w)) };
             return Err(CmdError::refused(format!(
                 "{which} is not drawn as one line between its two points; erase the lines it runs along instead."
             )));

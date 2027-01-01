@@ -31,6 +31,10 @@
 //! | `AddItem` / `ModifyItem` / `RemoveItem` / representation ops of a route | that route |
 //! | the same of a component symbol | the nets of the points it shows and of those with their label (it may join them inside the device); routes landing on its points ("drawn away"); continuations with its name |
 //! | `EmbedDefinition` / `RemoveDefinition` | components using it and their points |
+//! | the same, or a symbol or a device with another definition than before | whether that definition is a built-in older than the library's |
+//! | a point that comes or goes | the nets of its device's points with its label, in the state without it: they may be joined inside |
+//! | a line that comes, goes or ends elsewhere on a net of a PLC slot | the rows of the PLC model |
+//! | a panel layout page made, changed or removed | what its enclosure buys, whose rows are on it |
 //! | a device link made or removed; a symbol of a device | also the devices linked to it and its sub-parts, whose contacts its coil may work |
 //! | `SetProjectSettings` changing the numbering or potentials (`wiring` scheme, digits, prefix, table) | every net (rare and explicit) |
 //! | `SetProjectSettings` marking the neutral and earth bond, or that point made or deleted | the nets with neutral on earth, and those of the marked points |
@@ -44,7 +48,7 @@
 //! | the wire label settings, a text style, a wire type | every page's own rows |
 //! | a device's symbol or a line on a page | that page's wires that pass a connection point ([`passes_point`]) |
 //! | a wire's number | the pages its net is on |
-//! | what is drawn on a page, or a value a text on it shows | that page's texts that print over something ([`text_over`]); every page for a style, a setting or a project default |
+//! | what is drawn on a page, or a value a text on it shows | that page's texts that print over something ([`text_over`]); every page for a style, a setting, a project default or the rule of a user field that can print |
 //! | pages, layers, versions | nothing else (page texts are worked out when shown) |
 //!
 //! This module reads the document; it changes nothing.
@@ -154,6 +158,8 @@ fn changes_every_text(effect: &Effect<'_>) -> bool {
         || matches!(effect, Effect::Style { .. } | Effect::Standard { .. })
         // The wire of a potential is on the pages of its own wires only ([`Scope::note_rewired`]).
         || matches!(effect, Effect::Settings { before, after } if before.rewired(after).is_none())
+        // A user field that prints, or prints no more.
+        || matches!(effect, Effect::FieldRule { field, .. } if crate::pages::view::is_drawn_field(*field))
         // An arrow and the rows of a contact table are drawn from a definition too, not only a device.
         || matches!(effect, Effect::Definition { before: Some(_), .. })
 }
@@ -237,6 +243,8 @@ pub struct Scope {
     /// Aids to re-check: continuations made, removed or renamed, and their
     /// partners by name; boxes made, removed or changed.
     aids: BTreeSet<ecad_model::AidId>,
+    /// The labels of the points the state looked at lacks, by their device ([`Scope::note_joined`]).
+    lacking: BTreeMap<DeviceId, BTreeSet<ecad_model::PointLabel>>,
     /// Cables whose reference ends to re-check (orphans).
     cable_references: BTreeSet<CableId>,
     /// Cables to re-check (provisional and shared tags).
@@ -422,6 +430,18 @@ impl Scope {
         self.bought.plc |= reached;
     }
 
+    /// Inside its device, a point may join those with its label: where it comes or goes, their nets in the state without it
+    /// are others. Called once after the effects of a state are noted ([`Scope::note`]).
+    pub(crate) fn note_joined(&mut self, doc: &Document) {
+        for (c, labels) in std::mem::take(&mut self.lacking) {
+            for (t, x) in doc.connection_points_of(c) {
+                if x.label.as_ref().is_some_and(|l| labels.contains(l)) {
+                    self.node(doc, ecad_model::Node::ConnectionPoint(t));
+                }
+            }
+        }
+    }
+
     /// Add what one effect names, looked up in `doc` (call once on the state before, once after).
     ///
     /// Whether the PLC model is among it is told apart, once for all the effects ([`Scope::note_plc`]).
@@ -475,6 +495,13 @@ impl Scope {
                 self.bond |= doc.settings().wiring.neutral_earth_bond == Some(*id) && before.is_some() != after.is_some();
                 self.devices.extend(before.iter().chain(after.iter()).filter_map(|t| t.device()));
                 self.node(doc, Node::ConnectionPoint(*id));
+                if !doc.connection_points().contains_key(id) {
+                    for t in before.iter().chain(after.iter()) {
+                        if let (Some(c), Some(label)) = (t.device(), &t.label) {
+                            self.lacking.entry(c).or_default().insert(label.clone());
+                        }
+                    }
+                }
                 self.wires.extend(doc.ends_at(*id).into_iter().map(|(w, _)| w));
             }
             // Another definition may bridge other points.

@@ -75,6 +75,7 @@ mod ui_style;
 mod ui_text;
 mod unsafe_guards;
 mod views_guards;
+mod wire_name_guards;
 
 /// The checkout a command works on: the one cargo runs this program from, else the one around the current folder. Never
 /// the folder it was compiled in, which is another checkout when two share a build folder.
@@ -233,6 +234,7 @@ fn layers() -> Result<(), String> {
     v.extend(drawn_text_violations(&meta)?);
     v.extend(types_guards::violations(&meta)?);
     v.extend(views_guards::violations(&meta)?);
+    v.extend(wire_name_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
     v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);

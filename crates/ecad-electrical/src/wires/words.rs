@@ -1,17 +1,38 @@
 //! The words a wire or net is shown in.
+//!
+//! What a wire is called is asked here, and its number in the model; nobody reads the number stored on a wire to name it, as a net
+//! that two numbers meet on shows one of them.
+//!
+//! | Question | Answer |
+//! | --- | --- |
+//! | Which number does it show on its page and in the lists? | [`wire_number`](ecad_model::connectivity::wiring::wire_number) |
+//! | Which number does a sentence know it by? | [`number_known`]: also that of a core while cores are not numbered |
+//! | What is it called in a sentence? | [`wire_name`], and after the word "wire" [`wire_words`]: with no number, where it runs |
+//! | What is it called where the mouse is on it? | [`wire_called`]: with no number, just that |
+//! | What is it called at one of its ends? | [`wire_from`]: with no number, where it goes |
+//! | Which one of several is it? | [`wire_with_ends`]: the number and where it runs |
+//! | What is it called in a field or a prompt for its number? | [`number_or_none`]: `?` for none |
+//!
+//! A row of the checks names a wire that is a core by its cable ([`crate::checks`]), and a wire with no number by a point of its net; a
+//! row of the ratings calls one only `wire` ([`crate::circuits::RatedSubject::fill`]).
 
 use super::*;
 use crate::checks::{About, Fill};
 
 pub use super::hover::hover_lines;
+pub use ecad_model::connectivity::wiring::number_known;
 
 /// Most connection points a net line names before `+n`.
 pub(crate) const MAX_POINTS_SHOWN: usize = 6;
 
-/// A wire after the word "wire", as people read it: its net's number (`24V-05`), else its own number, else where it runs
-/// ([`wire_ends`]).
-pub(crate) fn wire_words(doc: &Document, w: WireId) -> String {
-    ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| crate::cables::slash::bare_wire_name(doc, w))
+/// A wire's name: its number ([`number_known`]), else where it runs (`wire -K1:A1 to -X1:3`); never its id.
+pub fn wire_name(doc: &Document, w: WireId) -> String {
+    number_known(doc, w).unwrap_or_else(|| format!("wire {}", wire_ends(doc, w)))
+}
+
+/// A wire's name after the word "wire": its number ([`number_known`]), else where it runs, so that it never reads "Wire wire …".
+pub fn wire_words(doc: &Document, w: WireId) -> String {
+    number_known(doc, w).unwrap_or_else(|| wire_ends(doc, w))
 }
 
 /// Where wire `w` runs, which names one with no number: `-K1:A1 to -X1:3`.
@@ -22,20 +43,14 @@ pub fn wire_ends(doc: &Document, w: WireId) -> String {
 /// Wire `w` by its number and where it runs: `24V-02 (-K1:A1 to -X1:3)`.
 pub(crate) fn wire_with_ends(doc: &Document, w: WireId) -> String {
     let ends = wire_ends(doc, w);
-    ecad_model::connectivity::wiring::wire_number(doc, w).map_or_else(|| ends.clone(), |n| format!("{n} ({ends})"))
+    number_known(doc, w).map_or_else(|| ends.clone(), |n| format!("{n} ({ends})"))
 }
 
 /// Wire `w` from its end at `t`, where that end is said already: `wire 24V-05`, else `wire to -X1:3`.
 pub(crate) fn wire_from(doc: &Document, w: WireId, t: ConnectionPointId) -> String {
     let Some(x) = doc.wires().get(&w) else { return String::new() };
     let far = if x.ends[0] == t { x.ends[1] } else { x.ends[0] };
-    ecad_model::connectivity::wiring::own_number(doc, w).map_or_else(|| format!("wire to {}", point_words(doc, far)), |n| format!("wire {n}"))
-}
-
-/// The number a sentence names wire `w` by: its net's, else its own (a cable's core, when cores are not numbered); `None`
-/// when it has neither. What a page or a list shows of a core is [`ecad_model::connectivity::wiring::own_number`].
-pub fn number_known(doc: &Document, w: WireId) -> Option<String> {
-    ecad_model::connectivity::wiring::wire_number(doc, w).or_else(|| doc.wires().get(&w)?.number_text().map(str::to_string))
+    ecad_model::connectivity::wiring::wire_number(doc, w).map_or_else(|| format!("wire to {}", point_words(doc, far)), |n| format!("wire {n}"))
 }
 
 /// The wire `text` names: an ID, or the number the app prints for it, through the index of numbers.
@@ -76,12 +91,12 @@ pub fn wire_named(doc: &Document, text: &str) -> Result<WireId, CmdError> {
     found.pop_first().ok_or_else(|| CmdError::not_found("wire", format!("No wire is numbered {shown}.")))
 }
 
-/// The number of the net of wire `w`, `?` with none.
+/// The number wire `w` shows, `?` with none.
 pub fn number_or_none(doc: &Document, w: WireId) -> String {
     ecad_model::connectivity::wiring::wire_number(doc, w).unwrap_or_else(|| "?".into())
 }
 
-/// A wire named in a sentence a person reads: `wire 24V-05`, else `a wire with no number`; never its id.
+/// A wire that is pointed at: `wire 24V-05`, else `a wire with no number`, as where it runs is seen; never its id.
 pub fn wire_called(doc: &Document, w: WireId) -> String {
     number_known(doc, w).map_or_else(|| "a wire with no number".to_string(), |n| format!("wire {n}"))
 }
@@ -163,22 +178,6 @@ pub(crate) fn net_line(doc: &Document, net: &ecad_model::NetData) -> String {
         format!("Net {number} \u{b7} {wires}")
     } else {
         format!("Net {number} \u{b7} {wires} \u{b7} {}", first_words(&points, MAX_POINTS_SHOWN))
-    }
-}
-
-/// A wire's name: its number, else where it runs (`wire -K1:A1 to -X1:3`); never its id.
-pub fn wire_name(doc: &Document, c: WireId) -> String {
-    match doc.wires().get(&c).and_then(|x| x.number_text()) {
-        Some(t) => t.to_string(),
-        None => format!("wire {}", crate::wires::words::wire_ends(doc, c)),
-    }
-}
-
-/// A wire after the word "Wire": its number, else where it runs (so it never reads "Wire wire …").
-pub fn bare_wire_name(doc: &Document, c: WireId) -> String {
-    match doc.wires().get(&c).and_then(|x| x.number_text()) {
-        Some(t) => t.to_string(),
-        None => crate::wires::words::wire_ends(doc, c),
     }
 }
 

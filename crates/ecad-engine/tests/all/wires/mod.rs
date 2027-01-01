@@ -24,6 +24,7 @@ pub(crate) mod routes;
 pub(crate) mod shown;
 pub(crate) mod typed_calls;
 mod wire_hover;
+mod wire_names;
 mod wire_sizes;
 pub(crate) mod wire_types;
 pub(crate) mod wiring;

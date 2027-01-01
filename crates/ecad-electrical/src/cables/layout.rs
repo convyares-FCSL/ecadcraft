@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::cables::slash::ShownSlash;
 use crate::cables::words::{FlagShape, FlagSide, MAX_CORE_CHARS, flag_shape, label_height, shorten};
 use ecad_model::connectivity::derive::{CableReference, MAX_REFERENCES_PER_CABLE, cable_references_of};
+use ecad_model::geometry::geom::part_in_box;
 use ecad_model::look::TextKind;
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteEnd, RouteId, Subject, WireId};
 
@@ -119,7 +120,7 @@ pub fn clip_outside(path: &[Pt], lo: Pt, hi: Pt, tol: f64) -> Vec<Vec<Pt>> {
         if current.is_empty() {
             current.push(a);
         }
-        match inside_interval(a, b, lo, hi) {
+        match part_in_box(a, b, lo, hi) {
             Some((t0, t1)) if t1 > t0 => {
                 let (p0, p1) = (add(a, mul(sub(b, a), t0)), add(a, mul(sub(b, a), t1)));
                 current.push(p0);
@@ -136,27 +137,6 @@ pub fn clip_outside(path: &[Pt], lo: Pt, hi: Pt, tol: f64) -> Vec<Vec<Pt>> {
         .map(|p| tidy(p, tol))
         .filter(|p| p.len() >= 2 && p.windows(2).any(|w| w.first().zip(w.get(1)).is_some_and(|(a, b)| !a.near(*b, tol))))
         .collect()
-}
-
-/// Liang–Barsky: the parameter interval of `a`→`b` inside the rectangle.
-pub(crate) fn inside_interval(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(f64, f64)> {
-    let d = sub(b, a);
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, q) in [(-d.x, a.x - lo.x), (d.x, hi.x - a.x), (-d.y, a.y - lo.y), (d.y, hi.y - a.y)] {
-        if p == 0.0 {
-            if q < 0.0 {
-                return None;
-            }
-        } else {
-            let r = q / p;
-            if p < 0.0 {
-                t0 = t0.max(r);
-            } else {
-                t1 = t1.min(r);
-            }
-        }
-    }
-    (t0 <= t1).then_some((t0, t1))
 }
 
 /// One member with a route on the page.
@@ -665,8 +645,8 @@ fn frame(
                 .position
                 .wire()
                 .filter(|w| doc.wires().get(w).is_some_and(|x| x.number_fixed()))
-                .and_then(|w| ecad_model::connectivity::wiring::own_number(doc, w))
-                .map(|t| shorten(t, MAX_SHOWN_CHARS));
+                .and_then(|w| ecad_model::connectivity::wiring::wire_number(doc, w))
+                .map(|t| shorten(&t, MAX_SHOWN_CHARS));
             let core_w = core.as_deref().map_or(0.0, measure) * h;
             let wire_w = wire.as_deref().map_or(0.0, measure) * h;
             Labels { core, wire, core_w, wire_w }

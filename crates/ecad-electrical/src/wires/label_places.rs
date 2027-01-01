@@ -11,6 +11,7 @@
 //! - A reference arrow's texts stand in the same line as the number of its wire, so a number keeps further from their ends than from
 //!   another text.
 
+use ecad_model::geometry::geom::{crosses_box, part_in_box};
 use ecad_model::look::Look;
 use ecad_model::{Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
 
@@ -251,27 +252,18 @@ fn box_of(p: Pt, q: Pt) -> Bbox {
     (Pt::new(p.x.min(q.x), p.y.min(q.y)), Pt::new(p.x.max(q.x), p.y.max(q.y)))
 }
 
-/// Whether segment `p`-`q` comes within `clearance` of box `b` (its own box test, then the
-/// segment sampled: labels are short, so a few samples are enough).
-fn segment_meets(b: &Bbox, p: Pt, q: Pt, clearance: f64) -> bool {
-    let grown = grown(b, clearance);
-    if !boxes_meet(&grown, &box_of(p, q), 0.0) {
-        return false;
-    }
-    let len = p.dist(q);
-    let steps = ((len / 0.5).ceil() as usize).clamp(1, 2_000);
-    (0..=steps).any(|i| {
-        let t = i as f64 / steps as f64;
-        let x = Pt::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
-        x.x >= grown.0.x && x.x <= grown.1.x && x.y >= grown.0.y && x.y <= grown.1.y
-    })
+/// Whether segment `p`-`q` comes nearer to box `b` than `clearance`.
+fn comes_near(b: &Bbox, p: Pt, q: Pt, clearance: f64) -> bool {
+    count();
+    let (lo, hi) = grown(b, clearance);
+    crosses_box(p, q, lo, hi)
 }
 
 /// The box round the part of segment `p`-`q` within `clearance` of `strip`, grown by it.
 fn part_near(strip: &Bbox, p: Pt, q: Pt, clearance: f64) -> Option<Bbox> {
     count();
     let (lo, hi) = grown(strip, clearance + PAST_EDGE);
-    let (from, to) = crate::cables::layout::inside_interval(p, q, lo, hi)?;
+    let (from, to) = part_in_box(p, q, lo, hi)?;
     let on = |t: f64| Pt::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
     Some(grown(&box_of(on(from), on(to)), clearance))
 }
@@ -363,20 +355,20 @@ impl<'a> Near<'a> {
     /// Clear of every line but that of `rep`.
     fn is_clear_of_wires(&self, bx: &Bbox, rep: RepresentationId) -> bool {
         let room = LABEL_CLEARANCE / 2.0;
-        !self.segments.any_near(&grown(bx, room), |(k, p, q)| !self.is_line_of(*k, rep) && segment_meets(bx, *p, *q, room))
+        !self.segments.any_near(&grown(bx, room), |(k, p, q)| !self.is_line_of(*k, rep) && comes_near(bx, *p, *q, room))
     }
 
     /// Off the line of `rep` itself, which a text beside one straight of it can reach at a corner.
     fn is_off_own_line(&self, bx: &Bbox, rep: RepresentationId) -> bool {
-        !self.segments.any_near(bx, |(k, p, q)| self.is_line_of(*k, rep) && segment_meets(bx, *p, *q, 0.0))
+        !self.segments.any_near(bx, |(k, p, q)| self.is_line_of(*k, rep) && comes_near(bx, *p, *q, 0.0))
     }
 
     fn is_clear_of_slashes(&self, bx: &Bbox) -> bool {
-        !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| segment_meets(bx, *p, *q, SLASH_ROOM))
+        !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| comes_near(bx, *p, *q, SLASH_ROOM))
     }
 
     fn is_clear_of_outlines(&self, bx: &Bbox) -> bool {
-        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| segment_meets(bx, *p, *q, OUTLINE_ROOM))
+        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| comes_near(bx, *p, *q, OUTLINE_ROOM))
     }
 
     fn is_clear_of_symbols(&self, bx: &Bbox) -> bool {

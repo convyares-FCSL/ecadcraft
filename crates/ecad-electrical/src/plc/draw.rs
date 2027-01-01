@@ -24,6 +24,7 @@
 
 use crate::checks::Fill;
 use crate::language::{Language, Prints};
+use ecad_model::geometry::geom::crosses_box;
 use ecad_model::geometry::units::Radians;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -461,16 +462,16 @@ pub(crate) fn runs_with_frames(doc: &Document, c: DeviceId, page: PageId, m: &dy
 /// A frame's rectangle: x from, x to, y low, y high.
 pub(crate) type FrameRect = (f64, f64, f64, f64);
 
-/// Whether the line through `points` passes well inside one of `frames`, past the edge it lands on: nine places along each leg
-/// are asked, so a straight drop through a frame counts.
+/// How far inside its frame, in millimetres, a line must come to cross a slot: nearer the edge it only lands on it.
+const IN_THE_FRAME: f64 = 0.5;
+
+/// Whether the line through `points` passes inside one of `frames`, past the edge it lands on.
 pub(crate) fn crosses(points: &[Pt], frames: &[FrameRect]) -> bool {
-    let within = |q: Pt| frames.iter().any(|(x0, x1, y0, y1)| q.x > *x0 + 0.5 && q.x < *x1 - 0.5 && q.y > *y0 + 0.5 && q.y < *y1 - 0.5);
-    points.windows(2).take(1024).any(|s| match (s.first(), s.get(1)) {
-        (Some(a), Some(b)) => (1..10).any(|k| {
-            let f = f64::from(k) / 10.0;
-            within(Pt::new(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f))
-        }),
-        _ => false,
+    points.windows(2).take(1024).any(|s| {
+        let [a, b] = s else { return false };
+        frames
+            .iter()
+            .any(|(x0, x1, y0, y1)| crosses_box(*a, *b, Pt::new(x0 + IN_THE_FRAME, y0 + IN_THE_FRAME), Pt::new(x1 - IN_THE_FRAME, y1 - IN_THE_FRAME)))
     })
 }
 
@@ -543,9 +544,10 @@ pub(crate) fn through_checks(doc: &Document, c: DeviceId, tag: &str, on: &mut Pa
                     page: Some(page),
                     at: route.first().copied(),
                     object: crate::checks::Object::Wire(w),
-                    said: match ecad_model::connectivity::wiring::own_number(doc, w) {
-                        Some(n) => crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}")
-                            .with("wire", Fill::own(n.to_string())),
+                    said: match ecad_model::connectivity::wiring::number_known(doc, w) {
+                        Some(n) => {
+                            crate::checks::Sentence::new("Wire {wire} runs through {tag} channel {channel} to {other}").with("wire", Fill::own(n))
+                        }
                         None => crate::checks::Sentence::new("A wire with no number runs through {tag} channel {channel} to {other}"),
                     }
                     .with("tag", Fill::own(tag.to_string()))
@@ -613,6 +615,26 @@ pub(crate) fn wide_checks(
                 said: said.with("tag", Fill::own(tag.to_string())),
                 fix: None,
             }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slot of one channel is 10 mm wide and a wire may be far longer: how long it is changes nothing.
+    #[test]
+    fn a_line_of_any_length_through_a_slot_crosses_it() {
+        let frame = [(100.0, 110.0, 180.0, 200.0)];
+        let at = |v: &[(f64, f64)]| v.iter().map(|(x, y)| Pt::new(*x, *y)).collect::<Vec<_>>();
+        for reach in [5.0, 25.0, 87.0, 250.0, 900.0] {
+            assert!(crosses(&at(&[(100.0 - reach, 190.0), (110.0 + 1.3 * reach, 190.0)]), &frame), "level, {reach} mm past it");
+            assert!(crosses(&at(&[(105.0, 180.0 - reach), (105.0, 200.0 + 1.3 * reach)]), &frame), "upright, {reach} mm past it");
+            // Landing on its edge, or running along it, is not crossing it.
+            assert!(!crosses(&at(&[(105.0, 200.0 + reach), (105.0, 200.0)]), &frame), "onto its edge");
+            assert!(!crosses(&at(&[(105.0, 200.0 + reach), (105.0, 199.6)]), &frame), "onto its edge, less than half a millimetre in");
+            assert!(!crosses(&at(&[(100.0 - reach, 200.0), (110.0 + reach, 200.0)]), &frame), "along its edge");
         }
     }
 }

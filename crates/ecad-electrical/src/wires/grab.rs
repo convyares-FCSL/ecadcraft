@@ -695,7 +695,7 @@ impl<'a> Planner<'a> {
         let entered = |s: Stop| {
             s.body.filter(|(lo, hi)| {
                 let before = (minus(*lo, s.by), minus(*hi, s.by));
-                was(&|p, q| router::through(p, q, before, router::BODY_MARGIN))
+                was(&|p, q| router::through_body(p, q, before))
             })
         };
         for own in [entered(a), entered(b)].into_iter().flatten() {

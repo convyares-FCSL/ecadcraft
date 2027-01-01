@@ -28,11 +28,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteId, Subject, WireId};
 
+pub(crate) use crate::cables::bare_position_name;
 pub(crate) use crate::cables::cable_name;
 pub use crate::cables::crossing::Crossing;
 pub use crate::cables::{MAX_CABLE_MEMBERS, position_name};
 pub use crate::phrases::{MAX_NAMES, name_list, wires};
-pub use crate::wires::words::{bare_wire_name, wire_name};
+pub use crate::wires::words::{wire_name, wire_words};
 
 /// What a slash crosses on one page.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -539,14 +540,6 @@ pub(crate) fn no_wires(ignored: usize) -> String {
 /// Refusal: more wires than a cable may hold.
 pub fn too_many() -> String {
     format!("The slash crosses more than {MAX_CABLE_MEMBERS} wires; nothing was created.")
-}
-
-/// A core's place after the word "Wire": as [`bare_wire_name`], or its line.
-pub(crate) fn bare_position_name(doc: &Document, p: CorePosition) -> String {
-    match p {
-        CorePosition::Wire(w) => bare_wire_name(doc, w),
-        CorePosition::Route { .. } | CorePosition::Unplaced => position_name(doc, p),
-    }
 }
 
 /// Refusal: some wires are already in a cable. `tail` ends the message (`Nothing was created.`).

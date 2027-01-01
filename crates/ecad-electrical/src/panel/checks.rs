@@ -89,13 +89,13 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::LoosePart { .. } => true,
         // The runs of a busbar say what it lies across.
         Effect::Wire { before, after, .. } => before.and_then(|w| w.busbar) != after.and_then(|w| w.busbar),
+        Effect::Cable { .. } => first_or_last_cable(doc, effect),
         Effect::Layer { .. }
         | Effect::ConnectionPoint { .. }
         | Effect::Underlay { .. }
         | Effect::Item { .. }
         | Effect::DeviceDefinition { .. }
         | Effect::Route { .. }
-        | Effect::Cable { .. }
         | Effect::Definition { .. }
         | Effect::Version { .. }
         | Effect::Folder { .. }
@@ -105,6 +105,12 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
         | Effect::PlacedImage { .. }
         | Effect::DeviceLink { .. } => false,
     }
+}
+
+/// Whether `effect` makes the first cable of the project or takes the last away, `doc` being the state without it: the layout
+/// pages list the cables once there is one, which moves the panel drawn beside them ([`crate::panel::layout::lists_cables`]).
+fn first_or_last_cable(doc: &Document, effect: &Effect<'_>) -> bool {
+    doc.cables().is_empty() && matches!(effect, Effect::Cable { before: None, .. } | Effect::Cable { after: None, .. })
 }
 
 /// The enclosures whose rows of their own ([`rows`], [`depth_rows`], [`crate::panel::busbar_rails`]) `effect` may change: one changed, or
@@ -158,6 +164,7 @@ pub(crate) fn on_panels(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<
         Effect::Wire { before, after, .. } => {
             out.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar).filter_map(|d| stands_on(doc, d)));
         }
+        Effect::Cable { .. } if first_or_last_cable(doc, effect) => out.extend(doc.enclosures().keys()),
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, .. }
         | Effect::Project { .. }
         | Effect::Designation { .. }

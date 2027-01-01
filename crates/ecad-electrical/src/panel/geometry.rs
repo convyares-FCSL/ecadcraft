@@ -7,6 +7,7 @@
 //! width and height swapped when it is turned a quarter turn sideways.
 
 use ecad_model::Pt;
+use ecad_model::geometry::geom::part_in_box;
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, Size2};
 
@@ -182,7 +183,9 @@ pub fn paths_inside(points: &[Pt], lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
     let mut out: Vec<Vec<Pt>> = Vec::new();
     for w in points.windows(2) {
         let [a, b] = w else { continue };
-        let Some((a, b)) = segment_inside(*a, *b, lo, hi) else { continue };
+        let Some((from, to)) = part_in_box(*a, *b, lo, hi) else { continue };
+        let on = |t: f64| Pt::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+        let (a, b) = (on(from), on(to));
         match out.last_mut().filter(|path| path.last().is_some_and(|end| end.dist(a) <= JOINED)) {
             Some(path) => path.push(b),
             None => out.push(vec![a, b]),
@@ -196,30 +199,6 @@ pub fn plate_views(enc: &Enclosure, it: &PanelItem) -> Vec<(Face, Rect)> {
     let PanelItemKind::FittedPlate { at, size, .. } = &it.kind else { return Vec::new() };
     let behind = it.face.other_side().zip(enc.face(it.face)).map(|(other, s)| (other, Rect::centred(it.face.mirrored(*at, s), *size)));
     std::iter::once((it.face, Rect::centred(*at, *size))).chain(behind).collect()
-}
-
-/// The part of the line from `a` to `b` inside the rectangle (Liang–Barsky).
-fn segment_inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(Pt, Pt)> {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q < 0.0 {
-                return None;
-            }
-            continue;
-        }
-        let t = q / p;
-        if p < 0.0 {
-            t0 = t0.max(t);
-        } else {
-            t1 = t1.min(t);
-        }
-        if t0 > t1 {
-            return None;
-        }
-    }
-    Some((Pt::new(a.x + t0 * dx, a.y + t0 * dy), Pt::new(a.x + t1 * dx, a.y + t1 * dy)))
 }
 
 /// An upright box on the page: its lower left and upper right corners.
