@@ -138,6 +138,7 @@ example/
   symbols/<group>/<key>.toml
   terminal_types.csv      connector_families.csv    supplies.csv        potentials.csv
   conductor_colours.csv   core_schemes.csv          wire_sizes.csv      channel_points.csv
+  papers.csv
   cables.csv              wire_types.csv            glands.csv
   parts/*.csv             part_terminals/*.csv
   title_blocks/*.toml     reports/*.toml            snippets/*.toml
@@ -145,9 +146,9 @@ example/
   README.md, LICENSE      for people; not read
 ```
 
-What has no file here yet (papers, line weights, rails, trunking) gets one when its group is built; until then a file of that
-name is not read, and the checker notes it. Of `cables.csv`, `wire_types.csv`, `glands.csv`,
-`title_blocks/`, `reports/` and `snippets/` only the form is checked, and that is noted too. A picture is PNG or JPEG and a data sheet PDF, known by
+The names `rails` and `trunking` are kept for what may come of them; a file so named is not read, and the checker notes it. Of `cables.csv`,
+`wire_types.csv`, `glands.csv`, `title_blocks/` and `snippets/` only the form is checked, and that is noted too. A report is read by its words, and kept in the file as
+it was written. A picture is PNG or JPEG and a data sheet PDF, known by
 its first bytes. Text is UTF-8. How a symbol is written is
 in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
 
@@ -472,46 +473,74 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Points of each slot wiring | 7 | the library file of the base: `library/base/channel_points.csv` | SYM-37 |
 | Cards | 0 | not there yet | SYM-12 |
 | **Pages** | | | |
-| Sheet sizes with their grids | 22 | code: `PRESETS`, `ecad-model/src/document/sheet.rs` | SYM-37, DRW-58 |
-| Papers to print on | 11, listed twice | code: `PAPERS`, same file; `Paper`, `ecad-engine/src/export/printbook.rs` | SYM-37 |
-| Margins and the height of the title block | 3 | code: `MARGIN_MM` and others, `document/sheet.rs` | SET-20 |
+| Sheets with their grids, and the papers to print on | 22 and 11, in 11 rows | the library file of the base: `library/base/papers.csv`, one list for both, read from the text by `ecad-model` | SYM-37, DRW-58 |
+| Margins and the height of the title block | 2 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
-| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs` | SET-20, SYM-37 |
+| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs`. What a library can't say of it is [below](#the-title-block) | SET-20, SYM-37 |
 | The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 69 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
-| Sizes inside computed drawings (PLC, strips, network, cable marks, panel, contact tables, reports) | About 125 in 14 files | code: Such as `ecad-engine/src/terminal_strips/draw.rs`, `plc/draw.rs`, `panel/layout.rs` | SET-20 |
+| Sizes inside computed drawings that a company would want other | 34 in 11 files | code: [sorted below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
 | Text styles | 27 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The style of a location box | 1 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | Which style and which texts are shown, distances | 61 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
-| Line weights and their dashes | 12 of 14 | code: `ecad-model/src/palette/line.rs`. The other two are marks on the screen | SET-20 |
-| Line types: dashed, dash-dot, busbar | 3 | code: `palette/line.rs`, `palette/wire.rs` | SET-20 |
-| Text sizes and line thicknesses offered | 5 and 9 | code: `SIZES`, `objects/title_block.rs`; `THICKNESSES`, `ecad-app/src/settings/potential_wire.rs` | SYM-37 |
+| Line types: dashed, dash-dot, busbar | 3 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
+| Text sizes and line thicknesses offered | 5 and 9, in 2 values | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
 | **Panel** | | | |
 | Enclosure and trunking sizes, margin, snap | 5 values | the library files: the base, and ISO for the sizes | SYM-37 |
-| Rail profiles | 3 | code: `RailProfile`, `ecad-model/src/objects/panel.rs` | SYM-37 |
-| Trunking types | 3 | code: `TrunkingType`, same file | SYM-37 |
-| Scales offered for a layout and for a drawing under it | 7 and 11 | code: `SCALES`, `ecad-app/src/panels/mod.rs` and `panel/underlay.rs` | SYM-37 |
+| Scales of a drawing under a page | 11, in 1 value | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
 | Heat transfer of enclosures | 0, and its 2 fields | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | **Reports** | | | |
-| Ready-made reports, and which a release writes | 12 and 8 | code: `ready_made`, `IN_A_RELEASE`, `ecad-model/src/objects/report.rs` | REP-31, SYM-37 |
-| The files of a release | 12 | code: `LISTS`, `releases/release.rs` | REP-31 |
-| Columns of the terminal plan and the test sheet, and who signs | 11, 14 and 3 | code: `pages/generated.rs`, `plc/testsheet.rs` | REP-31 |
+| Ready-made reports, and which a release writes | 12 and 8 | the library file of the base: `library/base/reports/`, read from the text by `ecad-model` | SYM-37, REP-31 |
+| Who signs the test sheet | 3, in 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | How the BOM counts | 5 values | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | **Parts** | | | |
-| Types of part | 10 | code: `PartType::BUILT_IN`, `ecad-model/src/objects/parts.rs` | SYM-37 |
 | Parts, PLC parts, pictures, data sheets | 0 | not there yet | SYM-10, SYM-35, SYM-20 |
 | **Saved circuits** | | | |
 | Snippets | 0 | not there yet | SYM-13 |
 | **Company** | | | |
-| Revision fields and their headings | 10; which are shown is a value under Pages | code: `FIELDS`, `releases/columns.rs` | SYM-37 |
 | Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 57 kinds of thing.** 32 are in the library files already, 19 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **19 still have to leave the program.** The 449 default values have: 253 are in the base and 14 in ISO, and 182 are said by a thing of
-ISO (164 tag letters by their symbols, 18 names of levels and descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It
-was made by reading every list of constants in the crates; a single constant or a size inside a function can be missing from it.
+**The count: 50 kinds of thing.** 39 are in the library files already, 5 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **5 still have to leave the program:** the list of the symbols' keys, the checks for each standard, the title block, the arrangement of the cover, and the sizes
+sorted below. The 457 default values have: 258 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
+inside a function can be missing from it.
+
+### The title block
+
+`house` is drawn by code, as a title block of a project (`TitleBlockLayout`) can't say what it does:
+
+- **It follows the frame.** It is as wide as the frame of its sheet. The table of revisions takes what the other boxes leave, its columns grow narrower with it, and below 55 mm it is
+  left out. A stored title block has one width and its boxes one place.
+- **Its texts have the heights of text styles,** so a change of a style changes them. A stored text has its height in millimetres.
+- **Its columns, its two upper rows and the rows of its table are default values,** which a project can set. A stored one has lines at fixed places.
+
+A stored title block needs boxes that share what is left, texts that name a style, and a table that grows (SET-20). The cover needs the same for its blocks.
+
+### The sizes inside computed drawings
+
+There are about 125 in 14 files, and more in the report of a simulation. Each is one of two kinds.
+
+| A company would want other, so they go to SET-20 | Now | Where |
+| --- | --- | --- |
+| Thickness of a bridge and of PE in the drawing of a strip | 0.7, 0.35 mm | `ecad-engine/src/terminal_strips/draw.rs` |
+| Width of a target, a short one and one inside, and the height of the end box | 26, 16, 45 and 8 mm | the same |
+| Thickness of a face, a footprint and a thin line of a layout, and the pitch of its hatching | 0.25, 0.35, 0.13 and 10 mm | `ecad-engine/src/panel/draw.rs` |
+| Room between the faces of a layout, and round a cropped one | 20 and 15 mm | `panel/layout.rs` |
+| Height and run of the watermark, as shares of the sheet; thickness of a revision's triangle | 0.22, 0.6; 0.25 mm | `ecad-engine/src/title_blocks/layout.rs` |
+| The five thicknesses of a simulation's report | 0.05, 0.13, 0.25, 0.5 and 0.7 mm | `ecad-engine/src/simulation/report/sheets.rs` |
+| Box of a network page, and the room between two | 50 x 22, 34 and 8 mm | `devices/network_page.rs` |
+| Tile of a PLC overview, and the room between two | 40 x 46, 2 and 6 mm | `plc/sheets.rs` |
+| Pitch of the rows of a contact table, and the gap between its groups | 4 and 2 mm | `references/devices/table.rs` |
+| Square of the grid that a revision cloud keeps to | 5 mm | `releases/clouds.rs` |
+| Row to sign in, and the least row of the test sheet, as shares of a row | 2 and 1.4 | `plc/testsheet.rs` |
+| Thin line of a computed drawing | 0.25 mm | `pages/frames.rs` |
+
+**The others only hold a drawing together and stay:** how far a text stands off its line, the length of a stub, a tick or a dash, the room for a caption, the smallest width before a text is
+made narrower, the shares of a table's columns. Each was chosen for the others and for the text height, so one changed alone makes texts touch. So do the 2 mm dashes of a
+wire of two colours: they are a mark of the colours, not a line type.
 
 **What stays in the program**
 
@@ -524,6 +553,12 @@ was made by reading every list of constants in the crates; a single constant or 
 | The kind, range and levels of each default value, and what each check does | No library may widen them |
 | Tolerances, limits, the tuning of routes and labels, constants of nature | Nobody would want them different in a library |
 | Colours of the two sheets on screen, markers, selection | They are the app's look and don't print |
+| Rail profiles (3, `RailProfile`) | A project stores the word, and the word names the profile of EN 60715 with its sizes. Another size would be another profile |
+| Types of trunking (3, `TrunkingType`) and of part (10, `PartType`) | Words a project stores, some with a rule (a cover and a plug are counted by one). One of one's own is `custom:` and its name, or stands in the project's list |
+| Scales of a layout (7, `SCALES`, `ecad-app/src/panels/mod.rs`) | A layout stores one of these words. Another needs a word that every ECADCraft reads |
+| Revision fields (10, `releases/columns.rs`) | Each is a field a revision has. Which are shown, and under what heading, is a value; more are added in the project |
+| The files of a release (12, `releases/release.rs`) | Each is made by its own code, and other programs look for its name. Which reports are among them, the report says |
+| Columns of the terminal plan (11) and the test sheet (14) | Each column is drawn or filled by its own code. The lists that a person puts together are reports |
 | The fonts of the sheet, the languages | A font brings a licence and its own drawing; ECADCraft's own words are translated with the app |
 
 ## 13. The order of building
@@ -535,7 +570,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
-| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires (built), then pages, checks for each standard (with step 5), panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the title block and the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |

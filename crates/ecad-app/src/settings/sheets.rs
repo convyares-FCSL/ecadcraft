@@ -21,7 +21,7 @@ use ecad_electrical::properties::{PropsView, Target};
 use ecad_electrical::releases::revisions::PendingStyle;
 use ecad_electrical::wires::commands::nets::{Wiresettings, WiresettingsParams, WiresettingsReply};
 use ecad_engine::pages::commands::sheets::{Issuerevision, IssuerevisionParams};
-use ecad_model::document::sheet::PRESETS;
+use ecad_model::document::papers::{Preset, presets};
 use ecad_model::geometry::colour::ColourWords;
 use ecad_model::{LengthUnit, SheetSpec};
 use ecad_widgets::control::{self, Decor, Select, TextEntry};
@@ -64,13 +64,13 @@ pub(crate) fn size_buttons(ui: &mut egui::Ui, enabled: bool, id: &str, chosen: O
     for (heading, portrait) in [(tr!("settings.sheets.landscape"), false), (tr!("settings.sheets.portrait"), true)] {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(heading).small());
-            for (name, ..) in PRESETS.iter().filter(|p| (p.2 > p.1) == portrait) {
+            for Preset { name, .. } in presets().iter().filter(|p| (p.height > p.width) == portrait) {
                 let shown = name.strip_suffix(" portrait").unwrap_or(name);
-                let b = ui.add_enabled(enabled, egui::Button::selectable(chosen == Some(*name), shown).small());
+                let b = ui.add_enabled(enabled, egui::Button::selectable(chosen == Some(name.as_str()), shown).small());
                 b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, size_words(name)));
                 ecad_widgets::prim::author_id(&b, &format!("{id}.{}", name.to_lowercase().replace(' ', "_")));
                 if b.clicked() {
-                    clicked = Some(*name);
+                    clicked = Some(name.as_str());
                 }
             }
         });

@@ -28,10 +28,15 @@ fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
 }
 
 /// The made-up library with one of everything that no fields are agreed for.
+const REPORT: &str = "format = 1\nkey = \"fuses\"\nname = \"The fuses\"  # kept as it is written\norder = 1\nin_release = true\n\n\
+                      lists = \"fuses\"\ncolumns = [\"fuse\", \"location\"]\n";
+
 fn whole_example() -> Memory {
     let mut l = example()
         .with("cables.csv", "key;cores\r\nex_cable;3\r\n")
         .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
+        .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
+        .with("reports/fuses.toml", REPORT)
         .with("title_blocks/ex_a4.toml", "a = 1.50\n");
     l.files.insert("images/relay.png".into(), PNG.to_vec());
     l.files.insert("images/sheets/relay.pdf".into(), PDF.to_vec());
@@ -52,7 +57,7 @@ fn said(bytes: &[u8]) -> Vec<String> {
 }
 
 /// The lists, which are written out in the program's own way.
-const LISTS: [&str; 8] = [
+const LISTS: [&str; 9] = [
     "terminal_types.csv",
     "connector_families.csv",
     "supplies.csv",
@@ -61,6 +66,7 @@ const LISTS: [&str; 8] = [
     "core_schemes.csv",
     "wire_sizes.csv",
     "channel_points.csv",
+    "papers.csv",
 ];
 
 /// Whether two folders say the same, line for line, comments and blank lines apart. Names the first line that differs.
@@ -102,6 +108,7 @@ fn plain(mut c: Contents) -> Contents {
     at(&mut c.core_schemes, |s| s.row.key.clone());
     at(&mut c.wire_sizes, |s| s.row.key.clone());
     at(&mut c.channel_points, |p| p.row.key.clone());
+    at(&mut c.papers, |p| p.row.key.clone());
     at(&mut c.parts, |p| format!("{:?}", p.line));
     at(&mut c.part_terminals, |t| format!("{:?}{:?}{}", t.manufacturer, t.manufacturer_part_no, t.terminal));
     at(&mut c.defaults, |d| d.key.clone());

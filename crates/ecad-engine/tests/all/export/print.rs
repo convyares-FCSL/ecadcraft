@@ -49,9 +49,9 @@ fn a_sheet_is_as_large_on_its_paper_as_asked() {
     let a4 = 210.0 / 297.0;
     for (paper, scale, size, k) in [
         (None, Scale::True, (420.0, 297.0), 1.0),
-        (Some(Paper::A4), Scale::Fit, (297.0, 210.0), a4),
-        (Some(Paper::A4), Scale::True, (297.0, 210.0), 1.0),
-        (Some(Paper::A2), Scale::Percent(125), (594.0, 420.0), 1.25),
+        (Paper::named("A4"), Scale::Fit, (297.0, 210.0), a4),
+        (Paper::named("A4"), Scale::True, (297.0, 210.0), 1.0),
+        (Paper::named("A2"), Scale::Percent(125), (594.0, 420.0), 1.25),
         (None, Scale::Percent(50), (420.0, 297.0), 0.5),
     ] {
         let on: Vec<Sheet> = sheets.iter().map(|s| s.clone().on(OnPaper { paper, scale })).collect();

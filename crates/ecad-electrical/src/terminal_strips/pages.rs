@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ecad_model::document::sheet::{MARGIN_MM, SheetSpec};
+use ecad_model::document::sheet::{Margins, SheetSpec};
 use ecad_model::objects::devices::GapItem;
 use ecad_model::{DeviceId, Document, Op, Page, PageId, PageKind, PageTitle};
 
@@ -185,7 +185,7 @@ impl Geometry {
     /// The width columns may take on a sheet `spec`: the drawing area less the tag box and the
     /// right margin (at least 1 mm).
     pub fn available(&self, spec: &SheetSpec) -> f64 {
-        let area = f64::from(spec.width) - 2.0 * (MARGIN_MM + 5.0);
+        let area = ecad_model::document::sheet::frame_width(spec, &Margins::default()) - 2.0 * 5.0;
         (area - self.tagbox - TAG_GAP_MM - self.margin).max(1.0)
     }
 }

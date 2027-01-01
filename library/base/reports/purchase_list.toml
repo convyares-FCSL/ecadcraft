@@ -1,0 +1,8 @@
+format = 1
+key = "purchase_list"
+name = "Purchase list"
+order = 2
+in_release = false
+
+lists = "parts"
+columns = ["item", "manufacturer", "manufacturer_part_no", "description", "supplier", "supplier_part_no", "qty", "order_qty"]

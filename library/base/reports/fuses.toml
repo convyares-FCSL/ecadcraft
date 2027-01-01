@@ -1,0 +1,8 @@
+format = 1
+key = "fuses"
+name = "Fuses"
+order = 11
+in_release = false
+
+lists = "fuses"
+columns = ["item", "fuse", "description", "device_type", "rating", "manufacturer", "manufacturer_part_no", "location"]

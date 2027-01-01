@@ -1,7 +1,7 @@
 //! A sheet as it is set in boxes: its paper, a size of the list or a width and height, and its columns and rows, each as
 //! numbers or letters. The project's sheet and the own sheet of a frame are set with the same ones.
 
-use ecad_model::document::sheet::PRESETS;
+use ecad_model::document::papers::presets;
 use ecad_model::{GridLabels, LengthUnit, SheetSpec};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -29,7 +29,7 @@ const COUNT_W: f32 = size::LABEL_COLUMN / 2.0;
 /// The paper size chosen in the list: a preset by name, or a custom width and height.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SheetSize {
-    /// One of [`PRESETS`], by its name.
+    /// One of [`presets`], by its name.
     Preset(&'static str),
     /// The width and height boxes give the size.
     Custom,
@@ -101,16 +101,16 @@ impl SheetEdit {
 
     /// The list of sizes. One picked brings its own columns and rows.
     fn paper(&mut self, ui: &mut egui::Ui) -> bool {
-        let names: Vec<String> = PRESETS.iter().map(|p| size_words(p.0)).collect();
+        let names: Vec<String> = presets().iter().map(|p| size_words(&p.name)).collect();
         let labels: Vec<&str> = names.iter().map(String::as_str).chain([tr!("settings.sheets.custom")]).collect();
         let mut at = match self.size {
-            SheetSize::Preset(name) => PRESETS.iter().position(|p| p.0 == name).unwrap_or(usize::MAX),
-            SheetSize::Custom => PRESETS.len(),
+            SheetSize::Preset(name) => presets().iter().position(|p| p.name == name).unwrap_or(usize::MAX),
+            SheetSize::Custom => presets().len(),
         };
         if !Select::new(&mut at, &labels, tr!("cables.list.size")).author_id(SIZE).width(SIZE_W).show(ui).changed() {
             return false;
         }
-        match PRESETS.get(at).and_then(|p| SheetSpec::preset(p.0)) {
+        match presets().get(at).and_then(|p| SheetSpec::preset(&p.name)) {
             Some(sheet) => {
                 let (column_letters, row_letters) = (self.column_letters, self.row_letters);
                 *self = SheetEdit { column_letters, row_letters, ..SheetEdit::of(&sheet, self.unit) };

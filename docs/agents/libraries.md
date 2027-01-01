@@ -62,6 +62,6 @@ library kept in git the folder leads, and the file is made from it.
 
 ## What is read
 
-What stands in each file is in [Libraries](../../library/README.md). Of cables, wire types and sizes, glands, connector families, core colours, title
-blocks, reports and snippets only the form is checked, and a note says so: the program does not use them from a library yet. They go into the library file as they are, and come out the same. A file for supplies,
-potentials, papers, line weights, rails or trunking is not read yet, and a note says that.
+What stands in each file is in [Libraries](../../library/README.md). Of cables, wire types, glands, title blocks and snippets only the form is checked, and a note says
+so: the program does not use them from a library yet. They go into the library file as they are, and come out the same. So does a report, once its words are checked. A file
+for rails or trunking is not read yet, and a note says that.

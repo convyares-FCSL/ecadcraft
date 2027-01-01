@@ -40,6 +40,7 @@ fn the_files_in_the_program_say_what_their_text_says() {
         all.extend(c.core_schemes.iter().map(|s| format!("{:?}", s.is)));
         all.extend(c.wire_sizes.iter().map(|s| format!("{:?}", s.is)));
         all.extend(c.channel_points.iter().map(|p| format!("{:?}", p.is)));
+        all.extend(c.papers.iter().map(|p| format!("{:?}", p.is)));
         all
     };
     for (text, file) in text.iter().zip(&file) {
@@ -124,9 +125,9 @@ fn the_terminal_types_stand_in_their_order() {
     assert_eq!(order, (1..=order.len()).map(Some).collect::<Vec<_>>());
 }
 
-/// The colours and the potentials that the model reads from the text by itself are those of the library files.
+/// The colours, the potentials, the papers and the reports that the model reads from the text by itself are those of the library files.
 #[test]
-fn the_model_reads_the_colours_and_the_potentials_as_the_library_does() {
+fn the_model_reads_its_lists_as_the_library_does() {
     use ecad_model::connectivity::potential_names;
     use ecad_model::geometry::colour::{COLOURS, ConductorColour, load};
     let [iso, base] = ecad_iso::libraries().unwrap() else { panic!("there are two libraries") };
@@ -138,4 +139,19 @@ fn the_model_reads_the_colours_and_the_potentials_as_the_library_does() {
     let (potentials, findings) = iso.potentials().unwrap();
     assert!(findings.kept().is_empty());
     assert_eq!(potentials.into_iter().map(|p| p.is).collect::<Vec<_>>(), potential_names::table());
+    let (papers, findings) = base.papers().unwrap();
+    assert!(findings.kept().is_empty());
+    let mut of_model = ecad_model::document::papers::papers().to_vec();
+    of_model.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut papers: Vec<_> = papers.into_iter().map(|p| p.is).collect();
+    papers.sort_by(|a, b| a.name.cmp(&b.name));
+    assert_eq!(papers, of_model);
+    // The program has each report of the folder, as the folder says it, and none beside them.
+    let read = source::read(&folder("base"));
+    let kept = read.contents.kept.iter().filter(|k| k.file.starts_with("reports/"));
+    let mut reports: Vec<_> = kept.map(|k| ecad_model::objects::shipped_reports::read(&k.is.text).unwrap()).collect();
+    reports.sort_by_key(|r| r.order);
+    let of_model = ecad_model::objects::shipped_reports::shipped();
+    assert_eq!(reports, of_model.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>());
+    assert_eq!(reports.len(), ecad_model::objects::shipped_reports::KEYS.len());
 }

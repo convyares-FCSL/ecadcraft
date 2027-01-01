@@ -13,6 +13,8 @@
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
+use std::sync::OnceLock;
+
 use ecad_model::objects::fields::FieldId;
 
 use ecad_model::geometry::units::{Celsius, Metres, Mm};
@@ -24,6 +26,7 @@ use ecad_model::objects::wire::WireSize;
 use ecad_model::{Document, StyleRef, Word};
 
 use crate::CmdError;
+use crate::defaults::unlisted;
 use ecad_model::registry::data::Slot;
 use ecad_model::registry::styles::{Builtin, Catalogue, Field};
 use ecad_model::registry::{Kind, Resolved, Value};
@@ -56,6 +59,30 @@ const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 pub fn offered_sizes(awg: bool) -> Vec<WireSize> {
     let all = ecad_iso::wire_sizes().iter().filter_map(|s| s.size);
     all.filter(|s| matches!(s, WireSize::Awg(_)) == awg).collect()
+}
+
+/// The thicknesses offered for a line, in millimetres, the thinnest first. Any other is typed.
+pub fn offered_thicknesses() -> &'static [f64] {
+    static ALL: OnceLock<Vec<f64>> = OnceLock::new();
+    unlisted::figures(&unlisted::THICKNESSES, &ALL)
+}
+
+/// The dash and the gap of the line type `line` ([`DASHED`], [`DASHDOT`], where the gap stands on both sides of the dot, or
+/// [`BUSBAR_LINETYPE`]), in millimetres; `None` for any other.
+///
+/// [`DASHED`]: ecad_model::palette::line::DASHED
+/// [`DASHDOT`]: ecad_model::palette::line::DASHDOT
+/// [`BUSBAR_LINETYPE`]: ecad_model::palette::wire::BUSBAR_LINETYPE
+pub fn dashes_of(line: &str) -> Option<[f64; 2]> {
+    use ecad_model::palette::{line, wire};
+    static KEPT: [OnceLock<Vec<f64>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    let [dashed, dashdot, busbar] = &KEPT;
+    Some(match line {
+        line::DASHED => unlisted::dash(&unlisted::DASHED, dashed),
+        line::DASHDOT => unlisted::dash(&unlisted::DASHDOT, dashdot),
+        wire::BUSBAR_LINETYPE => unlisted::dash(&unlisted::BUSBAR, busbar),
+        _ => return None,
+    })
 }
 
 /// The fields of a wire type, for the editor and the `style` command.

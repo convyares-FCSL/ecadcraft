@@ -1,9 +1,9 @@
 //! The editor's right panel: per selection, Value (fields), Style (fields and
 //! texts) and Box (every item), folding; with nothing selected, the block itself with Save and Discard.
 
-use ecad_electrical::title_blocks::bind;
+use ecad_electrical::title_blocks::{bind, text_sizes};
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, SIZES, TextDraw};
+use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, TextDraw};
 use ecad_model::{LengthUnit, UserFieldNo, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
@@ -308,13 +308,13 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                        let labels: Vec<String> = SIZES.iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
+                        let labels: Vec<String> = text_sizes().iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
                         let references: Vec<&str> = labels.iter().map(String::as_str).collect();
-                        let mut i = SIZES.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
+                        let mut i = text_sizes().iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.size")));
                         ecad_widgets::prim::author_id(&r, SIZE);
-                        if let Some(v) = SIZES.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
+                        if let Some(v) = text_sizes().get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
                             set_draw(d, &sel, |l| l.size = *v);
                         }
                     });

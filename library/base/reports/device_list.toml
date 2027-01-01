@@ -1,0 +1,8 @@
+format = 1
+key = "device_list"
+name = "Device list"
+order = 3
+in_release = true
+
+lists = "devices"
+columns = ["tag", "description", "location", "function", "manufacturer", "manufacturer_part_no", "rating", "page"]

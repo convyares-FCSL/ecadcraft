@@ -1,0 +1,9 @@
+format = 1
+key = "parts_list"
+name = "Parts list"
+order = 1
+in_release = true
+
+lists = "parts"
+columns = ["item", "tags", "description", "qty", "order_qty", "manufacturer", "manufacturer_part_no"]
+group = "location"

@@ -25,8 +25,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
 use ecad_model::objects::report::{
-    self, CableColumn, ChannelColumn, Choices, ConnectorColumn, DeviceColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, READY_MADE,
-    Report, RollUp, TerminalColumn, Test, WireColumn, WireTypeColumn,
+    self, CableColumn, ChannelColumn, Choices, ConnectorColumn, DeviceColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp,
+    TerminalColumn, Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
@@ -533,9 +533,9 @@ impl<'d> Judge<'d> {
 
 /// The reports there are: the ready-made ones, then the project's own by name.
 pub fn in_order(doc: &Document) -> Vec<(ReportId, Cow<'_, Report>)> {
-    let mut own: Vec<_> = doc.reports().iter().filter(|(id, _)| !READY_MADE.contains(id)).map(|(id, r)| (*id, Cow::Borrowed(r))).collect();
+    let mut own: Vec<_> = doc.reports().iter().filter(|(id, _)| !report::is_ready_made(**id)).map(|(id, r)| (*id, Cow::Borrowed(r))).collect();
     own.sort_by_cached_key(|(id, r)| (r.name.to_string().to_lowercase(), *id));
-    READY_MADE.into_iter().filter_map(|id| Some((id, report::report(doc, id)?))).chain(own).collect()
+    report::all_ready_made().filter_map(|id| Some((id, report::report(doc, id)?))).chain(own).collect()
 }
 
 impl ReportModels {

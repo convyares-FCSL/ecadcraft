@@ -110,7 +110,7 @@ fn a_bad_file_does_not_stop_the_others() {
         .with(".git/config", "")
         .with("LICENSE", "")
         .with("Parts/a.csv", "")
-        .with("papers.toml", "not = settled yet")
+        .with("rails.toml", "not = settled yet")
         .with("parts/a.xlsx", "")
         .with("parts/c.csv", "manufacturer_part_no\nEX-1\n")
         .with("glands.csv", "key,size,weight (stone)\nm20,M20,1\nm20,M20,1\n")
@@ -120,8 +120,8 @@ fn a_bad_file_does_not_stop_the_others() {
     let got = found(&l);
     let want = [
         "note: Parts: it is not one of a library's files, and is not read.",
-        "note: papers.toml: it has its place in a library, and is not read yet.",
         "left out: parts/a.xlsx: a file of this kind is not read here. Save it as .csv.",
+        "note: rails.toml: it has its place in a library, and is not read yet.",
         "left out: glands.csv, column 3: weight: `stone` is not a unit that is known. Write another unit.",
         "left out: images/logo.png: it is no PNG or JPEG picture, and no PDF. Save it as one of them.",
         "left out: parts/b.csv: it is not in UTF-8. Save it as UTF-8 (a spreadsheet calls it CSV UTF-8).",

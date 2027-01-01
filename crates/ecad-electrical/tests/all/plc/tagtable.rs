@@ -84,3 +84,16 @@ fn unbalanced_quotes_and_garbage_never_panic() {
         let _ = GenericCsv.sniff(&c);
     }
 }
+
+/// Quotes as other programs write them, and as they should not be. A cell is read from its first quote on, and blanks around it go.
+#[test]
+fn a_table_is_read_with_quotes_in_any_place() {
+    let read = |text: &str| GenericCsv.read(text.as_bytes(), &Caps::default()).map(|t| t.rows.into_iter().map(|r| r.name).collect::<Vec<_>>());
+    let of = |cell: &str| read(&format!("Name,Address\n{cell},%Q2.2\n")).unwrap_or_default();
+    assert_eq!(of("Pump"), ["Pump"]);
+    assert_eq!(of("  \"Pump, left\" "), ["Pump, left"]);
+    assert_eq!(of("\"Pump \"\"1\"\"\""), ["Pump \"1\""]);
+    assert_eq!(of("Pump \"1\""), ["Pump \"1\""]);
+    // A second quoted piece after an empty one is read as quoted too.
+    assert_eq!(of("\"\" \"Pump, left\""), ["Pump, left"]);
+}

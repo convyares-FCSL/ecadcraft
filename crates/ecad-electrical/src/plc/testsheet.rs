@@ -15,7 +15,9 @@ use ecad_model::objects::plc::Direction;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_model::{DeviceId, Document};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
+use crate::defaults::unlisted;
 use crate::language::{Language, Prints};
 use crate::plc::iolist::{self, Row};
 use crate::plc::kept::Plc;
@@ -28,10 +30,14 @@ use crate::reports::{Cell, ReportColumn as _, Table};
 pub const NO_CHANNELS: &str = "No channels to test.";
 /// The points of its range an analogue channel is tested at.
 pub const POINTS: [&str; 3] = ["0 %", "50 %", "100 %"];
-/// The heading of the signatures at the end, their columns, and who signs.
+/// The heading of the signatures at the end, and their columns.
 pub const SIGNATURES: &str = "Signatures";
 pub const SIGN_COLUMNS: [(&str, f64); 4] = [("", 60.0), ("Name", 120.0), ("Signature", 150.0), ("Date", 60.0)];
-pub const SIGNED_BY: [&str; 3] = ["Tested by", "Checked by", "Accepted by"];
+/// Who signs, as the libraries say.
+pub fn signed_by() -> &'static [&'static str] {
+    static ALL: OnceLock<Vec<&str>> = OnceLock::new();
+    unlisted::parts(&unlisted::SIGNED_BY, &ALL)
+}
 /// Height of a line to sign on, and the least height of a channel's row: room to write by hand. In rows of one line.
 pub const SIGN_ROW: f64 = 2.0;
 const LEAST_ROW: f64 = 1.4;
@@ -240,7 +246,7 @@ pub fn pack(plc: &Plc, groups: &[Group], per: usize) -> Vec<Vec<Seg>> {
     }
     let slots = slots(plc, groups);
     let mut rows: Vec<Vec<f64>> = groups.iter().map(|g| (0..g.rows.len()).map(|i| g.height(i)).collect()).collect();
-    rows.push(vec![1.0 + SIGN_ROW * SIGNED_BY.len() as f64]);
+    rows.push(vec![1.0 + SIGN_ROW * signed_by().len() as f64]);
     let head = |g: usize, first: bool| match g {
         g if g >= slots.len() => 1.0,
         g if heads_node(&slots, g, first) => 3.0,
