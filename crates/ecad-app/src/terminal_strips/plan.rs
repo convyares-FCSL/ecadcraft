@@ -1026,7 +1026,7 @@ impl TerminalStripPlanView {
             let checks = std::mem::take(&mut self.source.checks);
             let lists = crate::reports::report::lists(doc);
             let cols = columns(o.field_names(), &lists);
-            self.source = TerminalStripPlanSource { checks, cols, lists, ..TerminalStripPlanSource::default() };
+            self.source = TerminalStripPlanSource { checks, cols, lists, types: tt::choices(doc), ..TerminalStripPlanSource::default() };
             for s in &shown {
                 self.source.set_strip(s.component, plan_rows(s, accessories, style), Some(strip_head(s)));
             }
