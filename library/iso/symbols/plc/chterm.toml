@@ -1,0 +1,26 @@
+# PLC slot terminal
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chterm"
+number = 0x413
+version = 1
+name = "PLC slot terminal"
+search = ["plc", "slot", "terminal", "common", "supply", "shield", "supply terminal", "card terminal"]
+group = "plc"
+joins = "slot terminal"
+may_stay_unwired = true
+part = "pole"
+device = { plc_slot = { groups = [{ count = 0, signal = { digital_in = "dc24v" } }], plc_type = "digital_in" } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-10, 5, 10, 5] },
+  { line = [0, 5, 0, 3.5] },
+]

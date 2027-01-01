@@ -31,7 +31,7 @@ use ecad_model::objects::devices::StripPart;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::loose_part::Pack;
 use ecad_model::objects::parts::{ACCESSORY, DATASHEET, LINK, MAIN_PART, OnBom, PartType};
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, PageId, PanelItemId, Pt, RepresentationId, Subject, UserValues, WireId};
+use ecad_model::{CableId, DeviceId, Document, EnclosureId, PageId, Pt, RepresentationId, Subject, UserValues, WireId};
 
 use crate::cables::cores::CoreState;
 use crate::checks::{Check, Fix, Kind, Object, Sentence};
@@ -51,16 +51,22 @@ pub mod fuses;
 pub mod kept;
 pub mod labels;
 mod main_part;
+pub(crate) mod owner;
 pub mod parts_list;
+pub(crate) mod quantity;
 pub mod repeats;
 pub mod supply;
-mod table;
+pub(crate) mod table;
 pub mod terminal_list;
 pub(crate) mod typed;
+pub(crate) mod widths;
 pub mod wire_types;
 
 pub(crate) use table::UNTAGGED;
 pub use table::{Agreed, Cell, ReportColumn, Table, number_in};
+
+pub use crate::reports::commands::fixes::accessory_fix_commands;
+pub use crate::reports::owner::Owner;
 
 /// Default and largest `limit` of `bom`, `wirelist`, `cablelist`.
 pub const DEFAULT_LIMIT: usize = 500;
@@ -134,43 +140,6 @@ pub struct DeviceRow {
 fn tag_key(t: &str) -> (String, u64, String) {
     let (p, n) = ecad_model::naming::tag::parse(t).unwrap_or_else(|| (ecad_model::naming::tag::key(t), 0));
     (p, n, t.to_string())
-}
-
-/// What a BOM entry belongs to: a device (or strip), a loose part (an
-/// item), or what a panel layout draws (an enclosure, a rail or trunking run). Devices sort first;
-/// everything else is an item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Owner {
-    /// A device's main part (line 0) or one of its part lines.
-    Device(DeviceId),
-    /// An item: a loose part, always line 0.
-    Loose(LoosePartId),
-    /// An enclosure, by its own part, one piece.
-    Enclosure(EnclosureId),
-    /// A drawn rail or trunking run, by its part, its cut length in metres.
-    PanelItem(PanelItemId),
-    /// The gland at one end of a cable, by its gland type's part, one piece.
-    Gland(CableId, crate::cables::Side),
-    /// The ferrules on the wires of one wire type, or of one size, by the first of those wires.
-    Ferrules(WireId),
-}
-
-impl Owner {
-    /// The device, when it is one.
-    pub fn device(self) -> Option<DeviceId> {
-        match self {
-            Owner::Device(c) => Some(c),
-            Owner::Loose(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
-        }
-    }
-
-    /// The loose part, when it is one.
-    pub fn loose(self) -> Option<LoosePartId> {
-        match self {
-            Owner::Loose(l) => Some(l),
-            Owner::Device(_) | Owner::Enclosure(_) | Owner::PanelItem(_) | Owner::Gland(..) | Owner::Ferrules(_) => None,
-        }
-    }
 }
 
 /// The key a BOM row is grouped by: one part is one manufacturer's one part number, in upper or lower case, whatever each
@@ -1300,54 +1269,4 @@ pub(crate) fn rows<C: ReportColumn, I>(t: &Table, columns: &[C], ids: Vec<I>) ->
             Row { ids, flags, cells }
         })
         .collect())
-}
-
-/// The JSON forms that carry out a fix, one per button: (button words, command,
-/// params), each one transaction (**Split jumper bar at 4**,
-/// **Remove partition**; **Drop missing positions**, **Delete jumper bar**). Empty when the strip or key is gone.
-pub fn accessory_fix_commands(doc: &Document, plc: &crate::plc::kept::Plc, fix: Fix) -> Vec<(String, &'static str, serde_json::Value)> {
-    use serde_json::json;
-    match fix {
-        Fix::JumperBarAcrossPartition(..)
-        | Fix::JumperBarOrphan(..)
-        | Fix::PlaceByRule(_)
-        | Fix::MoveToNextFree(_)
-        | Fix::MoveToNewPosition(_)
-        | Fix::LevelMissing(..)
-        | Fix::FuseDevices => crate::terminal_strips::checks::fix_commands(doc, fix),
-        Fix::Plc(c, f) => plc.fix_commands(c, f),
-        Fix::UseArticle(c, n) => {
-            let o = kept::ReportModels::parts(doc);
-            let Some(e) = o.entry(c, n) else { return Vec::new() };
-            let Some(best) = o.article_values(c, n).into_iter().next() else { return Vec::new() };
-            let mut params = json!({"manufacturer_part_no": e.manufacturer_part_no, "field": "supplier_part_no", "value": best.0});
-            if let Some(m) = &e.manufacturer {
-                params["manufacturer"] = json!(m);
-            }
-            vec![(format!("Use {} for all", best.0), "partfield", params)]
-        }
-        Fix::DropMissingFor(c, n) => {
-            let read = kept::read::device(doc, c, &mut BoxCache::default());
-            let Some(e) = read.iter().flat_map(|d| &d.entries).find(|e| e.line == n) else { return Vec::new() };
-            let kept = if e.subs.is_empty() { serde_json::Value::Null } else { json!(e.subs.join(", ")) };
-            vec![(format!("Remove {}", e.missing.join(", ")), "partline", json!({"device": c.hex(), "line": n, "set": {"for": kept}}))]
-        }
-        Fix::PartTwice(c, n, sum) => {
-            let to = |what: repeats::Repeats| json!({"device": c.hex(), "line": n, "repeats": what});
-            let merge = sum.map(|q| (format!("Merge, quantity {q}"), "partline", to(repeats::Repeats::Merge)));
-            merge.into_iter().chain([("Remove the repeat".to_string(), "partline", to(repeats::Repeats::Remove))]).collect()
-        }
-        Fix::ConnectorNextPin(t) => vec![("Move to next free".to_string(), "pinlabel", json!({"connection_point": t.hex(), "to": "next"}))],
-        Fix::MarkPoles(c) => {
-            let Some(p) = crate::symbols::poles::offered(doc, c) else { return Vec::new() };
-            let form = |fed_at: &[String], feeds: &[String]| {
-                (format!("Fed at {}", fed_at.join(", ")), "poles", json!({"device": c.hex(), "fed_at": fed_at, "feeds": feeds}))
-            };
-            vec![form(&p.fed_at, &p.feeds), form(&p.feeds, &p.fed_at)]
-        }
-        Fix::SetPins(c, n) => {
-            vec![(format!("Set pins to {n}"), "setprop", json!({"device": c.hex(), "key": crate::connectors::PINS_KEY, "value": n.to_string()}))]
-        }
-        _ => Vec::new(),
-    }
 }

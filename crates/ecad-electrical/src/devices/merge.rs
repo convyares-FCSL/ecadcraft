@@ -5,6 +5,9 @@ mod strips;
 
 use super::*;
 use ecad_model::objects::parts::Half;
+use ecad_model::objects::user::DeviceLink;
+
+pub use crate::devices::points::{label_of, shown_connection_points};
 
 /// A planned merge.
 #[derive(Debug)]
@@ -12,23 +15,6 @@ pub struct Merged {
     pub ops: Vec<Op>,
     /// What became of the parts of the device merged away, in sentences; empty when it had none.
     pub parts: String,
-}
-
-/// The connection points of device `c` that representation `r` shows, each with where it sits: in the definition's local frame
-/// for a symbol, on the page for a drawn representation; in definition order for a symbol.
-pub fn shown_connection_points(doc: &Document, c: DeviceId, r: &Representation) -> Vec<(ConnectionPointId, Pt)> {
-    match &r.form {
-        Form::Drawn | Form::Slash { .. } | Form::CableEnd { .. } => r.connection_points.iter().map(|(t, p)| (*t, *p)).collect(),
-        Form::Symbol => {
-            let Some((def, _)) = rep_definition(doc, r).filter(|_| r.subject == Subject::Device(c)) else { return Vec::new() };
-            let mut v = doc.points_of_symbol(r);
-            let order = |p: &Pt| def.connection_points.iter().position(|td| td.at.near(*p, 1e-9)).unwrap_or(usize::MAX);
-            v.sort_by_key(|(t, p)| (order(p), *t));
-            v
-        }
-        // A footprint shows no connection points.
-        Form::Footprint(_) => Vec::new(),
-    }
 }
 
 /// Whether two devices can be one: both are terminal strips, or both PLC nodes, or neither is either.
@@ -305,7 +291,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     // which takes its node body (or already is a node); otherwise they leave it, in this transaction.
     crate::plc::node::merge_into(doc, &mut ops, from, into);
     // Its links move to `into`.
-    ops.extend(crate::devices::commands::device_links::repoint_ops(doc, from, into));
+    ops.extend(repoint_ops(doc, from, into));
     // Its sub-parts belong to `into` now (a name `into` already uses is a Checks row).
     for s in doc.sub_parts_of(from) {
         if let Some(d) = doc.devices().get(&s)
@@ -368,16 +354,6 @@ fn connector_halves(doc: &Document, from: DeviceId, into: DeviceId, after: &mut 
 
 /// Most `<name>2`, `<name>3`… tried for an unlabelled point a merge renames.
 const MAX_RENAMED: u32 = 999;
-
-/// A terminal's name: its label, else its definition key; its ID only when it has neither. A
-/// point drawn with an empty label (a project symbol's earth point) is named by its key, never by
-/// its 32-digit ID (pack re-run, bug 1).
-pub fn label_of(doc: &Document, t: ConnectionPointId) -> String {
-    let term = doc.connection_points().get(&t);
-    term.and_then(|x| x.label.as_ref().map(ToString::to_string))
-        .or_else(|| term.and_then(|x| x.key.as_ref()).map(ToString::to_string))
-        .unwrap_or_else(|| t.hex())
-}
 
 // ---------------------------------------------------------------- erasing
 
@@ -457,14 +433,14 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
             let one = BTreeSet::from([c]);
             let (released, n) = crate::plc::node::release_slots(doc, c, &one);
             ops.extend(released);
-            ops.extend(crate::devices::commands::device_links::unlink_ops(doc, &one));
-            ops.extend(crate::devices::commands::devices::off_the_panel(doc, c));
+            ops.extend(crate::devices::deleted::unlink_ops(doc, &one));
+            ops.extend(crate::devices::deleted::off_the_panel(doc, c));
             ops.push(Op::DeleteDevice { id: c, device: component.clone() });
             if n > 0 {
                 notes.push(format!("Deleted {who}; {}", crate::plc::node::released_words(n)));
             }
             if !subs.is_empty() {
-                let (sub_ops, _) = crate::devices::commands::devices::delete_devices_ops(doc, &subs, &gone);
+                let (sub_ops, _) = crate::devices::deleted::delete_devices_ops(doc, &subs, &gone);
                 for op in sub_ops {
                     if !ops.contains(&op) {
                         ops.push(op);
@@ -521,4 +497,22 @@ fn shown_pages_words(doc: &Document, reps: &[&Representation]) -> String {
 pub fn copy_tag(doc: &Document, high: &mut TagHigh, c: &Device) -> Option<tag::Given> {
     let (prefix, _) = tag::parse(c.tag()?)?;
     high.next_auto_in(doc, &prefix).ok()
+}
+
+/// Links naming device `from` re-pointed at `into` (a merge of two devices): each is removed and
+/// added again with the same id, or only removed when it would join `into` to itself or repeat a
+/// link `into` already has.
+pub(crate) fn repoint_ops(doc: &Document, from: DeviceId, into: DeviceId) -> Vec<Op> {
+    let mut ops = Vec::new();
+    let mut kept: Vec<DeviceLink> = doc.links_of(into).map(|(_, l)| *l).filter(|l| !l.names(from)).collect();
+    for (id, l) in doc.links_of(from) {
+        ops.push(Op::RemoveDeviceLink { id, link: *l });
+        let swap = |d: DeviceId| if d == from { into } else { d };
+        let moved = DeviceLink { kind: l.kind, a: swap(l.a), b: swap(l.b) };
+        if moved.a != moved.b && !kept.iter().any(|k| k.same_as(&moved)) {
+            kept.push(moved);
+            ops.push(Op::AddDeviceLink { id, link: moved });
+        }
+    }
+    ops
 }

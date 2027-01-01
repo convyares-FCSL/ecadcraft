@@ -15,7 +15,7 @@
 
 use ecad_model::connectivity::jumper_bars::level_of_key;
 use ecad_model::objects::devices::{TerminalTypeRef, TypeCount};
-use ecad_model::{ConnectionPointDef, ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
@@ -582,14 +582,6 @@ fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
     Primitive::Line { a: p(a.0, a.1), b: p(b.0, b.1) }
 }
 
-fn rect(a: (f64, f64), b: (f64, f64)) -> Primitive {
-    Primitive::Polyline { vertices: vec![p(a.0, a.1), p(b.0, a.1), p(b.0, b.1), p(a.0, b.1)], closed: true, bulges: ecad_model::Bulges::STRAIGHT }
-}
-
-fn circle(c: (f64, f64), radius: f64) -> Primitive {
-    Primitive::Circle { center: p(c.0, c.1), radius }
-}
-
 /// The earth mark beside a circle at height `y`: on a whole terminal's PE deck, and on a PE level only while its label
 /// is hidden ([`level_ticks`]).
 pub(super) fn pe_mark(y: f64) -> Vec<Primitive> {
@@ -607,76 +599,6 @@ pub(super) fn ticks(n: u32) -> Vec<Primitive> {
             line((x, 1.9), (x, 2.7))
         })
         .collect()
-}
-
-/// The graphics of a new starter (`None` for any other key).
-pub fn graphics(key: StarterKey) -> Option<Vec<Primitive>> {
-    let (t, n) = of_starter(key).filter(|(t, _)| !t.passes_through())?;
-    Some(match (t.key, n) {
-        (StarterKey::TerminalBlockFuse, _) => crate::symbols::graphics::graphics_of(StarterKey::FuseTerminalBlock),
-        (StarterKey::TerminalBlockDisconnect, _) => {
-            vec![rect((-3.5, -7.5), (3.5, 7.5)), line((0.0, 10.0), (0.0, 3.0)), line((0.0, 3.0), (2.5, -3.0)), line((0.0, -3.0), (0.0, -10.0))]
-        }
-        // One level: its circle alone; its level ticks or earth mark are drawn only while its label is hidden
-        // ([`level_ticks`]).
-        (_, Some(_)) => vec![circle((0.0, 0.0), 1.5)],
-        (_, None) => {
-            let k = f64::from(t.count());
-            let mut g = vec![rect((-2.5, 2.5), (2.5, 2.5 - 5.0 * k))];
-            for i in 1..=t.count() {
-                let y = -5.0 * f64::from(i - 1);
-                g.push(circle((0.0, y), 1.5));
-                // Leads from the body to the deck's two clamps.
-                g.push(line((-5.0, y), (-2.5, y)));
-                g.push(line((2.5, y), (5.0, y)));
-                if i > 1 {
-                    g.push(line((-2.5, y + 2.5), (2.5, y + 2.5)));
-                }
-                if t.pe_level == Some(i) {
-                    g.extend(pe_mark(y));
-                }
-            }
-            for group in t.bridges {
-                let ys: Vec<f64> = group.iter().map(|n| -5.0 * f64::from(n.saturating_sub(1))).collect();
-                if let (Some(a), Some(b)) = (ys.iter().copied().reduce(f64::max), ys.iter().copied().reduce(f64::min)) {
-                    g.push(line((1.0, a - 1.2), (1.0, b + 1.2)));
-                }
-            }
-            g
-        }
-    })
-}
-
-/// The connection points of a new starter (`None` for any other key): two clamps per level, clamp 1 on the top or
-/// left of the level and clamp 2 on the bottom or right. A disconnect or fuse level has its clamps at the ends of its
-/// leads, one level drawn alone on its circle's top and bottom, a whole terminal at the ends of short leads left and right
-/// of each deck.
-pub fn connection_points(key: StarterKey) -> Option<Vec<ConnectionPointDef>> {
-    let (t, n) = of_starter(key).filter(|(t, _)| !t.passes_through())?;
-    let d = |k: PointKey, x: f64, y: f64| ConnectionPointDef {
-        key: k,
-        label: None,
-        at: p(x, y),
-        accepts: Default::default(),
-        polarity: None,
-        role: None,
-    };
-    let clamp = |n: u32, c: u8| PointKey::Level { level: u8::try_from(n).unwrap_or(u8::MAX), clamp: c };
-    Some(match (t.breaks, n) {
-        (true, _) => vec![d(clamp(1, 1), 0.0, 10.0), d(clamp(1, 2), 0.0, -10.0)],
-        (false, Some(n)) => vec![d(clamp(n, 1), 0.0, 1.5), d(clamp(n, 2), 0.0, -1.5)],
-        (false, None) => (1..=t.count())
-            .flat_map(|i| {
-                let y = -5.0 * f64::from(i - 1);
-                [d(clamp(i, 1), -5.0, y), d(clamp(i, 2), 5.0, y)]
-            })
-            .collect(),
-    })
-}
-
-/// The internal bridges of a new starter's definition: its type's ([`BlockType::bridge_keys`]).
-pub fn bridges(key: StarterKey) -> Vec<Vec<PointKey>> {
-    of_starter(key).map(|(t, _)| t.bridge_keys()).unwrap_or_default()
 }
 
 pub fn short(hex: &str) -> &str {

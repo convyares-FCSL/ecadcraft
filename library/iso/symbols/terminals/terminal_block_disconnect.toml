@@ -1,0 +1,29 @@
+# Disconnect terminal
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block_disconnect"
+number = 0x513
+version = 1
+name = "Disconnect terminal"
+search = ["disconnect", "knife", "isolating", "terminal", "knife disconnect", "test terminal", "isolating terminal", "test disconnect"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+
+# Where wires join
+terminals = [
+  { key = ".1.1", label = "", at = [0, 5] },
+  { key = ".1.2", label = "", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-1.75, -3.75], [1.75, -3.75], [1.75, 3.75], [-1.75, 3.75]] },
+  { line = [0, 5, 0, 1.5] },
+  { line = [0, 1.5, 1.25, -1.5] },
+  { line = [0, -1.5, 0, -5] },
+]

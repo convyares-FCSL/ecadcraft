@@ -14,7 +14,7 @@
 use ecad_model::geometry::units::{Mm, number_text};
 use ecad_model::look::Look;
 use ecad_model::objects::panel::{Anchor, Axis, CutOutShape, Face, FacePt, ItemNote, RailProfile, TrunkingType, read_mm};
-use ecad_model::{DeviceId, Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
+use ecad_model::{Document, EnclosureId, Form, IdAllocator, Noun, Op, PanelItem, PanelItemId, PanelItemKind};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -24,9 +24,12 @@ use crate::commands::input::{TextOrNumber, nullable};
 use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
-use crate::panel::checks::{code, run_numbers};
+use crate::panel::checks::code;
+use crate::panel::names::busbar_words;
 use crate::panel::{enclosure_at, profile_text};
 use ecad_model::objects::parts::PartLine;
+
+pub use crate::panel::names::item_name;
 
 /// The refusal of a trunking size that does not read.
 pub const TRUNKING_SIZE_WORDS: &str = "A trunking size is width x depth in mm, e.g. 60x80.";
@@ -87,25 +90,6 @@ pub(super) fn target(
         }
         (None, None) => Err(CmdError::refused(ITEM_OR_LOCATION)),
     }
-}
-
-/// The name of item `id` in words (`rail 2`, `trunking 1`, `gland plate 1`, `cut-out`, `dimension`, `comb busbar -WB1`).
-pub fn item_name(doc: &Document, id: PanelItemId, it: &PanelItem) -> String {
-    run_numbers(doc, it.enclosure).into_iter().find(|(r, _)| *r == id).map_or_else(
-        || match &it.kind {
-            PanelItemKind::CutOut { .. } => "cut-out".to_string(),
-            PanelItemKind::Dimension { .. } => "dimension".to_string(),
-            PanelItemKind::Rail { .. } => "rail".to_string(),
-            PanelItemKind::Trunking { .. } => "trunking".to_string(),
-            PanelItemKind::FittedPlate { usage, .. } => usage.name().to_string(),
-            PanelItemKind::Busbar { device, .. } => busbar_words(doc, *device),
-        },
-        |(_, n)| n.to_lowercase(),
-    )
-}
-
-fn busbar_words(doc: &Document, device: DeviceId) -> String {
-    format!("comb busbar {}", crate::devices::tags::tag_words(doc, device))
 }
 
 /// What a new item is, in words (`rail TS35 × 7.5, 500 mm`).

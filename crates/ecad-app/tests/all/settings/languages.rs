@@ -818,7 +818,7 @@ fn the_layout_tab_fits_its_longer_german_and_french_words() {
 
 /// What the right-hand panel paints that does not fit: a word cut by its clip, a word past the panel's edges, two
 /// words on top of each other.
-fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
+pub(crate) fn unfitted(h: &egui_kittest::Harness<'_, ecad_app::shell::app::App>, panel: egui::Rect) -> Vec<String> {
     // Shapes come in paint order: a word an opaque fill painted after it covers is hidden (the page under Settings, a card
     // under another), so it is dropped.
     enum Painted {
@@ -1214,6 +1214,18 @@ fn the_key_caps_are_in_the_language_shown() {
         h.run_steps(4);
         let caps = |word: &str| h.output().shapes.iter().filter(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == word)).count();
         assert!(caps(want) > 0 && caps(other) == 0, "{language}: {want} {}, {other} {}", caps(want), caps(other));
+        let space = ecad_app::text::scope(language, || ecad_app::text::label("Space"));
+        assert_eq!(
+            space,
+            if language == "fr" {
+                "Espace"
+            } else if language == "de" {
+                "Leertaste"
+            } else {
+                "Space"
+            },
+            "the space bar's cap"
+        );
     }
     h.state_mut().language_command("ui.language en");
 }
@@ -1251,6 +1263,11 @@ fn pictures_of_three_screens_in_french_and_german() {
         for key in ["plc.ai.channels", "power.warn_level"] {
             crate::common::open_setting(&mut h, key);
             crate::common::save_shot(&h, &deltas, &format!("{language}-{key}.png"));
+        }
+        for section in [Section::Standard, Section::Keys] {
+            h.state_mut().open_settings(section);
+            h.run_steps(6);
+            crate::common::save_both(&mut h, &deltas, &format!("{language}-settings-{section:?}"));
         }
     }
 }

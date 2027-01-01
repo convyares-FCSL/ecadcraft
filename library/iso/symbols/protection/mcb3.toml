@@ -1,0 +1,45 @@
+# MCB 3-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "mcb3"
+number = 0x110
+version = 1
+name = "MCB 3-pole"
+search = ["mcb", "breaker", "circuit breaker", "3-pole", "protection", "miniature circuit breaker"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { protection = { mcb = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 10] },
+  { key = "2", at = [-5, -5] },
+  { key = "3", at = [0, 10] },
+  { key = "4", at = [0, -5] },
+  { key = "5", at = [5, 10] },
+  { key = "6", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 10, -5, 5.5] },
+  { line = [-5, -5, -5, -0.5] },
+  { line = [-5, -0.5, -7, 6.25] },
+  { line = [-5.75, 4.375, -4.25, 6.625] },
+  { line = [-5.75, 6.625, -4.25, 4.375] },
+  { line = [0, 10, 0, 5.5] },
+  { line = [0, -5, 0, -0.5] },
+  { line = [0, -0.5, -2, 6.25] },
+  { line = [-0.75, 4.375, 0.75, 6.625] },
+  { line = [-0.75, 6.625, 0.75, 4.375] },
+  { line = [5, 10, 5, 5.5] },
+  { line = [5, -5, 5, -0.5] },
+  { line = [5, -0.5, 3, 6.25] },
+  { line = [4.25, 4.375, 5.75, 6.625] },
+  { line = [4.25, 6.625, 5.75, 4.375] },
+  { dashed = [-6, 2.875, 3.5, 2.875] },
+]

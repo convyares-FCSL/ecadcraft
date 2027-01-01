@@ -1,0 +1,38 @@
+# Switch, change-over
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "swco"
+number = 0x102
+version = 1
+name = "Switch, change-over"
+search = ["change-over", "switch", "toggle", "toggle switch", "changeover switch", "two-way switch", "2-way switch", "auto/manual", "spdt switch"]
+group = "contacts"
+letter = "S"
+joins = "change-over contact"
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5] },
+  { key = "12", at = [5, -5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [5, -5, 5, -2] },
+  { line = [5, -2, 3, -2] },
+  { line = [0, 2, 4, -2.75] },
+  { dashed = [-8, 0.25, 1, 0.25], dash = 1.5, gap = 1 },
+  { line = [-8, -1.25, -8, 1.75] },
+]
+
+# How it works in the simulation
+[works]
+kind = "switch"
+ways = [{ points = ["11", "12", "14"], pole = "co" }]

@@ -10,12 +10,15 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use ecad_model::{
-    ConnectionPoint, ConnectionPointId, DeviceId, Document, IdAllocator, Ledger, Noun, Op, PageId, Placement, Pt, RouteId, Style, WireId,
+    ConnectionPoint, ConnectionPointId, Device, DeviceId, Document, IdAllocator, Ledger, Noun, Op, PageId, Placement, Pt, RouteId, Style, WireId,
 };
 
 use crate::commands::input::Words;
 use crate::commands::run::Reply;
-use crate::connectors::{self as cn, FamilyRules, Names, Shown};
+pub use crate::connectors::join_names;
+use crate::connectors::{
+    self as cn, FamilyRules, HALF_FIELDS, HALF_PREFIX, MAX_PINS, Names, PIN_NAMES_KEY, PINS_KEY, Shown, described_pin, parse_list, typed_names,
+};
 use crate::defaults::connectors::{ConnectorPiece, ConnectorSide};
 use crate::defaults::{self};
 use crate::devices::commands::place::{HalfPoint, Split};
@@ -515,22 +518,6 @@ fn place_bulkhead(
     Ok(Made { component: plan.component, tag: plan.tag, new: true, shown: Vec::new(), splits: Vec::new(), ops: plan.ops })
 }
 
-/// The names a whole half of `n` pins takes on connector `c`: its drawn names in order, then the
-/// next numbers not used.
-pub fn join_names(doc: &Document, c: DeviceId, n: usize) -> Vec<String> {
-    let d = cn::drawn(doc, c);
-    let mut out: Vec<String> = d.order.iter().take(n).cloned().collect();
-    let mut k = 1usize;
-    while out.len() < n && k <= cn::MAX_PINS * 2 {
-        let name = k.to_string();
-        if !d.order.contains(&name) && !out.contains(&name) {
-            out.push(name);
-        }
-        k += 1;
-    }
-    out
-}
-
 /// The step between the pins of a row, mm: that of the ready-drawn halves.
 const PIN_STEP: f64 = 5.0;
 
@@ -985,4 +972,58 @@ impl Reply for PinlabelReply {}
 /// Whether a point may not be used: not finite, or beyond [`crate::commands::input::MAX_COORD`].
 pub fn out_of_range(p: Pt) -> bool {
     !(p.is_finite() && p.x.abs() <= crate::commands::input::MAX_COORD && p.y.abs() <= crate::commands::input::MAX_COORD)
+}
+
+/// Connector `d` (named `tag` in refusals) with the field `setprop`'s `key` names set to `value`
+/// (`None`, or blank, clears it).
+///
+/// # Errors
+/// Not a connector; a pin count out of range; a bad pin name list or pin description; an unknown side or half
+/// field; text a field refuses.
+pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Result<Device, CmdError> {
+    let mut out = d.clone();
+    let DeviceType::Connector(x) = &mut out.device_type else {
+        return Err(CmdError::refused(format!("{tag} is not a connector: `{key}` is a connector's.")));
+    };
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    if key == PINS_KEY {
+        x.pins = match value {
+            None => None,
+            Some(v) => Some(
+                v.parse::<u8>()
+                    .ok()
+                    .filter(|n| (1..=ecad_model::objects::devices::MAX_PINS).contains(n))
+                    .and_then(ecad_model::objects::devices::PinCount::new)
+                    .ok_or_else(|| CmdError::refused(format!("`pins` is a whole number from 1 to {MAX_PINS}.")))?,
+            ),
+        };
+    } else if key == PIN_NAMES_KEY {
+        x.pin_names = match value {
+            None => Vec::new(),
+            Some(v) => typed_names(&parse_list(v)?)?,
+        };
+    } else if let Some(pin) = ecad_model::objects::devices::Connector::pin_described(key) {
+        match described_pin(pin, value)? {
+            (name, Some(text)) => x.pin_descriptions.insert(name, text),
+            (name, None) => x.pin_descriptions.remove(&name),
+        };
+    } else if let Some(rest) = key.strip_prefix(HALF_PREFIX) {
+        let (letter, field) = rest.split_once('.').unwrap_or((rest, ""));
+        let plug = match letter {
+            "s" => false,
+            "p" => true,
+            _ => {
+                let shown: String = letter.chars().take(8).filter(|c| !c.is_control()).collect();
+                return Err(CmdError::refused(format!("{tag} has no half \"{shown}\". Use half.s.* or half.p.*.")));
+            }
+        };
+        if !HALF_FIELDS.contains(&field) {
+            return Err(CmdError::refused(format!("A half's field is one of {}: half.{letter}.description.", HALF_FIELDS.join(", "))));
+        }
+        let h = x.half_mut(plug);
+        *h = crate::reports::commands::parts::with_field(h, field, value)?;
+    } else {
+        return Err(CmdError::refused(format!("`{key}` is not a connector's field.")));
+    }
+    Ok(out)
 }

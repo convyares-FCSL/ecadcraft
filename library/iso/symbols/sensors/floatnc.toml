@@ -1,0 +1,36 @@
+# Float switch, NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "floatnc"
+number = 0x203
+version = 1
+name = "Float switch, NC"
+search = ["float", "level", "sensor", "level switch", "tank level"]
+group = "sensors"
+letter = "B"
+joins = "contact that opens"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "float" } }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5] },
+  { key = "12", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, 2, 1.5, 2] },
+  { line = [0, -2, 2, 2.75] },
+  { dashed = [-3, 0.25, 0.95, 0.25] },
+  { line = [-3, 0.25, -3, -2] },
+  { circle = [-3, -2.75, 0.75] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["11", "12"], pole = "nc" }]

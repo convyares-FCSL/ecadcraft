@@ -29,6 +29,8 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 
+pub use crate::panel::names::location_of_code;
+
 /// The refusal of an outer size that does not read.
 pub const ENCLOSURE_SIZE_WORDS: &str = "An enclosure's size is width x height x depth in mm, e.g. 600x800x250.";
 /// The refusal of a plate or door size that does not read.
@@ -262,16 +264,6 @@ impl Request for EnclosureCmd {
     const ID: &'static str = "enclosure";
     type Params = EnclosureParams;
     type Reply = EnclosureReply;
-}
-
-/// The location `code` names: its full designation, or its own tag where no other location has it.
-pub fn location_of_code(doc: &Document, code: &str) -> Result<LocationId, CmdError> {
-    let code = code.trim();
-    use crate::locations::designations::{Aspect, lookup, raw};
-    lookup(doc, Aspect::Location, code)?
-        .and_then(|e| raw(&e.key))
-        .map(LocationId)
-        .ok_or_else(|| CmdError::not_found("location", format!("{code} is not in the project's location list.")))
 }
 
 /// The plate of an enclosure of outer size `size` with no plate of its own: the plate margin smaller each side.

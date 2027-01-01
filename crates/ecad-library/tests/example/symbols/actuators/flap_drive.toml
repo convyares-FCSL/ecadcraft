@@ -1,0 +1,23 @@
+# A made-up drive of a flap: a box with two terminals.
+format = 1
+key = "flap_drive"
+number = 0x1
+version = 1
+name = "Flap drive"
+names = { french = "Servomoteur de volet", german = "Klappenantrieb" }
+search = ["damper"]
+group = "actuators"
+letter = "M"
+joins = "device"
+device = { load = {} }
+
+terminals = [
+  { key = "L", at = [0, 5] },
+  { key = "N", at = [0, -5] },
+]
+
+drawing = [
+  { shape = [[-2.5, -2.5], [2.5, -2.5], [2.5, 2.5], [-2.5, 2.5]] },
+  { line = [0, 2.5, 0, 5] },
+  { line = [0, -2.5, 0, -5] },
+]

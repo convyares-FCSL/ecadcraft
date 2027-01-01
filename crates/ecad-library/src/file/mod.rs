@@ -1,0 +1,458 @@
+//! A library as one file (`.ecadlib`).
+//!
+//! # Semantics
+//! - It is a database as a project file is, with tables of its own: `meta` with the header, `list` with what a list shows and a search
+//!   reads, `things` with the rest of each thing, `values` with the default values, and `assets` with pictures and data sheets. It has no
+//!   history. What it shares with a project file is `ecad-file`'s ([`ecad_file::container`]).
+//! - A key is a kind and a name: `symbol/coil`, `part/example works/ex-b106`. **One thing is read alone:** its row in `list`, and its row
+//!   in `things` where it has more to say. Nothing stands in both, and a list reads no row of `things`.
+//! - Each row of `list` and of `values` starts with the hash of the whole thing and its key, over their canonical form. It is checked whenever the
+//!   thing is read, so a thing that was damaged is never taken for a sound one.
+//! - A thing is kept as its source says it, word by word and with its units. It is read by the reader of a source folder, from the text
+//!   that Write out would give ([`text`](crate::text)): one reader, one checker, one list of words.
+//! - [`LibraryFile::read`] reads all of it for the checker. What is damaged is left out and named.
+//! - The bytes may be a file, or part of the program ([`LibraryFile::in_program`]).
+//!
+//! Excluded: how a whole library file is made ([`build`](fn@build)), and the text of its source folder ([`LibraryFile::write_out`]).
+
+mod build;
+mod out;
+mod show;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use ecad_file::compact::{self, Names};
+use ecad_file::container::{self, Holds, Rows, TextTable};
+use ecad_file::{FileError, OpenError, StoreError, asset_hash, content_hash, pack};
+use ecad_model::ContentHash;
+use ecad_store::db::Database;
+use toml::de::DeTable;
+use toml::{Table, Value};
+
+use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, Written};
+use crate::findings::Findings;
+use crate::source::{self, HEADER, MAX_ALL, Opened};
+use crate::{records, table, text, units};
+
+pub use build::build;
+pub use show::Shown;
+
+/// The ending of a library file.
+pub const ENDING: &str = "ecadlib";
+/// The version of the records (`meta.schema_version`), apart from that of a project's.
+pub const VERSION: u64 = 1;
+
+const LIST: TextTable = TextTable::new("list");
+const THINGS: TextTable = TextTable::new("things");
+const VALUES: TextTable = TextTable::new("values");
+
+/// The field of a part's row that has its terminals.
+const TERMINALS: &str = "terminals";
+
+/// Why a library file was not opened, read or written.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LibraryError {
+    /// It is something else, or in a version this program does not know.
+    #[error("{0}")]
+    Refused(String),
+    #[error("it is damaged: {0}")]
+    Damaged(String),
+    /// The disk, or another program that has the file.
+    #[error("{0}")]
+    Store(StoreError),
+}
+
+impl From<StoreError> for LibraryError {
+    fn from(e: StoreError) -> Self {
+        match e {
+            StoreError::Damaged(e) | StoreError::Halted(e) => LibraryError::Damaged(e),
+            e => LibraryError::Store(e),
+        }
+    }
+}
+
+impl From<FileError> for LibraryError {
+    fn from(e: FileError) -> Self {
+        LibraryError::Damaged(e.to_string())
+    }
+}
+
+/// What a thing is: the first word of its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Symbol,
+    TerminalType,
+    Part,
+    /// The terminals of a part that is not in the library.
+    PartTerminals,
+    /// A file that no fields are agreed for yet, as it was read.
+    File,
+    Picture,
+}
+
+impl Kind {
+    const ALL: [Kind; 6] = [Kind::Symbol, Kind::TerminalType, Kind::Part, Kind::PartTerminals, Kind::File, Kind::Picture];
+
+    fn word(self) -> &'static str {
+        match self {
+            Kind::Symbol => "symbol",
+            Kind::TerminalType => "terminal_type",
+            Kind::Part => "part",
+            Kind::PartTerminals => "part_terminals",
+            Kind::File => "file",
+            Kind::Picture => "picture",
+        }
+    }
+
+    fn key(self, name: &str) -> String {
+        format!("{}/{name}", self.word())
+    }
+
+    /// The kind and the name of `key`.
+    fn of(key: &str) -> Option<(Kind, &str)> {
+        let (word, name) = key.split_once('/')?;
+        Kind::ALL.into_iter().find(|k| k.word() == word).map(|k| (k, name))
+    }
+}
+
+/// The name of a part in its key: its manufacturer and number as they are compared, and its description where no manufacturer tells it
+/// from another.
+fn part_name(number: &Number, description: &str) -> String {
+    let plain = |t: &str| t.replace('%', "%25").replace('/', "%2f");
+    let [manufacturer, own] = number.texts().map(plain);
+    let more = if description.is_empty() { String::new() } else { format!("/{}", plain(description)) };
+    format!("{manufacturer}/{own}{more}")
+}
+
+/// Cells as they are stored: the text, or the text and its unit.
+fn stored(cells: &Cells) -> Table {
+    let one = |w: &Written| match w.unit {
+        None => Value::String(w.text.clone()),
+        Some(u) => Value::Array(vec![Value::String(w.text.clone()), Value::String(u.written.into())]),
+    };
+    cells.iter().map(|(k, w)| (k.clone(), one(w))).collect()
+}
+
+/// The cells `t` stores, but for the field `but`.
+fn cells(t: &Table, but: &str) -> Result<Cells, LibraryError> {
+    let one = |v: &Value| match v {
+        Value::String(text) => Some(Written { text: text.clone(), unit: None }),
+        Value::Array(a) => match a.as_slice() {
+            [Value::String(text), Value::String(unit)] => Some(Written { text: text.clone(), unit: Some(units::known(unit)?) }),
+            _ => None,
+        },
+        _ => None,
+    };
+    let read = t.iter().filter(|(k, _)| *k != but).map(|(k, v)| {
+        let cell = one(v).ok_or_else(|| LibraryError::Damaged(format!("`{}` is no value", crate::rules::clip(k))))?;
+        Ok((k.clone(), cell))
+    });
+    read.collect()
+}
+
+/// The terminals a row of `things` has, each with the manufacturer and the number of `part` where it says no other.
+fn terminals(t: &Table, part: &Cells) -> Result<Vec<Cells>, LibraryError> {
+    let Some(list) = t.get(TERMINALS) else { return Ok(Vec::new()) };
+    let odd = || LibraryError::Damaged("its terminals are no list".into());
+    let mut out = Vec::new();
+    for one in list.as_array().ok_or_else(odd)? {
+        let mut own = cells(one.as_table().ok_or_else(odd)?, "")?;
+        for word in WHOSE {
+            if let Some(cell) = part.get(word) {
+                own.entry(word.to_string()).or_insert_with(|| cell.clone());
+            }
+        }
+        out.push(own);
+    }
+    Ok(out)
+}
+
+/// The cells that say which part a terminal is of.
+const WHOSE: [&str; 2] = ["manufacturer", "manufacturer_part_no"];
+
+fn packed(t: &Table) -> Result<Vec<u8>, LibraryError> {
+    let bytes = compact::write(t, &mut Names::default(), 0).map_err(|e| LibraryError::Refused(e.to_string()))?;
+    Ok(pack::row(&bytes))
+}
+
+fn unpacked<T: serde::de::DeserializeOwned>(row: &[u8]) -> Result<T, LibraryError> {
+    compact::read(&pack::unpack_row(row)?, &Names::default()).map_err(|e| LibraryError::Damaged(e.to_string()))
+}
+
+/// The hash a row of `list` or `values` starts with, and the row after it.
+fn hashed(row: &[u8]) -> Result<(ContentHash, &[u8]), LibraryError> {
+    let (hash, rest) = row.split_first_chunk::<32>().ok_or_else(|| LibraryError::Damaged("a row is too short".into()))?;
+    Ok((ContentHash(*hash), rest))
+}
+
+/// What the key of a default value starts with where things and values stand together.
+const VALUE: &str = "value/";
+
+/// The hash of the thing `key`, which says `all`.
+fn hash_of(key: &str, all: &Table) -> Result<ContentHash, FileError> {
+    content_hash(&(key, all))
+}
+
+/// Where a library's bytes are.
+#[derive(Debug, Clone)]
+enum Place {
+    Disk(PathBuf),
+    Program(&'static [u8]),
+}
+
+/// What was read of a library file since it was opened.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Work {
+    /// Rows of `list` and `values`.
+    pub listed: u64,
+    /// Rows of `things`, and pictures.
+    pub things: u64,
+    /// The bytes of them all, as stored.
+    pub bytes: u64,
+}
+
+#[derive(Debug, Default)]
+struct Count {
+    listed: AtomicU64,
+    things: AtomicU64,
+    bytes: AtomicU64,
+    /// The bytes of the things that were read, unpacked.
+    unpacked: AtomicU64,
+}
+
+impl Count {
+    fn add(&self, thing: bool, bytes: usize) {
+        if thing { &self.things } else { &self.listed }.fetch_add(1, Ordering::Relaxed);
+        self.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+    }
+}
+
+/// An open library, for reading only.
+pub struct LibraryFile {
+    db: Database,
+    at: Place,
+    header: Header,
+    count: Count,
+}
+
+impl std::fmt::Debug for LibraryFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LibraryFile").field("at", &self.at).field("header", &self.header).finish_non_exhaustive()
+    }
+}
+
+impl LibraryFile {
+    /// Opens the library file at `path`. Its header is read, and no more.
+    ///
+    /// # Errors
+    /// It can't be opened, is something else, or is too large.
+    pub fn open(path: &Path) -> Result<Self, LibraryError> {
+        Self::at(Place::Disk(path.to_path_buf()))
+    }
+
+    /// Opens the library file whose bytes are part of the program.
+    ///
+    /// # Errors
+    /// As [`LibraryFile::open`].
+    pub fn in_program(bytes: &'static [u8]) -> Result<Self, LibraryError> {
+        Self::at(Place::Program(bytes))
+    }
+
+    fn at(at: Place) -> Result<Self, LibraryError> {
+        let size = match &at {
+            Place::Disk(path) => ecad_store::disk::len(path).map_err(|e| LibraryError::Refused(e.to_string()))?,
+            Place::Program(bytes) => bytes.len() as u64,
+        };
+        if size > MAX_ALL {
+            return Err(LibraryError::Refused(format!("it has more than {} MB", MAX_ALL >> 20)));
+        }
+        let none = |e: StoreError| match e {
+            StoreError::Busy | StoreError::Denied(_) => LibraryError::Store(e),
+            e => LibraryError::Refused(format!("it is no library file, or a damaged one: {e}")),
+        };
+        let opened = match &at {
+            Place::Disk(path) => Database::open(path, false),
+            Place::Program(bytes) => Database::from_fixed(bytes),
+        };
+        let db = opened.map_err(|e| none(e.into()))?;
+        let rows = Rows::of(&db).map_err(none)?;
+        container::check(&rows, Holds::Library, VERSION).map_err(|e| match e {
+            OpenError::Unsupported(e) => LibraryError::Refused(e),
+            OpenError::Store(e) => none(e),
+            e => LibraryError::Damaged(e.to_string()),
+        })?;
+        let header = header(&rows)?;
+        drop(rows);
+        Ok(Self { db, at, header, count: Count::default() })
+    }
+
+    /// The same library opened anew: a damaged page stops an open one for good.
+    fn again(&self) -> Result<Self, LibraryError> {
+        Self::at(self.at.clone())
+    }
+
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    /// What was read since it was opened, the header apart.
+    pub fn work(&self) -> Work {
+        let of = |n: &AtomicU64| n.load(Ordering::Relaxed);
+        Work { listed: of(&self.count.listed), things: of(&self.count.things), bytes: of(&self.count.bytes) }
+    }
+
+    fn rows(&self) -> Result<Rows, LibraryError> {
+        Ok(Rows::of(&self.db)?)
+    }
+
+    fn row(&self, rows: &Rows, table: TextTable, key: &str, thing: bool) -> Result<Option<Vec<u8>>, LibraryError> {
+        let row = rows.text_row(table, key)?;
+        if let Some(row) = &row {
+            self.count.add(thing, row.len());
+        }
+        Ok(row)
+    }
+
+    fn unpack(&self, row: &[u8]) -> Result<Table, LibraryError> {
+        let bytes = pack::unpack_row(row)?;
+        self.count.unpacked.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        compact::read(&bytes, &Names::default()).map_err(|e| LibraryError::Damaged(e.to_string()))
+    }
+
+    /// All that the thing `key` says; `None` when the library has none.
+    fn thing(&self, key: &str) -> Result<Option<Table>, LibraryError> {
+        let rows = self.rows()?;
+        let Some(row) = self.row(&rows, LIST, key, false)? else { return Ok(None) };
+        let (hash, light) = hashed(&row)?;
+        let mut all = self.unpack(light)?;
+        if let Some(rest) = self.row(&rows, THINGS, key, true)? {
+            all.extend(self.unpack(&rest)?);
+        }
+        if hash_of(key, &all)? != hash {
+            return Err(LibraryError::Damaged("it does not match its hash".into()));
+        }
+        Ok(Some(all))
+    }
+
+    /// Every symbol as a list shows it. No drawing is read, so what is wrong in one shows when it is read alone. A row that does not
+    /// read is named in the findings.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn symbols(&self) -> Result<(Vec<About>, Findings), LibraryError> {
+        let (mut out, mut findings) = (Vec::new(), Findings::default());
+        let start = Kind::Symbol.key("");
+        self.rows()?.text_rows_from(LIST, &start, &mut |key, row| {
+            self.count.add(false, row.len());
+            let name = key.strip_prefix(&start).unwrap_or_default();
+            let read = hashed(row).and_then(|(_, light)| symbol_text(name, &unpacked(light)?, &mut findings, source::about));
+            match read {
+                Ok(about) => out.push(about),
+                Err(e) => out::left_out(&mut findings, key, &e.to_string()),
+            }
+            Ok(())
+        })?;
+        Ok((out, findings))
+    }
+
+    /// The symbol `key`, whole; `None` when the library has none.
+    ///
+    /// # Errors
+    /// It does not read.
+    pub fn symbol(&self, key: &str) -> Result<Option<Symbol>, LibraryError> {
+        let Some(says) = self.thing(&Kind::Symbol.key(key))? else { return Ok(None) };
+        let read = symbol_text(key, &says, &mut Findings::default(), source::symbol)?;
+        Ok(Some(read.is))
+    }
+
+    /// The part with this number, and its terminals; `None` when the library has none. The description counts only where no manufacturer
+    /// is given.
+    ///
+    /// # Errors
+    /// It does not read.
+    pub fn part(&self, manufacturer: &str, number: &str, description: &str) -> Result<Option<(Part, Vec<PartTerminal>)>, LibraryError> {
+        let described = if manufacturer.is_empty() { description.to_lowercase() } else { String::new() };
+        let name = part_name(&Number::new(manufacturer, number), &described);
+        let Some(says) = self.thing(&Kind::Part.key(&name))? else { return Ok(None) };
+        let own = cells(&says, TERMINALS)?;
+        let of = terminals(&says, &own)?;
+        let file: Arc<str> = Kind::Part.key(&name).into();
+        let part = table::rows::<Part>(&file, &text::table(&[&own], records::part_column), &mut Findings::default(), &mut 0).pop();
+        let part = part.ok_or_else(|| LibraryError::Damaged("it has no number".into()))?;
+        let of: Vec<&Cells> = of.iter().collect();
+        let of = if of.is_empty() { Vec::new() } else { table::rows(&file, &out::terminals_text(&of), &mut Findings::default(), &mut 0) };
+        Ok(Some((part.is, of.into_iter().map(|t| t.is).collect())))
+    }
+
+    /// The hash of every thing by its key, and of every default value by `value/` and its key: two files with the same hashes are the
+    /// same library.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn hashes(&self) -> Result<BTreeMap<String, ContentHash>, LibraryError> {
+        let rows = self.rows()?;
+        let mut out = BTreeMap::new();
+        for (table, before) in [(LIST, ""), (VALUES, VALUE)] {
+            rows.text_rows(table, &mut |key, row| {
+                self.count.add(false, row.len());
+                let (hash, _) = hashed(row).map_err(|e| StoreError::Damaged(e.to_string()))?;
+                out.insert(format!("{before}{key}"), hash);
+                Ok(())
+            })?;
+        }
+        Ok(out)
+    }
+
+    /// The bytes of a picture, checked against their hash.
+    fn asset(&self, hash: &ContentHash) -> Result<Vec<u8>, LibraryError> {
+        let missing = || LibraryError::Damaged("its bytes are not in the file".into());
+        let (_, bytes) = self.rows()?.asset(&hash.0)?.ok_or_else(missing)?;
+        self.count.add(true, bytes.len());
+        if asset_hash(&bytes) == hash.0 { Ok(bytes) } else { Err(LibraryError::Damaged("its bytes do not match their hash".into())) }
+    }
+
+    /// The whole library for the checker, as [`source::read`] reads a folder. Places are those of its text as [`LibraryFile::write_out`]
+    /// gives it. What is damaged is left out and named by its key.
+    pub fn read(&self) -> Opened {
+        out::Folded::of(self).opened()
+    }
+
+    /// Writes the library out as the text of a source folder, in the program's own order, to `folder`: a new one, or one with nothing in
+    /// it. What is damaged is left out; the findings name it.
+    ///
+    /// # Errors
+    /// Something is in the folder already, or it can't be written.
+    pub fn write_out(&self, folder: &Path) -> Result<Findings, LibraryError> {
+        out::write(self, folder)
+    }
+}
+
+/// The header `rows` have.
+fn header(rows: &Rows) -> Result<Header, LibraryError> {
+    let json = rows.meta_json("header").map_err(|e| LibraryError::Damaged(e.to_string()))?;
+    let json = json.ok_or_else(|| LibraryError::Damaged("it has no header".into()))?;
+    let says: Table = serde_json::from_value(json).map_err(|e| LibraryError::Damaged(format!("the header: {e}")))?;
+    let text = text::header(&says);
+    let read = DeTable::parse(&text).map_err(|e| LibraryError::Damaged(format!("the header: {}", e.message())))?;
+    let mut found = Findings::default();
+    let header = source::header(&HEADER.into(), &text, read.get_ref(), &mut found);
+    header.ok_or_else(|| LibraryError::Refused(out::first(&found)))
+}
+
+/// A symbol read by `read` from the text of what its rows say.
+fn symbol_text<T>(
+    key: &str, says: &Table, findings: &mut Findings, read: impl FnOnce(&Arc<str>, &str, &DeTable<'_>, &mut Findings) -> Option<T>,
+) -> Result<T, LibraryError> {
+    let text = text::symbol(says);
+    let parsed = DeTable::parse(&text).map_err(|e| LibraryError::Damaged(e.message().to_string()))?;
+    let mut own = Findings::default();
+    let read = read(&format!("{key}.toml").into(), &text, parsed.get_ref(), &mut own);
+    if read.is_none() {
+        return Err(LibraryError::Damaged(out::first(&own)));
+    }
+    findings.extend(own);
+    read.ok_or_else(|| LibraryError::Damaged(String::new()))
+}

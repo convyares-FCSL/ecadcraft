@@ -44,7 +44,7 @@ guard.
 
 | Layer | What it is | Crates |
 | --- | --- | --- |
-| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`, `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style` |
+| **Core** | What a project is and means, with no screen and no drawing engine | `ecad-model`, `ecad-store`, `ecad-file`, `ecad-library`, `ecad-electrical`, `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style` |
 | **Canvas** | The drawing: its shapes, text, commands, snaps and pictures, with the page view behind its `view` feature | `ecad-canvas` |
 | **Engine** | The link between the project and its drawing: draws pages from the model, turns edits into transactions, runs commands | `ecad-engine` |
 | **UI kit** | ECAD's widgets and screen tokens; knows nothing about projects | `ecad-widgets` |
@@ -72,7 +72,7 @@ Dev     ecad-bench, ecad-inspector, xtask           (may use anything; no produc
 
 ### The order inside Core
 
-Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-electrical`,
+Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-file`, `ecad-library`, `ecad-electrical`,
 `ecad-simulation`, `ecad-plc-link`, `ecad-drawing-style`. A Core crate depends only on Core crates before it in that list, so a cycle (such as
 `ecad-file` → `ecad-electrical`) cannot be written.
 
@@ -80,6 +80,8 @@ Core crates are ordered by what they know: `ecad-model`, `ecad-store`, `ecad-fil
   fields, the kinds of text, the defaults registry's mechanism and the canvas palette.
 - `ecad-store` is the storage under the project file: the redb database handle, the writer lock, atomic
   replacement, the clock and randomness.
+- `ecad-library` is what the program comes with, the text files of [`library/`](../../library/README.md), one for each symbol; and the reader and
+  checker of any other library's source folder, and the library file.
 - `ecad-file` is the `.ecadproj` format: records, the history chain, opening, saving, recovery and Verify.
 - `ecad-electrical` decides what things mean electrically: devices, wires, cables, terminal strips, references,
   checks, reports, locations, revisions. It reads a `Document` and returns plain data or ops.
@@ -170,6 +172,7 @@ together. Layers are a recorded decision, so the owner agrees first.
 | --- | --- | --- |
 | `ecad-model` | Core | The typed document and how it changes: objects, ops, transactions, history, merge, numbering, nets; definitions (title blocks, text kinds, the registry mechanism) and the canvas palette (`ecad_model::palette`) |
 | `ecad-store` | Core | The only crate that touches the disk: the redb handle, the writer lock, atomic replacement, the small file and folder steps the engine needs, clock and randomness |
+| `ecad-library` | Core | The built-in libraries: a table of the symbols made from the files of `library/` while the program is built, the reader of a drawing, the reader and checker of a library's source folder, and the `.ecadlib` file |
 | `ecad-file` | Core | The `.ecadproj` format: records, canonical JSON, the history chain, snapshots, branches, Verify, Save and Save As |
 | `ecad-electrical` | Core | The electrical rules, one folder per feature, in [ten parts](../design/electrical-modules.md#what-was-decided-since-ten-parts-not-six), and the generic command declarations |
 | `ecad-simulation` | Core | Trying a circuit: the drawing read into a circuit, what moves and what is live, tests of it, and the `simulate` command |

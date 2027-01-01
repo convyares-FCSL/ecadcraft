@@ -1,7 +1,8 @@
 //! `ecad-mcp`: ECAD over MCP on stdin and stdout, headless.
 //!
 //! Usage: `ecad-mcp --automation-read-root <dir> --automation-write-root <dir> [--write] [--agent <name>] [--connect <port>]
-//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]`. Logs go to stderr only; stdout carries JSON-RPC, or
+//! [--launch] [--create] [--script <file> [--keep-going]] [<project.ecadproj>]`, or one of `--check-library`,
+//! `--build-library` and `--write-library`, which go alone. Logs go to stderr only; stdout carries JSON-RPC, or
 //! a script's answers. See `docs/user/quick-start.md` and `docs/agents/scripts.md`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -24,6 +25,9 @@ fn main() -> ExitCode {
         Ok(Invocation::Serve { project, create, read_root, write_root, options, connect, launch, script }) => {
             (project, create, (read_root, write_root), options, connect, launch, script)
         }
+        Ok(Invocation::CheckLibrary { libraries, missing }) => return ecad_mcp::library::check(&libraries, missing),
+        Ok(Invocation::BuildLibrary { from, to }) => return ecad_mcp::library::build(&from, &to),
+        Ok(Invocation::WriteLibrary { from, to }) => return ecad_mcp::library::write_out(&from, &to),
         Ok(Invocation::Help) => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -48,7 +52,8 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let settings = ecad_mcp::user_settings();
+    let settings = ecad_engine::cables::views::Settings::for_user(|k| std::env::var_os(k));
+    options.settings = settings.clone();
     // What the person set in the window counts beside the roots, here and at every call.
     if let Some(p) = &project
         && let whole = ecad_engine::normalize(p).unwrap_or_else(|_| p.clone())
@@ -88,7 +93,7 @@ fn main() -> ExitCode {
         let open: ecad_mcp::Opener = if script.is_some() && project.is_none() {
             Box::new(move || Err(Refused::new(ErrorKind::Failed, format!("no ECAD window answers on 127.0.0.1:{port}, and no project was given"))))
         } else {
-            ecad_mcp::opener(project, create, write)
+            ecad_mcp::opener(project, create, write, settings.clone())
         };
         let mut server = match EcadMcp::connect(port, launch, open, options) {
             Ok(s) => s,

@@ -412,6 +412,63 @@ fn every_mismatch_row_gives_its_what_and_a_way_out() {
     assert_eq!(ok(&ask(src(&f), json!({"op": "summary"})))["head_hex"].as_str().unwrap().get(..8), Some("504b0304"));
 }
 
+/// A library file: its tables, and each row raw and readable. What only a project has is refused with its name.
+#[test]
+fn a_library_shows_its_tables_and_every_row_raw_and_readable() {
+    struct Texts;
+    impl ecad_library::source::Folder for Texts {
+        fn list(&self, folder: &str) -> std::io::Result<Vec<ecad_library::source::Entry>> {
+            let files: &[&str] = if folder.is_empty() { &["library.toml", "terminal_types.csv", "parts", "defaults.toml"] } else { &["a.csv"] };
+            let is = |n: &str| if n.contains('.') { ecad_library::source::What::File(1) } else { ecad_library::source::What::Folder };
+            Ok(files.iter().map(|n| ecad_library::source::Entry { name: n.to_string(), is: is(n) }).collect())
+        }
+        fn read(&self, file: &str, _: u64) -> std::io::Result<Vec<u8>> {
+            let text = match file {
+                "library.toml" => {
+                    "format = 1\nid = \"7d1e4c0a9b3f42d68a5507c1e2f3a4b5\"\nshort = \"example\"\nname = \"Example Works\"\nversion = \"1\"\n"
+                }
+                "terminal_types.csv" => "key,name\nfeed,Feed-through terminal\n",
+                "defaults.toml" => "[values]\n\"symbol.coil.prefix\" = \"K\"\n",
+                _ => "manufacturer,manufacturer_part_no,width (in)\nExample Works,EX-1,0.5\n",
+            };
+            Ok(text.as_bytes().to_vec())
+        }
+    }
+    let dir = TempDir::new("library");
+    let path = dir.path("example.ecadlib");
+    ecad_library::file::build(&Texts, &ecad_library::source::read(&Texts), &path, "a test").unwrap();
+    let f = FileSource::from_path(&path);
+    let s = src(&f);
+    let summary = ask(s, json!({"op": "summary"}));
+    assert_eq!(ok(&summary)["problem"]["what"], "library");
+    assert_eq!(ok(&summary)["problem"]["why"], "A library, not a project: Example Works.");
+    assert_eq!(ok(&summary)["capabilities"], json!(["tables"]));
+    let tables = ask(s, json!({"op": "tables"}));
+    let named: Vec<(&str, u64)> =
+        ok(&tables)["tables"].as_array().unwrap().iter().map(|t| (t["name"].as_str().unwrap(), t["rows"].as_u64().unwrap())).collect();
+    assert_eq!(named, [("meta", 6), ("list", 2), ("things", 1), ("values", 1), ("assets", 0)]);
+    for op in ["devices", "branches", "log", "versions", "sizes"] {
+        assert_eq!(what(&ask(s, json!({"op": op}))), "library", "{op}");
+    }
+    for (table, _) in named {
+        for r in ok(&ask(s, json!({"op": "rows", "table": table})))["rows"].as_array().unwrap() {
+            let one = |form: &str| ok(&ask(s, json!({"op": "row", "table": table, "key": r["key"], "form": form}))).clone();
+            assert!(!one("raw")["hex"].as_str().unwrap().is_empty());
+            let read = one("readable");
+            assert!(read.get("decode_error").is_none() && !read["decoded"].is_null(), "{table}: {read}");
+        }
+    }
+    let rows = ask(s, json!({"op": "rows", "table": "things"}));
+    let row = &ok(&rows)["rows"][0];
+    assert_eq!(row["key_text"], "part/example works/ex-1");
+    let read = ask(s, json!({"op": "row", "table": "things", "key": row["key"], "form": "readable"}));
+    assert_eq!(ok(&read)["decoded"], json!({"width": ["0.5", "in"]}));
+    let mut text = Vec::new();
+    ecad_inspector::cli::views(&[path.to_str().unwrap().into(), "tables".into()], &mut text).unwrap();
+    assert!(String::from_utf8(text).unwrap().contains("\nthings "));
+    assert!(ecad_inspector::cli::views(&[path.to_str().unwrap().into(), "branches".into()], &mut Vec::new()).is_err());
+}
+
 #[test]
 fn a_damaged_history_opens_read_only_at_the_last_good_transaction() {
     // Row 11: the summary says which state it is in the app's words (here all of it: the snapshot at the head is

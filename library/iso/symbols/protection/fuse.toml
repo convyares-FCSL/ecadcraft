@@ -1,0 +1,27 @@
+# Fuse
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "fuse"
+number = 0x7
+version = 1
+name = "Fuse"
+search = ["fuse", "fuse holder", "fuse link", "cartridge fuse"]
+group = "protection"
+letter = "F"
+joins = "device"
+part = "head"
+device = { protection = { fuse = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-1, -2], [1, -2], [1, 2], [-1, 2]] },
+  { line = [0, 5, 0, -5] },
+]

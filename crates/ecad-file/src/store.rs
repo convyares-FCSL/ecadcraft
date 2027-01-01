@@ -16,17 +16,17 @@
 
 use std::ops::RangeInclusive;
 
-use ecad_store::Halt;
-use ecad_store::db::{Database, DbError, View};
-use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend, TableDefinition, TableHandle, WriteTransaction};
+use ecad_store::db::{Database, DbError};
+use redb::{ReadTransaction, ReadableTable, ReadableTableMetadata, StorageBackend, TableDefinition};
 
 use super::pack;
 use super::schema::{
-    ASSETS, AssetRow, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, asset_hash,
-    asset_value, key_seq, tx_key, tx_value, version_key,
+    ASSETS, BRANCHES, BranchId, BranchRecord, CHUNKS, META, META_NAMES, NAMES, RowKind, TRANSACTIONS, VERSIONS, VersionRecord, key_seq, tx_key,
+    tx_value, version_key,
 };
 use crate::chain::{self, Hash};
 use crate::compact::Names;
+use crate::container::{Change, Rows, TableStat, guard, live};
 use crate::steps::{Run, StepRow};
 
 /// Why the database could not be read or written.
@@ -60,7 +60,7 @@ pub enum StoreError {
     ReadOnly,
 }
 
-fn engine(e: impl std::fmt::Display) -> StoreError {
+pub(crate) fn engine(e: impl std::fmt::Display) -> StoreError {
     StoreError::Engine(e.to_string())
 }
 
@@ -127,14 +127,6 @@ impl Store {
     /// As [`Store::create`].
     pub fn create_unflushed(path: &std::path::Path) -> Result<Self, StoreError> {
         Self::fresh(path, Database::create_unflushed(path)?)
-    }
-
-    /// Open a file [`Store::create_unflushed`] made again, still without flushes.
-    ///
-    /// # Errors
-    /// The file could not be opened or is not a redb database.
-    pub fn open_unflushed(path: &std::path::Path) -> Result<Self, StoreError> {
-        Ok(Self { db: Database::open_unflushed(path)? })
     }
 
     /// Open the project database at `path` as it is: for writing, but nothing is written yet, and a file that needs
@@ -265,7 +257,7 @@ impl Store {
     /// # Errors
     /// The engine could not start a read.
     pub fn reader(&self) -> Result<Reader, StoreError> {
-        Ok(Reader { txn: Some(self.db.read()?), halt: self.db.halt().clone() })
+        Ok(Reader(Rows::of(&self.db)?))
     }
 
     /// Start a save: one redb write transaction, with quick-repair.
@@ -273,7 +265,7 @@ impl Store {
     /// # Errors
     /// [`StoreError::ReadOnly`], or the engine could not start a write.
     pub fn writer(&self) -> Result<Writer, StoreError> {
-        Ok(Writer { txn: Some(self.db.write()?), halt: self.db.halt().clone() })
+        Ok(Writer(Change::of(&self.db)?))
     }
 
     /// After a save: the file goes back to a read handle, so a close with nothing new writes nothing
@@ -307,52 +299,16 @@ impl Store {
     }
 }
 
-/// A table's row count and the bytes its rows take.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TableStat {
-    pub name: &'static str,
-    pub rows: u64,
-    pub stored_bytes: u64,
-    pub metadata_bytes: u64,
-    pub fragmented_bytes: u64,
-}
-
 /// A consistent read view of the database. Every read runs under the database's halt flag: a damaged page that
-/// makes redb panic returns [`StoreError::Halted`] and halts the database.
-pub struct Reader {
-    /// `None` only while it is dropped.
-    txn: Option<View>,
-    halt: Halt,
-}
+/// makes redb panic returns [`StoreError::Halted`] and halts the database. What a project shares with every other file of ours
+/// ([`Rows`]) is read through it too.
+pub struct Reader(Rows);
 
-impl Drop for Reader {
-    fn drop(&mut self) {
-        self.halt.drop_guarded(self.txn.take());
+impl std::ops::Deref for Reader {
+    type Target = Rows;
+    fn deref(&self) -> &Rows {
+        &self.0
     }
-}
-
-/// The transaction a view holds; `None` only while it is dropped or committed.
-fn live<T>(txn: &Option<T>) -> Result<&T, StoreError> {
-    txn.as_ref().ok_or_else(|| StoreError::Engine("the transaction has ended".into()))
-}
-
-/// Run `f`, which reads or writes through redb, under `halt` ([`Halt::run`]): a panic inside redb, now or earlier
-/// on the same database, is [`StoreError::Halted`].
-fn guard<T>(halt: &Halt, f: impl FnOnce() -> Result<T, StoreError>) -> Result<T, StoreError> {
-    halt.run(f)?
-}
-
-fn table_stat<K: redb::Key + 'static, V: redb::Value + 'static>(txn: &ReadTransaction, def: TableDefinition<K, V>) -> Result<TableStat, StoreError> {
-    let name = TABLES.into_iter().find(|n| *n == def.name()).unwrap_or("?");
-    let t = txn.open_table(def).map_err(engine)?;
-    let s = t.stats().map_err(engine)?;
-    Ok(TableStat {
-        name,
-        rows: t.len().map_err(engine)?,
-        stored_bytes: s.stored_bytes(),
-        metadata_bytes: s.metadata_bytes(),
-        fragmented_bytes: s.fragmented_bytes(),
-    })
 }
 
 impl Reader {
@@ -371,35 +327,6 @@ impl Reader {
             each(txn, ASSETS)?;
             each(txn, VERSIONS)?;
             each(txn, CHUNKS)
-        })
-    }
-
-    /// A `meta` value, as stored (JSON).
-    ///
-    /// # Errors
-    /// The engine failed.
-    pub fn meta(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(META).map_err(engine)?;
-            Ok(t.get(name).map_err(engine)?.map(|v| v.value().to_vec()))
-        })
-    }
-
-    /// Every `meta` row.
-    ///
-    /// # Errors
-    /// The engine failed.
-    pub fn meta_all(&self) -> Result<Vec<(String, Vec<u8>)>, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(META).map_err(engine)?;
-            let mut out = Vec::new();
-            for row in t.iter().map_err(engine)? {
-                let (k, v) = row.map_err(engine)?;
-                out.push((k.value().to_string(), v.value().to_vec()));
-            }
-            Ok(out)
         })
     }
 
@@ -613,51 +540,20 @@ impl Reader {
         })
     }
 
-    /// Whether the asset with `hash` is stored.
-    ///
-    /// # Errors
-    /// The engine failed.
-    pub fn has_asset(&self, hash: &Hash) -> Result<bool, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            Ok(t.get(*hash).map_err(engine)?.is_some())
-        })
-    }
-
-    /// An asset: media type and bytes, unpacked. The caller checks them against `hash`.
-    ///
-    /// # Errors
-    /// The engine failed, or the row does not decode or unpack.
-    pub fn asset(&self, hash: &Hash) -> Result<Option<(String, Vec<u8>)>, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            let Some(v) = t.get(*hash).map_err(engine)? else { return Ok(None) };
-            let damaged = |e: crate::FileError| StoreError::Damaged(e.to_string());
-            let row = AssetRow::read(v.value()).map_err(damaged)?;
-            Ok(Some((row.media.to_string(), row.bytes().map_err(damaged)?.into_owned())))
-        })
-    }
-
     /// Row counts and sizes of every table.
     ///
     /// # Errors
     /// The engine failed.
     pub fn stats(&self) -> Result<Vec<TableStat>, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let txn = live(&self.txn)?;
-            Ok(vec![
-                table_stat(txn, META)?,
-                table_stat(txn, BRANCHES)?,
-                table_stat(txn, NAMES)?,
-                table_stat(txn, TRANSACTIONS)?,
-                table_stat(txn, VERSIONS)?,
-                table_stat(txn, CHUNKS)?,
-                table_stat(txn, ASSETS)?,
-            ])
-        })
+        Ok(vec![
+            self.table_stat(META, "meta")?,
+            self.table_stat(BRANCHES, "branches")?,
+            self.table_stat(NAMES, "names")?,
+            self.table_stat(TRANSACTIONS, "transactions")?,
+            self.table_stat(VERSIONS, "versions")?,
+            self.table_stat(CHUNKS, "chunks")?,
+            self.table_stat(ASSETS, "assets")?,
+        ])
     }
 
     /// Every row of every table as (table, key, stored value), in schema order, for exports.
@@ -767,15 +663,18 @@ type LooseSteps = (Option<(u64, Hash)>, Vec<(u64, Vec<u8>)>);
 
 /// One save: a redb write transaction behind the append-only API. Dropping it without
 /// [`Writer::commit`] writes nothing. Every write runs under the database's halt flag, as a [`Reader`]'s reads do.
-pub struct Writer {
-    /// `None` only after [`Writer::commit`] or while it is dropped.
-    txn: Option<WriteTransaction>,
-    halt: Halt,
+pub struct Writer(Change);
+
+impl std::ops::Deref for Writer {
+    type Target = Change;
+    fn deref(&self) -> &Change {
+        &self.0
+    }
 }
 
-impl Drop for Writer {
-    fn drop(&mut self) {
-        self.halt.drop_guarded(self.txn.take());
+impl std::ops::DerefMut for Writer {
+    fn deref_mut(&mut self) -> &mut Change {
+        &mut self.0
     }
 }
 
@@ -785,16 +684,10 @@ impl Writer {
     /// # Errors
     /// [`StoreError::Refused`] for another name; the engine failed.
     pub fn set_meta(&mut self, name: &str, value: &serde_json::Value) -> Result<(), StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            if !META_NAMES.contains(&name) {
-                return Err(StoreError::Refused(format!("meta name {name:?} is not part of the format")));
-            }
-            let bytes = serde_json::to_vec(value).map_err(engine)?;
-            let mut t = live(&self.txn)?.open_table(META).map_err(engine)?;
-            t.insert(name, bytes.as_slice()).map_err(engine)?;
-            Ok(())
-        })
+        if !META_NAMES.contains(&name) {
+            return Err(StoreError::Refused(format!("meta name {name:?} is not part of the format")));
+        }
+        self.0.put_meta(name, value)
     }
 
     /// A branch row, as this transaction sees it.
@@ -959,44 +852,9 @@ impl Writer {
             if t.get(*hash).map_err(engine)?.is_some() {
                 return Ok(0);
             }
-            let (flag, packed) = pack::pack(body);
-            let mut value = Vec::with_capacity(1 + packed.len());
-            value.push(flag);
-            value.extend_from_slice(&packed);
+            let value = pack::row(body);
             t.insert(*hash, value.as_slice()).map_err(engine)?;
             Ok(value.len() as u64)
-        })
-    }
-
-    /// Whether the asset with `hash` is stored (in the file, or earlier in this write).
-    ///
-    /// # Errors
-    /// The engine failed.
-    pub fn has_asset(&mut self, hash: &Hash) -> Result<bool, StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            Ok(t.get(*hash).map_err(engine)?.is_some())
-        })
-    }
-
-    /// Insert an asset unless it is stored already, packed or not (a damaged copy is written over). Returns its hash and
-    /// the size of the row written, 0 when it was there.
-    ///
-    /// # Errors
-    /// A media type over 255 bytes; the engine failed.
-    pub fn put_asset(&mut self, media: &str, bytes: &[u8]) -> Result<(Hash, u64), StoreError> {
-        let halt = self.halt.clone();
-        guard(&halt, || {
-            let hash = asset_hash(bytes);
-            let mut t = live(&self.txn)?.open_table(ASSETS).map_err(engine)?;
-            let is_it = |v: &[u8]| AssetRow::read(v).is_ok_and(|r| r.media == media && r.bytes().is_ok_and(|b| *b == *bytes));
-            if t.get(hash).map_err(engine)?.is_some_and(|v| is_it(v.value())) {
-                return Ok((hash, 0));
-            }
-            let value = asset_value(media, bytes).map_err(|e| StoreError::Refused(e.to_string()))?;
-            t.insert(hash, value.as_slice()).map_err(engine)?;
-            Ok((hash, value.len() as u64))
         })
     }
 
@@ -1245,9 +1103,7 @@ impl Writer {
     ///
     /// # Errors
     /// The engine failed; nothing of this save is in the file.
-    pub fn commit(mut self) -> Result<(), StoreError> {
-        let halt = self.halt.clone();
-        let txn = self.txn.take().ok_or_else(|| StoreError::Engine("the transaction has ended".into()))?;
-        guard(&halt, || txn.commit().map_err(engine))
+    pub fn commit(self) -> Result<(), StoreError> {
+        self.0.commit()
     }
 }

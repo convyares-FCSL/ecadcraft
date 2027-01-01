@@ -1,0 +1,33 @@
+# NC contact
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "nc"
+number = 0x3
+version = 1
+name = "NC contact"
+search = ["break", "normally closed", "contact", "n/c", "break contact", "form b", "auxiliary contact", "aux contact", "relay contact"]
+group = "contacts"
+letter = "K"
+joins = "contact that opens"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5] },
+  { key = "12", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, 2, 1.5, 2] },
+  { line = [0, -2, 2, 2.75] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["11", "12"], pole = "nc" }]

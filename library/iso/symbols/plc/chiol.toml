@@ -1,0 +1,35 @@
+# PLC IO-Link port
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chiol"
+number = 0x411
+version = 1
+name = "PLC IO-Link port"
+search = ["plc", "io-link", "iol", "port", "channel", "io-link channel", "iol port", "smart sensor"]
+group = "plc"
+letter = "A"
+joins = "channel iol"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 4, signal = "io_link" }], plc_type = "io_link" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = ".C", label = "C", at = [-30, 5] },
+  { key = ".RES", label = "RES", at = [-10, 5] },
+  { key = ".US", label = "US", at = [10, 5], polarity = "plus" },
+  { key = ".M", label = "M", at = [30, 5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-40, 5, 40, 5] },
+  { text = "C", at = [-29, -1.5], height = 1.5 },
+  { text = "RES", at = [-9, -1.5], height = 1.5 },
+  { text = "US", at = [11, -1.5], height = 1.5 },
+  { text = "M", at = [31, -1.5], height = 1.5 },
+  { shape = [[0, -11], [1.5, -12.5], [0, -14], [-1.5, -12.5]] },
+]

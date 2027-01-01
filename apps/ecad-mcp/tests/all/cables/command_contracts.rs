@@ -93,7 +93,7 @@ impl Client {
 }
 
 fn writer() -> Client {
-    Client::new(EcadMcp::in_memory("cables", SEED, Options { write: true, agent: None }).unwrap())
+    Client::new(EcadMcp::in_memory("cables", SEED, Options { write: true, ..Options::default() }).unwrap())
 }
 
 /// The same project driven directly through the JSON forms, as a person's typed commands are.
@@ -356,7 +356,7 @@ fn with_writes_off_the_changes_are_refused_and_cablereferences_and_cablegoto_onl
     let dir = TempDir::new("readonly");
     let path = dir.file("cables.ecadproj");
     {
-        let mut w = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut w = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         continued(&mut w);
         w.ok("save", json!({}));
     }

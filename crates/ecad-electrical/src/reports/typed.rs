@@ -41,3 +41,13 @@ pub(crate) fn parse_on_bom(text: &str) -> Result<OnBom, CmdError> {
     <OnBom as ecad_model::Word>::parse(text.trim())
         .ok_or_else(|| CmdError::refused(format!("`on_bom` is {}.", <OnBom as ecad_model::Word>::WORDS.join(", "))))
 }
+
+/// Where the BOM lists device `d`'s main part with nothing chosen: a busbar with the Consumables.
+pub(crate) fn main_unset(d: &ecad_model::Device) -> OnBom {
+    if matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)) { OnBom::Consumables } else { OnBom::Listed }
+}
+
+/// Where the BOM lists device `d`'s main part: as chosen, else as what it is.
+pub(crate) fn main_on_bom(d: &ecad_model::Device) -> OnBom {
+    d.main.as_deref().and_then(|m| m.on_bom).unwrap_or_else(|| main_unset(d))
+}

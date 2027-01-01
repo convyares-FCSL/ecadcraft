@@ -35,10 +35,10 @@ row it belongs to; the last column says when it is in the wrong one.
 | 9 | **Checks** | What is wrong, and where | The command that puts it right |
 | 10 | **Commands** | What a person or an agent does | |
 
-**Not all of the code is there yet.** The parts were agreed for 0.4.1 (TOOL-67 in the [roadmap](../../docs/roadmap.md)). Until then
-`cargo xtask layers` holds the code to six wider layers, in which Drawing is Equipment, Circuits and On the sheet together, and Sheets is Lists, Panel,
-Book and PLC. It lists the pairs of files that still use a later layer, and that list only gets shorter. Put new code where the ten parts say.
-Why, and in what order the rest moves: [How `ecad-electrical` is divided](../../docs/design/electrical-modules.md).
+**What is still in the way.** `cargo xtask layers` knows the part of every file and refuses a use of a later part. 11 pairs of files still have one (TOOL-67
+in the [roadmap](../../docs/roadmap.md)); they are on its list, which only gets shorter. A name whose place moved can often still be reached by its old path,
+through a `pub use`: put new code, and new uses, where the thing now stands. Why it is divided so, and in what order the rest goes:
+[How `ecad-electrical` is divided](../../docs/design/electrical-modules.md).
 
 ## How it works together
 **An edit.** Someone picks another wire type in the list of wires, or an agent asks for it:
@@ -67,20 +67,20 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
 
 | Folders | What they hold | Parts they reach |
 | --- | --- | --- |
-| `devices/`, `symbols/`, `locations/`, `numbering/` | Devices and tags, kinds and ratings, built-in symbols, locations and designations, renumbering; where a symbol's texts go is `devices/text_place.rs` | Library, Equipment, On the sheet, Commands |
+| `devices/`, `symbols/`, `locations/`, `numbering/` | Devices and tags, kinds and ratings, the rules for symbols (the built-in ones are in `ecad-library`), locations and designations, renumbering; where a symbol's texts go is `devices/text_place.rs` | Library, Equipment, Circuits, On the sheet, Lists, Commands |
 | `wires/`, `cables/`, `terminal_strips/`, `connectors/` | Wires and routes, cables and cable slash, strips with their terminal blocks and jumper bars, connectors | Library, Equipment, Circuits (what a wire takes), On the sheet, Lists (the plan of a strip), Commands |
-| `plc/` | Nodes, slots and channels, the I/O list and tag tables | Library, Equipment, On the sheet, Lists, Commands |
+| `plc/` | Nodes, slots and channels, the I/O list and tag tables, and the checks of them | Library, Equipment, On the sheet, Lists, Checks, Commands |
 | `references/`, `continuations/` | Device and cable references, continuation arrows | On the sheet, Commands |
-| `circuits/` | What feeds what, load, the size of a wire or cable, volt drop, the power budget | Circuits, Commands |
-| `panel/` | Enclosures, faces, what stands on them, heat, the files to and from 3D | Equipment, Circuits (heat), Panel, Commands |
+| `circuits/` | What feeds what, load, the size of a wire or cable, volt drop, the power budget | Equipment (what is rated, which points make a pole), Circuits, Checks (the rows of a rating), Commands |
+| `panel/` | Enclosures, faces, what stands on them, heat, the files to and from 3D | Equipment, Circuits (heat), Panel, Checks, Commands |
 | `reports/` | The parts list and the other lists | Lists, Commands |
 | `pages/`, `title_blocks/`, `releases/`, `images/` | Page types, frames, generated pages, what a title block shows; revisions, issue and release; the images a project keeps | Book, Checks, Commands |
 | `checks/`, `required_fields/`, `views/` | The Checks list, which fields a complete object needs, how the derived views are kept up to date | Words, Equipment, Checks |
 | `styles/`, `defaults/`, `language/` | The catalogues of wires, pages, cables and rating tables, the default values, the language pages print in | Library, Circuits (who uses a style), Commands |
-| `commands/`, `properties/`, `lists/` | The generic command runner and its JSON input, the rows of the Properties palette, lists read from and written to spreadsheets | Words, Commands |
+| `commands/`, `properties/`, `lists/` | The generic command runner and its JSON input, the rows of the Properties palette, lists read from and written to spreadsheets | Words, Equipment (a row of the palette), On the sheet (what a change shows in it), Commands |
 
-- `error.rs`, `fields.rs`, `hover.rs`, `user_fields.rs`: the crate's errors, the grammars of text typed into a field, a line of a hover, the fields a company
-  names itself. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
+- `error.rs`, `fields.rs`, `hover.rs`, `phrases.rs`, `user_fields.rs`: the crate's errors, the grammars of text typed into a field, a line of a hover, small
+  pieces of a sentence (a text cut to a length, a list of names), the fields a company names itself. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
 - `dev.rs`: test counters. `checks/dev.rs`: three readings of a device's poles, for the test that compares them all (`references::poles` in
   `ecad-mcp`). Built only with the `test-counts` feature, which the tests of the engine and of `ecad-mcp` turn on.
 - `defaults/`, beside `src/`: the built-in data as TOML. `examples/check_panel_drawing.rs`: reads a panel drawing file, for the SolidCraft plugin's tests.

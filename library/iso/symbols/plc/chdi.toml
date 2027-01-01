@@ -1,0 +1,27 @@
+# PLC digital input channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chdi"
+number = 0x40c
+version = 1
+name = "PLC digital input channel"
+search = ["plc", "di", "input", "channel", "di point", "io point"]
+group = "plc"
+letter = "A"
+joins = "channel di"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 16, signal = { digital_in = "dc24v" } }], plc_type = "digital_in" } }
+
+# Where wires join
+terminals = [
+  { key = ".in", label = "in", at = [0, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-10, 5, 10, 5] },
+  { path = [[-1.5, -11], [0, -14], [1.5, -11]] },
+]

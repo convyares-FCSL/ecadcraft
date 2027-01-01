@@ -202,8 +202,8 @@ fn the_newest_project_with_no_file_is_the_one_changed_last() {
     }
     assert_eq!(named(), ["Last", "Second", "First"]);
     let newest = without_file(&settings)[0].journal.clone();
-    let (found, said) = ecad_engine::project::journal::untitled_journals(&settings);
-    assert_eq!(found[0].path(), newest, "the one the start opens: {said:?}");
+    let found = ecad_engine::project::journal::untitled_journal(&newest).unwrap();
+    assert_eq!(found.path(), newest, "the first on Home is there to recover");
 }
 
 #[test]

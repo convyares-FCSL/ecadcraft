@@ -9,17 +9,10 @@ use ecad_model::{Document, PageId, Pt, WireId};
 
 pub use crate::cables::cores::MAX_CORE_CHARS;
 
-/// `text` as drawn: control characters become `?`, and text longer than `max` characters is cut
-/// to `max - 1` characters and `…`. The stored value is never changed.
-pub fn shorten(text: &str, max: usize) -> String {
-    let clean: Vec<char> = text.chars().map(|c| if c.is_control() { '?' } else { c }).collect();
-    if clean.len() <= max {
-        return clean.into_iter().collect();
-    }
-    let mut out: String = clean.into_iter().take(max.saturating_sub(1)).collect();
-    out.push('…');
-    out
-}
+pub use crate::cables::cores::core_colour;
+pub(crate) use crate::cables::cores::read_code;
+pub use crate::phrases::shorten;
+pub use crate::wires::WIRE_WEIGHT;
 
 /// `ecad.wire_colour.*`: the colour each conductor colour draws in, on the
 /// paper and the dark sheet, in [`ConductorColour::ALL`]'s order (so a colour's index is
@@ -46,9 +39,6 @@ pub const CODE_COLOURS: [(ConductorColour, ecad_model::palette::Color, ecad_mode
     ]
 };
 
-/// Longest colour code looked at (characters after trimming).
-pub(crate) const MAX_CODE_CHARS: usize = 16;
-
 /// The colours of a colour code: one colour (`BU`, `BLU`, `blue`), or two, the first solid and
 /// the second laid over it as dashes (`GNYE`, `GN/YE`, `GRN/YEL`, `RDBU`, `YEBN`), as indexes into
 /// [`CODE_COLOURS`]. Read by [`Colours::parse`], the one reader of colour words. `None` for a code
@@ -68,12 +58,6 @@ pub fn colour_code(code: &str) -> Option<(usize, Option<usize>)> {
         [a, b] => Some((*a as usize, Some(*b as usize))),
         _ => None,
     }
-}
-
-/// The one to three colours a core's label or a colour code names; `None` for any other text.
-pub(crate) fn read_code(code: &str) -> Option<Colours> {
-    let c = code.trim();
-    if c.chars().count() > MAX_CODE_CHARS || !c.is_ascii() { None } else { Colours::parse(c) }
 }
 
 /// How a wire of colours `colours` is drawn on `sheet`: its solid colour, and the dashes of the second and the third.
@@ -253,9 +237,6 @@ pub fn label_height(doc: &ecad_model::Document, look: &dyn ecad_model::look::Loo
     look.text_style(doc, ecad_model::look::TextKind::CableText).height
 }
 
-/// `ecad.wire-weight`: bends, tails, label box frame, reference flag (wire section).
-pub const WIRE_WEIGHT: u16 = 25;
-
 /// The side of its reference point a reference end's flag sits on, pointing away from the cable's
 /// wires (with direction u: the opposite of the mean direction in
 /// which the member routes on the page run away from the point). The flat end faces the wires.
@@ -401,24 +382,4 @@ impl FlagShape {
             FlagSide::Down => Pt::new(middle.x - 0.5 * w, lo.y - gap - h),
         }
     }
-}
-
-/// The colour code of core `i` of a cable (in its core order) labelled `label`: the label itself when it is a
-/// colour code (`GNYE`), else the cable type's colour at that place (`colours`, from
-/// [`crate::styles::cable::core_colours`]). `None` when neither says one.
-///
-/// # Example
-/// ```
-/// use ecad_electrical::cables::words::core_colour;
-/// let type_colours = ["BN".to_string(), "BK".to_string()];
-/// assert_eq!(core_colour("2", 1, &type_colours).as_deref(), Some("BK"));
-/// assert_eq!(core_colour("gnye", 0, &type_colours).as_deref(), Some("GNYE"));
-/// assert_eq!(core_colour("5", 4, &type_colours), None);
-/// ```
-pub fn core_colour(label: &str, i: usize, colours: &[String]) -> Option<String> {
-    let l = label.trim();
-    if l.chars().any(|c| c.is_ascii_alphabetic()) && read_code(l).is_some() {
-        return Some(l.to_ascii_uppercase());
-    }
-    colours.get(i).cloned()
 }

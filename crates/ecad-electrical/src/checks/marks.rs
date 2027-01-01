@@ -21,6 +21,8 @@ use super::key::Key;
 use super::shown::{Place, parts, places};
 use super::{About, Check, Kind, Severity};
 
+pub use super::about::Row;
+
 /// How many changes a list may be behind before all its rows are read again.
 const CHANGES_KEPT: usize = 32;
 
@@ -211,9 +213,6 @@ impl Marks {
         Some(Mark { worst, errors: of(Severity::Error), warnings: of(Severity::Warning), notes: of(Severity::Note) })
     }
 }
-
-/// What a row is, as its checks are looked for: the objects it stands for, or the PLC channel.
-pub type Row = Vec<Place>;
 
 /// The marks of the rows of one list.
 #[derive(Debug, Default)]

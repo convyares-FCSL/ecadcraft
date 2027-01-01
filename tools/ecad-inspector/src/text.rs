@@ -7,6 +7,7 @@ use ecad_file::pack;
 use ecad_file::schema::{AssetRow, BranchId, RowKind, key_seq};
 use ecad_file::steps::{BLOCK_RAW, BLOCK_ZSTD, Place, StepRow};
 use ecad_file::{Reader, Store, StoreError};
+use ecad_library::file::Shown;
 use serde_json::{Value, json};
 
 /// Lower-case hex of `b`.
@@ -31,8 +32,9 @@ pub fn flag_name(f: u8) -> &'static str {
 /// The file cannot be read.
 pub fn tables(store: &Store) -> Result<String, StoreError> {
     let r = store.reader()?;
+    let stats = Shown::of(&r).map_or_else(|| r.stats(), |l| l.stats())?;
     let mut s = format!("{:<13} {:>10} {:>14} {:>12} {:>12}\n", "table", "rows", "stored bytes", "metadata", "fragmented");
-    for t in r.stats()? {
+    for t in stats {
         s.push_str(&format!("{:<13} {:>10} {:>14} {:>12} {:>12}\n", t.name, t.rows, t.stored_bytes, t.metadata_bytes, t.fragmented_bytes));
     }
     s.push_str("\nmeta:\n");
@@ -242,6 +244,9 @@ pub fn decode_raw(table: &str, key: &[u8], value: &[u8], names: &Names) -> Resul
                 None => (Some(row.flag), json!({"media_type": media, "bytes": bytes.len()})),
             }
         }
-        other => return Err(format!("unknown table {other}")),
+        other => {
+            let read = Shown::readable(other, value).ok_or_else(|| format!("unknown table {other}"))?.map_err(|e| e.to_string())?;
+            (Shown::flag(other, value), read)
+        }
     })
 }

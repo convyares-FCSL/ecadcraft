@@ -1,0 +1,116 @@
+# Electronic circuit protector, 8 channels
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecp8"
+number = 0x117
+version = 1
+name = "Electronic circuit protector, 8 channels"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "device"
+needs_wire = ["L+"]
+part = "head"
+device = { protection = { electronic_protector = { channels = 8 } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [0, 15], polarity = "plus" },
+  { key = "M", at = [0, -15], polarity = "minus" },
+  { key = "1", at = [10, -15] },
+  { key = "2", at = [20, -15] },
+  { key = "3", at = [30, -15] },
+  { key = "4", at = [40, -15] },
+  { key = "5", at = [50, -15] },
+  { key = "6", at = [60, -15] },
+  { key = "7", at = [70, -15] },
+  { key = "8", at = [80, -15] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 15, 0, 8] },
+  { line = [0, -15, 0, -7] },
+  { line = [-1.5, -7, 1.5, -7] },
+  { shape = [[-5, -10], [87.5, -10], [87.5, 11], [-5, 11]] },
+  { line = [0, 8, 80, 8] },
+  { line = [10, 8, 10, 5] },
+  { line = [9.25, 4.25, 10.75, 5.75] },
+  { line = [9.25, 5.75, 10.75, 4.25] },
+  { line = [10, 0, 8, 4.5] },
+  { line = [10, 0, 10, -2] },
+  { shape = [[7.5, -6], [12.5, -6], [12.5, -2], [7.5, -2]] },
+  { text = "I>", at = [8.3, -4.9], height = 2 },
+  { line = [10, -6, 10, -15] },
+  { line = [20, 8, 20, 5] },
+  { line = [19.25, 4.25, 20.75, 5.75] },
+  { line = [19.25, 5.75, 20.75, 4.25] },
+  { line = [20, 0, 18, 4.5] },
+  { line = [20, 0, 20, -2] },
+  { shape = [[17.5, -6], [22.5, -6], [22.5, -2], [17.5, -2]] },
+  { text = "I>", at = [18.3, -4.9], height = 2 },
+  { line = [20, -6, 20, -15] },
+  { line = [30, 8, 30, 5] },
+  { line = [29.25, 4.25, 30.75, 5.75] },
+  { line = [29.25, 5.75, 30.75, 4.25] },
+  { line = [30, 0, 28, 4.5] },
+  { line = [30, 0, 30, -2] },
+  { shape = [[27.5, -6], [32.5, -6], [32.5, -2], [27.5, -2]] },
+  { text = "I>", at = [28.3, -4.9], height = 2 },
+  { line = [30, -6, 30, -15] },
+  { line = [40, 8, 40, 5] },
+  { line = [39.25, 4.25, 40.75, 5.75] },
+  { line = [39.25, 5.75, 40.75, 4.25] },
+  { line = [40, 0, 38, 4.5] },
+  { line = [40, 0, 40, -2] },
+  { shape = [[37.5, -6], [42.5, -6], [42.5, -2], [37.5, -2]] },
+  { text = "I>", at = [38.3, -4.9], height = 2 },
+  { line = [40, -6, 40, -15] },
+  { line = [50, 8, 50, 5] },
+  { line = [49.25, 4.25, 50.75, 5.75] },
+  { line = [49.25, 5.75, 50.75, 4.25] },
+  { line = [50, 0, 48, 4.5] },
+  { line = [50, 0, 50, -2] },
+  { shape = [[47.5, -6], [52.5, -6], [52.5, -2], [47.5, -2]] },
+  { text = "I>", at = [48.3, -4.9], height = 2 },
+  { line = [50, -6, 50, -15] },
+  { line = [60, 8, 60, 5] },
+  { line = [59.25, 4.25, 60.75, 5.75] },
+  { line = [59.25, 5.75, 60.75, 4.25] },
+  { line = [60, 0, 58, 4.5] },
+  { line = [60, 0, 60, -2] },
+  { shape = [[57.5, -6], [62.5, -6], [62.5, -2], [57.5, -2]] },
+  { text = "I>", at = [58.3, -4.9], height = 2 },
+  { line = [60, -6, 60, -15] },
+  { line = [70, 8, 70, 5] },
+  { line = [69.25, 4.25, 70.75, 5.75] },
+  { line = [69.25, 5.75, 70.75, 4.25] },
+  { line = [70, 0, 68, 4.5] },
+  { line = [70, 0, 70, -2] },
+  { shape = [[67.5, -6], [72.5, -6], [72.5, -2], [67.5, -2]] },
+  { text = "I>", at = [68.3, -4.9], height = 2 },
+  { line = [70, -6, 70, -15] },
+  { line = [80, 8, 80, 5] },
+  { line = [79.25, 4.25, 80.75, 5.75] },
+  { line = [79.25, 5.75, 80.75, 4.25] },
+  { line = [80, 0, 78, 4.5] },
+  { line = [80, 0, 80, -2] },
+  { shape = [[77.5, -6], [82.5, -6], [82.5, -2], [77.5, -2]] },
+  { text = "I>", at = [78.3, -4.9], height = 2 },
+  { line = [80, -6, 80, -15] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { text = "rating.1", at = [11.5, 2.5] },
+  { text = "rating.2", at = [21.5, 2.5] },
+  { text = "rating.3", at = [31.5, 2.5] },
+  { text = "rating.4", at = [41.5, 2.5] },
+  { text = "rating.5", at = [51.5, 2.5] },
+  { text = "rating.6", at = [61.5, 2.5] },
+  { text = "rating.7", at = [71.5, 2.5] },
+  { text = "rating.8", at = [81.5, 2.5] },
+]

@@ -33,6 +33,7 @@ pub mod cable;
 pub(crate) mod checks;
 pub mod commands;
 pub mod custom;
+pub(crate) mod custom_on;
 pub(crate) mod custom_word;
 pub mod figures;
 pub mod gland;
@@ -44,6 +45,9 @@ pub(crate) mod rating_fields;
 pub mod ratingtable;
 pub mod users;
 pub mod wire;
+
+/// Said when a style is given no name, or one it can't have.
+pub const STYLE_NEEDS_NAME: &str = "A style needs a name (1 to 64 characters, no control characters).";
 
 /// This crate's catalogues: one line each (a new catalogue adds a line).
 #[rustfmt::skip]

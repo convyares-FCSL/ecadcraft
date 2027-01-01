@@ -27,6 +27,7 @@ use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::symbols;
 use crate::symbols::graphics::POINT_GRID_MM;
+pub use crate::symbols::graphics::shifted;
 use crate::symbols::project::{PROJECT_SYMBOLS, Version};
 use ecad_model::Join;
 use ecad_model::objects::behaviour::{Behaviour, SymbolStates};
@@ -1248,21 +1249,6 @@ pub fn grid_origin(prims: &[Primitive]) -> Pt {
     }
     let snap = |x: f64| (x / POINT_GRID_MM).round() * POINT_GRID_MM;
     Pt::new(snap((lo.x + hi.x) / 2.0), snap((lo.y + hi.y) / 2.0))
-}
-
-/// `p` moved by `-o` (into the frame whose origin is `o`).
-pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
-    let m = |q: Pt| Pt::new(q.x - o.x, q.y - o.y);
-    match p.clone() {
-        Primitive::Line { a, b } => Primitive::Line { a: m(a), b: m(b) },
-        Primitive::Polyline { vertices, closed, bulges } => Primitive::Polyline { vertices: vertices.into_iter().map(m).collect(), closed, bulges },
-        Primitive::Arc { center, radius, start, end } => Primitive::Arc { center: m(center), radius, start, end },
-        Primitive::Circle { center, radius } => Primitive::Circle { center: m(center), radius },
-        Primitive::Text { at, height, rotation, value, halign, valign, width } => {
-            Primitive::Text { at: m(at), height, rotation, value, halign, valign, width }
-        }
-        Primitive::Point { at } => Primitive::Point { at: m(at) },
-    }
 }
 
 /// The refusal for item `i` of a selection that has a meaning, naming its

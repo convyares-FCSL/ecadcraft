@@ -1,7 +1,7 @@
 # The debugger and the inspector
 
 Two developer tools for seeing what a project holds: the **debugger**, inside the running app, and the
-**inspector**, which looks inside a saved `.ecadproj` file. Both only read. Neither is for end users.
+**inspector**, which looks inside a saved `.ecadproj` file, or a library's `.ecadlib`. Both only read. Neither is for end users.
 
 ## The debugger
 

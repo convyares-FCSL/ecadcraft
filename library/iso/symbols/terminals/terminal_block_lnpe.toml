@@ -1,0 +1,45 @@
+# L/N/PE terminal
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block_lnpe"
+number = 0x50e
+version = 1
+name = "L/N/PE terminal"
+search = ["installation terminal", "l/n/pe", "stacked", "terminal", "mains terminal", "live neutral earth"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+bridges = [[".1.1", ".1.2"], [".2.1", ".2.2"], [".3.1", ".3.2"]]
+
+# Where wires join
+terminals = [
+  { key = ".1.1", label = "", at = [-5, 0] },
+  { key = ".1.2", label = "", at = [5, 0] },
+  { key = ".2.1", label = "", at = [-5, -5] },
+  { key = ".2.2", label = "", at = [5, -5] },
+  { key = ".3.1", label = "", at = [-5, -10] },
+  { key = ".3.2", label = "", at = [5, -10] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, 2.5], [2.5, 2.5], [2.5, -12.5], [-2.5, -12.5]] },
+  { circle = [0, 0, 1] },
+  { line = [-5, 0, -2.5, 0] },
+  { line = [2.5, 0, 5, 0] },
+  { circle = [0, -5, 1] },
+  { line = [-5, -5, -2.5, -5] },
+  { line = [2.5, -5, 5, -5] },
+  { line = [-2.5, -2.5, 2.5, -2.5] },
+  { circle = [0, -10, 1] },
+  { line = [-5, -10, -2.5, -10] },
+  { line = [2.5, -10, 5, -10] },
+  { line = [-2.5, -7.5, 2.5, -7.5] },
+  { line = [2.5, -11.2, 2.5, -8.8] },
+  { line = [3.2, -10.8, 3.2, -9.2] },
+  { line = [3.9, -10.4, 3.9, -9.6] },
+]

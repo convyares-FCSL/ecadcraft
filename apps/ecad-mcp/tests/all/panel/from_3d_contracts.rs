@@ -67,7 +67,7 @@ fn an_agent_updates_a_panel_by_question_in_one_transaction_and_never_names_a_fil
     let path = dir.file("panel.ecadproj");
     let at = json!({"location": "+CP1"});
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         build(&mut c);
         let r = c.refused("execute", update(at.clone()));
         assert!(r.contains("A person sets it"), "{r}");
@@ -123,7 +123,7 @@ fn a_drawing_from_3d_outside_the_folders_of_an_agent_is_not_read() {
     use ecad_engine::cables::views::Settings;
     let (dir, elsewhere) = (TempDir::new("3d mine"), TempDir::new("3d elsewhere"));
     let settings = Settings::at(dir.path().join("settings"));
-    let mut c = Client::new(EcadMcp::create(&dir.file("panel.ecadproj"), Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&dir.file("panel.ecadproj"), Options { write: true, ..Options::default() }).unwrap());
     build(&mut c);
     let project = c.s.with_session(|s, p| p.read(s, |p, _| p.id).unwrap()).unwrap();
     let folder = elsewhere.path().join(subfolder_name(project, "panel"));

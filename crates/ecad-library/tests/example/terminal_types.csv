@@ -1,0 +1,4 @@
+key,name,name.german,symbol,levels,bridged,breaks
+double,Two-level terminal,Doppelstockklemme,standard:terminal_block2,"1,2",,no
+feed,Feed-through terminal,Durchgangsklemme,standard:terminal_block,1,,no
+joined,"Two-level terminal, bridged",,standard:terminal_block2_bridged,"1,2","1,2",no

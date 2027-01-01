@@ -70,7 +70,10 @@ pub(crate) const DELETE_ROW: Button = b("Delete", Icon::Delete, Some("action.del
 pub(crate) const SHOW: Group = g(
     "Show",
     3,
-    &[b("Group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)), b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns))],
+    &[
+        b("reports.panel.group", Icon::Number, None, Run::Shell(ShellRun::TableGroup)),
+        b("Columns", Icon::Table, None, Run::Shell(ShellRun::TableColumns)),
+    ],
     &[],
 );
 

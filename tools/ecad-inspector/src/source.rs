@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime};
 
 use ecad_file::verify::{VerifyReport, verify_chain, verify_stoppable};
 use ecad_file::{Project, Report, Store};
+use ecad_library::file::Shown;
 use ecad_model::Document;
 use serde_json::{Value, json};
 
@@ -179,10 +180,17 @@ fn classify_head(name: &str, size: u64, head: &[u8]) -> Option<Problem> {
     ))
 }
 
+/// The `what` of a library file: its tables are shown, and nothing that only a project has.
+pub const LIBRARY: &str = "library";
+
 /// What the meta rows say.
 fn classify_meta(store: &Store) -> Option<Problem> {
     let writer = meta(store, "writer").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "unknown".into());
     let format = meta(store, "format");
+    if store.reader().is_ok_and(|r| Shown::of(&r).is_some()) {
+        let name = meta(store, "header").and_then(|h| h.get("name")?.as_str().map(String::from)).unwrap_or_else(|| "without a name".into());
+        return Some(Problem::new(LIBRARY, format!("A library, not a project: {name}."), "The Tables tab shows its rows, raw and readable."));
+    }
     if format.as_ref().and_then(Value::as_str) != Some("ecad-project") {
         let f = format.as_ref().and_then(Value::as_str).unwrap_or("none");
         return Some(Problem::new("not-project", format!("An ECAD database, but its format is `{f}`."), "The inspector reads projects only."));

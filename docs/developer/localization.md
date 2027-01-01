@@ -161,7 +161,11 @@ less room, the Book's foot takes a second line when its buttons need one, and th
 wraps beside its key cap. A strip or rail label that still does not fit its button (a window too small for the
 wider bar) steps down a type size, and the strip leaves the flyout's corner mark room on both sides of a label. A
 form label made of one word wider than the label column steps down a type size so it is not broken inside the
-word, and a table column starts at least as wide as its heading. Don't shorten the English, and don't
+word, and a table column starts at least as wide as its heading, the last one with room for the Columns button.
+Where the columns run past the table, the headings end before that button; a column cut there shows as much of its heading as fits
+until the list is scrolled. In Settings the button that makes a new entry goes under the name box when it has no room beside it. A column whose
+cells show the app's own words says which (`Column::words`): it starts wider by as much as they are longer than in English. A section's
+heading comes before the summary beside it, which is cut first and read whole under the pointer. Don't shorten the English, and don't
 abbreviate a translation to fit. `settings::languages` checks it: the Layout tab's slot names fit their column, and the
 right-hand panel for a device of each tag prefix, in German and French, paints no word cut by its clip, past the panel's
 edge or over another word, beyond what the English panel does too (a project's own long text); the same for a cable's

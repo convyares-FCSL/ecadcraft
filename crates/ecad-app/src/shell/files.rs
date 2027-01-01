@@ -6,6 +6,7 @@ use crate::shell::app::*;
 use crate::shell::copies::Unread;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
+use ecad_engine::project::journal::NotGiven;
 use ecad_engine::project::save_as::{NEW_FILE, NewFile};
 use ecad_engine::{Persistence, Project, ProjectFileError, ProjectHandle, session_seed};
 use ecad_file::binding::ENDING;
@@ -28,23 +29,18 @@ pub enum OpenProjectError {
 }
 
 impl App {
-    /// Open again the work of a project that had no file yet, which a session left, and give it a file in the default
-    /// folder: the one whose journal is `journal`, else the newest. Returns whether there was one.
-    pub(crate) fn open_untitled(&mut self, journal: Option<&std::path::Path>) -> bool {
+    /// Open the work of a project that had no file yet, kept in `journal`, and give it a file in the default folder. When it
+    /// cannot be opened, Home says why.
+    pub(crate) fn open_untitled(&mut self, journal: &std::path::Path) {
         let settings = crate::shell::host::host().settings.clone();
-        let Some(dir) = settings.dir() else { return false };
-        let (mut found, said) = ecad_engine::project::journal::untitled_journals(dir);
-        for line in said {
-            self.cad.session.echo(line);
-        }
-        let Some(which) = found.iter().position(|u| journal.is_none_or(|j| u.path() == j)) else { return false };
+        let Some(found) = self.take_unfiled(journal) else {
+            self.shell.home.open = true;
+            return;
+        };
         let name = crate::text::label(PROJECT_NAME);
-        let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found.remove(which), session_seed(), settings) {
+        let (p, mut line) = match Project::open_untitled(&mut self.cad.session, name, found, session_seed(), settings) {
             Ok(v) => v,
-            Err(e) => {
-                self.show_error(e.to_string());
-                return false;
-            }
+            Err(e) => return self.show_error(e.to_string()),
         };
         self.attach(p);
         match self.make_file("", name) {
@@ -56,7 +52,19 @@ impl App {
         }
         self.cad.session.echo(line.clone());
         self.dialogs.notice = Some(line);
-        true
+    }
+
+    /// The work in `journal` for this session; when it is not to be had, that is said.
+    pub(crate) fn take_unfiled(&mut self, journal: &std::path::Path) -> Option<ecad_engine::project::journal::Untitled> {
+        match ecad_engine::project::journal::untitled_journal(journal) {
+            Ok(found) => return Some(found),
+            Err(NotGiven::InUse) => self.show_error(tr!("shell.home.unfiled_in_use").to_string()),
+            Err(NotGiven::NoWork(said)) => {
+                let none = tr!("shell.home.unfiled_no_work").to_string();
+                self.show_error(said.map_or(none.clone(), |s| format!("{none} {s}")));
+            }
+        }
+        None
     }
 
     /// Give the project a file named `name` in `folder` (the default folder when empty): `name 2`, `name 3` … when the
@@ -725,7 +733,7 @@ impl App {
                 }
             }
             AfterClose::Unfiled(journal) => {
-                self.open_untitled(Some(&journal));
+                self.open_untitled(&journal);
             }
             AfterClose::Rename { path, name } => self.rename_and_open(path, &name),
         }

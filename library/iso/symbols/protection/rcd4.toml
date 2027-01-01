@@ -1,0 +1,53 @@
+# RCD, 4-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rcd4"
+number = 0x106
+version = 1
+name = "RCD, 4-pole"
+search = ["rcd", "rccb", "residual current", "protection", "residual current device", "earth leakage", "gfci", "ground fault"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { protection = { rcd = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 10] },
+  { key = "2", at = [-5, -10] },
+  { key = "3", at = [0, 10] },
+  { key = "4", at = [0, -10] },
+  { key = "5", at = [5, 10] },
+  { key = "6", at = [5, -10] },
+  { key = "N1", at = [10, 10] },
+  { key = "N2", at = [10, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 10, -5, 4] },
+  { line = [-5, -10, -5, -4] },
+  { line = [-5, -4, -7, 5] },
+  { line = [0, 10, 0, 4] },
+  { line = [0, -10, 0, -4] },
+  { line = [0, -4, -2, 5] },
+  { line = [5, 10, 5, 4] },
+  { line = [5, -10, 5, -4] },
+  { line = [5, -4, 3, 5] },
+  { line = [10, 10, 10, 4] },
+  { line = [10, -10, 10, -4] },
+  { line = [10, -4, 8, 5] },
+  { dashed = [-6, 0.5, 8.5, 0.5] },
+  { shape = [[11.5, -7], [10.294228634059948, -6.25], [7.000000000000001, -5.700961894323342], [2.5000000000000004, -5.5], [-1.9999999999999982, -5.700961894323342], [-5.294228634059948, -6.25], [-6.5, -7], [-5.29422863405995, -7.75], [-2.0000000000000036, -8.299038105676658], [2.4999999999999982, -8.5], [7.000000000000001, -8.299038105676658], [10.294228634059944, -7.750000000000001]] },
+  { line = [11.5, -7, 13, -7] },
+  { shape = [[13, -8.5], [14.5, -8.5], [14.5, -5.5], [13, -5.5]] },
+  { dashed = [13.75, -5.5, 13.75, 0.5], dash = 1.5, gap = 1 },
+  { dashed = [9, 0.5, 13.5, 0.5] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["3", "4"], pole = "no", power = true }, { points = ["5", "6"], pole = "no", power = true }, { points = ["N1", "N2"], pole = "no", power = true }]

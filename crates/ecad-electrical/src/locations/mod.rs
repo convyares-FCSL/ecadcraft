@@ -30,6 +30,7 @@
 
 pub mod aspects;
 pub mod commands;
+pub(crate) mod described;
 pub mod designations;
 pub mod name_place;
 pub mod outlines;

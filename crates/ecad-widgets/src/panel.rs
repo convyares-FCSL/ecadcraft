@@ -39,9 +39,8 @@ pub fn section_header_with(ui: &mut Ui, open: bool, title: &str, summary: &str, 
     let icon = if open { Icon::ChevronDown } else { Icon::ChevronRight };
     crate::icons::paint(p, chevron, icon, color(if resp.hovered() { s.text } else { s.text_3 }));
     let title_x = chevron.right() + space::XS;
-    // A title too long for the row beside its summary is cut with an ellipsis.
-    let summary_w = p.layout_no_wrap(summary.to_string(), fonts::font(ui.ctx(), ui_type::SMALL), color(s.text_3)).size().x;
-    let title_room = (rect.right() - trailing - title_x - if summary.is_empty() { 0.0 } else { space::L + summary_w }).max(0.0);
+    // The title names what stands under it, so it has the row first and the summary what is left.
+    let title_room = (rect.right() - trailing - title_x).max(0.0);
     let title_g = crate::table::cells::fitted(ui, title, ui_type::BODY_EMPHASIS, color(s.text), title_room);
     let title_w = title_g.size().x;
     p.galley(pos2(title_x, rect.center().y - title_g.size().y / 2.0), title_g, color(s.text));
@@ -49,7 +48,11 @@ pub fn section_header_with(ui: &mut Ui, open: bool, title: &str, summary: &str, 
         let right = rect.right() - trailing;
         let room = (right - title_x - title_w - space::L).max(0.0);
         let g = crate::table::cells::fitted(ui, summary, ui_type::SMALL, color(s.text_3), room);
+        let cut = g.elided;
         ui.painter().galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g, color(s.text_3));
+        if cut {
+            return resp.on_hover_text(summary);
+        }
     }
     resp
 }

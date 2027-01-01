@@ -1,0 +1,32 @@
+# PE terminal
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block_pe"
+number = 0x15
+version = 1
+name = "PE terminal"
+search = ["pe terminal", "earth terminal", "ground terminal", "earth block", "green yellow terminal"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+bridges = [[".edge.n", ".edge.e", ".edge.s", ".edge.w"]]
+
+# Where wires join
+terminals = [
+  { key = ".edge.n", label = "1", at = [0, 1] },
+  { key = ".edge.e", label = "1", at = [1, 0] },
+  { key = ".edge.s", label = "1", at = [0, -1] },
+  { key = ".edge.w", label = "1", at = [-1, 0] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1] },
+  { line = [1.8, -0.9, 1.8, 0.9] },
+  { line = [2.4, -0.6, 2.4, 0.6] },
+  { line = [3, -0.3, 3, 0.3] },
+]

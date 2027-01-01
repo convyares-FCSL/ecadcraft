@@ -1,0 +1,37 @@
+# USB-B bulkhead
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "usbb"
+number = 0x31b
+version = 1
+name = "USB-B bulkhead"
+search = ["usb", "bulkhead", "connector", "usb port", "usb bulkhead", "panel usb"]
+group = "connectors"
+letter = "X"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+device = { connector = { family = "usbb" } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 0] },
+  { key = "2", at = [5, 0] },
+  { key = "3", at = [10, 0] },
+  { key = "4", at = [15, 0] },
+  { key = "SH", at = [20, 0] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1.5] },
+  { circle = [5, 0, 1.5] },
+  { circle = [10, 0, 1.5] },
+  { circle = [15, 0, 1.5] },
+  { circle = [20, 0, 1.5] },
+  { shape = [[-4, -4], [24, -4], [24, 4], [-4, 4]] },
+  { line = [-5, -5, -5, 5] },
+  { line = [25, -5, 25, 5] },
+]

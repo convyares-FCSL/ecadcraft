@@ -12,10 +12,9 @@
 //! - [`SlotKind::of_type`] reads the stored type; nothing is worked out from a symbol.
 
 use ecad_model::DeviceType;
-use ecad_model::objects::plc::{AnalogSignal, ChannelGroup, ChannelKind, CommRole, Cpu, Drive, DriveKind, PlcSlot, PlcType, Signal, SystemKind};
+use ecad_model::objects::plc::{ChannelGroup, ChannelKind, CommRole, Cpu, Drive, DriveKind, PlcSlot, PlcType, Signal, SystemKind};
 
 use crate::plc::slot_kind::SlotKind;
-use crate::symbols::StarterKey as K;
 use ecad_model::registry::Scope;
 
 pub use crate::plc::new_slot::{ChannelsSaid, NewSlot, shape_new_slot};
@@ -82,41 +81,6 @@ pub fn of_stated(plc_type: PlcType) -> DeviceType {
         _ => t.first_signal().map(group).into_iter().collect(),
     };
     DeviceType::PlcSlot(PlcSlot::new(plc_type, groups))
-}
-
-/// The slot type starter `key` draws as a body or a channel, if it is a PLC symbol.
-fn kind_of_starter(key: K) -> Option<SlotKind> {
-    Some(match key {
-        K::Plccpu => SlotKind::Cpu,
-        K::Plcim => SlotKind::Im,
-        K::Plcdi | K::Di | K::Chdi => SlotKind::Di,
-        K::Plcdq | K::Do | K::Chdq => SlotKind::Dq,
-        K::Plcai | K::Plcrtd | K::Chai | K::Chrtd | K::Chtc => SlotKind::Ai,
-        K::Plcao | K::Chao => SlotKind::Ao,
-        K::Plciol | K::Chiol => SlotKind::Iol,
-        K::Plcps => SlotKind::Ps,
-        K::Plcpm => SlotKind::Pm,
-        K::Plccm => SlotKind::Cm,
-        _ => return None,
-    })
-}
-
-/// What a device starter `key` begins is, with its data.
-pub(crate) fn starter_type(key: K) -> DeviceType {
-    let Some(t) = kind_of_starter(key) else { return DeviceType::of_group(key.device_group()) };
-    let mut d = of_slot(t);
-    // A temperature body or cell begins a slot whose channels carry that signal.
-    let temperature = match key {
-        K::Plcrtd | K::Chrtd => Some(AnalogSignal::Pt100),
-        K::Chtc => Some(AnalogSignal::ThermocoupleK),
-        _ => None,
-    };
-    if let (Some(s), DeviceType::PlcSlot(m)) = (temperature, &mut d) {
-        for g in &mut m.groups {
-            g.signal = Signal::AnalogIn(s.clone());
-        }
-    }
-    d
 }
 
 /// The type a new device declared `declared` is made with in `doc`: a slot's channel count is

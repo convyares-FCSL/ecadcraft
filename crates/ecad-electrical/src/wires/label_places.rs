@@ -14,15 +14,14 @@
 use std::collections::BTreeMap;
 
 use ecad_model::look::{Look, TextStyle};
-use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
+use ecad_model::{CableId, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
 
 use super::LABEL_CLEARANCE;
 use super::label_grid::{Bbox, Grid, grown, total};
 use super::labels::{Inline, LabelShape, reading_angle, text_box};
 use super::routes::LineWires;
 use crate::cables::layout::CableDrawing;
-use crate::devices::texts::PageText;
-use crate::pages::printed_texts::Of;
+use crate::devices::texts::{PageText, TextOf};
 use crate::references::devices::table::{self, Part};
 
 /// How far, in millimetres, a wire label keeps from another text of the page (a measured text box is a little narrower than its
@@ -664,3 +663,21 @@ impl Placed {
 /// What a place covers: of texts, mm²; whether it is on a cable slash; of symbols, mm²; whether it is on another wire; whether it
 /// is on a location box's outline.
 type Cover = (f64, bool, f64, bool, bool);
+
+/// What a printed text belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Of {
+    /// The label of a location box or of a device's outline.
+    BoxLabel(RepresentationId),
+    /// A line of a text a person drafted.
+    Drafted(ItemId, usize),
+    /// A symbol's tag, a point's label, an arrow's name.
+    Symbol(RepresentationId, TextOf),
+    /// Where a contact, a coil or an arrow goes on, a line of a contact table, a heading over points, a PLC slot's words: the
+    /// part's number among its symbol's.
+    Part(RepresentationId, u32),
+    /// A cable's tag, a core's label, a reference end: the part's number among the cable's.
+    Cable(CableId, usize),
+    /// A wire's label, on the line of this representation: its number among the line's.
+    Wire(RepresentationId, WireId, Option<usize>),
+}

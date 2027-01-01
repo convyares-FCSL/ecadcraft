@@ -28,29 +28,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteId, Subject, WireId};
 
-/// Most wires one cable may hold (input-derived sizes are capped, never trusted).
-pub const MAX_CABLE_MEMBERS: usize = 10_000;
-
-/// A line the slash takes: the wire it carries, or the line itself while it has no wire yet (a
-/// loose line).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Crossing {
-    /// The route crossed.
-    pub route: RouteId,
-    /// Where a core on it sits: the wire the route carries, else the route.
-    pub position: CorePosition,
-    /// Its first crossing point on the slash.
-    pub at: Pt,
-    /// The distance from the slash's first point to `at`.
-    pub along: f64,
-}
-
-impl Crossing {
-    /// The wire crossed, when the line carries one.
-    pub fn wire(&self) -> Option<WireId> {
-        self.position.wire()
-    }
-}
+pub(crate) use crate::cables::cable_name;
+pub use crate::cables::crossing::Crossing;
+pub use crate::cables::{MAX_CABLE_MEMBERS, position_name};
+pub use crate::phrases::{MAX_NAMES, name_list, wires};
+pub use crate::wires::words::{bare_wire_name, wire_name};
 
 /// What a slash crosses on one page.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -480,6 +462,20 @@ pub fn slashes(doc: &Document, k: CableId) -> Vec<SlashCores> {
     out
 }
 
+/// Where cable `k` is drawn, in book order: each slash with the cores it shows (`2/D1: 1, 2`), and each page it is on
+/// with none.
+pub fn drawn_at(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
+    let slashes = slashes(doc, k);
+    let mut out = Vec::new();
+    for (page, words) in crate::cables::drawn_pages(doc, k) {
+        let here = slashes.iter().filter(|s| s.page == page);
+        let shown: Vec<_> =
+            here.map(|s| (page, if s.cores.is_empty() { s.at.clone() } else { format!("{}: {}", s.at, s.cores.join(", ")) })).collect();
+        if shown.is_empty() { out.push((page, words)) } else { out.extend(shown) }
+    }
+    out
+}
+
 /// Where each slash of every cable on `page` meets the cores it shows ([`ShownSlash`]): one point per core and slash,
 /// from the current geometry. Only the slashes `shown` accepts (by slash item): a slash
 /// that is not drawn, because its cable is shown as a fan, has no dots.
@@ -529,53 +525,6 @@ fn distance_to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
 
 // ---------------------------------------------------------------- words
 
-/// A wire's name: its number, else where it runs (`wire -K1:A1 to -X1:3`); never its id.
-pub fn wire_name(doc: &Document, c: WireId) -> String {
-    match doc.wires().get(&c).and_then(|x| x.number_text()) {
-        Some(t) => t.to_string(),
-        None => format!("wire {}", crate::wires::words::wire_ends(doc, c)),
-    }
-}
-
-/// A core's place by name: its wire's name, else its line with no wire yet: `line from -K1:A1`, or the page it is on.
-pub fn position_name(doc: &Document, p: CorePosition) -> String {
-    match p {
-        CorePosition::Wire(w) => wire_name(doc, w),
-        CorePosition::Route { landed: Some(t), .. } => format!("line from {}", crate::wires::words::point_words(doc, t)),
-        CorePosition::Route { route, .. } => match doc.routes().get(&route) {
-            Some(r) => format!("line on {}", crate::references::cables::page_number_words(doc, r.page)),
-            None => "a line".into(),
-        },
-        CorePosition::Unplaced => "an unplaced core".into(),
-    }
-}
-
-/// A cable's name: its tag, else `cable (no tag)`.
-pub(crate) fn cable_name(doc: &Document, k: CableId) -> String {
-    match doc.cables().get(&k).and_then(|x| x.tag_shown()) {
-        Some(t) => t,
-        None => "cable (no tag)".into(),
-    }
-}
-
-/// Most names one message lists before `and N more`.
-pub const MAX_NAMES: usize = 5;
-
-/// `a, b, c` for at most [`MAX_NAMES`] names, then ` and N more`.
-pub fn name_list(names: &[String]) -> String {
-    let shown: Vec<&str> = names.iter().take(MAX_NAMES).map(String::as_str).collect();
-    let mut out = shown.join(", ");
-    if names.len() > MAX_NAMES {
-        out.push_str(&format!(" and {} more", names.len() - MAX_NAMES));
-    }
-    out
-}
-
-/// `1 wire` / `3 wires`.
-pub fn wires(n: usize) -> String {
-    if n == 1 { "1 wire".into() } else { format!("{n} wires") }
-}
-
 /// Refusal: the slash crosses no wires (with the count of other objects it crosses).
 pub(crate) fn no_wires(ignored: usize) -> String {
     let mut m = "The slash crosses no wires; nothing was created.".to_string();
@@ -590,14 +539,6 @@ pub(crate) fn no_wires(ignored: usize) -> String {
 /// Refusal: more wires than a cable may hold.
 pub fn too_many() -> String {
     format!("The slash crosses more than {MAX_CABLE_MEMBERS} wires; nothing was created.")
-}
-
-/// A wire after the word "Wire": its number, else where it runs (so it never reads "Wire wire …").
-pub fn bare_wire_name(doc: &Document, c: WireId) -> String {
-    match doc.wires().get(&c).and_then(|x| x.number_text()) {
-        Some(t) => t.to_string(),
-        None => crate::wires::words::wire_ends(doc, c),
-    }
 }
 
 /// A core's place after the word "Wire": as [`bare_wire_name`], or its line.

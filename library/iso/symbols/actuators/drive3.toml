@@ -1,0 +1,48 @@
+# Drive, 3-phase supply
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "drive3"
+number = 0x607
+version = 1
+name = "Drive, 3-phase supply"
+search = ["vfd", "vsd", "inverter", "frequency converter", "variable speed drive", "servo drive", "motor drive"]
+group = "actuators"
+letter = "T"
+joins = "device"
+needs_wire = ["L1", "L2", "L3", "PE", "U", "V", "W"]
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "L1", at = [-5, 15] },
+  { key = "L2", at = [0, 15] },
+  { key = "L3", at = [5, 15] },
+  { key = "PE", at = [10, 15] },
+  { key = "U", at = [-5, -15] },
+  { key = "V", at = [0, -15] },
+  { key = "W", at = [5, -15] },
+  { key = "PE2", at = [10, -15] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -10], [15, -10], [15, 10], [-10, 10]] },
+  { line = [-10, -10, 15, 10] },
+  { text = "3~", at = [-8.6, 3.6], height = 2.5 },
+  { text = "3~ f", at = [6.6, -6.6], height = 2.5 },
+  { line = [-5, 10, -5, 15] },
+  { line = [0, 10, 0, 15] },
+  { line = [5, 10, 5, 15] },
+  { line = [10, 10, 10, 15] },
+  { line = [-5, -10, -5, -15] },
+  { line = [0, -10, 0, -15] },
+  { line = [5, -10, 5, -15] },
+  { line = [10, -10, 10, -15] },
+]
+
+# How it works in the simulation
+[works]
+kind = "drive"
+points = { input = ["L1", "L2", "L3"], output = ["U", "V", "W"] }

@@ -49,7 +49,7 @@ fn panelexport_returns_the_exchange_as_data_with_writes_on_and_off_and_refuses_a
     let path = dir.file("panel.ecadproj");
     let out = dir.file("+CP1.panel.json");
     let (device, first) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let k = build(&mut c);
         let v = export_as_data(&mut c, &k);
         assert_eq!(export_as_data(&mut c, &k)["fingerprint"], v["fingerprint"], "unchanged: the same fingerprint");
@@ -93,7 +93,7 @@ fn the_underlay_commands_record_one_agent_transaction_each_and_are_refused_with_
     let path = dir.file("panel.ecadproj");
     let file = dir.file("room.dxf");
     let page = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         build(&mut c);
         // The panel's layout page and a page of the schematic: any page takes one.
         let pages: Vec<Value> = c.doc().page_order().iter().map(|p| serde_json::to_value(p).unwrap()).collect();

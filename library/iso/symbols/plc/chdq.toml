@@ -1,0 +1,27 @@
+# PLC digital output channel
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "chdq"
+number = 0x40d
+version = 1
+name = "PLC digital output channel"
+search = ["plc", "dq", "do", "output", "channel", "dq point", "io point"]
+group = "plc"
+letter = "A"
+joins = "channel dq"
+may_stay_unwired = true
+part = "channel"
+device = { plc_slot = { groups = [{ count = 16, signal = { digital_out = "dc24v" } }], plc_type = "digital_out" } }
+
+# Where wires join
+terminals = [
+  { key = ".out", label = "out", at = [0, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-10, 5, 10, 5] },
+  { path = [[-1.5, -14], [0, -11], [1.5, -14]] },
+]

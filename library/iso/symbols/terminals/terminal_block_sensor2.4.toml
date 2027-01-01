@@ -1,0 +1,27 @@
+# Sensor terminal, two decks, level 2S
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "terminal_block_sensor2.4"
+number = 0x518
+version = 1
+name = "Sensor terminal, two decks, level 2S"
+search = ["sensor terminal", "two-deck", "double-deck", "six-level", "stacked", "terminal"]
+group = "terminals"
+letter = "X"
+joins = "terminal"
+part = "terminal_block"
+device = { terminal_strip = {} }
+bridges = [[".1.1", ".1.2"], [".2.1", ".2.2"], [".3.1", ".3.2"], [".4.1", ".4.2"], [".5.1", ".5.2"], [".6.1", ".6.2"]]
+
+# Where wires join
+terminals = [
+  { key = ".4.1", label = "", at = [0, 1.5] },
+  { key = ".4.2", label = "", at = [0, -1.5] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1] },
+]

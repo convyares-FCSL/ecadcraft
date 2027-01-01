@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CmdError;
-use crate::cables::slash::Crossing;
+use crate::cables::crossing::Crossing;
 use ecad_model::connectivity::derive::{CableReference, cable_references, cable_references_of};
 use ecad_model::{
     CableId, ConnectionPointId, CorePosition, Document, End, ItemId, LengthUnit, Op, PageId, Pt, Representation, RepresentationId, RouteEnd, RouteId,
@@ -33,6 +33,10 @@ use ecad_model::connectivity::derive::MAX_REFERENCES_PER_CABLE;
 
 use ecad_model::look::Look;
 use ecad_model::objects::aid::ReferenceDirection;
+
+pub use crate::pages::numbers::{page_number, page_number_words, page_words};
+pub use crate::references::devices::classify::is_reference;
+pub use crate::wires::routes::route_pages;
 
 /// Most lines a hover description shows (the cable reference hover here and the engine's).
 pub const MAX_HOVER_LINES: usize = 12;
@@ -68,11 +72,6 @@ pub fn sizes(doc: &Document, look: &dyn Look) -> Sizes {
     };
     // Reference text is the `Reference` text style, already in drawing units.
     Sizes { text_height: look.text_style(doc, ecad_model::look::TextKind::Reference).height, spacing: STUB_SPACING_MM * k }
-}
-
-/// Whether `r` is a cable reference end.
-pub fn is_reference(r: &Representation) -> bool {
-    r.role == ecad_model::Role::Reference && matches!(r.subject, Subject::Cable(_))
 }
 
 /// The reference representations of `cable`, in ID order.
@@ -222,31 +221,6 @@ pub fn marks_on_page(doc: &Document, page: PageId, m: &dyn Look) -> Vec<(bool, P
     let cables: BTreeSet<CableId> = markers.iter().map(|x| x.cable).collect();
     let places = crate::cables::layout::flag_marks(doc, page, &cables, m);
     markers.iter().map(|x| (x.orphan, places.get(&x.reference).copied().unwrap_or(x.at))).collect()
-}
-
-/// The pages (in page order) where `conductor` has a route ([`crate::wires::routes::wire_pages`]).
-pub fn route_pages(doc: &Document, conductor: WireId) -> Vec<PageId> {
-    let on = crate::wires::routes::wire_pages(doc, conductor);
-    doc.page_order().iter().copied().filter(|p| on.contains(p)).collect()
-}
-
-/// The number a page is shown with: its `number` property, else its position in book
-/// order (`1` first), else `?`. Every place that shows a page's number (the Project panel, the
-/// page window's title, reference texts' words) asks here.
-pub fn page_number(doc: &Document, page: PageId) -> String {
-    ecad_model::document::book::page_number(doc, page)
-}
-
-/// `page 2 "Field"` (or `page ? "Field"` for a page in no order).
-pub fn page_words(doc: &Document, page: PageId) -> String {
-    let n = page_number(doc, page);
-    let title = doc.pages().get(&page).map(|p| p.title.as_str()).unwrap_or_default();
-    format!("page {n} \"{title}\"")
-}
-
-/// `page 2` (or `page ?`).
-pub fn page_number_words(doc: &Document, page: PageId) -> String {
-    format!("page {}", page_number(doc, page))
 }
 
 /// `Cable C1` in messages: its tag, else `Cable (no tag)`.
@@ -1166,10 +1140,10 @@ pub fn plan_slash_continue(doc: &Document, cable: CableId, crossed: &[Crossing])
     if !new.is_empty() || !unsaid.is_empty() {
         let placed = c.cores.iter().filter(|m| m.position != CorePosition::Unplaced).count();
         if placed + new.len() > crate::cables::slash::MAX_CABLE_MEMBERS {
-            return Err(crate::cables::commands::cables::too_many());
+            return Err(crate::cables::free_cores::too_many());
         }
         let labels = match crate::cables::cores::cable_cores(doc, cable).and_then(|n| n.offer) {
-            Some(_) => crate::cables::commands::cables::assign_cores(doc, cable, new.len())?,
+            Some(_) => crate::cables::free_cores::assign_cores(doc, cable, new.len())?,
             None => vec![None; new.len()],
         };
         let mut after = c.clone();

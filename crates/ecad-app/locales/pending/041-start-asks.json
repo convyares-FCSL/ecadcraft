@@ -1,0 +1,62 @@
+{
+  "en": {
+    "shell.home.n_to_recover": {
+      "one": "There is work to recover from {n} project",
+      "other": "There is work to recover from {n} projects"
+    },
+    "shell.home.recover_why": "ECAD stopped before it was all in a file.",
+    "shell.home.go_to_recover": "Go to Recover",
+    "shell.home.work_to_recover": "Work to recover",
+    "shell.home.last_changed": "Last changed",
+    "shell.home.never_saved": "Never saved to a file",
+    "shell.home.not_all_in_file": "Not all in its file",
+    "shell.home.open_elsewhere": "Open elsewhere",
+    "shell.home.nothing_to_recover": "There is nothing to recover.",
+    "shell.home.recover": "Recover",
+    "shell.home.recover_in_file": "Opens the project and puts back what was not in its file.",
+    "shell.home.recover_gets_file": "Opens it and gives it a file in the folder for new projects.",
+    "shell.home.discard": "Discard…",
+    "shell.home.unfiled_in_use": "This project is open in another ECADCraft window or program. Close it there, then press Recover again.",
+    "shell.home.unfiled_no_work": "There is no work here that can be recovered."
+  },
+  "fr": {
+    "shell.home.n_to_recover": {
+      "one": "Il y a du travail à récupérer de {n} projet",
+      "other": "Il y a du travail à récupérer de {n} projets"
+    },
+    "shell.home.recover_why": "ECAD s'est arrêté avant que tout soit dans un fichier.",
+    "shell.home.go_to_recover": "Aller à Récupérer",
+    "shell.home.work_to_recover": "Travail à récupérer",
+    "shell.home.last_changed": "Dernière modification",
+    "shell.home.never_saved": "Jamais enregistré dans un fichier",
+    "shell.home.not_all_in_file": "Pas tout dans son fichier",
+    "shell.home.open_elsewhere": "Ouvert ailleurs",
+    "shell.home.nothing_to_recover": "Il n'y a rien à récupérer.",
+    "shell.home.recover": "Récupérer",
+    "shell.home.recover_in_file": "Ouvre le projet et y remet ce qui n'était pas dans son fichier.",
+    "shell.home.recover_gets_file": "L'ouvre et lui donne un fichier dans le dossier des nouveaux projets.",
+    "shell.home.discard": "Abandonner…",
+    "shell.home.unfiled_in_use": "Ce projet est ouvert dans une autre fenêtre d'ECADCraft ou un autre programme. Fermez-le là-bas, puis appuyez de nouveau sur Récupérer.",
+    "shell.home.unfiled_no_work": "Il n'y a ici aucun travail à récupérer."
+  },
+  "de": {
+    "shell.home.n_to_recover": {
+      "one": "Arbeit aus {n} Projekt kann wiederhergestellt werden",
+      "other": "Arbeit aus {n} Projekten kann wiederhergestellt werden"
+    },
+    "shell.home.recover_why": "ECAD wurde beendet, bevor alles in einer Datei war.",
+    "shell.home.go_to_recover": "Zu Wiederherstellen",
+    "shell.home.work_to_recover": "Wiederherstellbare Arbeit",
+    "shell.home.last_changed": "Zuletzt geändert",
+    "shell.home.never_saved": "Nie in einer Datei gespeichert",
+    "shell.home.not_all_in_file": "Nicht alles in der Datei",
+    "shell.home.open_elsewhere": "Woanders geöffnet",
+    "shell.home.nothing_to_recover": "Es gibt nichts wiederherzustellen.",
+    "shell.home.recover": "Wiederherstellen",
+    "shell.home.recover_in_file": "Öffnet das Projekt und setzt ein, was nicht in der Datei war.",
+    "shell.home.recover_gets_file": "Öffnet es und gibt ihm eine Datei im Ordner für neue Projekte.",
+    "shell.home.discard": "Verwerfen…",
+    "shell.home.unfiled_in_use": "Dieses Projekt ist in einem anderen ECADCraft-Fenster oder Programm geöffnet. Schließen Sie es dort und drücken Sie dann erneut Wiederherstellen.",
+    "shell.home.unfiled_no_work": "Hier gibt es keine Arbeit, die wiederhergestellt werden kann."
+  }
+}

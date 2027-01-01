@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::connectivity::derive::connection_point_positions;
-use ecad_model::{ConnectionPoint, ConnectionPointId, Document, Form, Op, PageId, Pt, RepresentationId, Subject};
+use ecad_model::{ConnectionPoint, Document, Form, Op, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ use super::point_wires::points_named;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::references::devices::table::{Part, Shape};
+
+pub use crate::devices::points::{stands_open, wired};
 
 /// Marks a connection point nothing will be wired to: Checks no longer lists it as not connected, and the page shows a
 /// small cross on it.
@@ -75,25 +77,6 @@ impl Generic for Pointnotused {
         let reply = PointnotusedReply { changed: !ops.is_empty(), point: shown, not_used: p.not_used };
         Ok(Outcome::edit_if_any(label, ops, reply))
     }
-}
-
-/// Whether a line ends on point `t` itself.
-pub fn wired(doc: &Document, t: ConnectionPointId) -> bool {
-    doc.has_ends(t) || doc.routes_at(t).next().is_some()
-}
-
-/// Whether nothing is on point `t`, and it is the one side that speaks for the point: a terminal shows one point on
-/// several sides, which is wired when any side has a line, and whose first side (N, E, S, W) stands for it.
-pub fn stands_open(doc: &Document, t: ConnectionPointId) -> bool {
-    let Some(x) = doc.connection_points().get(&t) else { return false };
-    if wired(doc, t) {
-        return false;
-    }
-    let Some(side) = x.key.as_ref().and_then(|k| k.edge()) else { return true };
-    !doc.connection_points_of(x.owner)
-        .filter(|(id, o)| *id != t && o.label == x.label)
-        .filter_map(|(id, o)| o.key.as_ref().and_then(|k| k.edge()).map(|c| (id, c)))
-        .any(|(id, c)| c < side || wired(doc, id))
 }
 
 /// The first index of a cross's lines among its symbol's derived parts (clear of its reference parts and level marks).

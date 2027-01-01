@@ -2,6 +2,9 @@
 
 use super::*;
 
+pub(crate) use crate::symbols::graphics::drawn_lines;
+pub use crate::symbols::graphics::placed_box;
+
 /// What a derived text belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TextOf {
@@ -61,19 +64,6 @@ pub struct DerivedText {
     pub kind: ecad_model::look::TextKind,
     /// How it is turned on the page: upright, or reading upwards.
     pub rotation: ecad_model::TextTurn,
-}
-
-/// The box on the page of definition `def` placed as `pl`: its lower left and its upper right corner. `None` when it has no
-/// finite size.
-pub fn placed_box(def: &Definition, pl: &Placement) -> Option<(Pt, Pt)> {
-    let (lo, hi) = symbols::graphics::bounds(def);
-    let corners = [lo, Pt::new(hi.x, lo.y), hi, Pt::new(lo.x, hi.y)].map(|q| pl.apply(q));
-    let (mut a, mut b) = (corners[0], corners[0]);
-    for q in corners {
-        a = Pt::new(a.x.min(q.x), a.y.min(q.y));
-        b = Pt::new(b.x.max(q.x), b.y.max(q.y));
-    }
-    (a.is_finite() && b.is_finite()).then_some((a, b))
 }
 
 /// Whether a placement's terminal axis is vertical (rotation near 0° or 180°).
@@ -240,32 +230,6 @@ pub fn texts_for(
             spots.into_iter().find(|s| !inside_body(def, pl, s.0) && clear(*s)).unwrap_or(first)
         };
         out.push((*of, label.clone(), p, sizes.label, h, v));
-    }
-    out
-}
-
-/// The lines `graphics` draw, each point taken `to` its place, a circle or an arc as short ones; texts and points left out.
-pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model::Primitive>, to: impl Fn(Pt) -> Pt) -> Vec<(Pt, Pt)> {
-    use ecad_model::Primitive as P;
-    const CHORDS: u8 = 32;
-    let round = |c: Pt, r: f64, from: f64, sweep: f64| -> Vec<Pt> {
-        (0..=CHORDS)
-            .map(|k| {
-                let (s, co) = (from + sweep * f64::from(k) / f64::from(CHORDS)).sin_cos();
-                Pt::new(c.x + r * co, c.y + r * s)
-            })
-            .collect()
-    };
-    let mut out = Vec::new();
-    for g in graphics {
-        let v = match g {
-            P::Line { a, b } => vec![*a, *b],
-            P::Polyline { vertices, closed, .. } => vertices.iter().chain(vertices.first().filter(|_| *closed)).copied().collect(),
-            P::Circle { center, radius } => round(*center, *radius, 0.0, std::f64::consts::TAU),
-            P::Arc { center, radius, start, end } => round(*center, *radius, *start, (end - start).rem_euclid(std::f64::consts::TAU)),
-            P::Text { .. } | P::Point { .. } => continue,
-        };
-        out.extend(v.iter().zip(v.iter().skip(1)).map(|(a, b)| (to(*a), to(*b))));
     }
     out
 }
@@ -580,13 +544,13 @@ pub fn texts_beside(
         // frame's name block, not beside it.
         let framed = crate::plc::draw::framed(doc, c, rid, r);
         // A slot body's caption at its anchor, under the body.
-        if !framed && let Some(text) = crate::plc::caption_text(doc, c, rid, r, &pl, m) {
+        if !framed && let Some(text) = crate::plc::texts::caption_text(doc, c, rid, r, &pl, m) {
             out.push(text);
         }
         // A channel cell's number (shown as its own kind, at this symbol), address and description.
         let number = shown(TextKind::ChannelNumber);
         let shift = plc_shifts.get(&rid).copied().unwrap_or_default();
-        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
+        out.extend(crate::plc::texts::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
             if t.text.of == TextOf::ChannelNo {
                 t.shown = number;
             }

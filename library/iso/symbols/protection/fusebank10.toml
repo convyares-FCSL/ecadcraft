@@ -1,0 +1,62 @@
+# Fuse bank, 10-way
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "fusebank10"
+number = 0x10d
+version = 1
+name = "Fuse bank, 10-way"
+search = ["fuse bank", "fuse block", "distribution", "protection", "fuse distribution", "24 V distribution", "fuse board"]
+group = "protection"
+letter = "F"
+joins = "device"
+needs_wire = ["L+"]
+part = "head"
+device = { protection = { fuse_bank = { ways = 10 } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [-5, 20], polarity = "plus" },
+  { key = "M", at = [-5, -15], polarity = "minus" },
+  { key = "1", at = [0, -15] },
+  { key = "2", at = [5, -15] },
+  { key = "3", at = [10, -15] },
+  { key = "4", at = [15, -15] },
+  { key = "5", at = [20, -15] },
+  { key = "6", at = [25, -15] },
+  { key = "7", at = [30, -15] },
+  { key = "8", at = [35, -15] },
+  { key = "9", at = [40, -15] },
+  { key = "10", at = [45, -15] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -10], [47.5, -10], [47.5, 15], [-7.5, 15]] },
+  { line = [-5, 20, -5, 10] },
+  { line = [-5, 10, 45, 10] },
+  { line = [-5, -15, -5, -5] },
+  { line = [-6, -5, -4, -5] },
+  { line = [0, 10, 0, -15] },
+  { shape = [[-1, -3], [1, -3], [1, 7], [-1, 7]] },
+  { line = [5, 10, 5, -15] },
+  { shape = [[4, -3], [6, -3], [6, 7], [4, 7]] },
+  { line = [10, 10, 10, -15] },
+  { shape = [[9, -3], [11, -3], [11, 7], [9, 7]] },
+  { line = [15, 10, 15, -15] },
+  { shape = [[14, -3], [16, -3], [16, 7], [14, 7]] },
+  { line = [20, 10, 20, -15] },
+  { shape = [[19, -3], [21, -3], [21, 7], [19, 7]] },
+  { line = [25, 10, 25, -15] },
+  { shape = [[24, -3], [26, -3], [26, 7], [24, 7]] },
+  { line = [30, 10, 30, -15] },
+  { shape = [[29, -3], [31, -3], [31, 7], [29, 7]] },
+  { line = [35, 10, 35, -15] },
+  { shape = [[34, -3], [36, -3], [36, 7], [34, 7]] },
+  { line = [40, 10, 40, -15] },
+  { shape = [[39, -3], [41, -3], [41, 7], [39, 7]] },
+  { line = [45, 10, 45, -15] },
+  { shape = [[44, -3], [46, -3], [46, 7], [44, 7]] },
+]

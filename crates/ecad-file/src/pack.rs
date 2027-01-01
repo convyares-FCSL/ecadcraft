@@ -116,6 +116,24 @@ fn decode(body: &[u8], most: usize) -> Result<Vec<u8>, FileError> {
     }
 }
 
+/// `bytes` as a whole row: the flag, and the body it is of.
+pub fn row(bytes: &[u8]) -> Vec<u8> {
+    let (flag, body) = pack(bytes);
+    let mut row = Vec::with_capacity(1 + body.len());
+    row.push(flag);
+    row.extend_from_slice(&body);
+    row
+}
+
+/// The uncompressed bytes of a [`row`].
+///
+/// # Errors
+/// It is empty, or as [`unpack`].
+pub fn unpack_row(row: &[u8]) -> Result<Vec<u8>, FileError> {
+    let (flag, body) = row.split_first().ok_or(FileError::EmptyRow)?;
+    unpack(*flag, body)
+}
+
 /// The uncompressed bytes of a stored body.
 ///
 /// # Errors

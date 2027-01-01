@@ -45,14 +45,15 @@ record that does not fit, and those steps are put on the project again.
 - `compact`: the compact form, the bytes of every step and snapshot chunk: names and ID sessions are written once, and it reads back as JSON without the types that wrote it.
 - `canonical`, `chain`, `crc`: the canonical JSON form behind a definition's content hash, the history chain that detects damage and reordering, and CRC-32C.
 - `schema`, `store`, `steps`, `batch`, `pack`, `chunks`, `project`, `verify`, `disk`: the container: tables, the database behind the append-only API, steps packed in blocks, what one save writes, compression, snapshots, opening, saving, branches, Verify, and files on disk with the writer lock (Save, Save As). The format version is the number in the file.
+- `container`: what a project shares with a library file: `meta`, `assets`, which of the two a file is, and the versions of its form.
 - `history`: the version and branch graph the History tab shows.
 - `binding`: a project bound to its file, and the checks on a path typed for one.
 - `journal`: the recovery journal beside a project file, holding the transactions the file does not have yet, as the records it will hold; its reader checks them against the file (sizes, CRC, hash chain) and keeps the valid prefix.
 
 ## Must not depend on
 Core rules: no canvas, no UI. It uses only `ecad-model` and `ecad-store`, the Core crates
-before it. It has no OS access except through `ecad-store`. Left out for now: library files
-and checkpoints. The format is described in [`docs/reference/file-format.md`](../../docs/reference/file-format.md).
+before it. It has no OS access except through `ecad-store`. Left out: what a library
+holds (`ecad-library`), and checkpoints for now. The format is described in [`docs/reference/file-format.md`](../../docs/reference/file-format.md).
 
 ## Key types
 `Project`, `Store`, `disk::DiskProject`, `binding::Binding`, `ReadOnly`,

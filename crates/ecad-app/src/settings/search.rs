@@ -123,7 +123,7 @@ fn of_line(line: &'static Line) -> (Found, String) {
         Some(Own::Catalogue(word)) => Some(word),
         _ => None,
     };
-    let default = key.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).map_or("", |e| crate::text::label(e.label));
+    let default = key.and_then(|k| ecad_drawing_style::REGISTRY.find(k)).map_or_else(String::new, standards_list::name_of);
     let words = format!("{} {} {default} {}", line.name(), line.what(), key.unwrap_or_default());
     (Found { line: Some(line), key, table, ..Found::on(line.section, line.name()) }, words)
 }
@@ -143,8 +143,8 @@ pub fn find(query: &str) -> Vec<Found> {
     // A default beside others in its line, or that no page sets, by its own name.
     let defaults = standards_list::entries().filter_map(|e| {
         let line = lines::place(e.key);
-        let label = crate::text::label(e.label);
-        let f = Found { line, key: Some(e.key), ..Found::on(line.map_or(Section::Standard, |l| l.section), label) };
+        let label = standards_list::name_of(e);
+        let f = Found { line, key: Some(e.key), ..Found::on(line.map_or(Section::Standard, |l| l.section), &label) };
         line.and_then(only_default).is_none().then(|| (f, format!("{label} {}", e.key)))
     });
     // Wire types are found too, and open in their own tab.

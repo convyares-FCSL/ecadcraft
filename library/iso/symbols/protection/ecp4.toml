@@ -1,0 +1,76 @@
+# Electronic circuit protector, 4 channels
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecp4"
+number = 0x116
+version = 1
+name = "Electronic circuit protector, 4 channels"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "device"
+needs_wire = ["L+"]
+part = "head"
+device = { protection = { electronic_protector = { channels = 4 } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [0, 15], polarity = "plus" },
+  { key = "M", at = [0, -15], polarity = "minus" },
+  { key = "1", at = [10, -15] },
+  { key = "2", at = [20, -15] },
+  { key = "3", at = [30, -15] },
+  { key = "4", at = [40, -15] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 15, 0, 8] },
+  { line = [0, -15, 0, -7] },
+  { line = [-1.5, -7, 1.5, -7] },
+  { shape = [[-5, -10], [47.5, -10], [47.5, 11], [-5, 11]] },
+  { line = [0, 8, 40, 8] },
+  { line = [10, 8, 10, 5] },
+  { line = [9.25, 4.25, 10.75, 5.75] },
+  { line = [9.25, 5.75, 10.75, 4.25] },
+  { line = [10, 0, 8, 4.5] },
+  { line = [10, 0, 10, -2] },
+  { shape = [[7.5, -6], [12.5, -6], [12.5, -2], [7.5, -2]] },
+  { text = "I>", at = [8.3, -4.9], height = 2 },
+  { line = [10, -6, 10, -15] },
+  { line = [20, 8, 20, 5] },
+  { line = [19.25, 4.25, 20.75, 5.75] },
+  { line = [19.25, 5.75, 20.75, 4.25] },
+  { line = [20, 0, 18, 4.5] },
+  { line = [20, 0, 20, -2] },
+  { shape = [[17.5, -6], [22.5, -6], [22.5, -2], [17.5, -2]] },
+  { text = "I>", at = [18.3, -4.9], height = 2 },
+  { line = [20, -6, 20, -15] },
+  { line = [30, 8, 30, 5] },
+  { line = [29.25, 4.25, 30.75, 5.75] },
+  { line = [29.25, 5.75, 30.75, 4.25] },
+  { line = [30, 0, 28, 4.5] },
+  { line = [30, 0, 30, -2] },
+  { shape = [[27.5, -6], [32.5, -6], [32.5, -2], [27.5, -2]] },
+  { text = "I>", at = [28.3, -4.9], height = 2 },
+  { line = [30, -6, 30, -15] },
+  { line = [40, 8, 40, 5] },
+  { line = [39.25, 4.25, 40.75, 5.75] },
+  { line = [39.25, 5.75, 40.75, 4.25] },
+  { line = [40, 0, 38, 4.5] },
+  { line = [40, 0, 40, -2] },
+  { shape = [[37.5, -6], [42.5, -6], [42.5, -2], [37.5, -2]] },
+  { text = "I>", at = [38.3, -4.9], height = 2 },
+  { line = [40, -6, 40, -15] },
+]
+
+# Where the texts of its device stand
+texts = [
+  { text = "rating.1", at = [11.5, 2.5] },
+  { text = "rating.2", at = [21.5, 2.5] },
+  { text = "rating.3", at = [31.5, 2.5] },
+  { text = "rating.4", at = [41.5, 2.5] },
+]

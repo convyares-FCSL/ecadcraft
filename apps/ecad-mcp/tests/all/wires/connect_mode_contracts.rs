@@ -35,7 +35,7 @@ fn connect_server(port: u16, write: bool) -> EcadMcp {
         panic!("{args:?} parses")
     };
     assert!(project.is_none() && !create && !launch);
-    let opener = ecad_mcp::opener(project, create, options.write);
+    let opener = ecad_mcp::opener(project, create, options.write, options.settings.clone());
     EcadMcp::connect(port, launch, opener, options).unwrap()
 }
 

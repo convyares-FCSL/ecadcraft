@@ -5,6 +5,10 @@ use ecad_model::naming::id::PotentialId;
 use super::*;
 use super::{grid::*, joined::*, places::*};
 
+pub(crate) use crate::devices::points::one_point;
+pub(crate) use crate::wires::routes::feeds;
+pub(crate) use crate::wires::words::potentials_fill;
+
 /// The net checks of net `id`, and the other nets read to tell.
 pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
     let mut out = Vec::new();
@@ -201,13 +205,6 @@ pub(super) fn names_in_order(doc: &Document, potentials: &BTreeSet<PotentialId>)
     names
 }
 
-/// Potential `names` as one value: the potentials of the table by id, any other name as it is written.
-pub(crate) fn potentials_fill(doc: &Document, names: &[String]) -> Fill {
-    let ids: Vec<_> = names.iter().filter_map(|n| doc.settings().wiring.potential(n)).map(|p| About::Potential(p.id)).collect();
-    let text = names.join(", ");
-    if ids.len() == names.len() { Fill::names(ids, text) } else { Fill::Text(text) }
-}
-
 /// Whether `potentials` have one that feeds and a return or an earth.
 fn shorts(doc: &Document, potentials: &BTreeSet<PotentialId>) -> bool {
     use ecad_model::connectivity::wiring::PotentialKind as P;
@@ -248,12 +245,6 @@ fn neutral_on_earth(doc: &Document, net: &NetData, potentials: &BTreeSet<Potenti
 // Looks connected: free route ends that meet are joined (`joinwires`): merged, or landed on the route (a T).
 pub(super) fn looks_connected_fix(at: Pt) -> Fix {
     Fix::Join(at)
-}
-
-/// Whether a wire on connection point `t` carries a potential: a line that runs on from there with a free end is a
-/// supply's feed, not an open end.
-pub(crate) fn feeds(doc: &Document, t: ConnectionPointId) -> bool {
-    doc.ends_at(t).iter().any(|(w, _)| doc.wires().get(w).is_some_and(|x| x.potential.is_some()))
 }
 
 /// Which end of a line a row is about.
@@ -507,19 +498,4 @@ fn outline_checks(doc: &Document, a: ecad_model::AidId, o: &ecad_model::objects:
     }
     let (page, at) = doc.representations_of(Subject::Aid(a)).next().map_or((None, None), |(_, r)| (Some(r.page), crate::locations::anchor(doc, r)));
     vec![Check { kind: Kind::OutlineAlone, page, at, object: Object::Aid(a), said: Sentence::none(), fix: None }]
-}
-
-/// Connection point `t` and, for a terminal's side, its other sides: one point electrically.
-pub(crate) fn one_point(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    let Some(term) = doc.connection_points().get(&t) else { return vec![t] };
-    if !term.key.as_ref().is_some_and(|k| k.edge().is_some()) {
-        return vec![t];
-    }
-    let mut out = vec![t];
-    out.extend(
-        doc.connection_points_of(term.owner)
-            .filter(|(id, x)| *id != t && x.label == term.label && x.key.as_ref().is_some_and(|k| k.edge().is_some()))
-            .map(|(id, _)| id),
-    );
-    out
 }

@@ -234,7 +234,7 @@ pub fn reach(doc: &Document, page: PageId, moving: &BTreeSet<RepresentationId>, 
     let Some((_, first)) = reps.first() else { return Err(CmdError::NotFound(ecad_model::Noun::Symbol)) };
     let locked: BTreeSet<RepresentationId> = reps.iter().filter(|(_, r)| r.locked).map(|(id, _)| *id).collect();
     if !locked.is_empty() {
-        return Err(CmdError::refused(crate::symbols::lock::stayed(doc, &locked, true)));
+        return Err(CmdError::refused(crate::symbols::locked::stayed(doc, &locked, true)));
     }
     let who = if reps.len() == 1 { name(doc, first) } else { "What is selected".to_string() };
     let mut paths = BTreeMap::new();
@@ -367,7 +367,7 @@ pub fn ops(doc: &Document, page: PageId, moving: &BTreeSet<RepresentationId>, by
         let Some(r) = doc.representations().get(id) else { continue };
         for (i, item) in r.items.iter().filter_map(|i| Some((*i, doc.items().get(i)?))) {
             let kind = match &item.kind {
-                ItemKind::Primitive(p) => ItemKind::Primitive(crate::symbols::commands::shifted(p, Pt::new(-by.x, -by.y))),
+                ItemKind::Primitive(p) => ItemKind::Primitive(crate::symbols::graphics::shifted(p, Pt::new(-by.x, -by.y))),
                 ItemKind::Symbol(s) => {
                     let o = s.placement.origin;
                     let placement = Placement { origin: Pt::new(o.x + by.x, o.y + by.y), ..s.placement };

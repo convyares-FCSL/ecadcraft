@@ -290,12 +290,13 @@ async function loadSummary(reply) {
   $("reload").hidden = src.kind !== "file";
   pills();
   const caps = new Set(info.capabilities || []);
+  if (caps.has("store")) caps.add("tables");
   const tabs = [["project", "Project", "model"], ["devices", "Devices", "model"], ["wiring", "Wires and nets", "model"],
-    ["history", "History", "store"], ["tables", "Tables", "store"], ["checks", "Checks", null]];
+    ["history", "History", "store"], ["tables", "Tables", "tables"], ["checks", "Checks", null]];
   $("tabs").hidden = false;
   $("tabs").innerHTML = tabs.filter(([, , need]) => !need || caps.has(need))
     .map(([id, label]) => `<button type="button" data-tab="${id}" class="${id === tab ? "on" : ""}">${esc(label)}</button>`).join("");
-  if (!tabs.some(([id, , need]) => id === tab && (!need || caps.has(need)))) tab = caps.has("model") ? "project" : caps.has("store") ? "tables" : "checks";
+  if (!tabs.some(([id, , need]) => id === tab && (!need || caps.has(need)))) tab = caps.has("model") ? "project" : caps.has("tables") ? "tables" : "checks";
   if (info.verify && info.verify.state === "running") pollVerify();
   show();
 }
@@ -475,7 +476,7 @@ const views = {
   async tables() {
     const t = await call("tables");
     if (t.error) return msg(t.error, "bad");
-    const which = (lists.rows && lists.rows.table) || "transactions";
+    const which = (lists.rows && lists.rows.table) || (t.ok.tables.some((r) => r.name === "transactions") ? "transactions" : "list");
     let h = `<h2>What the file is made of</h2><div id="sizes"></div><h2>Tables</h2>` + table(["Table", "Rows", "Stored bytes", "Metadata", "Fragmented"], t.ok.tables.map((r) =>
       `<tr><td><button type="button" data-table="${esc(r.name)}" aria-pressed="${r.name === which}">${esc(r.name)}</button></td><td>${esc(r.rows)}</td><td>${esc(r.stored)}</td><td>${esc(r.metadata)}</td><td>${esc(r.fragmented)}</td></tr>`).concat(journalRow(t.ok.journal, which)));
     h += `<h2>meta</h2>` + table(["Name", "Value"], Object.entries(t.ok.meta).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(JSON.stringify(v))}</td></tr>`));

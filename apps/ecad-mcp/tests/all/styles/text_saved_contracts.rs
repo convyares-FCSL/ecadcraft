@@ -41,7 +41,7 @@ fn text_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t031 Schaltpl\u{e4}ne mit Leerzeichen");
     let path = dir.file("Texte -K01 (A).ecadproj");
     let (page, k1, rep, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let coil = c.exec("place", json!({"symbol": "coil", "at": [100, 200]}));
         let k1 = hex(&coil, "device");
         let rep = rep_of(&mut c, &coil);

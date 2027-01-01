@@ -1,5 +1,7 @@
 //! The name a field is shown by.
 
+use std::collections::BTreeMap;
+
 use ecad_model::Document;
 use ecad_model::objects::fields::{self, FieldId, FieldRules, RuleSource};
 
@@ -38,5 +40,24 @@ pub fn name_of(doc: &Document, field: FieldId) -> Option<String> {
     match shown(doc, field).0 {
         Shown::Named(n) => Some(n),
         Shown::Own(_) => None,
+    }
+}
+
+/// Every field a level renamed, with the name it is shown by.
+pub fn renamed(doc: &Document) -> BTreeMap<FieldId, String> {
+    FieldId::ALL
+        .into_iter()
+        .filter_map(|f| match shown(doc, f).0 {
+            Shown::Named(n) => Some((f, n)),
+            Shown::Own(_) => None,
+        })
+        .collect()
+}
+
+/// `heading` (a column's own English) as `doc` shows it: the name a level gave `field`, else `heading`.
+pub fn heading(doc: &Document, field: FieldId, heading: &str) -> String {
+    match shown(doc, field).0 {
+        Shown::Named(n) => n,
+        Shown::Own(_) => heading.to_string(),
     }
 }

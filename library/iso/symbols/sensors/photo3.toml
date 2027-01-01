@@ -1,0 +1,38 @@
+# Photoelectric sensor, 3-wire PNP
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "photo3"
+number = 0x210
+version = 1
+name = "Photoelectric sensor, 3-wire PNP"
+search = ["photoelectric", "light", "optical", "sensor", "photocell", "optical sensor", "light sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "pnp", sensing = "light" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5], polarity = "plus" },
+  { key = "3", at = [-5, -5], polarity = "minus" },
+  { key = "4", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -2.5], [10, -2.5], [10, 2.5], [-10, 2.5]] },
+  { line = [3, 1.25, 3, 0.75] },
+  { line = [3, -1.25, 3, -0.75] },
+  { line = [3, -0.75, 1.5, 1] },
+  { line = [-5, 5, -5, 2.5] },
+  { line = [-5, -5, -5, -2.5] },
+  { line = [5, -5, 5, -2.5] },
+  { line = [-8, 0.5, -4, -0.5] },
+  { path = [[-5, 0.05], [-4, -0.5], [-5.4, -0.45]] },
+  { line = [-8, 1.5, -4, 0.5] },
+  { path = [[-5, 1.05], [-4, 0.5], [-5.4, 0.55]] },
+]
