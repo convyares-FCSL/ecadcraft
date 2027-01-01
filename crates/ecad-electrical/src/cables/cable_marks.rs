@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::cables::layout::{PageIndex, key};
 use crate::error::CmdError;
 use crate::symbols::StarterKey;
+use ecad_model::geometry::geom::part_in_box;
 use ecad_model::geometry::units::Radians;
 
 pub use crate::cables::commands::cable_marks::{Cablemark, CablemarkParams, CablemarkReply};
@@ -449,7 +450,7 @@ fn cut_out(line: &[Pt], pl: &Placement, lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
         let (Some(&a), Some(&b)) = (w.first(), w.get(1)) else { continue };
         let (la, lb) = (to_local(pl, a), to_local(pl, b));
         let at = |t: f64| Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-        match inside(la, lb, lo, hi) {
+        match part_in_box(la, lb, lo, hi).filter(|(t0, t1)| t1 - t0 > 1e-9) {
             None => {
                 if current.is_empty() {
                     current.push(a);
@@ -478,28 +479,4 @@ fn cut_out(line: &[Pt], pl: &Placement, lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
         pieces.push(current);
     }
     pieces
-}
-
-/// The part (from `t0` to `t1` along it) of segment `a`–`b` inside the box `lo`–`hi`, if any (Liang–Barsky).
-fn inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(f64, f64)> {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q < 0.0 {
-                return None;
-            }
-            continue;
-        }
-        let r = q / p;
-        if p < 0.0 {
-            t0 = t0.max(r);
-        } else {
-            t1 = t1.min(r);
-        }
-        if t0 > t1 {
-            return None;
-        }
-    }
-    (t1 - t0 > 1e-9).then_some((t0, t1))
 }

@@ -866,8 +866,16 @@ pub fn shown_on(doc: &Document, net: &NetData) -> Vec<(WireId, String)> {
     }
 }
 
-/// The number wire `c` shows: its net's ([`net_number`]), or its group's where a new-number terminal block splits the
-/// net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has none.
+/// The number wire `c` of `net` shows ([`wire_number`]) where its own says it: the only one on the net, or numbering per conductor.
+/// `None` where the net has to be gone through, or the wire shows none.
+pub fn number_at_once<'a>(doc: &'a Document, net: &NetData, c: WireId) -> Option<&'a str> {
+    let own = own_number(doc, c).filter(|_| doc.wires.get(&c).is_some_and(|w| w.busbar.is_none()))?;
+    (net.numbers.len() == 1 || doc.settings.wiring.number_by == NumberBy::Conductor).then_some(own)
+}
+
+/// The number wire `c` shows on its page and in every list: its net's ([`net_number`]), or its group's where a new-number
+/// terminal block splits the net ([`units`]), when numbering per net; its own when numbering per conductor. A busbar run has
+/// none. What a sentence names the wire by is [`number_known`].
 pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
     if doc.wires.get(&c).is_some_and(|w| w.busbar.is_some()) {
         return None;
@@ -875,13 +883,32 @@ pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
     match doc.settings.wiring.number_by {
         NumberBy::Net => {
             let conn = doc.connectivity();
+            let net = conn.net(conn.net_of_conductor(c)?)?;
+            if net.numbers.is_empty() {
+                return None;
+            }
             // A new-number terminal block splits a net: the wire shows its own group's number.
-            conn.net_of_conductor(c)
-                .and_then(|n| conn.net(n))
-                .and_then(|n| units(doc, n).into_iter().find(|u| u.wires.contains(&c)).and_then(|u| net_number(doc, &u)))
+            let of_its_group = || units(doc, net).into_iter().find(|u| u.wires.contains(&c)).and_then(|u| net_number(doc, &u));
+            number_at_once(doc, net, c).map(str::to_string).or_else(of_its_group)
         }
         NumberBy::Conductor => own_number(doc, c).map(str::to_string),
     }
+}
+
+/// Whether the number wire `c` shows ([`wire_number`]) is fixed by hand: its net's when numbering per net, its own when numbering
+/// per conductor.
+pub fn wire_number_fixed(doc: &Document, c: WireId) -> bool {
+    let conn = doc.connectivity();
+    match doc.settings.wiring.number_by {
+        NumberBy::Net => conn.net_of_conductor(c).and_then(|n| conn.net(n)).is_some_and(net_fixed),
+        NumberBy::Conductor => doc.wires.get(&c).is_some_and(|w| w.number_fixed()),
+    }
+}
+
+/// The number a sentence names wire `c` by: the one it shows ([`wire_number`]), else the one stored on it, as of a cable's core
+/// while cores are not numbered; `None` when it has neither.
+pub fn number_known(doc: &Document, c: WireId) -> Option<String> {
+    wire_number(doc, c).or_else(|| doc.wires.get(&c)?.number_text().map(str::to_string))
 }
 
 /// The sequence prefix (scope) of a new number for a net with number prefix `prefix` on page

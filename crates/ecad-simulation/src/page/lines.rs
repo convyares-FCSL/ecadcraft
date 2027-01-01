@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ecad_model::connectivity::line_runs::{Through, runs_of_net};
+use ecad_model::geometry::geom::part_in_box;
 use ecad_model::{ConnectionPointId, Document, NetKey, PageId, Pt, Route, RouteEnd, RouteId, WireId};
 
 use super::super::model::Point;
@@ -471,17 +472,7 @@ fn spot(points: &[Pt], taken: &[Box2]) -> Option<Spot> {
 
 /// From where to where the leg `a` to `b`, `leg` long, lies in `taken` or too near it for a label.
 fn covered(a: Pt, b: Pt, leg: f64, taken: Box2) -> Option<(f64, f64)> {
-    let (mut from, mut to) = (0.0_f64, 1.0_f64);
-    for (p, d, lo, hi) in [(a.x, b.x - a.x, taken.lo.x, taken.hi.x), (a.y, b.y - a.y, taken.lo.y, taken.hi.y)] {
-        let (lo, hi) = (lo - LABEL_ROOM, hi + LABEL_ROOM);
-        if d.abs() < 1e-9 {
-            if p < lo || p > hi {
-                return None;
-            }
-            continue;
-        }
-        let (s, t) = ((lo - p) / d, (hi - p) / d);
-        (from, to) = (from.max(s.min(t)), to.min(s.max(t)));
-    }
+    let (lo, hi) = (Pt::new(taken.lo.x - LABEL_ROOM, taken.lo.y - LABEL_ROOM), Pt::new(taken.hi.x + LABEL_ROOM, taken.hi.y + LABEL_ROOM));
+    let (from, to) = part_in_box(a, b, lo, hi)?;
     (from < to).then_some((from * leg, to * leg))
 }

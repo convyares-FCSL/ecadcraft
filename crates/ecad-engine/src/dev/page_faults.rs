@@ -131,7 +131,8 @@ fn box_of(a: Pt, b: Pt) -> Bbox {
 
 /// Whether `a`-`b` runs through the inside of box `b0`, more than touching it.
 fn runs_over(b0: &Bbox, a: Pt, b: Pt, hair: f64) -> bool {
-    router::through_box(a, b, grown(b0, -hair))
+    let (lo, hi) = grown(b0, -hair);
+    ecad_model::geometry::geom::crosses_box(a, b, lo, hi)
 }
 
 /// `guess`, the box the canvas takes text `t` to have, which it guesses the width of, with the width it has in `font`: a

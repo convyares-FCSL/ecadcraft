@@ -860,6 +860,14 @@ pub fn position_name(doc: &Document, p: CorePosition) -> String {
     }
 }
 
+/// A core's place after the word "Wire": as [`wire_words`](crate::wires::words::wire_words), or its line.
+pub(crate) fn bare_position_name(doc: &Document, p: CorePosition) -> String {
+    match p {
+        CorePosition::Wire(w) => crate::wires::words::wire_words(doc, w),
+        CorePosition::Route { .. } | CorePosition::Unplaced => position_name(doc, p),
+    }
+}
+
 /// A cable's name: its tag, else `cable (no tag)`.
 pub(crate) fn cable_name(doc: &Document, k: CableId) -> String {
     match doc.cables().get(&k).and_then(|x| x.tag_shown()) {

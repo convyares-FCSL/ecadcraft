@@ -1,5 +1,7 @@
 //! Derived texts.
 
+use ecad_model::geometry::geom::crosses_box;
+
 use super::*;
 
 pub(crate) use crate::symbols::graphics::drawn_lines;
@@ -160,7 +162,8 @@ const CLEAR: f64 = 0.25;
 
 /// Whether the line `a`-`b` runs through the box `r` of a label, or closer to it than [`CLEAR`].
 fn too_close(r: (Pt, Pt), a: Pt, b: Pt) -> bool {
-    crate::devices::text_place::runs_through(crate::wires::label_grid::grown(&r, CLEAR), a, b)
+    let (lo, hi) = crate::wires::label_grid::grown(&r, CLEAR);
+    crosses_box(a, b, lo, hi)
 }
 
 /// The texts of one symbol representation at `pl` (also used by the placing preview): its

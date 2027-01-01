@@ -6,6 +6,7 @@
 //!
 //! This module draws nothing and stores nothing.
 
+use ecad_model::geometry::geom::crosses_box;
 use ecad_model::look::{Look, RunRule, TextKind};
 use ecad_model::registry::Scope;
 use ecad_model::{Compass8, DeviceId, Document, PageId, Place, RepresentationId, TextHAlign, TextVAlign};
@@ -56,23 +57,6 @@ pub(crate) fn turned_box(
 pub(crate) fn drawn_box(doc: &Document, d: &crate::devices::texts::DerivedText, m: &dyn Look) -> (ecad_model::Pt, ecad_model::Pt) {
     let w = m.width(doc, d.kind, ecad_model::look::TextStyle { height: d.height, ..m.text_style(doc, d.kind) }, &d.value);
     turned_box(w, d.height, d.at, d.halign, d.valign, d.rotation)
-}
-
-/// Whether the line `a`–`b` runs through the inside of box `r` (one along its edge does not).
-pub(crate) fn runs_through(r: (ecad_model::Pt, ecad_model::Pt), a: ecad_model::Pt, b: ecad_model::Pt) -> bool {
-    const TOUCH: f64 = 1e-6;
-    let (mut from, mut to) = (0.0_f64, 1.0_f64);
-    for (start, step, lo, hi) in [(a.x, b.x - a.x, r.0.x, r.1.x), (a.y, b.y - a.y, r.0.y, r.1.y)] {
-        if step.abs() < TOUCH {
-            if start <= lo + TOUCH || start >= hi - TOUCH {
-                return false;
-            }
-            continue;
-        }
-        let (p, q) = ((lo - start) / step, (hi - start) / step);
-        (from, to) = (from.max(p.min(q)), to.min(p.max(q)));
-    }
-    to - from > TOUCH
 }
 
 // ---------------------------------------------------------------- Symbol keys
@@ -348,28 +332,6 @@ pub(crate) fn around_line(a: ecad_model::Pt, b: ecad_model::Pt, clear: f64) -> T
 
 // ---------------------------------------------------------------- Free anchors
 
-/// Whether the segment `a`–`b` passes through the inside of the box `(lo, hi)` (touching its edge does not count).
-fn segment_crosses(a: ecad_model::Pt, b: ecad_model::Pt, lo: ecad_model::Pt, hi: ecad_model::Pt) -> bool {
-    // Clip the segment's parameter range to the box's open slab on each axis.
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, d, min, max) in [(a.x, b.x - a.x, lo.x, hi.x), (a.y, b.y - a.y, lo.y, hi.y)] {
-        if d == 0.0 {
-            if p <= min || p >= max {
-                return false;
-            }
-            continue;
-        }
-        let (u, v) = ((min - p) / d, (max - p) / d);
-        let (u, v) = if u < v { (u, v) } else { (v, u) };
-        t0 = t0.max(u);
-        t1 = t1.min(v);
-        if t0 >= t1 {
-            return false;
-        }
-    }
-    t0 < t1
-}
-
 /// The wire segments drawn on `page`.
 pub(crate) fn wire_segments(doc: &Document, page: PageId) -> Vec<(ecad_model::Pt, ecad_model::Pt)> {
     let mut out = Vec::new();
@@ -490,7 +452,7 @@ pub fn free_anchors(doc: &Document, rep: RepresentationId, kind: TextKind, key: 
     let Some(mv) = moving_text(doc, rep, kind, key, m) else { return Vec::new() };
     mv.anchors
         .iter()
-        .filter(|(_, b)| !mv.others.iter().any(|o| overlap_area(b, o) > 0.0) && !mv.wires.iter().any(|(p, q)| segment_crosses(*p, *q, b.0, b.1)))
+        .filter(|(_, b)| !mv.others.iter().any(|o| overlap_area(b, o) > 0.0) && !mv.wires.iter().any(|(p, q)| crosses_box(*p, *q, b.0, b.1)))
         .map(|(c, _)| *c)
         .collect()
 }
