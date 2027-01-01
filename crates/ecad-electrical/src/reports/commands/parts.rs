@@ -18,6 +18,7 @@ use crate::commands::request::{Reply, Request};
 use crate::commands::run::{Cx, Generic, Outcome};
 use crate::error::CmdError;
 
+pub(crate) use crate::reports::main_part::node_takes_no_part;
 pub(crate) use crate::reports::typed::web_address;
 
 /// The `setprop` keys a main part's fields had.
@@ -147,18 +148,6 @@ fn text<const N: usize>(field: &str, v: Option<&str>) -> Result<Option<Text<N>>,
         .filter(|v| !v.is_empty())
         .map(|v| Text::new(v).map_err(|e| CmdError::refused(format!("The {field} is refused ({e}): one line of at most {N} characters."))))
         .transpose()
-}
-
-/// Refuses a part for a node, which is a collection of slots and is not bought.
-///
-/// # Errors
-/// `c` is a PLC node.
-pub(crate) fn node_takes_no_part(doc: &Document, c: DeviceId) -> Result<(), CmdError> {
-    if crate::plc::edit::node_of(doc, c).is_none() {
-        return Ok(());
-    }
-    let who = crate::devices::tags::tag_words(doc, c);
-    Err(CmdError::refused(format!("{who} is a PLC node, which has no part of its own. Set the part on the slot: the CPU, the coupler or the I/O.")))
 }
 
 /// Device `c`'s main part after `p`, or the refusal in words.

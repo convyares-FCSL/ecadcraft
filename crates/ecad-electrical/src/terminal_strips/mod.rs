@@ -25,6 +25,7 @@
 pub mod accessories;
 pub mod checks;
 pub mod commands;
+pub(crate) mod definition;
 pub mod ends;
 pub(crate) mod hover;
 pub mod items;
