@@ -460,6 +460,9 @@ What someone meets in the first ten minutes, and the settings everyone gets lost
 The owner picks the release, most likely 0.6. The website goes live with it, and its **Get it** button downloads the latest stable
 installer. The project file is fixed in that same release ([below](#when-the-format-is-fixed)). The rows here are built during 0.6.0.
 
+**Alpha, beta, production.** ECADCraft is an alpha until this release, and a beta from it on. Production is 1.0.0: once people have used it for
+a while and it has what we want. It has no date, and no other release turns into it by itself.
+
 **In this order:** the plan for the new repository (TOOL-33), as every link and download hangs on it; the licences (TOOL-39), then the installer
 (TOOL-7) and the Linux package (TOOL-40); the move; the GitHub releases (TOOL-74); then the website (TOOL-8).
 
@@ -484,7 +487,7 @@ Signing (TOOL-31) depends on a scheme that may say no, so the release does not w
 | TOOL-7 | An installer built on GitHub and tried on a PC with no developer tools, with nothing of the builder's machine in it, the Microsoft runtime it needs included, every licence listed and in the package (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `licenses/`, the fonts' own; SolidCraft's notice in the plugin's package). It is for the owner's own trials first; it goes to people the owner knows when the owner says the app is ready for them, not by a date. It is signed later (TOOL-31) | A release build command | Review |
 | TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
 | TOOL-40 | **A package for Linux,** one file that runs on the usual desktops with nothing to build. It adds the launcher entry, without which GNOME shows a plain icon in the taskbar | Built from source only | Reading the roadmap |
-| TOOL-74 | **Each version as a GitHub release:** the installer and the Linux package under file names that never change, so one address always gets the newest, and a checksum for each file. Every test version is marked as a pre-release, so that **latest** is always a stable one; until the first public release all of them are | Versions are tags alone, with no files | Website |
+| TOOL-74 | **Each version as a GitHub release:** the installer and the Linux package under file names that never change, so one address always gets the newest, and a checksum for each file. Every test version is marked as a pre-release, so that **latest** is always one meant for everybody; until the first public release all of them are. A public beta is not marked as a pre-release, or **latest** would not find it: that it is a beta stands in its name and its text | Versions are tags alone, with no files | Website |
 | TOOL-31 | The installer signed, if a free signing scheme accepts it, and the downloads put on the website | The installer itself is TOOL-7. Windows Defender reads a program it has not seen before it lets it start: 3.8 to 27 s on one PC, and 0.03 s on later starts. The program is not signed; whether signing shortens that is not known | Review |
 
 **What people see**
