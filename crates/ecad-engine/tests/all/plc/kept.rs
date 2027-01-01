@@ -117,8 +117,8 @@ fn the_rows_of_the_test_sheet_are_made_once_until_an_edit() {
     let Fixture { mut h, di, .. } = fixture(0x41_b3);
     let groups = |h: &mut H, scale: f64| -> Arc<Vec<Group>> {
         h.cfg(|p| {
-            p.reports();
-            p.reports().plc.test_groups(p.ledger.document(), scale)
+            let o = p.reports();
+            o.test_sheet.groups(p.ledger.document(), &o.plc, scale)
         })
     };
     let first = groups(&mut h, 1.0);

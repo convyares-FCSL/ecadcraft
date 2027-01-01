@@ -43,7 +43,7 @@ pub fn measure(path: &Path, runs: usize) -> Result<Vec<Row>, crate::rich::Corpus
     let rows = vec![
         Row { view: "RefsView (references)", ms: time(runs, || ecad_electrical::views::ReferencesView::build(doc)) },
         Row { view: "ConnectorsView", ms: time(runs, || ecad_electrical::views::ConnectorsView::build(doc)) },
-        Row { view: "Plc kept", ms: time(runs, || ecad_electrical::plc::kept::Plc::build_with(doc, &m)) },
+        Row { view: "Plc kept", ms: time(runs, || ecad_electrical::plc::kept::Plc::build(doc)) },
         Row { view: "rating::Kept", ms: time(runs, || ecad_electrical::circuits::kept::Kept::build(doc)) },
         Row { view: "StripPages", ms: time(runs, || ecad_electrical::terminal_strips::pages::StripPages::build(doc, &strips)) },
         Row {

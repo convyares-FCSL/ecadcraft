@@ -786,8 +786,11 @@ impl State {
 }
 
 impl super::kept::Checks {
-    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows from `plc`.
-    pub(super) fn read_bought(&mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc) {
+    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows made from `plc`, with
+    /// text measured in `m`.
+    pub(super) fn read_bought(
+        &mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc, m: &dyn ecad_model::look::Look,
+    ) {
         use ecad_model::objects::fields::Object as O;
         let mut s = scope;
         let mut state = std::mem::take(&mut self.bought);
@@ -904,12 +907,13 @@ impl super::kept::Checks {
         }
         if s.plc {
             state.blanks.set_together(Key::PlcProject, blanks::of_plc(plc));
+            let rows = plc.group_rows(doc, m);
             let had: Vec<Key> = self.keys_in(Key::Plc(DeviceId(0))..=Key::Plc(DeviceId(u128::MAX))).collect();
-            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if plc.group_rows().contains_key(g))) {
+            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if rows.contains_key(g))) {
                 self.set(k, Vec::new());
             }
-            for (g, rows) in plc.group_rows() {
-                self.set(Key::Plc(*g), rows.clone());
+            for (g, rows) in rows {
+                self.set(Key::Plc(g), rows);
             }
             self.set(Key::PlcProject, plc.project_rows());
         }

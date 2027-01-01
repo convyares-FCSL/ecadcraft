@@ -14,6 +14,7 @@
 pub mod address;
 pub mod addressing;
 pub mod channels;
+pub(crate) mod checks;
 pub mod commands;
 pub mod draw;
 pub mod drawn_overview;
@@ -417,9 +418,6 @@ impl SlotData {
 fn is_wired(conn: &ecad_model::connectivity::Connectivity, t: ecad_model::ConnectionPointId) -> bool {
     conn.net_of_connection_point(t).and_then(|n| conn.net(n)).is_some_and(|n| n.connection_points.len() > 1)
 }
-
-/// The group a Checks row belongs to: a node (its slots' slot rows) or a slot (its own rows).
-type Group = DeviceId;
 
 /// The page of device `c`'s first representation.
 fn first_page(doc: &Document, c: DeviceId) -> Option<PageId> {
