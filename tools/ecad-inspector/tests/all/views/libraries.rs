@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::objects::library::fixture;
-use ecad_model::{Author, LibraryGroup, LibraryId, Op};
+use ecad_model::{Author, DefinitionId, LibraryGroup, LibraryId, Op, StandIn};
 use serde_json::json;
 
 use crate::common::*;
@@ -32,6 +32,8 @@ fn a_library_and_its_copy_are_shown_raw_and_readable() {
     let mut after = before.clone();
     after.off.insert(LibraryGroup::Panel);
     after.copy.as_mut().unwrap().values.insert("symbol.coil.prefix".into(), "KA".into());
+    let coil = StandIn { key: "house_coil".parse().unwrap(), symbol: DefinitionId(0x77) };
+    after.copy.as_mut().unwrap().replaces.insert("coil".parse().unwrap(), coil);
     l.commit(Author::User, "library", vec![Op::SetLibrary { id: house, before: Some(before.into()), after: Some(after.into()) }]).unwrap();
     let path = written(&dir, &l);
 
@@ -42,9 +44,13 @@ fn a_library_and_its_copy_are_shown_raw_and_readable() {
     let last = rows("transactions").last().and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last step");
     for shown in both(s, &path, "transactions", &last) {
         assert!(shown.contains(r#"{"field":["off"],"to":["panel"]}"#) && shown.contains("symbol.coil.prefix"), "{shown}");
+        assert!(shown.contains("replaces") && shown.contains("house_coil"), "{shown}");
     }
-    let of_a_library =
-        |k: &str| both(s, &path, "chunks", k).iter().all(|t| t.contains(r#""name":"House""#) && t.contains(r#""symbol.coil.prefix":"KA""#));
+    let of_a_library = |k: &str| {
+        both(s, &path, "chunks", k)
+            .iter()
+            .all(|t| t.contains(r#""name":"House""#) && t.contains(r#""symbol.coil.prefix":"KA""#) && t.contains("house_coil"))
+    };
     let pieces: Vec<String> = rows("chunks").iter().filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
     assert_eq!(pieces.iter().filter(|k| of_a_library(k)).count(), 1, "one piece has the library, and no other says it again");
 

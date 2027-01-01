@@ -613,7 +613,7 @@ fn the_project_its_settings_and_its_libraries() {
                 "values": {"tags.coil.prefix": "K"}, "field_values": {"text": {"height": "3.5"}},
                 "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
                 "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
-                "lists": {"potentials": {"L1": {"name": "L1"}}}
+                "lists": {"potentials": {"L1": {"name": "L1"}}}, "replaces": {"coil": {"key": "house_coil", "symbol": id(4)}}
             }
         }),
         same: &[],

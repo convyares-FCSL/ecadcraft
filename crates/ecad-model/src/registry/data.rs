@@ -278,7 +278,17 @@ impl Registry {
         files.iter().enumerate().map(|(at, file)| self.copy(files, at, file)).collect()
     }
 
-    fn copy(&self, files: &[Loaded<'static>], at: usize, file: &Loaded<'static>) -> Result<LayerCopy, Refused> {
+    /// What the file of values `text`, called `name`, says: a project's copy of a library that is not the program's. A value that can't be used
+    /// is left out. The lists are left empty, as in [`Registry::copies`].
+    ///
+    /// # Errors
+    /// As [`Registry::copies`].
+    pub fn copy_of(&self, name: &str, text: &str) -> Result<LayerCopy, Refused> {
+        // No other thing of it says a value: what its symbols say is in the symbols.
+        self.copy(&[], usize::MAX, &parsed(name, text))
+    }
+
+    fn copy(&self, files: &[Loaded<'static>], at: usize, file: &Loaded<'_>) -> Result<LayerCopy, Refused> {
         let mut out = LayerCopy::default();
         for set in self.sets() {
             let said = |e: &Entry| {

@@ -100,7 +100,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
         // Reads record nothing.
         let n = c.log().len();
         let r = c.exec("standard", json!({}));
-        assert_eq!(s(&r["name"]), "IEC (built in)");
+        assert_eq!(s(&r["name"]), "ISO");
         // The text kinds, the continuation caption, channel text, address and terminal text.
         assert_eq!(styles(&mut c, "text").len(), ecad_model::look::TextKind::ALL.len());
         assert_eq!(c.log().len(), n, "reads record nothing");

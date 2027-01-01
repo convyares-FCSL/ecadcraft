@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use ecad_model::{LayerList, Properties, RowKey};
 
 use super::{LibraryError, LibraryFile};
-use crate::contents::Written;
+use crate::contents::{Contents, Written};
 use crate::lists::{ChannelPoints, Colour, Listing, Potential, Scheme};
 use crate::table::{Is, Record};
 use crate::units;
@@ -33,11 +33,38 @@ impl LibraryFile {
     }
 
     fn copied<T: Listing>(&self) -> Result<Rows, LibraryError> {
-        let (rows, _) = self.list::<T>()?;
-        let key = T::COLUMNS.first().copied().unwrap_or_default();
-        let cells = |r: &T| r.cells().iter().filter(|(word, _)| *word != key).map(|(word, w)| (word.clone(), text::<T>(word, w))).collect();
-        Ok(rows.iter().filter_map(|r| Some((r.key().parse().ok()?, cells(r)))).collect())
+        Ok(rows(self.list::<T>()?.0.iter()))
     }
+}
+
+impl Contents {
+    /// The same lists of a library that was read and checked, without what the check left out.
+    #[must_use]
+    pub fn copied_lists(&self) -> BTreeMap<LayerList, Rows> {
+        fn of<T: Listing>(c: &Contents) -> Rows {
+            rows(T::of(c).iter().map(|placed| &placed.is))
+        }
+        let all = [
+            (LayerList::ConductorColours, of::<Colour>(self)),
+            (LayerList::CoreSchemes, of::<Scheme>(self)),
+            (LayerList::ChannelPoints, of::<ChannelPoints>(self)),
+            (LayerList::Potentials, of::<Potential>(self)),
+        ];
+        all.into_iter().filter(|(_, rows)| !rows.is_empty()).collect()
+    }
+
+    /// Its default values as the text of a `defaults.toml`, without what the check left out.
+    #[must_use]
+    pub fn defaults_text(&self) -> String {
+        crate::text::defaults(self.defaults.iter().map(|d| (d.is.key.as_str(), &d.is.is)))
+    }
+}
+
+/// `of` as a project keeps the rows.
+fn rows<'r, T: Listing>(of: impl Iterator<Item = &'r T>) -> Rows {
+    let key = T::COLUMNS.first().copied().unwrap_or_default();
+    let cells = |r: &T| r.cells().iter().filter(|(word, _)| *word != key).map(|(word, w)| (word.clone(), text::<T>(word, w))).collect();
+    of.filter_map(|r| Some((r.key().parse().ok()?, cells(r)))).collect()
 }
 
 /// The cell `w` of column `word`, a figure in the program's unit.

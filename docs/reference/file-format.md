@@ -525,8 +525,10 @@ the field. An element is one of two:
 - A **copy** has `values` (by registry key, as `setdefault` takes them), `field_values` (by style catalogue and field), `styles`
   (by catalogue and ID, as the project's own), `fields`, `checks`, and `lists`: `conductor_colours`, `core_schemes`,
   `channel_points` and `potentials`, each row by its key, as its cells by the word of their column. A figure in a cell is in the
-  program's unit. Each is left out while empty.
-- **The company's layer** is the standard when that stands on another standard. What is written at the Standard level
+  program's unit. `replaces` has its symbols that take the place of one below: by the key of that one, the `key` of its own in its
+  library and the `symbol`, the ID a project knows it by. Each is left out while empty.
+- **The company's layer** is the standard when it was made in the project (it has no `short`) and stands on another standard. A
+  standard picked from a library file is only read. What is written at the Standard level
   (`SetProperty` on `Standard`, and `SetStyle`, `SetFieldRule` and `SetCheckSwitch` at `standard`) is written in its copy, and is
   refused when there is none. Every other change of a library is a `SetLibrary`, and `SetStandard` picks one.
 

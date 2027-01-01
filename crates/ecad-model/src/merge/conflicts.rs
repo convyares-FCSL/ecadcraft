@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::naming::id::{DeviceId, LibraryId};
 use crate::naming::tag::{self};
-use crate::objects::library::{LayerCopy, Library, RowCells, RowKey};
+use crate::objects::library::{LayerCopy, Library, RowCells, RowKey, StandIn};
 use crate::objects::panel::{PanelItem, PanelPlacement};
 use crate::objects::styles::{StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
@@ -921,6 +921,8 @@ fn list_differences(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, t: &Library, s:
         let show = |rows: &BTreeMap<RowKey, RowCells>| format!("{} rows", rows.len());
         field(ctx, obj, &format!("library.{}", crate::Word::word(l)), format!("{what} · {words}"), &of(t), &of(t), &of(s), &show);
     }
+    let show = |of: &BTreeMap<RowKey, StandIn>| of.iter().map(|(k, by)| format!("{k} drawn as {}", by.key)).collect::<Vec<_>>().join(", ");
+    field(ctx, obj, "library.replaces", format!("{what} · symbols"), &t.replaces, &t.replaces, &s.replaces, &show);
 }
 
 /// How many things in which two libraries differ are named in a question.
