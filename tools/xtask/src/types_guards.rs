@@ -43,6 +43,7 @@ pub(crate) const GUARDS: &[Guard] = &[
     Guard { name: "G13", what: "`String` or `&str` fields in stored structs", fix: "store a Text<N>, LongText<N> or a typed value", scan: Scan::File(g13) },
     Guard { name: "G14", what: "hidden-character checks outside words.rs", fix: "use ecad_model::text::Text<N> (or words::is_hidden in ecad-model's text types)", scan: Scan::Line(g14) },
     Guard { name: "G15", what: "numbered user fields written out", fix: "take them from the one table: UserFieldNo::ALL, UserFieldNo::field, or the User variant of a #[user_fields] enum", scan: Scan::Line(g15) },
+    Guard { name: "G16", what: "values of the program's libraries read where a project has its own copy", fix: "read them through the project (registry::resolve, registry::default_of, styles::field, Document::colours, known_potentials, said_list); where no project is at hand, name the file in BY_THE_PROGRAM", scan: Scan::Line(g16) },
 ];
 
 fn g2(rel: &str, line: &str) -> bool {
@@ -133,6 +134,55 @@ fn g15(rel: &str, line: &str) -> bool {
     // A value has small letters after its first; what the type has of all of them (`ALL`, `COUNT`) has none.
     let value = |rest: &str| rest.starts_with(|c: char| c.is_ascii_uppercase()) && rest[1..].starts_with(|c: char| c.is_ascii_lowercase());
     BEFORE_A_NUMBER.iter().any(numbered) || line.match_indices("UserFieldNo::").any(|(i, m)| value(&line[i + m.len()..]))
+}
+
+/// What asks the program's libraries for a value, past the copy a project has of them.
+const OF_THE_PROGRAM: &[&str] =
+    &[".builtin()", "builtins()", "potential_names::table()", "ecad_iso::", "ColourTable::default()", "Margins::default()", "no_project()"];
+
+/// The files that may ask it, with what they ask: the readers themselves, which fall back to it, what has no project at hand, and what a
+/// project has no copy of (the symbols themselves, and lists that only offer something to pick).
+const BY_THE_PROGRAM: &[(&str, &str)] = &[
+    // The readers: the project's copies, then the program.
+    ("crates/ecad-model/src/registry/", ".builtin()"),
+    ("crates/ecad-model/src/registry/layers.rs", "potential_names::table()"),
+    ("crates/ecad-model/src/naming/builtins.rs", "builtins()"),
+    ("crates/ecad-electrical/src/plc/points.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/styles/cable.rs", "ecad_iso::"),
+    // Whether the text printed is ECAD's own, which it has in each language.
+    ("crates/ecad-electrical/src/language/mod.rs", ".builtin()"),
+    ("crates/ecad-app/src/wires/colour.rs", "ColourTable::default()"),
+    // The copies are made and compared here.
+    ("crates/ecad-iso/src/", "ecad_iso::"),
+    ("crates/ecad-electrical/src/libraries.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/defaults/data.rs", "ecad_iso::"),
+    ("apps/ecad-mcp/src/library.rs", "ecad_iso::"),
+    // No project at hand.
+    ("crates/ecad-model/src/connectivity/wiring.rs", "potential_names::table()"),
+    ("crates/ecad-model/src/document/sheet.rs", "builtins()"),
+    ("crates/ecad-model/src/document/sheet.rs", "Margins::default()"),
+    ("crates/ecad-model/src/look.rs", "Margins::default()"),
+    ("crates/ecad-electrical/src/terminal_strips/pages.rs", "Margins::default()"),
+    ("crates/ecad-electrical/src/symbols/mod.rs", ".builtin()"),
+    ("crates/ecad-engine/src/wires/multi.rs", "ColourTable::default()"),
+    ("crates/ecad-engine/src/project/mod.rs", "no_project()"),
+    ("crates/ecad-app/src/shell/app.rs", "no_project()"),
+    ("crates/ecad-app/src/shell/symbol_library.rs", "no_project()"),
+    ("crates/ecad-app/src/library/", "no_project()"),
+    ("crates/ecad-app/src/title_blocks/mod.rs", "no_project()"),
+    // The symbols of the program, and what is only offered.
+    ("crates/ecad-electrical/src/symbols/", "ecad_iso::"),
+    ("crates/ecad-electrical/src/defaults/symbols.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/connectors/families.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/styles/wire.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/terminal_strips/terminal_blocks.rs", "ecad_iso::"),
+    ("crates/ecad-electrical/src/wires/supplies.rs", "ecad_iso::"),
+];
+
+/// G16: a value asked of the program's libraries where none of [`BY_THE_PROGRAM`] allows it.
+fn g16(rel: &str, line: &str) -> bool {
+    let allowed = |what: &str| BY_THE_PROGRAM.iter().any(|(at, of)| rel.starts_with(at) && *of == what);
+    OF_THE_PROGRAM.iter().any(|what| line.contains(what) && !allowed(what))
 }
 
 /// The crate whose structs are stored: stored structs live in ecad-model.
@@ -284,6 +334,11 @@ mod tests {
             ("G15", "crates/c/src/a.rs", "WireColumn::User(n) => user_cell(n, &r.user),", 0),
             ("G15", "crates/c/src/a.rs", "// `user_1` prints", 0),
             ("G15", USER_FIELD_FILES[0], "One \"1\", // user_1\nlet a = \"user_1\";", 0),
+            ("G16", "crates/c/src/a.rs", "let v = entry.builtin();", 1),
+            ("G16", "crates/c/src/a.rs", "let all = ecad_iso::core_schemes();", 1),
+            ("G16", "crates/c/src/a.rs", "let v = default_of(doc, entry);", 0),
+            ("G16", "crates/ecad-model/src/registry/styles.rs", "f.builtin()", 0),
+            ("G16", "crates/ecad-model/src/registry/styles.rs", "builtins().margins", 1),
             ("G2", "crates/c/src/a.rs", "fn f() {}\n#[cfg(test)]\nmod tests {\n    fn t() { assert!(v == \"yes\"); }\n}\n", 0),
         ];
         for (name, rel, text, want) in table {
