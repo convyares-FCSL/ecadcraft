@@ -880,7 +880,7 @@ It needs the panel symbols of 0.5.0, where each terminal has its place.
 
 ## When the format is fixed
 
-The project file is fixed in the first public release, most likely 0.6: from then on a release opens every file that it or a later one wrote. Until
+The project file is fixed in the first public release, most likely 0.6: from then on a release opens every file written by that one or by any after it up to itself. Until
 then it may change, and older files need not open. After it a row may only **add** to the file, and never changes what is there. These
 will: DRW-16, REP-30 and PLC-15 in 0.8.0, CHK-52 and REP-20 in 0.8.1, PAN-36, PAN-48, PAN-19 and PAN-39
 in 0.8.2. No room is kept for them beforehand (FIL-13 stays dropped). It is fixed when FIL-3, FIL-4, FIL-8, FIL-11, FIL-19 and FIL-52 to
