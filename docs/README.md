@@ -103,7 +103,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
-  [how a part is bought](design/bom.md), [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
+  [how a part is bought](design/bom.md), [importing lists](design/lists.md), [interaction](design/interaction.md), [which part has the keys](design/keys.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
