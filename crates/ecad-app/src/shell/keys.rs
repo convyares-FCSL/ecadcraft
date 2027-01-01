@@ -225,7 +225,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
     // only a text box keeps Ctrl+Z for its own text. Settings has them before this ([`settings_keys`]).
-    if t.project.is_some() && !dialog_in_front(ctx) && !text_box_has_keyboard(ctx) && !library_draft_owns(t) {
+    if t.project.is_some() && !dialog_in_front(ctx) && !text_box_has_keyboard(ctx) && !(steps_a_draft(t) && t.shell.active.part == Part::Main) {
         history_keys(t, ctx);
     }
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
@@ -245,15 +245,16 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
     // The builder's keys (its tools, the draft's undo and redo) while it was clicked last, before the page view's hidden
     // frame can take Ctrl+Z or Ctrl+Y for the project.
-    if t.shell.state.workspace == Workspace::Library
-        && is_free
+    if is_free
         && t.shell.active.part == Part::Main
+        && t.symbol_shown().is_some()
         && let Some(b) = t.library.builder.as_mut()
     {
         b.keys(ctx);
+        fit_keys(t, ctx);
         return;
     }
-    if t.shell.state.workspace == Workspace::Library && is_free && title_block_shown(t) {
+    if is_free && t.title_block_tab_shown() {
         let is_active = title_block_active(t);
         if is_active {
             t.library.tb.keys(ctx);
@@ -368,6 +369,19 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     }
 }
 
+/// Fit and Zoom to selection by their keys, over a drawing that is no page and has a canvas session.
+fn fit_keys(t: &mut App, ctx: &egui::Context) {
+    if t.canvas_shown().is_none() {
+        return;
+    }
+    if keymap::take(ctx, "zoom_selection") {
+        t.zoom_to_selection();
+    }
+    if keymap::take(ctx, "fit") {
+        t.fit_sheet();
+    }
+}
+
 /// The keys that fold or open the cards of a side.
 fn side_keys(t: &mut App, ctx: &egui::Context) {
     for (id, side) in [("panels_left", Column::Left), ("panels_right", Column::Right)] {
@@ -394,26 +408,20 @@ fn list_has_keys(t: &App, ctx: &egui::Context) -> bool {
         && !dialog_in_front(ctx)
 }
 
-/// Whether a draft of the Library takes Ctrl+Z: the symbol builder was clicked last, or a title block that can be changed.
-fn library_draft_owns(t: &App) -> bool {
-    if t.shell.state.workspace != Workspace::Library || t.shell.settings_open {
+/// Whether Undo and Redo are of a draft in the Library: the symbol that is drawn, or a title block that can be changed while it
+/// was clicked last, not the list of them.
+pub(crate) fn steps_a_draft(t: &App) -> bool {
+    if t.shell.settings_open || t.home_shown() {
         return false;
     }
-    match &t.library.builder {
-        Some(_) => t.shell.active.part == Part::Main,
-        None => title_block_shown(t) && title_block_active(t) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin),
-    }
+    let of_block = || t.title_block_tab_shown() && title_block_active(t) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin);
+    t.symbol_shown().is_some() || of_block()
 }
 
 /// Whether the open title block was clicked last, or what is asked about it at the right, and not the list of them.
 fn title_block_active(t: &App) -> bool {
     let of_it = |at| t.library.tb.is_at(at) || t.shell.slots.as_ref().is_some_and(|s| s.right.contains(at));
     t.library.tb.draft.is_some() && t.shell.active.part == Part::Main && t.shell.active.at.is_none_or(of_it)
-}
-
-/// Whether the title block editor is what the Library shows.
-fn title_block_shown(t: &App) -> bool {
-    t.library.builder.is_none() && t.library.browser.tab == crate::library::browser::LibraryTab::TitleBlocks
 }
 
 /// Undo and redo (by default Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z), in every workspace. They work while a tool runs (as

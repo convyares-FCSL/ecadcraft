@@ -132,25 +132,25 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
 
 ## Draw a new symbol
 
-1. Press **Library ▸ Symbol**. The builder opens on an empty sheet with a grid. **Before it can be placed**, at the right, shows what is still
-   missing.
+1. Press **Library ▸ Symbol**. The builder opens on an empty sheet with a grid, and its tools take the place of the **Symbols** tab's buttons on the
+   ribbon. **Before it can be placed**, at the right, shows what is still missing.
 2. **Draw** it (D) with the tools of a page: Line, Polyline, Rectangle, Circle, Arc. **Text** (T) is for a text that is always the same.
-3. **Connection point** (C): click where a wire lands, usually at the end of a lead. It goes on the 5 mm grid. Type its label (`L+`, `PE`), or press
+3. **Point** (C), a connection point: click where a wire lands, usually at the end of a lead. It goes on the 5 mm grid. Type its label (`L+`, `PE`), or press
    Enter for none.
-4. **Text slot** (S): click where a text of the device goes: tag, description, rating, part number, manufacturer, function, location. **R** turns it,
+4. **Slot** (S), a place for text: click where a text of the device goes: tag, description, rating, part number, manufacturer, function, location. **R** turns it,
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
 7. **For** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
    can be kept and looked at.
-8. Press **Save to project**. It stands under **This project**; **Place** places it.
+8. Press **Save to project**, at the left of the ribbon. While it is grey, hold the pointer on it: it says what is missing. The symbol stands under **This project**; **Place** places it.
 
-**The builder keeps your draft** when you leave Library or ECAD stops. It stands under **Drafts**, with **Resume** and **Discard**. Nothing is in the
-project until you save.
+**The builder keeps your draft.** Open another tab or workspace and come back to **Symbols**: it is as you left it. **Close** goes back to the
+symbols, and what you changed stands under **Drafts**, with **Resume** and **Discard**, also after ECAD stops. Nothing is in the project until you save.
 
 ### Smart options: contacts, and what repeats
 
-Under **Smart options** in **Details**. Leave them out for a plain symbol.
+Press **Contacts** or **Repeat** on the ribbon, or under **Smart options** in **Details**. Leave them out for a plain symbol.
 
 **+ Contacts** puts in a contact that is ready drawn, with its terminals numbered (`13 14`). **+ Add at the end** adds the next (`23 24`), and
 **− Remove the last** takes one away. Each is **open** or **closed** at rest. **Worked by** draws the sign of a push button or of a handle that turns.
@@ -175,6 +175,7 @@ A connection point with a wire on it never goes: ECADCraft refuses the change an
 Needed only for the [simulation](simulation.md). Pick the tab **How it works** and say what it is: a switch or button, a breaker, a coil, a load or a
 sensor. For a switch, pick a ready set of positions, such as **1 - 0 - 2**. Then pick a position above the drawing and **click a contact** to close
 or open it there. The position **at rest** is the one pages and prints show. A position can spring back when it is let go.
+**Position** and **Remove the last**, on the ribbon, add one at the end and take it away.
 
 It is stored when you save, as a step of its own: undoing a new symbol takes two steps. What this form has no field for, as a timer's time, is set with
 [Give it a kind…](simulation.md#tell-it-what-your-own-symbols-are).
@@ -207,10 +208,11 @@ In **Details** each point has a row:
 ### Change what is drawn
 
 **Select** (V) picks; Shift adds or takes away. A box drawn to the left also takes what it only touches. Then drag it, move it with the arrow keys,
-turn it (**R**), mirror it (**X**), duplicate it (Ctrl+D) or delete it. A single shape is stretched by its grips. Ctrl+Z and Ctrl+Y work inside the
-draft. The builder always snaps to its grid.
+turn it (**R**), mirror it (**X**), duplicate it (Ctrl+D) or delete it. A single shape is stretched by its grips. Ctrl+Z, Ctrl+Y and
+the two arrows at the top of the window work inside the draft. The builder always snaps to its grid, and the wheel zooms: that is why Grid, Snap, Ortho
+and the zoom are grey in the bottom bar here.
 
-**Modify** (M; again for the next tool) works on what is selected. With nothing selected, click what it is for.
+**Modify** works on what is selected: its tools are on the ribbon, more of them under its name, and M takes one after the other. With nothing selected, click what it is for.
 
 | Tool | Does |
 | --- | --- |
@@ -227,7 +229,7 @@ draft. The builder always snaps to its grid.
 1. Select lines and texts on a page, such as a box with leads and the text `-LS1`.
 2. Choose **Make symbol**, at the right of the wheel. The builder shows them on the grid.
 3. Look at what it offers, drawn dashed: free line ends as connection points, a text like a tag as the tag's place. Accept them in **Details**.
-4. **Accept all and save to project** puts a device with the new symbol in place of the drawing. Untick **Replace the drawing on page …** to keep the
+4. **Save to project** accepts what is still offered, and puts a device with the new symbol in place of the drawing. Untick **Replace the drawing on page …** to keep the
    lines.
 
 A [device drawn from lines](devices.md#make-a-device-from-a-drawing) has **Make symbol** on its wheel. It keeps the device, its connection points and

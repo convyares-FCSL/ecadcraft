@@ -526,6 +526,21 @@ pub const HOVER_ID: &str = "ecad.hover";
 /// The default hover delay ([`App::hover`]).
 pub(crate) const HOVER_DELAY: f64 = 0.5;
 
+/// [`App::zoom_to_drawing`] of `cad`.
+pub(crate) fn zoom_to_drawn(cad: &mut ecad_canvas::view::CadApp) -> bool {
+    let Ok(d) = cad.session.doc() else { return false };
+    let mut b = ecad_canvas::geom::Bounds2::default();
+    for e in d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER) {
+        b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
+    }
+    if b.is_empty() {
+        return false;
+    }
+    let m = ((b.max.x - b.min.x).max(b.max.y - b.min.y) * 0.1).max(5.0);
+    let (p1, p2) = ([b.min.x - m, b.min.y - m], [b.max.x + m, b.max.y + m]);
+    cad.run("zoom", json!({"mode": "window", "p1": p1, "p2": p2})).is_ok()
+}
+
 impl App {
     /// The app with one new ECAD project. `snapshots`: where exported snapshots go (none when
     /// `None`).
@@ -775,20 +790,10 @@ impl App {
         self.report_saves();
     }
 
-    /// Zoom the page window to its drawing without the sheet frame (Zoom Extents fits
+    /// Zoom the drawing shown to what is drawn, without the sheet frame (Zoom Extents fits
     /// the whole sheet). Returns `false` when there is no drawing to zoom to.
     pub fn zoom_to_drawing(&mut self) -> bool {
-        let Ok(d) = self.cad.session.doc() else { return false };
-        let mut b = ecad_canvas::geom::Bounds2::default();
-        for e in d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER) {
-            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
-        }
-        if b.is_empty() {
-            return false;
-        }
-        let m = ((b.max.x - b.min.x).max(b.max.y - b.min.y) * 0.1).max(5.0);
-        let (p1, p2) = ([b.min.x - m, b.min.y - m], [b.max.x + m, b.max.y + m]);
-        self.cad.run("zoom", json!({"mode": "window", "p1": p1, "p2": p2})).is_ok()
+        self.canvas_shown_mut().is_some_and(zoom_to_drawn)
     }
 
     /// The sheet frame is never selected: a selection that held only the frame

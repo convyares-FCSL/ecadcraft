@@ -1,6 +1,6 @@
 //! The Library workspace: the **browser** (project symbols and
 //! the built-ins as tiles, with their details on the right) or the **builder** (a symbol drawn on
-//! an empty grid, its Details and Missing list on the right, and the "Before saving" review in the
+//! an empty grid, its tools on the ribbon, its Details and Missing list on the right, and the "Before saving" review in the
 //! drawer). No new panel and no dialog: the main view, the right panel and the drawer change what
 //! they hold.
 //!
@@ -19,6 +19,7 @@ pub mod review;
 pub mod search;
 pub mod sides;
 pub mod smart;
+mod tools;
 pub(crate) mod view;
 pub mod works;
 
@@ -41,7 +42,7 @@ use crate::shell::app::App;
 /// The Library workspace's state.
 #[derive(Debug, Default)]
 pub struct Library {
-    /// The builder, while a symbol is drawn (else the browser shows).
+    /// The builder, while a symbol is drawn: it shows in the Symbols tab in place of the browser, and waits behind the other tabs.
     pub builder: Option<Builder>,
     pub browser: browser::Browser,
     /// The drafts of every project (eframe storage).
@@ -91,6 +92,8 @@ impl App {
 
     /// Open the builder on `draft` in the Library workspace (the drawer closes while drawing).
     pub fn open_builder(&mut self, mut draft: Draft) {
+        // One that waits behind another tab stays among the drafts.
+        self.keep_draft();
         let key = self.drafts_key();
         if draft.id == 0 {
             draft.id = key.as_deref().map_or(1, |k| self.library.drafts.next_id(k));
@@ -100,8 +103,9 @@ impl App {
         }
         self.library.builder = Some(Builder::new(draft));
         self.library.compare = None;
-        self.shell.state.builder = true;
         self.set_workspace(crate::shell::Workspace::Library);
+        self.shell.state.set_tab(crate::shell::Tab::Symbols);
+        self.library_sync();
         self.open_card(crate::shell::cards::Card::Device);
     }
 
@@ -274,7 +278,7 @@ impl App {
         Ok(())
     }
 
-    /// Close the builder (after Save, or Cancel / Discard), back to the browser, or to the page
+    /// Close the builder (after Save, or by Close), back to the browser, or to the page
     /// it was opened from.
     pub fn close_builder(&mut self, forget: bool) {
         if let Some(b) = self.library.builder.take()
@@ -283,20 +287,20 @@ impl App {
         {
             self.library.drafts.forget(&k, b.draft.id);
         }
-        self.shell.state.builder = false;
         if std::mem::take(&mut self.library.back_to_page) {
             self.set_workspace(crate::shell::Workspace::Draw);
         }
     }
 
-    /// Keep the builder's draft in the drafts (each frame it changed).
-    pub(crate) fn keep_draft(&mut self) {
-        let Some(d) = self.library.builder.as_ref().map(|b| b.draft.clone()) else { return };
-        let Some(k) = self.drafts_key() else { return };
+    /// Keep the builder's draft in the drafts (each frame it changed). Whether it had changed.
+    pub(crate) fn keep_draft(&mut self) -> bool {
+        let Some(d) = self.library.builder.as_ref().map(|b| b.draft.clone()) else { return false };
+        let Some(k) = self.drafts_key() else { return false };
         if self.library.drafts.of(&k).contains(&d) {
-            return;
+            return false;
         }
         self.library.drafts.keep(&k, &d);
+        true
     }
 
     /// The builder's Save: a new symbol and a

@@ -13,9 +13,25 @@ and nothing of the other two is asked of it.
 | Panel | How it mounts, its real size, and where each terminal is | The symbol |
 | How it works | What it is in a circuit, its positions, and where each contact closes | The symbol, as its [behaviour](behaviour.md) |
 
+## Where its buttons are
+
+They stand on the ribbon, in Library's Symbols tab, in place of New, Edit and Place for as long as a symbol is open. So no bar stands beside the drawing, and no
+button for the symbols in the browser is live over one that is being drawn. Which groups are there follows the side:
+
+| Side | Groups |
+| --- | --- |
+| Symbol | Symbol, Draw, Add (connection point, text slot, origin, contacts, repeat), Modify |
+| How it works | Symbol, Pick, Its positions |
+| Panel | Symbol: its front is set in the panel at the right |
+
+- **Symbol holds Save to project, Save as new and Close, and never folds,** so saving is in reach at any width and on every side. A grey Save says what is missing.
+- **A draft is never lost by leaving it.** Another tab shows what it says while the symbol waits, and Close keeps what was changed among the drafts. Only
+  Discard, in the list of drafts, throws one away.
+- **Undo and Redo are the draft's while it is on the screen,** by their keys and by their buttons.
+
 ## Smart options
 
-They stand at the right of Symbol, each a button until it is added. A symbol with none is drawn as it always was.
+They stand on the ribbon and at the right of Symbol, each a button until it is added. A symbol with none is drawn as it always was.
 
 **Contacts** are ready drawn. Each is open or closed at rest, and its numbers follow from that and from its place: `13 14`, `23 24`, or `11 12`, `21 22`.
 Contacts are a list: one is added at the end and taken away from the end, never from the middle. The link between them draws itself.

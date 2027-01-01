@@ -1,7 +1,7 @@
 //! The builder's Details (the right panel, 380 px): name,
 //! key, source and version; the symbol's defaults with a note where the project overrides one;
 //! its connection points and text slots as rows; what it still needs before it can be placed,
-//! with a button for each; Save, Save as new, Cancel.
+//! with a button for each. Save, Save as new and Close are on the ribbon ([`super::tools`]).
 
 use ecad_electrical::symbols::commands::ProblemItem;
 use ecad_model::geometry::units::Degrees;
@@ -45,11 +45,10 @@ pub const DRAWN_FOR: &str = "library.details.drawn_for";
 pub const HAS_POLARITY: &str = "library.details.has_polarity";
 pub const SOURCE: &str = "library.details.source";
 pub const BANNER: &str = "library.details.banner";
+/// The ribbon's Save to project, Save as new and Close.
 pub const SAVE: &str = "library.details.save";
 pub const SAVE_AS: &str = "library.details.saveas";
-pub const CANCEL: &str = "library.details.cancel";
-pub const DISCARD: &str = "library.details.discard";
-pub(crate) const KEEP: &str = "library.details.keep";
+pub const CLOSE: &str = "library.details.close";
 pub const POLES: &str = "library.details.poles";
 pub const ACCEPT_ALL: &str = "library.details.offers.accept";
 pub const REPLACE: &str = "library.details.replace";
@@ -63,7 +62,7 @@ pub const WRITES_OFF: &str = "Writes are off for this project.";
 #[derive(Debug, Clone, Default)]
 pub struct Info {
     pub missing: Vec<Missing>,
-    /// The Missing list once every offer is accepted ("Accept all and save to project").
+    /// The Missing list once every offer is accepted, as Save does.
     pub missing_after_offers: Vec<Missing>,
     /// The usual poles, for a protective device whose points do not say which they are.
     pub poles: Option<ecad_electrical::symbols::poles::Poles>,
@@ -79,14 +78,15 @@ pub struct Info {
     pub writable: bool,
 }
 
-/// What Details asks of the window.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Act {
-    Save,
-    SaveAsNew,
-    /// Close the builder; `true` forgets the draft.
-    Close(bool),
-    Standards(String),
+impl Info {
+    /// What keeps `draft` from being saved now: writing is off, or the first thing that is missing. What is offered counts as taken.
+    pub(crate) fn not_to_save(&self, draft: &draft::Draft) -> Option<String> {
+        if !self.writable {
+            return Some(crate::text::label(WRITES_OFF).into());
+        }
+        let missing = if draft.shape.offers.is_empty() { &self.missing } else { &self.missing_after_offers };
+        missing.first().map(|m| m.text.clone())
+    }
 }
 
 fn c32(c: ecad_model::palette::Color) -> Color32 {
@@ -170,7 +170,7 @@ fn drawing_it_is_for(ui: &mut egui::Ui, b: &mut Builder) {
 }
 
 /// What a device placed of the symbol starts with, and whether the symbol is one of its own or part of one.
-fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
+fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, standards: &mut Vec<&'static str>) {
     let s = ecad_widgets::SHELL;
     section(ui, tr!("library.details.defaults"));
     let mut join = usize::from(b.draft.part);
@@ -205,7 +205,7 @@ fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut V
             ui.horizontal(|ui| {
                 ecad_widgets::prim::badge(ui, tr!("library.details.project_overrides_this_v", v = v.to_string()), ecad_widgets::prim::Tone::Neutral);
                 if ui.small_button(tr!("checks.panel.go_to_standards")).clicked() {
-                    acts.push(Act::Standards(key.to_string()));
+                    standards.push(key);
                 }
             });
         }
@@ -213,9 +213,9 @@ fn device_defaults(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut V
 }
 
 /// Draw Details for the builder `b`.
-pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
+pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<&'static str> {
     let s = ecad_widgets::SHELL;
-    let mut acts = Vec::new();
+    let mut standards = Vec::new();
     let fixed = b.draft.fixed_drawing();
     // The panel's title: what is being made.
     let title = match &b.draft.source {
@@ -235,11 +235,17 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     if let Some(v) = &info.versions {
         ui.label(RichText::new(v).small().color(c32(s.text_3)));
     }
+    // What Save was refused for, where the eye is after pressing it.
+    if let Some(e) = &b.refusal {
+        ui.add_space(space::S);
+        let l = ui.label(RichText::new(e).small().color(c32(s.error)));
+        ecad_widgets::prim::author_id(&l, REFUSAL);
+    }
     if b.side != Side::Symbol {
         ui.add_space(space::S);
         sides::details(ui, b);
-        finish(ui, b, info, &mut acts);
-        return acts;
+        finish(ui, b, info);
+        return standards;
     }
     section(ui, tr!("commands.actions.symbol"));
     field(ui, b, tr!("history.panel.name"), NAME, 0, crate::text::label(draft::NEW_NAME), false);
@@ -251,7 +257,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     drawing_it_is_for(ui, b);
     // A reference arrow is no device's: it has none of a device's values.
     if !b.draft.is_arrow() {
-        device_defaults(ui, b, info, &mut acts);
+        device_defaults(ui, b, info, &mut standards);
     }
 
     section(ui, tr!("library.details.connection_points"));
@@ -507,91 +513,18 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
         .show(ui);
         ecad_widgets::prim::author_id(&r, REPLACE);
     }
-    finish(ui, b, info, &mut acts);
-    acts
+    finish(ui, b, info);
+    standards
 }
 
-/// What was refused, and Save, Save as new and Cancel, which every side has.
-fn finish(ui: &mut egui::Ui, b: &mut Builder, info: &Info, acts: &mut Vec<Act>) {
+/// Why it can't be saved yet, and how its work is kept. Save is on the ribbon.
+fn finish(ui: &mut egui::Ui, b: &Builder, info: &Info) {
     let s = ecad_widgets::SHELL;
-    if let Some(e) = &b.refusal {
-        ui.add_space(space::S);
-        let l = ui.label(RichText::new(e).small().color(c32(s.error)));
-        ecad_widgets::prim::author_id(&l, REFUSAL);
-    }
-
     ui.add_space(space::M);
-    if b.ask_discard {
-        ui.label(tr!("library.details.discard_the_draft_of_draft", draft = b.draft.shown_name().to_string()));
-        ui.horizontal(|ui| {
-            let d = ui.add(ecad_widgets::prim::Button::new(tr!("library.browser.discard")).kind(ecad_widgets::prim::Kind::Danger).small());
-            ecad_widgets::prim::author_id(&d, DISCARD);
-            if d.clicked() {
-                acts.push(Act::Close(true));
-            }
-            let k = ui.add(ecad_widgets::prim::Button::new(tr!("library.details.keep")).kind(ecad_widgets::prim::Kind::Quiet).small());
-            ecad_widgets::prim::author_id(&k, KEEP);
-            if k.clicked() {
-                b.ask_discard = false;
-            }
-        });
-        return;
-    }
-    let offers = !b.draft.shape.offers.is_empty();
-    let why: Option<String> = if !info.writable {
-        Some(crate::text::label(WRITES_OFF).into())
-    } else if offers {
-        info.missing_after_offers.first().map(|m| m.text.clone())
-    } else {
-        info.missing.first().map(|m| m.text.clone())
-    };
-    ui.horizontal(|ui| {
-        let edit = matches!(b.draft.source, Source::Edit { .. });
-        let label = if edit {
-            tr!("library.details.save")
-        } else if offers {
-            tr!("library.details.accept_all_and_save_to_project")
-        } else {
-            tr!("library.details.save_to_project")
-        };
-        let mut save = ecad_widgets::prim::Button::new(label).kind(ecad_widgets::prim::Kind::Primary);
-        if let Some(w) = &why {
-            save = save.disabled(w);
-        }
-        let r = ui.add(save);
-        ecad_widgets::prim::author_id(&r, SAVE);
-        if r.clicked() && why.is_none() {
-            if offers && let Err(e) = b.draft.accept_all() {
-                b.refusal = Some(e.to_string());
-                return;
-            }
-            acts.push(Act::Save);
-        }
-        if edit {
-            let mut as_new = ecad_widgets::prim::Button::new(tr!("library.details.save_as_new")).kind(ecad_widgets::prim::Kind::Quiet);
-            if let Some(w) = &why {
-                as_new = as_new.disabled(w);
-            }
-            let r = ui.add(as_new);
-            ecad_widgets::prim::author_id(&r, SAVE_AS);
-            if r.clicked() && why.is_none() {
-                acts.push(Act::SaveAsNew);
-            }
-        }
-        let c = ui.add(ecad_widgets::prim::Button::new(tr!("agent.undo_session.cancel")).kind(ecad_widgets::prim::Kind::Quiet));
-        ecad_widgets::prim::author_id(&c, CANCEL);
-        if c.clicked() {
-            if b.draft.changed() {
-                b.ask_discard = true;
-            } else {
-                acts.push(Act::Close(true));
-            }
-        }
-    });
-    if let Some(why) = why.as_ref().filter(|_| b.side != Side::Symbol) {
-        ui.label(RichText::new(why).small().color(c32(s.warning)));
-    }
-    if why.is_none() {
-        ui.label(RichText::new(tr!("library.details.the_draft_is_kept_while_you")).small().color(c32(s.text_3)));
+    match info.not_to_save(&b.draft) {
+        // The Symbol side has the whole list of what is missing.
+        Some(why) if b.side != Side::Symbol => _ = ui.label(RichText::new(why).small().color(c32(s.warning))),
+        Some(_) => {}
+        None => _ = ui.label(RichText::new(tr!("library.details.the_draft_is_kept_while_you")).small().color(c32(s.text_3))),
     }
 }
