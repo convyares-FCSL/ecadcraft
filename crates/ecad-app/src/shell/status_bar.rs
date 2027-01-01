@@ -621,12 +621,14 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     if open_checks {
         t.show_checks();
     }
+    t.shell.undoing.passive[1] = None;
     if !draw {
         return;
     }
 
     // ---- The view, from the right edge.
     let (zp, zoom_ask) = zoom_pill(ui, rect.right() - space::M, y, t.zoom_percent(), crate::text::label(FIT), &mut t.shell.zoom_edit);
+    t.shell.undoing.passive[1] = Some(zp);
 
     let in_use = t.shell.state.theme;
     let theme_word = in_use.name();

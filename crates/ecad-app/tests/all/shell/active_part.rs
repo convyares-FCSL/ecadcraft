@@ -106,3 +106,80 @@ fn the_keys_of_the_whole_program_work_everywhere_but_behind_a_dialog() {
     press(&mut h, Modifiers::COMMAND, Key::Num1);
     assert_eq!(h.state().shell_state().workspace, was, "behind Settings");
 }
+
+/// Whether the mark is on the main view.
+fn is_main(h: &H, marked: Option<eframe::egui::Rect>) -> bool {
+    let main = h.state().shell.slots.unwrap().main;
+    marked.is_some_and(|r| main.contains_rect(r) && r.contains(main.center()))
+}
+
+/// In every workspace and tab the part clicked is marked, and the page's keys work while it is the page that is marked. With one part there
+/// is no mark, nor behind a dialog or Settings.
+#[test]
+fn the_mark_is_on_the_part_that_has_the_keys() {
+    let (_tmp, mut h, _) = demo("active-mark");
+    let (mut panels, mut pages) = (0, 0);
+    for w in Workspace::ALL {
+        for tab in w.tabs() {
+            // A view that is gone to begins with its main part.
+            go(&mut h, if w == Workspace::Library { Workspace::Devices } else { Workspace::Library }, Tab::Parts);
+            go(&mut h, w, *tab);
+            let slots = h.state().shell.slots.unwrap();
+            let heads: Vec<_> = slots.card_heads.into_iter().filter(|r| r.is_positive()).collect();
+            let marked = h.state().marked(&h.ctx);
+            if heads.is_empty() && slots.companion.is_none() && slots.drawer.is_none() {
+                assert_eq!(marked, None, "{w:?} {tab:?} has one part");
+                continue;
+            }
+            assert!(is_main(&h, marked), "{w:?} {tab:?} begins with its main view: {marked:?}");
+            let in_main = pos2(slots.main.center().x, slots.main.bottom() - 60.0);
+            for head in heads {
+                let at = pos2(head.left() + 4.0, head.top() + 4.0);
+                click(&mut h, at, in_main);
+                panels += 1;
+                assert!(
+                    h.state().marked(&h.ctx).is_some_and(|r| r.contains(at) && !r.contains(slots.main.center())),
+                    "{w:?} {tab:?}: the panel at {at:?}"
+                );
+                if w.shows_page(*tab) {
+                    press(&mut h, Modifiers::NONE, Key::Q);
+                    assert_eq!(running(&h), None, "{w:?} {tab:?}: no key of the page with a panel marked");
+                }
+            }
+            if matches!((w, tab), (Workspace::Draw, Tab::Page) | (Workspace::Panels, Tab::Layout)) {
+                click(&mut h, in_main, in_main);
+                assert!(is_main(&h, h.state().marked(&h.ctx)), "{w:?} {tab:?}: the page");
+                press(&mut h, Modifiers::NONE, Key::Q);
+                assert!(running(&h).is_some(), "{w:?} {tab:?}: the keys of the page that is marked");
+                pages += 1;
+                press(&mut h, Modifiers::NONE, Key::Escape);
+                press(&mut h, Modifiers::NONE, Key::Escape);
+            }
+        }
+    }
+    assert!(panels > 5 && pages == 2, "{panels} panels and {pages} pages were clicked");
+    go(&mut h, Workspace::Draw, Tab::Page);
+    assert!(h.state().marked(&h.ctx).is_some());
+    press(&mut h, SAVE_AS, Key::S);
+    assert_eq!(h.state().marked(&h.ctx), None, "behind a dialog");
+    press(&mut h, Modifiers::NONE, Key::Escape);
+    press(&mut h, Modifiers::NONE, Key::Escape);
+    h.state_mut().open_settings_where_left();
+    h.run_steps(3);
+    assert_eq!(h.state().marked(&h.ctx), None, "behind Settings");
+}
+
+/// A panel that had the keys and is taken off the screen leaves them to the page.
+#[test]
+fn a_panel_that_goes_leaves_the_keys_to_the_page() {
+    let (_tmp, mut h, _) = demo("active-gone");
+    go(&mut h, Workspace::Draw, Tab::Page);
+    let (middle, _, panel) = places(&h);
+    click(&mut h, panel, middle);
+    for card in ecad_app::shell::cards::Card::ALL {
+        h.state_mut().set_card_on(card, false);
+    }
+    h.run_steps(3);
+    press(&mut h, Modifiers::NONE, Key::W);
+    assert!(running(&h).is_some(), "W draws a wire");
+}

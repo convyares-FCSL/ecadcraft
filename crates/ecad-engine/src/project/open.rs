@@ -150,6 +150,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                before_step: None,
                 core_apart: None,
             },
             caller: super::parts::Caller {
@@ -274,6 +275,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                before_step: None,
                 core_apart: None,
             },
             caller: super::parts::Caller {
@@ -478,6 +480,7 @@ impl Project {
                 issue_undo_question: None,
                 confirm_merge_undo: false,
                 merge_undo_question: None,
+                before_step: None,
                 core_apart: None,
             },
             caller: super::parts::Caller {

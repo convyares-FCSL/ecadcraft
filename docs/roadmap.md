@@ -611,7 +611,7 @@ can be put right in the builder on the spot, and its schematic side, panel side 
 | UI-82 ✓ | French and German words that are still cut, and the space bar's key cap | In Properties the headings **Articles (nomenclature)** and **Bemessungswerte** give way to the summary beside them, and in the purchase list **Vérifications** and **Prüfungen** are cut by the column's button. The key cap of the space bar says `Space` in every language | Review |
 | UI-83 ✓ | The last words cut in a small window (1366x768), and one that reads wrongly | In Settings, on **Gland types**, the button that makes a new one is cut in French and German, and so is **New heat-transfer entry** in English. In the purchase list the last heading is under the Columns button until the list is scrolled. The column **Group** on **Standard** has the verb in French and German, as two messages have the same English | Review |
 | UI-84 | **The command that is running is named in the top bar,** whichever it is, with a cross to end it | Only the prompt says it | Owner |
-| UI-86 | **The active place is marked, and Undo asks first** when the last change was made on another screen: it says what it was and where, and the next press undoes it ([the rule](design/keys.md#undo-and-redo)) | Undo works from every screen without a word | Owner |
+| UI-86 W | **The active place is marked, and Undo asks first** when the last change was made on another screen: it says what it was and where, and the next press undoes it ([the rule](design/keys.md#undo-and-redo)) | Undo works from every screen without a word | Owner |
 
 ## Release 0.5.1: parts and their data
 

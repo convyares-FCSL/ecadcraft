@@ -253,6 +253,9 @@ pub struct Defaults {
     pub(crate) box_polyline: bool,
 }
 
+/// What [`AppAsks::before_step`] is: the step on top, and whether it is to be undone.
+pub type BeforeStep = Box<dyn FnMut(&ecad_model::Transaction, bool) -> Option<String> + Send>;
+
 /// What a command asks of the desktop app, and the app's answers.
 pub struct AppAsks {
     /// `reports` asked for the parts list (the desktop app shows it and clears this).
@@ -275,6 +278,9 @@ pub struct AppAsks {
     pub confirm_merge_undo: bool,
     /// The question an undo across a merge is waiting on, for the desktop app's popup.
     pub merge_undo_question: Option<String>,
+    /// Asked before a step is undone (`true`) or done again: its words refuse that, and nothing changes. The desktop app asks the
+    /// person here about a step made on another screen; steps with a question of their own are not put to it.
+    pub before_step: Option<BeforeStep>,
     /// The core the last edit to move one moved away from its cable, for the desktop app to say (it clears this).
     pub core_apart: Option<ecad_electrical::cables::apart::Apart>,
 }

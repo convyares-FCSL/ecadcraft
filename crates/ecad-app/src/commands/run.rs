@@ -37,7 +37,7 @@ impl App {
                 return Some(e);
             }
         }
-        let r = self.run_command_line(text);
+        let r = self.by_hand(|t| t.run_command_line(text));
         if r.is_none() {
             self.command.hint = None;
         }
