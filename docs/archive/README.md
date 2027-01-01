@@ -591,6 +591,7 @@ Proposals, roadmaps, the decision log by date and the format specifications as w
 | No. | Date | Title | What it was | Facts now in |
 | --- | --- | --- | --- | --- |
 |  | 2026-10-12 | [Decision log (by date)](plans/decision-log-2026.md) | One row per ruling since 2026-10-12; the rows still in force are in the topic log | facts now in [design/decisions.md](../design/decisions.md), [design/history.md](../design/history.md) |
+|  | 2027-01-01 | [Decision log, 23 November to 29 December 2026](plans/decision-log-2026-pc.md) | The rows the log by date lacks, from the working notes and the commits | facts now in [design/decisions.md](../design/decisions.md) |
 |  | 2026-10-12 | [ECAD document architecture and integration proposal](plans/document-architecture-proposal.md) | Rev 4.1: principles, document model, file and library contracts, transactions, integration, persistence | facts now in [developer/architecture.md](../developer/architecture.md), [reference/file-format.md](../reference/file-format.md) |
 |  | 2026-10-15 | [Deferred work](plans/deferred-work.md) | The deferred list as it stood before the 0.2.3 docs restructure | facts now in [roadmap.md](../roadmap.md) and [briefs/](../briefs/README.md) |
 |  | 2026-11-08 | [EEP-0003: compact binary encoding](plans/eep-0003-binary-encoding.md) | A proposed `bin/1` codec, not built as written; the compact form took its place | facts now in [reference/file-format.md](../reference/file-format.md) |
