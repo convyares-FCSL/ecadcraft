@@ -345,7 +345,9 @@ fn every_built_in_lives_in_exactly_one_place() {
             let want = usize::from(asked.iter().any(|k| k == e.key));
             assert_eq!(files.iter().filter(|f| f.has(e.key)).count(), want, "{}", e.key);
             let of_a_type = e.key.starts_with("terminal_block.") && (e.key.ends_with(".levels") || e.key.ends_with(".description"));
-            let said_by_a_thing = of_a_type || (e.key.ends_with(".prefix") && e.key != "plc.node.prefix");
+            // The letters of what has no symbol of its own are values.
+            let of_no_symbol = matches!(e.key, "plc.node.prefix" | "cable.prefix" | "busbar.prefix");
+            let said_by_a_thing = of_a_type || (e.key.ends_with(".prefix") && !of_no_symbol);
             assert_eq!(want == 0, said_by_a_thing, "{}", e.key);
         }
     }
