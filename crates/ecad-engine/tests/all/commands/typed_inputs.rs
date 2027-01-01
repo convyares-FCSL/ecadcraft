@@ -815,7 +815,7 @@ fn the_terminal_block_commands_refuse_input_uniformly() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": 2}),
-            r#""nope" is no type of terminal: write Feedthrough, PE, x2, x2B, x3, x3B, LNPE, SEN, SEN2, DIS, FUSE."#,
+            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9], "strip": "zz"}), "No device -ZZ."),
         ("bridge", json!({"from": "00000000000000000000000000000001"}), "`to` (pin name or hex id) is required"),

@@ -571,9 +571,9 @@ impl Scope {
                 }
             }
             Effect::Prop { object: ObjectRef::Device(c), key, before, after } => {
-                let key = key.raw;
+                let (area, key) = (key.area, key.raw);
                 // What a terminal type says, the sizes of wire it takes too, comes as a value of each strip that has it.
-                if key.starts_with("terminal_block.") {
+                if area == ecad_model::naming::keys::Area::TerminalBlock {
                     self.wires.extend(between_enclosures::wires_at(doc, *c));
                 }
                 if key == ecad_model::naming::tag::TAG_KEY {
