@@ -23,11 +23,21 @@ impl From<&str> for WrongCell {
 pub struct Records<'a> {
     rest: std::iter::Peekable<std::str::Chars<'a>>,
     between: char,
+    most: usize,
 }
 
 /// The records of `text`, whose cells stand with `between` between them.
 pub fn records(text: &str, between: char) -> Records<'_> {
-    Records { rest: text.chars().peekable(), between }
+    Records { rest: text.chars().peekable(), between, most: usize::MAX }
+}
+
+impl Records<'_> {
+    /// The same with `most` cells of a record at most; those after them are left out, so that a line of nothing but commas takes no memory.
+    #[must_use]
+    pub fn at_most(mut self, most: usize) -> Self {
+        self.most = most;
+        self
+    }
 }
 
 impl Iterator for Records<'_> {
@@ -54,11 +64,14 @@ impl Iterator for Records<'_> {
                     }
                     break;
                 }
-                _ if c == self.between => cells.push(std::mem::take(&mut cell)),
+                _ if c == self.between && cells.len() < self.most => cells.push(std::mem::take(&mut cell)),
+                _ if c == self.between => cell.clear(),
                 _ => cell.push(c),
             }
         }
-        cells.push(cell);
+        if cells.len() < self.most {
+            cells.push(cell);
+        }
         Some((cells, !quoted))
     }
 }

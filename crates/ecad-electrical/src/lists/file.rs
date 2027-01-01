@@ -6,9 +6,10 @@
 use std::io::Cursor;
 
 use calamine::{DataRef, Reader, Xlsx};
+use ecad_model::naming::csv::records;
 
 use crate::CmdError;
-use crate::plc::tagtable::{Records, unneutral};
+use crate::plc::tagtable::{MAX_FIELDS, unneutral};
 
 /// Largest file read (8 MB).
 pub(crate) const MAX_BYTES: usize = 8 << 20;
@@ -118,7 +119,7 @@ fn text_of(bytes: &[u8]) -> Result<String, CmdError> {
 fn separator(text: &str) -> char {
     let score = |sep: char| {
         let mut widths = std::collections::BTreeMap::new();
-        for (cells, _) in Records::new(text, sep).take(20) {
+        for (cells, _) in records(text, sep).at_most(MAX_FIELDS).take(20) {
             if cells.len() > 1 {
                 *widths.entry(cells.len()).or_insert(0usize) += 1;
             }
@@ -132,9 +133,9 @@ fn separator(text: &str) -> char {
 fn csv(text: &str) -> Result<Sheet, CmdError> {
     let sep = separator(text);
     let mut rows = Vec::new();
-    for (i, (cells, broken)) in Records::new(text, sep).enumerate() {
+    for (i, (cells, closed)) in records(text, sep).at_most(MAX_FIELDS).enumerate() {
         let number = u32::try_from(i).unwrap_or(u32::MAX).saturating_add(1);
-        if broken {
+        if !closed {
             return Err(CmdError::refused(format!("Row {number} has a quotation mark that is never closed. Close it, or take it out.")));
         }
         if cells.iter().all(|c| c.trim().is_empty()) {
