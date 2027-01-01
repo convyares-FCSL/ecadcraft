@@ -14,6 +14,8 @@
 //!
 //! This module reads the document; it changes nothing.
 
+use ecad_model::geometry::geom::crosses_box;
+
 use super::places::{NetNames, conductor_sentence};
 use super::*;
 use crate::pages::printed_texts::{self, Of, TextBox};
@@ -118,7 +120,7 @@ fn pairs(texts: &[TextBox], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt
         let mut over = BTreeSet::new();
         for l in near.near(&t.bx).into_iter().filter_map(|k| lines.get(*k)) {
             let own = matches!(t.of, Of::Wire(rep, ..) if rep == l.rep);
-            if !own && crate::devices::text_place::runs_through(inner, l.ends.0, l.ends.1) && over.insert(l.of) {
+            if !own && crosses_box(l.ends.0, l.ends.1, inner.0, inner.1) && over.insert(l.of) {
                 out.push((i, l.of, Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0)));
             }
         }

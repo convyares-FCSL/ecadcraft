@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::geometry::geom::crosses_box;
 use ecad_model::objects::aid::AidKind;
 use ecad_model::objects::devices::Operator;
 use ecad_model::{
@@ -30,7 +31,6 @@ use super::in_line::{Body, is_earth};
 use super::joining::line_potential;
 use super::label_grid::{Bbox, Grid};
 use super::placing::{drawn_box, on_segment};
-use super::router::through_box;
 use super::routes::add_route;
 
 /// How far a point looks to start with, in millimetres on the page.
@@ -316,7 +316,7 @@ impl Around {
         let within = |p: Pt, (lo, hi): &Bbox| p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y;
         let symbol = self.symbols.any_along(a, b, |(id, x)| {
             *looked += 1;
-            *id != Some(but) && !(within(a, x) && within(b, x)) && through_box(a, b, *x)
+            *id != Some(but) && !(within(a, x) && within(b, x)) && crosses_box(a, b, x.0, x.1)
         });
         symbol
             || self.lines.any_along(a, b, |(_, c, d)| {

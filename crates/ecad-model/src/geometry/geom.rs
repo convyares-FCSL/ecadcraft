@@ -77,6 +77,59 @@ pub fn nearest_on_segment(p: Pt, a: Pt, b: Pt) -> Pt {
     Pt::new(a.x + t * dx, a.y + t * dy)
 }
 
+/// How far past its edge, in millimetres, a line is in a box: an edge worked out twice differs by less.
+const PAST_THE_EDGE: f64 = 1e-6;
+
+/// The part of the line `a`–`b` in the box `lo`–`hi`, from where to where along it (0 at `a`, 1 at `b`); `None` when they have no
+/// point in common. The edge belongs to the box, so a line that only **touches** it has a part, which may be no longer than a
+/// point. Nothing is in a box with `lo` past `hi`, and a line
+/// with an end that is not finite is in none.
+///
+/// # Example
+/// ```
+/// use ecad_model::Pt;
+/// use ecad_model::geometry::geom::{crosses_box, part_in_box};
+/// let (lo, hi) = (Pt::new(0.0, 0.0), Pt::new(10.0, 4.0));
+/// assert_eq!(part_in_box(Pt::new(-10.0, 2.0), Pt::new(10.0, 2.0), lo, hi), Some((0.5, 1.0)));
+/// // Along its edge: it touches the box and does not cross it.
+/// let edge = (Pt::new(0.0, 4.0), Pt::new(10.0, 4.0));
+/// assert_eq!(part_in_box(edge.0, edge.1, lo, hi), Some((0.0, 1.0)));
+/// assert!(!crosses_box(edge.0, edge.1, lo, hi));
+/// ```
+pub fn part_in_box(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(f64, f64)> {
+    // Most lines asked about lie wholly to one side.
+    if (a.x < lo.x && b.x < lo.x) || (a.x > hi.x && b.x > hi.x) || (a.y < lo.y && b.y < lo.y) || (a.y > hi.y && b.y > hi.y) {
+        return None;
+    }
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    if !(dx.is_finite() && dy.is_finite()) {
+        return None;
+    }
+    // Liang–Barsky: each side of the box leaves the line a shorter part.
+    let (mut from, mut to) = (0.0_f64, 1.0_f64);
+    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else if p < 0.0 {
+            from = from.max(q / p);
+        } else {
+            to = to.min(q / p);
+        }
+    }
+    (from <= to).then_some((from, to))
+}
+
+/// Whether the line `a`–`b` **crosses** the box `lo`–`hi`: some of it is inside. One that ends on the edge, runs along it or meets a
+/// corner only touches it ([`part_in_box`]). A line counts from its first point to its last, so one that ends inside crosses too.
+///
+/// Room round the box, or an edge that may be run over, is for who asks: a box grown or shrunk by it.
+pub fn crosses_box(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
+    let (lo, hi) = (Pt::new(lo.x + PAST_THE_EDGE, lo.y + PAST_THE_EDGE), Pt::new(hi.x - PAST_THE_EDGE, hi.y - PAST_THE_EDGE));
+    part_in_box(a, b, lo, hi).is_some()
+}
+
 /// The point on `prim` nearest to `p` (its outline), or `None` for kinds without one.
 pub fn nearest_on(prim: &Primitive, p: Pt) -> Option<Pt> {
     let seg = |a: Pt, b: Pt| nearest_on_segment(p, a, b);
@@ -247,6 +300,43 @@ pub fn along((lo, hi): (Pt, Pt), rotation: f64, a: f64, b: f64) -> (Pt, Pt) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lines put to a box of 10 by 4 mm, with what each has in it and whether it crosses.
+    #[test]
+    fn a_line_crosses_a_box_when_some_of_it_is_inside_and_only_touches_it_on_the_edge() {
+        let p = |[x, y]: [f64; 2]| Pt::new(x, y);
+        let (lo, hi) = (p([0.0, 0.0]), p([10.0, 4.0]));
+        // (what, from, to, whether it touches or crosses, whether it crosses)
+        let lines = [
+            ("straight through", [-5.0, 2.0], [15.0, 2.0], true, true),
+            ("past it", [-5.0, 6.0], [15.0, 6.0], false, false),
+            ("slanting past a corner", [-3.0, 2.0], [2.0, 7.0], false, false),
+            ("short of it", [-5.0, 2.0], [-1.0, 2.0], false, false),
+            ("along an edge", [-5.0, 4.0], [15.0, 4.0], true, false),
+            ("along an edge, a rounding inside", [-5.0, 4.0 - 1e-12], [15.0, 4.0 - 1e-12], true, false),
+            ("along an edge, a rounding inside and slanting", [-5.0, 4.0 - 1e-9], [15.0, 4.0 - 2e-9], true, false),
+            ("straight onto an edge", [5.0, 10.0], [5.0, 4.0], true, false),
+            ("straight onto an edge, a rounding past it", [5.0, 10.0], [5.0, 4.0 - 1e-9], true, false),
+            ("over the edge, ending inside", [5.0, 10.0], [5.0, 3.0], true, true),
+            ("wholly inside", [2.0, 2.0], [8.0, 2.0], true, true),
+            ("meeting one corner", [-2.0, 2.0], [2.0, 6.0], true, false),
+            ("cutting 0.3 mm off a corner", [-5.0, 8.8], [105.0, -101.2], true, true),
+            ("400 mm long, 10 mm of it inside", [-200.0, -98.0], [200.0, 102.0], true, true),
+            ("a point inside", [5.0, 2.0], [5.0, 2.0], true, true),
+            ("a point outside", [5.0, 6.0], [5.0, 6.0], false, false),
+            ("from nowhere", [f64::NAN, 2.0], [15.0, 2.0], false, false),
+            ("without an end", [5.0, 2.0], [f64::INFINITY, 2.0], false, false),
+        ];
+        for (what, a, b, touches, crosses) in lines {
+            for (a, b) in [(p(a), p(b)), (p(b), p(a))] {
+                assert_eq!(part_in_box(a, b, lo, hi).is_some(), touches, "{what}: {a:?} {b:?} touches");
+                assert_eq!(crosses_box(a, b, lo, hi), crosses, "{what}: {a:?} {b:?} crosses");
+            }
+        }
+        // A box turned inside out, as one shrunk by more than its size is, holds nothing.
+        assert_eq!(part_in_box(p([5.0, 10.0]), p([5.0, -10.0]), hi, lo), None);
+        assert_eq!(part_in_box(p([5.0, 10.0]), p([5.0, -10.0]), lo, hi), Some((0.3, 0.5)));
+    }
 
     #[test]
     fn a_text_is_shared_out_along_the_way_it_reads() {
