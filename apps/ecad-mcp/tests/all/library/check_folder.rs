@@ -3,12 +3,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use ecad_engine::cables::views::SETTINGS_ENV;
+
 fn run(args: &[&str]) -> (Option<i32>, String, String) {
     with("--check-library", args)
 }
 
 fn with(option: &str, args: &[&str]) -> (Option<i32>, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg(option).args(args).output().unwrap();
+    let settings = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).env(SETTINGS_ENV, settings.path()).arg(option).args(args).output().unwrap();
+    assert_eq!(std::fs::read_dir(settings.path()).unwrap().count(), 0, "a library is checked without a word in the settings folder");
     let text = |b: Vec<u8>| String::from_utf8(b).unwrap().replace("\r\n", "\n");
     (out.status.code(), text(out.stdout), text(out.stderr))
 }
