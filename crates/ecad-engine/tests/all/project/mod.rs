@@ -12,6 +12,7 @@ pub(crate) mod pages;
 pub(crate) mod performance;
 mod recents;
 pub(crate) mod recovery;
+mod released;
 mod samples;
 mod save_as;
 pub(crate) mod saving;

@@ -25,7 +25,7 @@ Which crate a test belongs to:
 | A session, drawing or click test, or a command run through the engine | `ecad-engine/tests/all/<feature>/` |
 | A screen, panel or dialog | `ecad-app/tests/all/<feature>/` |
 | An agent's view of a command (MCP contract tests) | `ecad-mcp/tests/all/<feature>/`; the generic-command table and the shared helpers stay at `tests/all/` (`generic_commands_contracts.rs`, `mcp_contracts.rs`) |
-| The file format | `ecad-file/tests/all/` (with the golden file in `tests/golden/`) |
+| The file format | `ecad-file/tests/all/` (with the golden file in `tests/golden/`); files of released versions, `ecad-engine/tests/released/` |
 | The xtask guards | unit tests in `tools/xtask/src/` |
 
 - **Contract tests are table-driven**: a table of cases, one loop that checks them, in a module named
@@ -60,6 +60,19 @@ Which crate a test belongs to:
   A test finds a control by its stable id with `crate::common::ById` (`query_by_id`, `get_by_id`,
   `query_all_by_id`; the filter is `common::by_id`), and by its words with kittest's label queries. The accessible
   name is words, never an id: `settings::no_ids_on_screen` checks the demo's screens for names that look like ids.
+
+### A project of each released version
+
+`crates/ecad-engine/tests/released/` has a folder for each release, named by its version: the demo project as that release wrote it and, as
+text, what is in it: pages, devices, wires, cables and the BOM. `project::released` opens a copy of each, compares, changes it, closes it
+and opens it again. It is in the slow set, so every full run has it.
+
+- **When a release is tagged,** write the demo (`cargo xtask demo samples/demo.ecadproj --force`), then add it in the commit the tag goes on:
+  `ECAD_ADD_RELEASED=0.6.0 cargo test -p ecad-engine --test all every_released -- --ignored`. About 350 kB for each.
+- **A folder is never changed after its tag.** A difference is a fault of the program, or of the step that brings the file up to date
+  (`ecad_file::update`). Only when a list is meant to say something else now, such as a BOM that counted wrong, is `demo.txt`
+  corrected, by hand and with the reason in the commit.
+- **Before the first change of the file** after a release, a second test takes the demo through a made-up earlier version.
 
 ## Property tests
 
