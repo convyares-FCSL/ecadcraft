@@ -177,7 +177,7 @@ fn rows(groups: &'static [ribbon::Group]) -> Vec<(&'static str, String, String)>
     let of = |g: &'static ribbon::Group, panel: bool| {
         g.buttons.iter().filter(|b| (b.stand == Stand::Panel) == panel).map(|b| ecad_app::text::label(b.label)).collect::<Vec<_>>().join(", ")
     };
-    groups.iter().map(|g| (g.caption, of(g, false), of(g, true))).collect()
+    groups.iter().map(|g| (ecad_app::text::label(g.caption), of(g, false), of(g, true))).collect()
 }
 
 /// Which command stands on which tab, in its group's row or in its panel.
@@ -227,7 +227,7 @@ fn what_stands_on_each_list() {
                 ("Node", "Add node, Duplicate, Delete, Add to project, Go to, Import, Export", "Addresses"),
                 ("Slot", "Add slot, Duplicate, Delete, Add to project, Import, Export", "Go to, On panel"),
                 ("Channels", "Make PLC variables", "Not used"),
-                ("simulation.plc.link", "simulation.plc.setup, commands.actions.connect", ""),
+                ("PLC link", "Setup, Connect", ""),
                 COLUMNS,
                 ("Report", "Labels", ""),
             ],
@@ -273,7 +273,7 @@ fn what_stands_on_each_list() {
             Tab::PanelsManager,
             &[
                 ("Enclosure", "New location, Enclosure, Panel page, Its page, Delete", "Drawing from 3D"),
-                ("Detail", "Plate, inspector.panel_page.door, Sides, Gland plate", ""),
+                ("Detail", "Plate, Door, Sides, Gland plate", ""),
                 ("Contents", "Place, On panel, Duplicate, Delete, Columns", ""),
                 REPORT,
             ],
