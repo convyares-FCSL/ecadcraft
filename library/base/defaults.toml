@@ -62,6 +62,15 @@
 "location.style" = "box"
 
 # Pages, the title block and the rows of reports.
+"page.line.fine" = 0.13  # rails, trunking, dimensions and hatches of a layout, hidden lines, rules of test results
+"page.line.heavy" = 0.7  # the bridge in a terminal, a failed result
+"page.line.medium" = 0.35  # devices of a layout, visible lines of a background drawing
+"page.line.thick" = 0.5  # graphs
+"page.line.thin" = 0.25  # strip drawings, faces of a layout, the triangle of a cloud, frames of test results
+"page.network.box_gap" = 34
+"page.network.box_height" = 22
+"page.network.box_width" = 50
+"page.network.row_gap" = 8
 "page.number_step" = 1  # what a new page's number adds to the one before it
 "page.report.header_height" = 7  # ecad.table-header
 "page.report.line_weight" = 0.25
@@ -77,8 +86,11 @@
 "page.type" = "schematic"
 
 # Panel layout.
+"panel.hatch_gap" = 10
 "panel.plate.margin" = 35
+"panel.rail_margin" = 15  # of the panel, not of the page
 "panel.snap" = 5
+"panel.view_gap" = 20
 
 # PLC.
 "plc.address.analog.bytes" = 2
@@ -120,10 +132,16 @@
 "plc.slots" = 32
 "plc.spare.text" = "Spare"
 "plc.test.spares" = "yes"
+"plc.test_sheet.least_row" = 1.4  # in rows of one line
+"plc.test_sheet.sign_row" = 2  # in rows of one line
 "plc.test_sheet.signed_by" = "Tested by, Checked by, Accepted by"
 "plc.text.address.show" = "yes"
 "plc.text.caption.show" = "yes"
 "plc.text.channel.rotation" = "90"
+"plc.tile.gap" = 2
+"plc.tile.height" = 46
+"plc.tile.row_gap" = 6
+"plc.tile.width" = 40
 
 # Load budgets and the heat of enclosures. Each is a choice of engineering, and from no table of a standard or a maker.
 "power.ambient" = 35
@@ -135,10 +153,13 @@
 "print.colour" = "mono"
 "print.contact_table_descriptions" = "hidden"
 "print.contact_table_gap" = 10
+"print.contact_table_group_gap" = 2
+"print.contact_table_row_height" = 4
 "print.contact_table_rows" = "all"
 "print.current_clouds" = "no"
 "print.date" = "no"
 "print.draft" = "no"
+"print.draft_height" = 0.22  # of the shorter side of the frame
 "print.draft_text" = "DRAFT"
 "print.frame.style" = "sheet"
 "print.language" = "english"
@@ -163,6 +184,7 @@
 "rating.wire_basis" = "datasheet"
 
 # Revisions.
+"revisions.cloud_arc" = 5
 "revisions.columns" = "rev@12, ecr:ECR@18, date@24, description, drawn@22, checked@22, approved@22"
 "revisions.custom_width" = 20
 "revisions.page.columns" = "same"
@@ -181,6 +203,7 @@
 "strippage.cable_box_width" = 8
 "strippage.cable_gap" = 2.5
 "strippage.core_colours" = "yes"
+"strippage.end_box_height" = 8
 "strippage.end_devices" = "no"
 "strippage.jumper_bar_gap" = 2
 "strippage.lead" = 25
@@ -188,6 +211,8 @@
 "strippage.pitch" = 11
 "strippage.tag_scale" = 2
 "strippage.tagbox" = 18
+"strippage.target_above" = 45
+"strippage.target_below" = 26
 
 # The symbol builder.
 "symbol.point_grid" = 5  # the terminals of a symbol stand on it

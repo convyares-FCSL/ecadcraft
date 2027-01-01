@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 
 use ecad_canvas::doc::{HAlign, VAlign};
 use ecad_electrical::checks::Sentence;
+use ecad_electrical::defaults::lines::Stroke;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::panel::depth::{Box3, Cabinet, Depth, Findings, Solid, Thing, depth, findings, seen};
 use ecad_electrical::panel::geometry::Rect;
@@ -33,10 +34,7 @@ use ecad_model::objects::panel::{Axis, DepthFrom, Face, FacePt, View};
 use ecad_model::{Document, Enclosure, EnclosureId, PanelItemKind, Pt, RepresentationId};
 
 use super::clear::Seen;
-use super::draw::{
-    CAPTION_OFFSET, CONTINUOUS, DASHED, FACE_WEIGHT, FOOTPRINT_WEIGHT, OVERALL_OFFSET, PanelObject, PanelPart, Pen, Sheet, THIN_WEIGHT, Tone,
-    UPWARDS, line_part,
-};
+use super::draw::{CAPTION_OFFSET, CONTINUOUS, DASHED, OVERALL_OFFSET, PanelObject, PanelPart, Pen, Sheet, Tone, UPWARDS, line_part};
 use super::views::Views;
 use crate::styles::draw::DrawStyles;
 
@@ -170,15 +168,15 @@ fn view(
     let place = |b: &Box3| seen(b, from, enc);
 
     let mut pen = Pen { l, draw, on, of: cabinet_part, out: &mut *out };
-    pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: deep, y1: high }, FACE_WEIGHT, CONTINUOUS, Tone::Ink);
+    pen.rect(&Rect { x0: 0.0, y0: 0.0, x1: deep, y1: high }, Stroke::Thin, CONTINUOUS, Tone::Ink);
     if let Some(p) = cabinet.sheet(Face::Plate) {
         let ((_, front), up) = (p.z(), p.y());
         let bar = Box3([p.x(), up, (front - PLATE, front)]);
         let (linetype, tone) = if room_known { (CONTINUOUS, Tone::Ink) } else { (DASHED, Tone::Missing) };
-        pen.rect(&place(&bar), FACE_WEIGHT, linetype, tone);
+        pen.rect(&place(&bar), Stroke::Thin, linetype, tone);
     }
     if let Some(r) = cabinet.sheet(Face::DoorOutside).map(|d| place(&d)) {
-        pen.line(FacePt::new(r.x0, r.y0), FacePt::new(r.x0, r.y1), FOOTPRINT_WEIGHT, CONTINUOUS, Tone::Ink);
+        pen.line(FacePt::new(r.x0, r.y0), FacePt::new(r.x0, r.y1), Stroke::Medium, CONTINUOUS, Tone::Ink);
     }
 
     let mut pieces = pieces(&cabinet, depth, sides, room_known, nominal);
@@ -189,9 +187,9 @@ fn view(
     }
     let part_of = |p: &Piece| {
         Some(match depth.solids.get(p.of)?.of {
-            Thing::Device(_, rep) => (PanelObject::Footprint(rep), FOOTPRINT_WEIGHT, Tone::Ink),
-            Thing::Busbar(_, id) => (PanelObject::Item(id), FOOTPRINT_WEIGHT, Tone::Ink),
-            Thing::Run(id) => (PanelObject::Item(id), THIN_WEIGHT, Tone::Ink2),
+            Thing::Device(_, rep) => (PanelObject::Footprint(rep), Stroke::Medium, Tone::Ink),
+            Thing::Busbar(_, id) => (PanelObject::Item(id), Stroke::Medium, Tone::Ink),
+            Thing::Run(id) => (PanelObject::Item(id), Stroke::Fine, Tone::Ink2),
         })
     };
     let is_trunking = |of: PanelObject| matches!(of, PanelObject::Item(i) if doc.panel_items().get(&i).is_some_and(|it| matches!(it.kind, PanelItemKind::Trunking { .. })));
@@ -292,7 +290,7 @@ impl Names<'_> {
     #[allow(clippy::too_many_arguments)]
     fn tags(
         &mut self, pieces: &[Piece], boxes: &[(usize, Box2)], named: &[(usize, String)], enc: &Enclosure, from: DepthFrom,
-        part_of: &dyn Fn(&Piece) -> Option<(PanelObject, u16, Tone)>, out: &mut Vec<PanelPart>,
+        part_of: &dyn Fn(&Piece) -> Option<(PanelObject, Stroke, Tone)>, out: &mut Vec<PanelPart>,
     ) {
         let mut beside: Vec<(&str, PanelObject, Box2, usize)> = Vec::new();
         for (solid, name) in named {
@@ -340,7 +338,7 @@ impl Names<'_> {
 
     /// `depth?` on each box whose depth nobody typed, where it is seen and has the room; the nearest first.
     fn blanks(
-        &mut self, doc: &Document, pieces: &[Piece], boxes: &[(usize, Box2)], part_of: &dyn Fn(&Piece) -> Option<(PanelObject, u16, Tone)>,
+        &mut self, doc: &Document, pieces: &[Piece], boxes: &[(usize, Box2)], part_of: &dyn Fn(&Piece) -> Option<(PanelObject, Stroke, Tone)>,
         out: &mut Vec<PanelPart>,
     ) {
         let says = Language::of(doc).say("depth?").to_string();

@@ -20,23 +20,50 @@ use ecad_model::{CableId, DeviceId, Document, PageId};
 
 use crate::cables::Side;
 use crate::checks::Sentence;
+use crate::defaults::{number, pages};
 use crate::language::{Language, Prints};
 
 /// Said when no device has a network connection and no cable joins two ports.
 pub const NO_NETWORKS: &str = "No network connections.";
 
-/// A device's box, and the room between two boxes and between two rows, mm.
-pub const BOX_W: f64 = 50.0;
-pub const BOX_H: f64 = 22.0;
-pub const GAP_W: f64 = 34.0;
-pub const GAP_H: f64 = 8.0;
 /// How far under a row's top its cables run, mm.
 pub const LINK_AT: f64 = 19.0;
 /// A network's heading, a line of text under it and the gap to the next, mm.
 pub const HEAD: f64 = 8.0;
 pub const NOTE: f64 = 5.0;
 pub const NETWORK_GAP: f64 = 6.0;
-const ROW: f64 = BOX_H + GAP_H;
+
+/// A device's box, and the room between two boxes and between two rows, mm.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sizes {
+    pub box_width: f64,
+    pub box_height: f64,
+    pub box_gap: f64,
+    pub row_gap: f64,
+}
+
+impl Sizes {
+    /// As `doc` has them set.
+    pub fn of(doc: &Document) -> Sizes {
+        let mm = |e| number(doc, e);
+        Sizes {
+            box_width: mm(&pages::NETWORK_BOX_WIDTH),
+            box_height: mm(&pages::NETWORK_BOX_HEIGHT),
+            box_gap: mm(&pages::NETWORK_BOX_GAP),
+            row_gap: mm(&pages::NETWORK_ROW_GAP),
+        }
+    }
+
+    /// From one row's top to the next.
+    fn row(&self) -> f64 {
+        self.box_height + self.row_gap
+    }
+
+    /// Where the boxes of column `col` begin.
+    fn left(&self, col: usize) -> f64 {
+        col as f64 * (self.box_width + self.box_gap)
+    }
+}
 
 /// How the cables join the devices of one part of a network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -420,7 +447,8 @@ pub struct Sheet {
 /// The sheets of the network page on an area `width` by `height` mm.
 pub fn sheets(doc: &Document, width: f64, height: f64) -> Vec<Sheet> {
     let lang = Language::of(doc);
-    let per = (((width + GAP_W) / (BOX_W + GAP_W)).floor() as usize).clamp(1, 64);
+    let size = Sizes::of(doc);
+    let per = (((width + size.box_gap) / (size.box_width + size.box_gap)).floor() as usize).clamp(1, 64);
     let mut out = vec![Sheet::default()];
     let mut y = 0.0;
     // Room for `need` more, on a new sheet when this one has it not.
@@ -434,7 +462,7 @@ pub fn sheets(doc: &Document, width: f64, height: f64) -> Vec<Sheet> {
         if n > 0 && y > 0.0 {
             y += NETWORK_GAP;
         }
-        room(&mut out, &mut y, HEAD + if net.nodes.is_empty() { NOTE } else { ROW });
+        room(&mut out, &mut y, HEAD + if net.nodes.is_empty() { NOTE } else { size.row() });
         text(&mut out, y, net.heading(lang), true);
         y += HEAD;
         let near = net.near();
@@ -443,11 +471,11 @@ pub fn sheets(doc: &Document, width: f64, height: f64) -> Vec<Sheet> {
             // Each row's sheet and top.
             let mut rows: Vec<(usize, f64)> = Vec::with_capacity(block.rows);
             for _ in 0..block.rows {
-                room(&mut out, &mut y, BOX_H);
+                room(&mut out, &mut y, size.box_height);
                 rows.push((out.len() - 1, y));
-                y += ROW;
+                y += size.row();
             }
-            draw_block(net, &near, &block, &rows, &mut out, &mut drawn);
+            draw_block(net, &near, &block, &rows, &size, &mut out, &mut drawn);
         }
         // Every cable that is no line above.
         let lines: BTreeSet<usize> = drawn.iter().filter_map(|i| net.links.get(*i)).map(|(c, ..)| *c).collect();
@@ -496,8 +524,11 @@ fn blocks(net: &Network, near: &[Vec<(usize, usize)>], per: usize) -> Vec<Block>
 }
 
 /// Put `block`, whose rows are at `rows`, on its sheets; the links drawn go in `drawn`.
-fn draw_block(net: &Network, near: &[Vec<(usize, usize)>], block: &Block, rows: &[(usize, f64)], out: &mut [Sheet], drawn: &mut BTreeSet<usize>) {
-    let left = |col: usize| col as f64 * (BOX_W + GAP_W);
+fn draw_block(
+    net: &Network, near: &[Vec<(usize, usize)>], block: &Block, rows: &[(usize, f64)], sizes: &Sizes, out: &mut [Sheet], drawn: &mut BTreeSet<usize>,
+) {
+    let (wide, high) = (sizes.box_width, sizes.box_height);
+    let left = |col: usize| sizes.left(col);
     for c in &block.cells {
         let Some(node) = net.nodes.get(c.node) else { continue };
         let used: BTreeSet<String> = near[c.node]
@@ -512,9 +543,9 @@ fn draw_block(net: &Network, near: &[Vec<(usize, usize)>], block: &Block, rows: 
         while from <= c.rows.1 {
             let Some((sheet, top)) = rows.get(from).copied() else { break };
             let last = (from..=c.rows.1).take_while(|r| rows.get(*r).is_some_and(|x| x.0 == sheet)).last().unwrap_or(from);
-            let bottom = rows.get(last).map_or(top, |x| x.1) + BOX_H;
+            let bottom = rows.get(last).map_or(top, |x| x.1) + high;
             if let Some(s) = out.get_mut(sheet) {
-                let size = (left(c.cols.1) + BOX_W - left(c.cols.0), bottom - top);
+                let size = (left(c.cols.1) + wide - left(c.cols.0), bottom - top);
                 s.boxes.push(Boxed { node: node.clone(), at: (left(c.cols.0), top), size, free: free.clone(), continued: from > c.rows.0 });
             }
             from = last + 1;
@@ -526,10 +557,10 @@ fn draw_block(net: &Network, near: &[Vec<(usize, usize)>], block: &Block, rows: 
         let (from, to) = if w.down {
             // Down to a row on another sheet is no line.
             let Some((_, below)) = rows.get(w.row + 1).copied().filter(|x| x.0 == sheet) else { continue };
-            let x = left(w.col) + BOX_W / 2.0;
-            ((x, top + BOX_H), (x, below))
+            let x = left(w.col) + wide / 2.0;
+            ((x, top + high), (x, below))
         } else {
-            ((left(w.col) + BOX_W, top + LINK_AT), (left(w.col + 1), top + LINK_AT))
+            ((left(w.col) + wide, top + LINK_AT), (left(w.col + 1), top + LINK_AT))
         };
         let port = |i: usize| cable.ends[i].as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
         let as_drawn = cable.ends[0].as_ref().is_some_and(|(d, _)| *d == first.device);

@@ -211,7 +211,7 @@ pub fn verify_page_pending(
         *fan_expected.entry(computed_key(&crate::panel::draw::entity(&draw, &part, Handle(0), colours))).or_default() += 1;
     }
     for part in crate::underlay::draw::parts_on_page(doc, page) {
-        *fan_expected.entry(computed_key(&crate::underlay::draw::entity(&part, Handle(0), colours))).or_default() += 1;
+        *fan_expected.entry(computed_key(&crate::underlay::draw::entity(&draw.lines, &part, Handle(0), colours))).or_default() += 1;
     }
     // The page's images.
     for (_, placed) in ecad_electrical::images::on_page(doc, page) {

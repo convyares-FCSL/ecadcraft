@@ -28,8 +28,15 @@ use super::revisions::{issued, pending_n, pending_rev, rows};
 use crate::defaults::print::CURRENT_CLOUDS;
 use crate::wires::labels::{WireLabel, label_box};
 
-/// The side of the squares the outlines are found on, and the length of a cloud's arcs, millimetres of the page.
-pub const SQUARE_MM: f64 = 5.0;
+/// The side of the squares the outlines are found on, millimetres of the page. It is the same whatever the size of the arcs, so a
+/// cloud drawn before that was changed still counts for what is inside it.
+const SQUARE_MM: f64 = 5.0;
+/// The length of the arcs of a cloud drawn round an outline, in drawing units (`revisions.cloud_arc`).
+pub fn arc(doc: &Document) -> f64 {
+    resolve(doc, &crate::defaults::print::CLOUD_ARC, Scope::project()).length(doc)
+}
+/// The room between a cloud's outline and its triangle, millimetres of the page: clear of the arcs, which bow out of the outline.
+const CLEAR_MM: f64 = 2.0;
 /// The room between a mark and its cloud, at least, in squares.
 const ROOM: f64 = 0.5;
 /// The most squares one page's clouds are found on, far more than any sheet has: marks beyond them get no cloud.
@@ -164,8 +171,7 @@ fn triangle(id: ItemId, item: &Item, rev: String, mm: f64, k: f64) -> Option<Tri
     let end = top_end(item)?;
     let half = mm * k * (1.2 + 0.5 * rev.chars().count() as f64);
     let height = 2.0 * half * 0.866;
-    // Clear of the arcs, which bow out of the outline by about a third of their length.
-    let (x, y) = (end.x, end.y + SQUARE_MM * k * 0.4);
+    let (x, y) = (end.x, end.y + CLEAR_MM * k);
     let corners = [Pt::new(x - half, y), Pt::new(x + half, y), Pt::new(x, y + height)];
     Some(Triangle { item: id, rev, corners, at: Pt::new(x, y + height * 0.32) })
 }

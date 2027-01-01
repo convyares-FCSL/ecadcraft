@@ -14,16 +14,13 @@
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Common, Entity, EntityKind, Handle, Lineweight};
 use ecad_canvas::geom::{Mat3, Vec2};
+use ecad_electrical::defaults::lines::LineWeights;
 use ecad_model::{Document, PageId, UnderlayId};
 
 use crate::convert::kind_for_primitive;
 
 /// The locked layer underlays are drawn on.
 pub const LAYER: &str = "ECAD-UNDERLAY";
-/// `ecad.underlay.visible`: medium, hundredths of a millimetre.
-pub const VISIBLE_WEIGHT: u16 = 35;
-/// `ecad.underlay.thin` and `ecad.underlay.hidden`: thin.
-pub const THIN_WEIGHT: u16 = 13;
 /// The dashed linetype of `HIDDEN` and `DASHED` lines.
 pub const DASHED: &str = "DASHED";
 
@@ -80,13 +77,13 @@ pub fn parts_on_page(doc: &Document, page: PageId) -> Vec<UnderlayPart> {
 }
 
 /// The entity of `part` with `handle`, in the colours of `sheet`.
-pub fn entity(part: &UnderlayPart, handle: Handle, sheet: &ecad_model::palette::Sheet) -> Entity {
+pub fn entity(lines: &LineWeights, part: &UnderlayPart, handle: Handle, sheet: &ecad_model::palette::Sheet) -> Entity {
     let (weight, linetype, ink2) = match part.look {
-        Look::Visible => (VISIBLE_WEIGHT, "Continuous", false),
-        Look::Thin { dashed } => (THIN_WEIGHT, if dashed { DASHED } else { "Continuous" }, true),
-        Look::Hidden => (THIN_WEIGHT, DASHED, true),
-        Look::Text => (THIN_WEIGHT, "Continuous", false),
-        Look::Fill => (THIN_WEIGHT, "Continuous", true),
+        Look::Visible => (lines.medium, "Continuous", false),
+        Look::Thin { dashed } => (lines.fine, if dashed { DASHED } else { "Continuous" }, true),
+        Look::Hidden => (lines.fine, DASHED, true),
+        Look::Text => (lines.fine, "Continuous", false),
+        Look::Fill => (lines.fine, "Continuous", true),
     };
     let color = if ink2 { Color::True(crate::cables::draw::rgb(sheet.color(ecad_model::palette::Meaning::Ink2))) } else { Color::ByLayer };
     Entity {

@@ -7,7 +7,7 @@ use ecad_electrical::pages::frames::{DRAWING_NUMBER, TITLE, project_text};
 use ecad_model::Document;
 use ecad_simulation::printed::{self as words, Run, measured_time, plain, strong};
 
-use super::sheets::{FRAME, HEAVY, RULE, Sheets};
+use super::sheets::Sheets;
 use super::{Entered, Report, Standing};
 use crate::pages::frame::FrameInput;
 use crate::simulation::drawn::Drawn;
@@ -81,7 +81,7 @@ fn head(on: &mut Sheets<'_>, lang: Language, report: &Report) {
     let words = strong(lang.say("This is a simulation of the drawing. It is not a test of the built panel."));
     let lines = Sheets::lines(&size, &[words], on.wide() - 6.0);
     let high = on.row * 1.5 + (lines.len().max(1) - 1) as f64 * size.line();
-    on.frame([on.left, on.y], [on.right, on.y - high], FRAME);
+    on.frame([on.left, on.y], [on.right, on.y - high], on.weights.thin);
     on.write([on.left + 3.0, on.y - on.row * 0.75], &size, &lines);
     on.y -= high + on.row * 0.5;
 }
@@ -133,7 +133,7 @@ fn counts(on: &mut Sheets<'_>, lang: Language, report: &Report) {
     let top = on.y;
     for (i, (n, sign, words)) in fields.into_iter().enumerate() {
         let left = on.left + i as f64 * wide;
-        on.frame([left, top], [left + wide, top - high], RULE);
+        on.frame([left, top], [left + wide, top - high], on.weights.fine);
         let n = n.to_string();
         on.text([left + 3.0, top - on.row * 0.95], &large, &n, HAlign::Left);
         let after = [left + 3.0 + large.wide(&n) + 1.5, top - on.row * 0.95];
@@ -202,9 +202,9 @@ fn tests(on: &mut Sheets<'_>, lang: Language, doc: &Document, report: &Report, b
         on.text([left + PAGE * wide, y], &own, &begins.get(i).copied().unwrap_or_default().to_string(), HAlign::Left);
         on.y -= high;
         if is_failed {
-            on.frame([left, top], [on.right, on.y], HEAVY);
+            on.frame([left, top], [on.right, on.y], on.weights.heavy);
         } else {
-            on.rule([left, on.y], [on.right, on.y], RULE);
+            on.rule([left, on.y], [on.right, on.y], on.weights.fine);
         }
     }
     on.y -= on.row * 0.4;
@@ -218,7 +218,7 @@ fn heads(on: &mut Sheets<'_>, lang: Language) {
         on.text([on.left + x, y], &of, lang.say(words), HAlign::Left);
     }
     on.y -= on.row;
-    on.rule([on.left, on.y], [on.right, on.y], FRAME);
+    on.rule([on.left, on.y], [on.right, on.y], on.weights.thin);
 }
 
 /// How a test stands, in its line of the summary: its sign, and words.
@@ -253,7 +253,7 @@ fn sign(on: &mut Sheets<'_>, lang: Language) {
     on.at_foot(on.row * 1.4);
     let (size, wide) = (on.body.plain.clone(), on.wide());
     for ([from, to], words) in LINES {
-        on.rule([on.left + from * wide, on.y], [on.left + to * wide, on.y], RULE);
+        on.rule([on.left + from * wide, on.y], [on.left + to * wide, on.y], on.weights.fine);
         on.text([on.left + from * wide, on.y - on.row * 0.6], &size, lang.say(words), HAlign::Left);
     }
 }

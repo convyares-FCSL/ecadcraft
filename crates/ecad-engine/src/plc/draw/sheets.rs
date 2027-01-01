@@ -64,7 +64,8 @@ pub(crate) fn test_sheet(
         return;
     };
     let slots = testsheet::slots(plc, groups);
-    let sheets = testsheet::pack(plc, groups, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
+    let sign = testsheet::sign_row(doc);
+    let sheets = testsheet::pack(plc, groups, ecad_electrical::pages::generated::rows_per_sheet(doc, page), sign);
     let Some(segs) = sheets.get(i) else { return };
     let room = Some(a.r - a.l);
     let mut y = a.t;
@@ -73,7 +74,7 @@ pub(crate) fn test_sheet(
             y -= line;
         }
         let (Some(group), Some(slot)) = (groups.get(seg.group), slots.get(seg.group)) else {
-            signatures(doc, d, a, y, lang, (heading, header, cell));
+            signatures(doc, d, a, y, sign, lang, (heading, header, cell));
             continue;
         };
         let said = |words: String, again: bool| if again { lang.said(&carried_on(words)) } else { words };
@@ -116,7 +117,7 @@ pub(crate) fn test_sheet(
 }
 
 /// The signatures at the end of the test sheet, from `y` down: who, their name, signature and date.
-fn signatures(doc: &Document, d: &mut Draw, a: Area, mut y: f64, lang: Language, (heading, header, cell): (TextDraw, TextDraw, TextDraw)) {
+fn signatures(doc: &Document, d: &mut Draw, a: Area, mut y: f64, sign: f64, lang: Language, (heading, header, cell): (TextDraw, TextDraw, TextDraw)) {
     let line = row_mm(doc);
     let widths: Vec<f64> = testsheet::SIGN_COLUMNS.iter().map(|(_, w)| w * a.scale).collect();
     let total: f64 = widths.iter().sum();
@@ -133,7 +134,7 @@ fn signatures(doc: &Document, d: &mut Draw, a: Area, mut y: f64, lang: Language,
     y -= line;
     for who in testsheet::signed_by() {
         d.line((a.l, y), (a.l + total, y));
-        let high = line * testsheet::SIGN_ROW;
+        let high = line * sign;
         d.text((a.l + 1.0, y - high / 2.0), cell, lang.say(who), HAlign::Left, None, widths.first().map(|w| w - 2.0));
         y -= high;
     }
@@ -150,7 +151,7 @@ fn dashed_rect(d: &mut Draw, (x0, y0): (f64, f64), (x1, y1): (f64, f64)) {
         }
         let (ux, uy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
         let mut s = 0.0;
-        // Bounded: a tile's side is 46 mm at most.
+        // Bounded: a tile's side is 80 mm at most.
         for _ in 0..64 {
             if s >= len {
                 break;
@@ -196,24 +197,24 @@ fn square(d: &mut Draw, x: f64, y: f64, s: ChannelState) {
 }
 
 /// One tile with its top-left corner at (x, y): its outline, and its tag under it.
-fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &Tile, (x, y): (f64, f64)) {
+fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &Tile, (wide, high): (f64, f64), (x, y): (f64, f64)) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
-    let room = Some(TILE_W - 3.0);
+    let room = Some(wide - 3.0);
     let at = |dy: f64| (x + 1.5, y - dy);
-    let foot_y = y - TILE_H + TILE_TAG;
+    let foot_y = y - high + TILE_TAG;
     if t.kind == TileKind::Free {
-        dashed_rect(d, (x, foot_y), (x + TILE_W, y));
+        dashed_rect(d, (x, foot_y), (x + wide, y));
         d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), room);
         d.text(at(10.0), draw(TextKind::PanelTag), &t.tag, HAlign::Left, None, room);
         return;
     }
-    d.rect((x, foot_y), (x + TILE_W, y), d.rule_weight, None);
-    d.text((x + TILE_W / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::PanelTag), &t.tag, HAlign::Center, None, Some(TILE_W));
+    d.rect((x, foot_y), (x + wide, y), d.rule_weight, None);
+    d.text((x + wide / 2.0, foot_y - TILE_TAG / 2.0), draw(TextKind::PanelTag), &t.tag, HAlign::Center, None, Some(wide));
     // `Slot 2` and the kind words, the description (else the
     // type name), the squares, the range, then `9 of 16 used` and the place of the first run.
-    let half = Some(TILE_W / 2.0 - 2.0);
+    let half = Some(wide / 2.0 - 2.0);
     d.text(at(4.0), draw(TextKind::TableHeader), &t.head, HAlign::Left, Some(LABEL_ACI), half);
-    d.text((x + TILE_W - 1.5, y - 4.0), draw(TextKind::TableHeader), &t.kind_words, HAlign::Right, Some(LABEL_ACI), half);
+    d.text((x + wide - 1.5, y - 4.0), draw(TextKind::TableHeader), &t.kind_words, HAlign::Right, Some(LABEL_ACI), half);
     let title = if t.title.is_empty() { &t.what } else { &t.title };
     d.text(at(10.0), draw(TextKind::Table), title, HAlign::Left, None, room);
     let shown = SQUARES_PER_ROW * SQUARE_ROWS;
@@ -225,7 +226,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
     }
     if t.squares.len() > shown {
         let more = format!("+{}", t.squares.len() - shown);
-        d.text((x + TILE_W - 1.5, y - 13.0 - SQUARE / 2.0), draw(TextKind::Table), &more, HAlign::Right, None, Some(8.0));
+        d.text((x + wide - 1.5, y - 13.0 - SQUARE / 2.0), draw(TextKind::Table), &more, HAlign::Right, None, Some(8.0));
     }
     let rows = t.squares.len().min(shown).div_ceil(SQUARES_PER_ROW) as f64;
     let range_at = if t.squares.is_empty() { 15.0 } else { 13.0 + rows * (SQUARE + SQUARE_GAP) + 3.0 };
@@ -240,7 +241,7 @@ fn tile(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, t: &
         d.text((x + 1.5, foot_y + 3.0), draw(TextKind::Table), &used, HAlign::Left, None, half);
     }
     let from = d.out.len();
-    d.text((x + TILE_W - 1.5, foot_y + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
+    d.text((x + wide - 1.5, foot_y + 3.0), draw(TextKind::Reference), &foot, HAlign::Right, None, half);
     d.go(from, t.go.map(Goes::spot).as_ref());
 }
 
@@ -253,6 +254,7 @@ struct NodeRows<'a> {
     continued: bool,
     /// How many tiles stand side by side.
     across: usize,
+    size: Tiles,
 }
 
 /// Draws `r` under the node's heading, `width` wide with its top left corner at (`l`, `y`), and gives its foot. The PLC nodes
@@ -263,6 +265,7 @@ fn node_rows(
 ) -> f64 {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let lang = Language::of(doc);
+    let size = &r.size;
     let (words, tiles) = match r.node {
         Some(node) => (node_sheet_heading(lang, plc, node), overview::node_tiles(doc, plc, node)),
         None => (lang.say("No node").to_string(), overview::no_node_tiles(doc, plc)),
@@ -276,15 +279,15 @@ fn node_rows(
     }
     for row in r.rows.clone() {
         for (c, t) in tiles.iter().skip(row * r.across).take(r.across).enumerate() {
-            let x = l + c as f64 * (TILE_W + TILE_GAP);
+            let x = l + c as f64 * (size.width + size.gap);
             if let TileKind::Slot(slot) = t.kind {
-                d.line_of(Some(LineOf::Slot(slot)), (x, y - TILE_H), (x + TILE_W, y));
+                d.line_of(Some(LineOf::Slot(slot)), (x, y - size.height), (x + size.width, y));
             }
-            tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (x, y));
+            tile(doc, d, draws, unit, &t.clone().printed(plc, lang), (size.width, size.height), (x, y));
         }
-        y -= TILE_H + TILE_ROW_GAP;
+        y -= size.height + size.row_gap;
     }
-    y + TILE_ROW_GAP
+    y + size.row_gap
 }
 
 /// Node `node`'s overview on `page` with the top left corner of its first slot at `at` and its heading above; `?` for a node that is gone.
@@ -294,11 +297,12 @@ pub(crate) fn node_overview(doc: &Document, draws: &DrawStyles, page: PageId, no
     let mut d = Draw::new(doc, k, 0.0);
     let (l, t) = (at.x / k, at.y / k);
     let across = drawn_overview::tiles_across(doc, page);
-    let width = across as f64 * (TILE_W + TILE_GAP) - TILE_GAP;
+    let size = Tiles::of(doc);
+    let width = across as f64 * (size.width + size.gap) - size.gap;
     let plc = Plc::of_node(doc, node);
     match plc.nodes.get(&node) {
         Some(n) => {
-            let rows = NodeRows { node: Some(n), rows: 0..overview::tile_count(&plc, n).div_ceil(across), continued: false, across };
+            let rows = NodeRows { node: Some(n), rows: 0..overview::tile_count(&plc, n).div_ceil(across), continued: false, across, size };
             let head = NODE_HEAD + n.supplies.len() as f64 * SUPPLY_LINE;
             node_rows(doc, &plc, &mut d, draws, unit, &rows, (l, t + head), width);
         }
@@ -320,15 +324,16 @@ pub(crate) fn node_sheet(doc: &Document, plc: Option<&Plc>, d: &mut Draw, draws:
         d.text((a.l + 1.0, a.t - row_mm(doc) / 2.0), draw(TextKind::Table), lang.say(NO_NODES), HAlign::Left, None, Some(a.r - a.l - 2.0));
         return;
     };
-    let (groups, sheets, per) = node_pack(plc, a.r - a.l, a.t - a.b);
+    let size = Tiles::of(doc);
+    let (groups, sheets, per) = node_pack(plc, &size, a.r - a.l, a.t - a.b);
     let Some(segs) = sheets.get(i) else { return };
     let mut y = a.t;
     for (k, seg) in segs.iter().enumerate() {
         let Some((node, _)) = groups.get(seg.group) else { continue };
         if k > 0 {
-            y -= TILE_ROW_GAP;
+            y -= size.row_gap;
         }
-        let rows = NodeRows { node: node.and_then(|r| plc.nodes.get(&r)), rows: seg.start..seg.end, continued: seg.continued, across: per };
+        let rows = NodeRows { node: node.and_then(|r| plc.nodes.get(&r)), rows: seg.start..seg.end, continued: seg.continued, across: per, size };
         y = node_rows(doc, plc, d, draws, unit, &rows, (a.l, y), a.r - a.l);
     }
 }

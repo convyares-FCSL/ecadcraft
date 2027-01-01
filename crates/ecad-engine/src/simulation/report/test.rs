@@ -14,7 +14,7 @@ use ecad_simulation::printed::{self as words, Run, measured_time, plain, strong}
 use ecad_simulation::script::{Noted, Outcome, Step, StepResult};
 
 use super::places::{Places, Spot};
-use super::sheets::{FAINT, FRAME, HEAVY, RULE, Sheets};
+use super::sheets::{FAINT, Sheets};
 use super::{Entered, Report, Standing};
 use crate::simulation::beside::Found;
 use crate::simulation::drawn::Drawn;
@@ -365,7 +365,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
             self.on.text([self.on.left + x * wide, y], &of, self.lang.say(words), HAlign::Left);
         }
         self.on.y -= self.on.row;
-        self.on.rule([self.on.left, self.on.y], [self.on.right, self.on.y], FRAME);
+        self.on.rule([self.on.left, self.on.y], [self.on.right, self.on.y], self.on.weights.thin);
         self.on.y -= self.on.row * 0.25;
     }
 
@@ -458,7 +458,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
     /// The frame round a block that began at `top`, with its strong edge.
     fn close(&mut self, top: f64, is_bar: bool) {
         let (left, right, y) = (self.on.left, self.on.right, self.on.y);
-        self.on.frame([left, top], [right, y], RULE);
+        self.on.frame([left, top], [right, y], self.on.weights.fine);
         self.on.bar([left, top], [left + if is_bar { EDGE } else { EDGE / 3.0 }, y]);
     }
 
@@ -473,8 +473,8 @@ impl<'a, 'b> TestPages<'a, 'b> {
             self.on.write([left + WORDS * wide, y], &size, &lines);
         } else {
             let x = left + (WORDS + 0.008) * wide;
-            self.on.rule([x, top - 0.2], [x, y], RULE);
-            self.on.rule([x, y], [x + 0.014 * wide, y], RULE);
+            self.on.rule([x, top - 0.2], [x, y], self.on.weights.fine);
+            self.on.rule([x, y], [x + 0.014 * wide, y], self.on.weights.fine);
             self.on.write([left + CHECK * wide, y], &size, &lines);
         }
         self.on.write([left + ALLOWED * wide, y], &size, &time);
@@ -503,7 +503,7 @@ impl<'a, 'b> TestPages<'a, 'b> {
         }
         self.on.y -= high;
         if is_failed {
-            self.on.frame([left, top], [self.on.right, self.on.y], HEAVY);
+            self.on.frame([left, top], [self.on.right, self.on.y], self.on.weights.heavy);
         } else if has_next {
             self.on.rule([left + 1.2, self.on.y], [self.on.right, self.on.y], FAINT);
         }

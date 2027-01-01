@@ -560,8 +560,30 @@ pub static SAFE_AO: Entry = Entry {
     project: ProjectSource::Property,
 };
 
+const fn size(key: &'static str, label: &'static str, kind: Kind) -> Entry {
+    Entry { key, label, group: GROUP, kind, slot: Slot::new(&crate::defaults::data::DATA), levels: SP, project: ProjectSource::Property }
+}
+
+/// The tile of a slot on the PLC nodes page and in an overview, and the room between tiles and between rows of them.
+pub(crate) static TILE_WIDTH: Entry = size("plc.tile.width", "Width of a slot's tile", Kind::Length { min: 38.0, max: 80.0 });
+pub(crate) static TILE_HEIGHT: Entry = size("plc.tile.height", "Height of a slot's tile", Kind::Length { min: 45.0, max: 80.0 });
+pub(crate) static TILE_GAP: Entry = size("plc.tile.gap", "Room between tiles", Kind::Length { min: 0.0, max: 20.0 });
+pub(crate) static TILE_ROW_GAP: Entry = size("plc.tile.row_gap", "Room between rows of tiles", Kind::Length { min: 0.0, max: 30.0 });
+
+/// The height of a line to sign on and the least height of a channel's row on the I/O test sheet, room to write by hand: in rows of one line.
+pub(crate) static SIGN_ROW: Entry =
+    size("plc.test_sheet.sign_row", "Height of a line to sign on (in rows of text)", Kind::Number { min: 1.0, max: 5.0 });
+pub(crate) static LEAST_ROW: Entry =
+    size("plc.test_sheet.least_row", "Least height of a channel's row (in rows of text)", Kind::Number { min: 1.0, max: 4.0 });
+
 /// Every entry of this file, in the order `defaults` lists them.
 pub static ENTRIES: &[&Entry] = &[
+    &TILE_WIDTH,
+    &TILE_HEIGHT,
+    &TILE_GAP,
+    &TILE_ROW_GAP,
+    &SIGN_ROW,
+    &LEAST_ROW,
     &SLOTS,
     &SLOT_FIRST,
     &CHANNELS_DI,

@@ -237,7 +237,14 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) ->
         Some(GenKind::TerminalBlocks) => return reports.map_or(1, |o| terminal_block_sheets(doc, page, o)),
         Some(GenKind::IoTest) => {
             return reports.map_or(1, |o| {
-                crate::plc::testsheet::pack(&o.rows.plc, &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)), per).len().max(1)
+                crate::plc::testsheet::pack(
+                    &o.rows.plc,
+                    &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)),
+                    per,
+                    crate::plc::testsheet::sign_row(doc),
+                )
+                .len()
+                .max(1)
             });
         }
         Some(GenKind::Network) => return crate::devices::network_page::sheets_of(doc, page),

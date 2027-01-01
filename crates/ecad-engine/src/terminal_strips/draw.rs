@@ -22,8 +22,8 @@ use ecad_model::{CableId, DeviceId, Document, PageId, Primitive, Pt, WireId};
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use crate::pages::generated::{Line, add_line};
+use ecad_electrical::defaults::lines::LineWeights;
 use ecad_electrical::language::{Language, Prints};
-use ecad_electrical::pages::frames::THIN_WEIGHT;
 use ecad_electrical::pages::generated::LineOf;
 use ecad_electrical::pages::generated::{Goes, LAYER, MISSING, continued};
 use ecad_electrical::pages::laid_out::ReportPages;
@@ -56,18 +56,10 @@ const POTENTIAL_GAP_MM: f64 = 1.6;
 const JUMPER_BAR_STUB_MM: f64 = 4.0;
 /// Two leads on one side sit this far either side of the column centre.
 const LEAD_OFFSET_MM: f64 = 1.5;
-/// The line that joins the levels of a terminal bridged inside it, hundredths of a millimetre.
-const BRIDGE_WEIGHT: u16 = 70;
 /// The spacing of the lines under a cable's arrow (each far device's tag, description and location).
 const FAR_LINE_MM: f64 = 2.4;
-/// An end device's box: its height beyond the targets.
-const END_BOX_H_MM: f64 = 8.0;
-/// Room for a clamp 2 target's text below its lead.
-const TARGET_MM: f64 = 26.0;
-/// The same on a short area, where the text narrows to it.
+/// Room for a target's text below its lead on a short area, at most: the text narrows to it.
 const SHORT_TARGET_MM: f64 = 16.0;
-/// The most room a clamp 1 target's text gets above its lead.
-const IN_TARGET_MM: f64 = 45.0;
 /// `ecad.dot-size`: a connection dot's radius.
 const DOT_MM: f64 = 0.5;
 /// A PE body's stripes (`ecad.strip.pe`): green and yellow by the colour index (ACI), each stroke this wide and
@@ -85,6 +77,7 @@ const SCALE_BELOW_MM: f64 = 160.0;
 struct Pen {
     k: f64,
     x0: f64,
+    weights: LineWeights,
     out: Vec<Part>,
     /// The terminals and accessories drawn, each a line of the plan.
     lines: Vec<Line>,
@@ -99,7 +92,7 @@ impl Pen {
         self.out.push(Part::new(kind, Some(weight), None, LAYER));
     }
     fn line(&mut self, a: (f64, f64), b: (f64, f64)) {
-        self.line_w(a, b, THIN_WEIGHT);
+        self.line_w(a, b, self.weights.thin);
     }
     /// A dashed line (`ecad.jumper_bar`): 1.5 mm dashes, 1 mm gaps.
     fn dashed(&mut self, a: (f64, f64), b: (f64, f64)) {
@@ -123,7 +116,7 @@ impl Pen {
     fn rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         let v = vec![self.p(a.0, a.1), self.p(b.0, a.1), self.p(b.0, b.1), self.p(a.0, b.1)];
         let kind = kind_for_primitive(&Primitive::Polyline { vertices: v, closed: true, bulges: ecad_model::Bulges::STRAIGHT });
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.weights.thin), None, LAYER));
     }
     fn dashed_rect(&mut self, a: (f64, f64), b: (f64, f64)) {
         self.dashed((a.0, a.1), (b.0, a.1));
@@ -168,7 +161,7 @@ impl Pen {
     /// A filled dot of `radius` millimetres, as at a T.
     fn dot(&mut self, at: (f64, f64), radius: f64) {
         let kind = crate::project::dot_kind(self.p(at.0, at.1), radius * self.k);
-        self.out.push(Part::new(kind, Some(THIN_WEIGHT), None, LAYER));
+        self.out.push(Part::new(kind, Some(self.weights.thin), None, LAYER));
     }
     /// Text at `at`, rotated 90° (reading upwards) when `up`, fitted to `room` along its line.
     fn text(&mut self, at: (f64, f64), draw: TextDraw, value: &str, h: HAlign, up: bool, room: Option<f64>) {
@@ -239,9 +232,9 @@ struct Draws {
 /// `x0`) and its lines: its strip's columns that fall on this sheet. O(rows of that strip + what it draws).
 pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize, x0: f64, o: &ReportPages) -> (Vec<Part>, Vec<Line>) {
     let (l, b, r, t) = ecad_electrical::pages::generated::area(input);
-    let mut pen = Pen { k: unit_scale(input.unit), x0, out: Vec::new(), lines: Vec::new() };
     // Sizes and fonts only: the parts take their colours from the frame.
     let draws = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
+    let mut pen = Pen { k: unit_scale(input.unit), x0, weights: draws.lines, out: Vec::new(), lines: Vec::new() };
     let draw = |kind| ecad_drawing_style::text::fonts::text_draw_of(&draws, kind, input.unit);
     let g = o.sheets.strips.geometry;
     let heading = draw(TextKind::TableHeading);
@@ -276,7 +269,8 @@ pub(crate) fn content(doc: &Document, page: PageId, input: &FrameInput, i: usize
                 t,
                 yc,
                 lead,
-                target_mm: if short { SHORT_TARGET_MM } else { TARGET_MM },
+                target_mm: if short { SHORT_TARGET_MM.min(g.target_below) } else { g.target_below },
+                target_above: g.target_above,
                 x_first: l + g.tagbox + TAG_GAP_MM,
                 shows: shows_of(doc, page),
             };
@@ -294,8 +288,9 @@ struct Frame {
     /// The band's centre line.
     yc: f64,
     lead: f64,
-    /// Room for a target's text at a lead's end.
+    /// Room for a target's text at a lead's end, and above a lead with nothing past it.
     target_mm: f64,
+    target_above: f64,
     /// The left edge of the first column.
     x_first: f64,
     /// What the page shows besides the strip (its options, the page's own else the project's).
@@ -527,7 +522,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, 
             if named {
                 pen.value(doc, (x + 1.0, from + lead * 0.55), lk.cable, core, HAlign::Left, Some(lead * 0.4));
             }
-            let room = (fr.t - to - 2.0).clamp(5.0, if short { fr.target_mm } else { IN_TARGET_MM });
+            let room = (fr.t - to - 2.0).clamp(5.0, if short { fr.target_mm } else { fr.target_above });
             let tx = if cabled { x - 1.0 } else { x };
             pen.value(doc, (tx, to + 1.0), lk.reference, c.target.as_deref(), HAlign::Left, Some(room));
         } else {
@@ -543,7 +538,7 @@ fn side(doc: &Document, pen: &mut Pen, cells: &[&SideCell], cx: f64, from: f64, 
     }
     if cells.len() > MAX_LEADS_PER_SIDE {
         let more = format!("+{}", cells.len() - MAX_LEADS_PER_SIDE);
-        let y = if up { (to + 1.0 + IN_TARGET_MM).min(fr.t - 2.0) } else { to - 2.0 - fr.target_mm };
+        let y = if up { (to + 1.0 + fr.target_above).min(fr.t - 2.0) } else { to - 2.0 - fr.target_mm };
         pen.text((cx, y), lk.description, &more, HAlign::Center, false, None);
     }
 }
@@ -589,7 +584,7 @@ fn level_boxes(pen: &mut Pen, placed: &[Placed<'_>], g: &Geometry, yc: f64) {
                     && xs.len() > 1
                 {
                     let y = yc - half + 1.5 + k as f64 * 1.0;
-                    pen.line_w((*a, y), (*z, y), BRIDGE_WEIGHT);
+                    pen.line_w((*a, y), (*z, y), pen.weights.heavy);
                 }
             }
         }
@@ -808,7 +803,7 @@ fn end_devices(
 ) {
     let d = if up { 1.0 } else { -1.0 };
     let near = fr.yc + d * (g.body / 2.0 + fr.lead + 1.0 + fr.target_mm);
-    let far = near + d * END_BOX_H_MM;
+    let far = near + d * g.end_box;
     let (lo, hi) = (near.min(far), near.max(far));
     let mut i = 0;
     while let Some((x_first, end)) = ends.get(i) {
@@ -878,7 +873,7 @@ fn cables(
     let half = g.body / 2.0;
     let leads_end = fr.yc + d * (half + fr.lead);
     // Past the targets, and past the end devices' boxes when they are shown.
-    let devices = if fr.shows.end_devices { END_BOX_H_MM + 1.0 } else { 0.0 };
+    let devices = if fr.shows.end_devices { g.end_box + 1.0 } else { 0.0 };
     let bar0 = leads_end + d * (1.0 + fr.target_mm + devices + g.bar);
     let used = lane_end.len().max(1);
     // The box past the last lane, kept inside the area with the largest registry values.
