@@ -24,6 +24,7 @@ use crate::document::papers::{self, PORTRAIT, Preset, Series, papers, presets};
 use crate::naming::builtins::builtins;
 use crate::naming::id::PageId;
 use crate::naming::words::flag;
+use crate::objects::shipped_title_block::house;
 use crate::objects::styles::frame::FrameSheet;
 use crate::objects::styles::page::{TypeBlock, TypeFrame, TypeSheet};
 use crate::objects::styles::{FrameStyle, PageType, StyleCatalogue, StyleRecord, StyleRef};
@@ -33,6 +34,11 @@ use crate::{Document, LengthUnit};
 
 /// The page property holding a page's own sheet spec (text, [`SheetSpec::parse`]).
 pub const SHEET_KEY: &str = "sheet";
+
+/// Height of the title block of the base library under the drawing area, in millimetres, as it is drawn there.
+pub fn title_block_height() -> f64 {
+    house().size.1
+}
 
 /// Smallest and largest sheet: a smaller one cannot hold the title block.
 pub const MIN_WIDTH_MM: u32 = 210;
@@ -418,7 +424,7 @@ pub fn frame_style(doc: &Document, page: PageId) -> StyleRef {
 /// The frame style whose title block `page` draws (no new catalogue):
 /// the page's own `title_block`, else its page type's, else its frame ([`frame_style`]), each only
 /// when it names a frame style that exists. Its body is the block ([`frame_block`]); none (the
-/// built-in, or a frame without one) draws the house block.
+/// built-in, or a frame without one) draws the block of the frame `sheet`.
 pub fn title_block_style(doc: &Document, page: PageId) -> StyleRef {
     let named = |id: Option<StyleRef>| id.filter(|id| frame_exists(doc, id));
     named(doc.pages.get(&page).and_then(|p| p.title_block.clone()))
@@ -436,14 +442,14 @@ fn frame_value<'a, T>(
     doc.style_says(FRAME_CATALOGUE, id, key, &of)
 }
 
-/// The title block that the record of frame style `id` has, a built-in frame's too.
-fn stored_block<'a>(doc: &'a Document, id: &StyleRef) -> Option<&'a TitleBlockLayout> {
+/// The title block frame style `id` has of its own: the project's record's, else that of the nearest layer that has one.
+pub fn own_block<'a>(doc: &'a Document, id: &StyleRef) -> Option<&'a TitleBlockLayout> {
     frame_value(doc, id, "title_block", |f| f.title_block.as_ref(), |_| None, || None)
 }
 
-/// The images the logos of frame style `id`'s own title block name.
+/// The images that the logos of the title block of frame style `id` name.
 pub fn frame_logos(doc: &Document, id: &StyleRef) -> Vec<crate::ImageId> {
-    stored_block(doc, id).map(|b| b.logos().collect()).unwrap_or_default()
+    frame_block(doc, id).0.logos().collect()
 }
 
 /// The sheet frame style `id` is drawn for, when it names one (`None` for the page's own).
@@ -460,13 +466,14 @@ pub fn frame_margins(doc: &Document, id: &StyleRef) -> Margins {
     frame_value(doc, id, MARGINS_FIELD, |f| f.margins.map(|m| m.0), parse_margins, || None).unwrap_or_else(|| doc.margins())
 }
 
-/// Frame style `id`'s title block: the project's record's body, else the standard's. `None` for
-/// the built-in (its block is computed for the page's sheet) and for a frame without a body.
-pub fn frame_block<'a>(doc: &'a Document, id: &StyleRef) -> Option<&'a TitleBlockLayout> {
-    if id.is_builtin() {
-        return None;
+/// The title block that frame style `id` draws, as it is stored, and the frame it is of: its own ([`own_block`]), else that of the frame
+/// `sheet`, else the one in the program, for a project that has no libraries.
+pub fn frame_block<'a>(doc: &'a Document, id: &StyleRef) -> (&'a TitleBlockLayout, StyleRef) {
+    if let Some(own) = own_block(doc, id) {
+        return (own, id.clone());
     }
-    stored_block(doc, id)
+    let sheet = StyleRef::Builtin(BUILTIN_FRAME.to_string());
+    (own_block(doc, &sheet).unwrap_or_else(|| house()), sheet)
 }
 
 /// The sheet a frame field value names, when it reads and keeps the limits; empty is none.
@@ -514,13 +521,13 @@ pub fn frame_width(spec: &SheetSpec, margins: &Margins) -> f64 {
     (f64::from(spec.width) - margins.left - margins.right).max(1.0)
 }
 
-/// The keep-out strip at the bottom of `page`'s frame, in millimetres: its own
-/// block's height, else the built-in's ([`Document::title_block_height`]); never more than the frame's height.
+/// The keep-out strip at the bottom of `page`'s frame, in millimetres: the height of its title block on its sheet, that of the base's
+/// ([`title_block_height`]) for one with no size; never more than the frame's height.
 pub fn keep_out(doc: &Document, page: PageId) -> f64 {
     let id = title_block_style(doc, page);
-    let h = frame_block(doc, &id).and_then(|b| b.height()).unwrap_or_else(|| doc.title_block_height());
     let spec = sheet_of(doc, page);
     let m = margins_of(doc, page);
+    let h = frame_block(doc, &id).0.arrangement(frame_width(&spec, &m)).height().unwrap_or_else(title_block_height);
     h.min((f64::from(spec.height) - m.bottom - m.top).max(0.0))
 }
 

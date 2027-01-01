@@ -7,7 +7,8 @@
 //! One JSON object per line: `{"command": name, "params": {…}, "as": name?}`. Blank lines and
 //! lines starting with `//` are skipped. A string parameter `$name.path` is replaced by a value of
 //! an earlier result kept with `"as": name` (`$coil.device`, `$x2.terminals.0.terminal`,
-//! `$cont.routes.1.conductor`); `$page1` is the first page's ID. Any refused command stops the
+//! `$cont.routes.1.conductor`); `$page1` is the first page's ID, and `$logo` and `$logo_black` are the pictures beside the list,
+//! in base64. Any refused command stops the
 //! build with its line number and message.
 //!
 //! Excluded: anything a command cannot do (no direct edits of the model).
@@ -18,6 +19,10 @@ use crate::EcadMcp;
 
 /// The checked-in command list.
 pub const COMMANDS: &str = include_str!("../../../examples/demo/commands.jsonl");
+
+/// The demo's logo, and the one for a print in Black.
+const LOGOS: [(&str, &[u8]); 2] =
+    [("logo", include_bytes!("../../../examples/demo/logo.png")), ("logo_black", include_bytes!("../../../examples/demo/logo-black.png"))];
 
 /// The author the demo's transactions are recorded as.
 pub const AUTHOR: &str = "ecad-demo";
@@ -38,6 +43,7 @@ pub fn run(mcp: &mut EcadMcp, script: &str) -> Result<usize, String> {
         .ok_or("the project has no page")?;
     let mut vars: Map<String, Value> = Map::new();
     vars.insert("page1".into(), Value::String(page1));
+    vars.extend(LOGOS.map(|(name, file)| (name.to_string(), Value::String(ecad_engine::export::printbook::base64(file)))));
     let mut ran = 0;
     for (n, line) in script.lines().enumerate() {
         let line = line.trim();

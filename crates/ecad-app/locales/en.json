@@ -1976,7 +1976,6 @@
   "defaults.pages.table_row": "Table row height",
   "defaults.pages.title_drawing_column": "Drawing number column width",
   "defaults.pages.title_middle_row": "Title block middle row height",
-  "defaults.pages.title_page_column": "Page number column width",
   "defaults.pages.title_project_column": "Project column width",
   "defaults.pages.title_rev_box": "Rev box width",
   "defaults.pages.title_revision_rows": "Revision rows in the title block",

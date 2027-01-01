@@ -1,11 +1,14 @@
-//! Pictures of title blocks. [`paint`] is a small one of a whole block, for a list. [`Picture`] is the one in Settings ▸ Project: the block of the page shown, with what it prints now. Each of
-//! the project's own fields is lit where it prints; a click on one goes to its box.
+//! Pictures of title blocks. [`paint`] is a small one of a whole block, for a list. [`Picture`] is the one in Settings ▸ Project: the block of
+//! the page shown, as that page prints it ([`ecad_engine::pages::preview::block_drawing`]), with what is typed in the boxes. Each of the
+//! project's own fields is lit where it prints; a click on one goes to its box.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use eframe::egui::{self, Sense, Stroke, pos2, vec2};
 
+use ecad_canvas::doc::Drawing;
 use ecad_electrical::title_blocks::bind;
+use ecad_engine::pages::preview::{PreviewView, block_drawing, rasterise};
 use ecad_model::PageId;
 use ecad_model::objects::title_block::{Binding, BlockItem, TitleBlockLayout};
 use ecad_text_macros::tr;
@@ -16,6 +19,8 @@ use super::{App, Draft, Logos, Sample, State, canvas, sample_of};
 pub(crate) const PICTURE: &str = "settings.project.title_block";
 /// The tallest the picture is drawn.
 const MAX_H: f32 = 220.0;
+/// The most pixels a side of it has.
+const MOST_PX: f32 = 4096.0;
 /// How strongly a field is lit: where it prints, and while its box has the keyboard or the pointer is on it.
 const LIT: f32 = 0.14;
 const LIT_MORE: f32 = 0.34;
@@ -37,7 +42,47 @@ pub(crate) struct Picture {
 struct Block {
     draft: Draft,
     sample: Sample,
-    logos: Logos,
+    /// Drawing units to a millimetre.
+    unit: f64,
+    /// The values of the project's fields it is drawn with.
+    typed: BTreeMap<String, String>,
+    drawing: Drawing,
+    image: Option<BlockImage>,
+}
+
+/// The drawing as it was last made into an image, and for how many pixels a side; none where it cannot be.
+struct BlockImage {
+    px: [u32; 2],
+    texture: Option<egui::TextureHandle>,
+}
+
+impl std::fmt::Debug for BlockImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlockImage").field("px", &self.px).finish_non_exhaustive()
+    }
+}
+
+impl Block {
+    /// Paint the part of the block in `rect`, whose left edge is at `left` and whose size is `size`, all in block mm.
+    fn paint(&mut self, ui: &egui::Ui, rect: egui::Rect, left: f64, size: (f64, f64)) {
+        let scale = ui.ctx().pixels_per_point();
+        let px = [rect.width(), rect.height()].map(|side| (side * scale).round().clamp(1.0, MOST_PX) as u32);
+        if self.image.as_ref().is_none_or(|i| i.px != px) {
+            let paper = ecad_model::palette::sheet::PAPER.sheet;
+            let center = ecad_model::Pt::new((left + size.0 / 2.0) * self.unit, size.1 / 2.0 * self.unit);
+            let view = PreviewView { center, height: size.1 * self.unit };
+            let made = rasterise(&self.drawing, view, px[0], px[1], [paper.r, paper.g, paper.b], px[1] as f32 / size.1 as f32).ok();
+            let texture = made.map(|m| {
+                let image = egui::ColorImage::from_rgba_premultiplied([m.width as usize, m.height as usize], &m.rgba);
+                ui.ctx().load_texture(PICTURE, image, egui::TextureOptions::LINEAR)
+            });
+            self.image = Some(BlockImage { px, texture });
+        }
+        if let Some(texture) = self.image.as_ref().and_then(|i| i.texture.as_ref()) {
+            let whole = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            ui.painter().image(texture.id(), rect, whole, ecad_widgets::style::NO_TINT);
+        }
+    }
 }
 
 /// Where a field prints.
@@ -66,16 +111,10 @@ impl Picture {
         }
     }
 
-    /// Draw the picture, with the values typed in the boxes, `fields`. A click on a lit field is kept in [`Picture::go`].
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, fields: &BTreeMap<String, String>) {
+    /// Draw the picture. A click on a lit field is kept in [`Picture::go`].
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui) {
         let Some(b) = &mut self.block else { return };
-        for key in bind::PROJECT_KEYS {
-            if let Some(v) = fields.get(key) {
-                b.sample.props.insert(key.to_string(), v.trim().to_string());
-            }
-        }
-        let layout = &b.draft.now.layout;
-        let (left, w, h) = shown_part(layout);
+        let (left, w, h) = shown_part(&b.draft.now.layout);
         let k = (ui.available_width() / w as f32).min(MAX_H / h as f32);
         let (rect, all) = ui.allocate_exact_size(vec2(w as f32 * k, h as f32 * k), Sense::hover());
         let total = b.sample.input.total.as_str();
@@ -89,7 +128,8 @@ impl Picture {
         ui.scope(|ui| {
             ui.set_clip_rect(rect.expand(1.0).intersect(ui.clip_rect()));
             ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(sheet.sheet));
-            for (i, item) in layout.items.iter().enumerate() {
+            b.paint(ui, rect, left, (w, h));
+            for (i, item) in b.draft.now.layout.items.iter().enumerate() {
                 let BlockItem::Field { at, bind: bind @ Binding::Project(key), .. } = item else { continue };
                 let Some(key) = bind::PROJECT_KEYS.into_iter().find(|k| *k == key.as_str()) else { continue };
                 let r = view.rect(at);
@@ -110,7 +150,6 @@ impl Picture {
                     self.go = Some(key.to_string());
                 }
             }
-            canvas::paint_items(ui, view, &b.draft.now.layout, &b.logos, Some(&b.sample), true, sheet, false);
             let edge = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(sheet.ink));
             ui.painter().rect_stroke(rect, 0.0, edge, egui::StrokeKind::Inside);
         });
@@ -160,9 +199,14 @@ fn shown_part(l: &TitleBlockLayout) -> (f64, f64, f64) {
     (left, (l.size.0 - left).max(1.0), l.size.1.max(1.0))
 }
 
+/// The page pictured: the one shown, else the first.
+fn page_of(doc: &ecad_model::Document, active: Option<PageId>) -> Option<PageId> {
+    active.filter(|p| doc.pages().contains_key(p)).or_else(|| doc.page_order().first().copied())
+}
+
 impl App {
-    /// Read the picture again if the project or the page shown changed since; its logos when they are first shown.
-    pub(crate) fn title_block_picture(&mut self, ctx: &egui::Context) {
+    /// Read the picture again if the project or the page shown changed since, or what is typed in the boxes.
+    pub(crate) fn title_block_picture(&mut self) {
         self.tb_refresh();
         let active = self.panel.active;
         let at = Some((self.library.tb.rows_head, active));
@@ -171,8 +215,7 @@ impl App {
             let read = project.and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {
                     let (d, sample) = (p.ledger.document(), sample_of(p, active, None)?);
-                    let page = active.filter(|p| d.pages().contains_key(p)).or_else(|| d.page_order().first().copied())?;
-                    Some((sample, ecad_model::document::sheet::frame_style(d, page).text()))
+                    Some((sample, ecad_model::document::sheet::frame_style(d, page_of(d, active)?).text()))
                 })
                 .ok()
             });
@@ -182,15 +225,31 @@ impl App {
                 let row = rows.iter().find(|r| r.id == id);
                 let layout = (*sample.input.block.layout).clone();
                 let state = State { name: row.map(|r| r.name.clone()).unwrap_or_default(), fields: BTreeMap::new(), layout };
-                Box::new(Block { draft: Draft::new(&id, sample.input.block.builtin, state), sample, logos: Logos::default() })
+                let unit = ecad_model::document::sheet::unit_scale(sample.input.unit);
+                let draft = Draft::new(&id, sample.input.block.frame.is_builtin(), state);
+                Box::new(Block { draft, sample, unit, typed: BTreeMap::new(), drawing: Drawing::default(), image: None })
             });
             let picture = &mut self.settings.title_block;
             (picture.read_at, picture.printed, picture.block) = (at, printed, block);
         }
-        if let Some(mut block) = self.settings.title_block.block.take() {
-            block.logos = self.logos_of(ctx, std::iter::once(&block.draft.now.layout));
-            self.settings.title_block.block = Some(block);
+        let Some(typed) = self.dialogs.project_props.as_ref().map(|d| d.fields.clone()) else { return };
+        let Some(mut block) = self.settings.title_block.block.take() else { return };
+        if block.typed != typed {
+            let project = self.project.clone();
+            let drawn = project.and_then(|p| {
+                p.read(&mut self.cad.session, |p, _| page_of(p.ledger.document(), active).map(|page| block_drawing(p, page, &typed))).ok()
+            });
+            // A project that is busy is asked again in the next frame.
+            if let Some(drawing) = drawn.flatten() {
+                for key in bind::PROJECT_KEYS {
+                    if let Some(v) = typed.get(key) {
+                        block.sample.props.insert(key.to_string(), v.trim().to_string());
+                    }
+                }
+                (block.drawing, block.typed, block.image) = (drawing, typed, None);
+            }
         }
+        self.settings.title_block.block = Some(block);
     }
 
     /// Open the pictured title block in Library ▸ Title blocks.

@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::document::index::Delta;
-use crate::naming::id::LibraryId;
+use crate::naming::id::{ImageId, LibraryId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::checks::CheckSwitches;
@@ -180,6 +180,11 @@ pub struct LayerCopy {
     /// Its lists, each row by its key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lists: BTreeMap<LayerList, BTreeMap<RowKey, RowCells>>,
+    /// Its logo, one of the project's images, where a project says none; and the one for a print in Black.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<ImageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_black: Option<ImageId>,
 }
 
 impl Library {
@@ -219,6 +224,8 @@ impl Library {
             let cells = |r: &RowCells| r.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ");
             out.extend(rows.iter().map(|(k, r)| (format!("{} {k}", list.word().replace('_', " ")), format!("({})", cells(r)))));
         }
+        let logos = [("logo", copy.logo), ("logo in black", copy.logo_black)];
+        out.extend(logos.into_iter().filter_map(|(k, i)| Some((k.to_string(), i?.hex()))));
         out
     }
 }

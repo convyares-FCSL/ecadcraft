@@ -3,7 +3,7 @@
 //! | Source | Keys | Value |
 //! | --- | --- | --- |
 //! | `project` | `title`, `drawing_number`, `project_number`, `customer`, `site`, `company`, `status`, any key | The project property |
-//! | `page` | `title`, `number`, `next`, `total`, `function`, `location`, `user_1` to `user_5` | As in the frame; a user field while it has a name |
+//! | `page` | `title`, `number`, `next`, `total`, `sheet` (`2 of 14`), `function`, `location`, `user_1` to `user_5` | As in the frame; a user field while it has a name |
 //! | `revision` | `rev` (with the pending marker), `date`, `description`, `drawn`, `checked`, `approved`, their dates (`drawn_date` …), any revision column field | The newest issued revision |
 //! | `print` | `sheet` | The page's sheet |
 //!
@@ -19,7 +19,7 @@ use ecad_model::objects::title_block::{Binding, IfEmpty, PageField, PrintField, 
 use crate::pages::frames::FrameInput;
 
 /// The project keys the palette names.
-pub const PROJECT_KEYS: [&str; 7] = ["title", "drawing_number", "project_number", "customer", "site", "company", "status"];
+pub const PROJECT_KEYS: [&str; 8] = ["title", "drawing_number", "project_number", "customer", "site", "company", "notice", "status"];
 /// Longest free project key, in characters (`a-z 0-9 _`, 1–32).
 pub const MAX_KEY_CHARS: usize = ecad_model::objects::title_block::MAX_PROJECT_KEY;
 /// The missing mark (`?`).
@@ -94,6 +94,7 @@ pub fn value(input: &FrameInput, b: &Binding) -> String {
             PageField::Number => input.page.clone(),
             PageField::Next => input.next.clone(),
             PageField::Total => input.total.clone(),
+            PageField::Sheet => input.sheet_of(),
             PageField::Function => input.function.clone(),
             PageField::Location => input.location.clone(),
             PageField::User(n) => input.user.get(n).cloned().unwrap_or_default(),
@@ -128,6 +129,7 @@ pub fn name(b: &Binding) -> String {
             "site" => "Site",
             "status" => "Status",
             "company" => "Company",
+            "notice" => "Company notice",
             _ => return b.text(),
         },
         Binding::Page(f) => match f {
@@ -135,6 +137,7 @@ pub fn name(b: &Binding) -> String {
             PageField::Number => "Page number",
             PageField::Next => "Next page",
             PageField::Total => "Total pages",
+            PageField::Sheet => "Page of total",
             PageField::Function => "Function",
             PageField::Location => "Location",
             PageField::User(n) => n.label(),
@@ -155,6 +158,30 @@ pub fn name(b: &Binding) -> String {
         Binding::Print(PrintField::Sheet) => "Sheet size",
     };
     n.to_string()
+}
+
+/// The caption a field has of its own, in English: a short word where the box is small, else its [`name`].
+pub fn caption(b: &Binding) -> String {
+    let short = match b {
+        Binding::Page(f) => match f {
+            PageField::Title => "Title",
+            PageField::Number => "Page",
+            PageField::Next => "Next",
+            PageField::Total => "Of",
+            PageField::Sheet => "Sheet",
+            PageField::Function | PageField::Location | PageField::User(_) => return name(b),
+        },
+        Binding::Project(k) if k.as_str() == "drawing_number" => "Drawing no.",
+        Binding::Revision(RevisionColumn::Field(f)) => match f {
+            RevField::Rev => "Rev",
+            RevField::Date | RevField::DrawnDate | RevField::CheckedDate | RevField::ApprovedDate => "Date",
+            RevField::Description => "Description",
+            RevField::Drawn | RevField::Checked | RevField::Approved | RevField::Ecr => return name(b),
+        },
+        Binding::Print(PrintField::Sheet) => "Size",
+        Binding::Project(_) | Binding::Revision(RevisionColumn::Custom(_)) => return name(b),
+    };
+    short.to_string()
 }
 
 /// The source chip the palette and the name tag show: `project`, `page`, `revision`, `people`

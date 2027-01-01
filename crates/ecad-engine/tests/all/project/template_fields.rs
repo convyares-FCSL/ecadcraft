@@ -57,8 +57,8 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("Binding", "Page Print Project Revision"),
     ("BlockFunction", "Fuse"),
     ("BlockItem", "\
-        Field.at Field.bind Field.draw Field.if_empty Field.label Line.a Line.b Line.weight Logo.at Logo.image Logo.name Logo.prims RevTable.at \
-        RevTable.header RevTable.newest RevTable.rows Shape.shape Shape.weight Text.at Text.draw Text.text"),
+        Field.at Field.bind Field.draw Field.if_empty Field.label Field.own_caption Line.a Line.b Line.weight Logo.at Logo.image Logo.name \
+        Logo.prims RevTable.at RevTable.header RevTable.newest RevTable.rows Shape.shape Shape.weight Text.at Text.draw Text.text"),
     ("BoxLabel", "anchor outside rotation"),
     ("Breaker", "breaking contacts curve poles rated_current rated_voltage"),
     ("Bulge", "0"),
@@ -172,7 +172,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("LabelPlace", "ByHand"),
     ("Labelled", "Footprint Item"),
     ("Layer", "name"),
-    ("LayerCopy", "checks field_values fields lists styles values"),
+    ("LayerCopy", "checks field_values fields lists logo logo_black styles values"),
     ("LetterSet", "0"),
     ("Library", "copy name off short stands_on version"),
     ("LibraryOrigin", "hash key library"),
@@ -189,6 +189,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         connection duty efficiency efficiency_class insulation_class ip_rating kind power_factor rated_current rated_frequency rated_power \
         rated_speed rated_voltage starting"),
     ("MotorBreaker", "breaking contacts current_range poles rated_current rated_voltage trip_class"),
+    ("Narrow", "below block"),
     ("NetAddress", "Ip Number"),
     ("NetworkConnection", "address name network ports"),
     ("NodeOverview", "node"),
@@ -243,11 +244,11 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         Arc.center Arc.end Arc.radius Arc.start Circle.center Circle.radius Line.a Line.b Point.at Polyline.bulges Polyline.closed \
         Polyline.vertices Text.at Text.halign Text.height Text.rotation Text.valign Text.value Text.width"),
     ("Project", "function functions info location locations rev_scheme"),
-    ("ProjectInfo", "company notes"),
+    ("ProjectInfo", "company notes notice"),
     ("ProjectKey", "0"),
     ("ProjectSettings", "\
-        busbar_prefix cable_prefix checks contact_mirror fields length_unit letter_words logo page_number_step power reference_style sheet strips \
-        tag_padding tag_prefixes wiring"),
+        busbar_prefix cable_prefix checks contact_mirror fields length_unit letter_words logo logo_black page_number_step power reference_style \
+        sheet strips tag_padding tag_prefixes wiring"),
     ("ProtectedBy", "device fuse"),
     ("Protection", "ElectronicProtector Fuse FuseBank FuseTerminalBlock Mcb MotorBreaker Overload Rcbo Rcd"),
     ("Psu", "efficiency input input_current output output_current output_power rated_frequency"),
@@ -265,6 +266,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("ReportColumn", "field heading"),
     ("Representation", "connection_points description draws form items locked page role subject texts"),
     ("RevKind", "Letters.dash_first Letters.skip Numbers.start Numbers.width"),
+    ("RevRows", "Count"),
     ("RevScheme", "stages"),
     ("RevStage", "kind prefix"),
     ("RevisionColumn", "Custom Field"),
@@ -332,12 +334,13 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("TerminalTypeRef", "0"),
     ("Test", "Contains Is IsNot"),
     ("TestPulse", "from name"),
-    ("TextDraw", "align bold colour size"),
+    ("TextDraw", "align bold colour lines size style"),
     ("TextPlace", "place rotation shown"),
     ("TextPlaces", "labels rating reference tag"),
     ("TextSlot", "at h rotation text v"),
     ("TextStyle", "colour font height weight"),
-    ("TitleBlockLayout", "items size"),
+    ("TitleBlockLayout", "columns items narrow rows size"),
+    ("Track", "from least size"),
     ("Transformer", "impedance_voltage input output output_current phases rated_frequency rated_power"),
     ("TrunkingType", "Custom"),
     ("TypeBlock", "Style"),

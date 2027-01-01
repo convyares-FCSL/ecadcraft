@@ -722,7 +722,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 
 /// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
 /// them exactly.
-pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 25] = [
+pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 26] = [
     ("tag", 2.5, "bold"),
     ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
@@ -735,10 +735,11 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 25] = [
     ("cable_text", 1.5, "regular"),
     ("location", 1.5, "regular"),
     ("title_value", 2.5, "regular"),
-    ("title_caption", 1.5, "regular"),
-    ("title_main", 2.5, "bold"),
-    ("title_page", 2.5, "regular"),
-    ("title_rev", 2.5, "regular"),
+    ("title_caption", 1.8, "bold"),
+    ("title_main", 5.0, "bold"),
+    ("title_page", 2.5, "bold"),
+    ("title_rev", 4.0, "bold"),
+    ("title_number", 4.0, "bold"),
     ("grid", 2.5, "regular"),
     ("table", 2.0, "regular"),
     ("table_header", 2.0, "bold"),

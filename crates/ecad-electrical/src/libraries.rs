@@ -16,8 +16,9 @@ use ecad_library::file::{LibraryError, LibraryFile};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::library::LibraryOrigin;
 use ecad_model::objects::report::{Report, ready_made, shipped_key};
+use ecad_model::objects::styles::{StyleBody, StyleRecord};
 use ecad_model::registry::data::Registry;
-use ecad_model::{ContentHash, Document, LayerCopy, Library, LibraryId, Op, ReportId, StyleRecord};
+use ecad_model::{ContentHash, Document, LayerCopy, Library, LibraryId, Op, ReportId, StyleCatalogue, StyleRef};
 
 use crate::error::CmdError;
 
@@ -41,6 +42,13 @@ pub fn of_program(registry: &Registry) -> Result<Vec<(LibraryId, Library)>, CmdE
 /// `file` as a library of a project, with its `copy`.
 fn taken(file: &LibraryFile, mut copy: LayerCopy) -> Result<(LibraryId, Library), CmdError> {
     copy.lists = file.copied_lists().map_err(|e: LibraryError| refused(e))?;
+    for (frame, block) in file.title_blocks().map_err(refused)? {
+        let of = copy.styles.entry(StyleCatalogue::Frame).or_default();
+        let record = of.entry(StyleRef::Builtin(frame)).or_insert_with(|| StyleRecord::empty(StyleCatalogue::Frame));
+        if let StyleBody::Frame(f) = &mut record.body {
+            f.title_block = Some(block);
+        }
+    }
     let h = file.header();
     let library = Library {
         name: h.name.parse().map_err(refused)?,

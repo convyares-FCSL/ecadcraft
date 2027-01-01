@@ -291,6 +291,7 @@ pub const RESERVED_ON: &[(Holder, PropKey)] = &[
     (Holder::Project, PropKey("customer")),
     (Holder::Project, PropKey("site")),
     (Holder::Project, PropKey("company")),
+    (Holder::Project, PropKey("notice")),
     (Holder::Project, PropKey("project_number")),
     (Holder::Project, PropKey("status")),
     (Holder::Project, PropKey("cover.notes")),

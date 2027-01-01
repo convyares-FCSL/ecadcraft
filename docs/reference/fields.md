@@ -573,6 +573,7 @@ Stored as `ProjectInfo`.
 | Customer | `customer` | typed | no |
 | Site: where it is built for or stands | `site` | typed | no |
 | Company: who makes the drawing | `company` | typed | no |
+| Company notice: its small print, as whose property the drawing is. Blank prints no line | `notice` | typed | no |
 | Status | `status` | typed | no |
 | Notes on the cover | `notes` | typed | no |
 
@@ -606,7 +607,8 @@ Stored as `ProjectSettings`.
 | What every terminal strip takes where its own is blank | `strips` | typed | no |
 | Required fields and display names | `fields` | typed | no |
 | Checks turned on or off | `checks` | typed | no |
-| Logo | `logo` | typed (one of the project's images) | no |
+| Logo. Blank shows the company's, when its standard has one | `logo` | typed (one of the project's images) | no |
+| Logo in Black: in its place on a print in Black. Blank prints the logo in grey | `logo_black` | typed (one of the project's images) | no |
 
 Stored as `WiringSettings`.
 
@@ -924,6 +926,7 @@ Stored as `LayerCopy`.
 | Styles and types | `styles` | taken; typed in a company's | no |
 | Required fields and display names, checks turned on or off | `fields`, `checks` | taken; typed in a company's | no |
 | Conductor colours, core schemes, points of a channel, potentials | `lists` | taken | no |
+| The company's logo, and the one for a print in Black | `logo`, `logo_black` | typed (one of the project's images) | no |
 
 A style or a type on one of the project's or the standard's lists.
 
@@ -942,8 +945,10 @@ Stored as `StyleRecord`.
 | Location style | `LocationStyle` | `line_type`, `line_weight`, `line_colour`, `label_style`, `fill` (kept, not drawn) |
 | Page type | `PageType` | `sheet`, `frame`, `title_block`, `zones`, `checks`, `holds` (what its pages are for), `scale` |
 | Frame and title block | `FrameStyle` | `border_weight`, `inner_weight`, `line_colour`, `grid_labels`, `sheet`, `margins`, `centre_marks`, `block` (where the title block sits), `title_block` |
-| Title block's layout | `TitleBlockLayout` | `size`, `items` |
-| Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
+| Title block's layout | `TitleBlockLayout` | `size`, `items`, `columns`, `rows`, `narrow` |
+| A column or a row of a title block | `Track` | `from`, `size`, `least` |
+| A title block's arrangement for narrow sheets | `Narrow` | `below`, `block` |
+| Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `own_caption`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
 | Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order` |
 | Rating table | `RatingTable` | `source`, `rows` |
@@ -1060,6 +1065,7 @@ object's and its number, `device.user_1`, and it is never required.
 | `project.customer` | Customer | no |
 | `project.site` | Site | no |
 | `project.company` | Company | no |
+| `project.notice` | Company notice | no |
 | `project.status` | Status | no |
 
 ## The project as a whole
@@ -1172,7 +1178,7 @@ What a field above holds, where that is more than one word or number.
 | A tag prefix of one symbol | `PrefixRow` | `library`, `definition`, `prefix` |
 | Where a symbol came from | `Origin` | `library`, `definition`, `library_seq`, `content_hash` |
 | A library the project uses | `Library` | `name`, `short`, `version`, `stands_on`, `off`, `copy` |
-| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists` |
+| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black` |
 | A CPU | `Cpu` | `family` |
 | A drive | `Drive` | `kind`, `axes` |
 | A slot's attributes | `SlotAttributes` | `safety_rated`, `intrinsically_safe`, `calibration_certificate` |
@@ -1240,4 +1246,4 @@ What a field above holds, where that is more than one word or number.
 | The highest number of a tag prefix | `HighMark` | `mark`, `was`, `generation` |
 | The file an image was made from | `Before` | `media`, `px`, `bytes` |
 | A place in a title block | `Rect` | `x`, `y`, `w`, `h` |
-| How a title block's text is drawn | `TextDraw` | `size`, `bold`, `align`, `colour` |
+| How a title block's text is drawn | `TextDraw` | `size`, `bold`, `align`, `colour`, `style`, `lines` |

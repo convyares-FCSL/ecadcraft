@@ -5,7 +5,7 @@ use ecad_model::document::sheet::{self, Margins, SheetSpec};
 use ecad_model::objects::styles::frame::{FrameMargins, FrameSheet};
 use ecad_model::objects::styles::{FrameStyle, StyleBody};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
-use ecad_model::objects::title_block::{Binding, BlockItem, MAX_ITEMS, Rect, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Binding, BlockItem, MAX_ITEMS, Rect, RevRows, TextDraw, TitleBlockLayout};
 use std::collections::BTreeMap;
 
 use ecad_model::merge::apply;
@@ -18,6 +18,7 @@ fn field(x: f64) -> BlockItem {
         at: Rect::new(x, 1.0, 10.0, 5.0),
         bind: Binding::Page(ecad_model::objects::title_block::PageField::Number),
         label: None,
+        own_caption: false,
         draw: TextDraw::default(),
         if_empty: Default::default(),
     }
@@ -26,24 +27,40 @@ fn field(x: f64) -> BlockItem {
 /// Each bound refuses in words and is skipped when drawing (one regression per bound).
 #[test]
 fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
-    let ok = TitleBlockLayout { size: (180.0, 40.0), items: vec![field(1.0)] };
+    let ok = TitleBlockLayout { size: (180.0, 40.0), items: vec![field(1.0)], ..TitleBlockLayout::default() };
     assert!(ok.check().is_ok());
     let cases: Vec<(TitleBlockLayout, &str)> = vec![
-        (TitleBlockLayout { size: (180.0, 40.0), items: (0..MAX_ITEMS + 1).map(|i| field((i % 100) as f64)).collect() }, "at most 512 items"),
-        (TitleBlockLayout { size: (f64::NAN, 40.0), items: vec![] }, "1 to 400 mm high"),
-        (TitleBlockLayout { size: (180.0, 401.0), items: vec![] }, "1 to 400 mm high"),
         (
-            TitleBlockLayout { size: (180.0, 40.0), items: vec![BlockItem::Line { a: (f64::NAN, 0.0), b: (1.0, 1.0), weight: Default::default() }] },
+            TitleBlockLayout {
+                size: (180.0, 40.0),
+                items: (0..MAX_ITEMS + 1).map(|i| field((i % 100) as f64)).collect(),
+                ..TitleBlockLayout::default()
+            },
+            "at most 512 items",
+        ),
+        (TitleBlockLayout { size: (f64::NAN, 40.0), items: vec![], ..TitleBlockLayout::default() }, "1 to 400 mm high"),
+        (TitleBlockLayout { size: (180.0, 401.0), items: vec![], ..TitleBlockLayout::default() }, "1 to 400 mm high"),
+        (
+            TitleBlockLayout {
+                size: (180.0, 40.0),
+                items: vec![BlockItem::Line { a: (f64::NAN, 0.0), b: (1.0, 1.0), weight: Default::default() }],
+                ..TitleBlockLayout::default()
+            },
             "ends must be",
         ),
         (
-            TitleBlockLayout { size: (180.0, 40.0), items: vec![BlockItem::Line { a: (0.0, 0.0), b: (2401.0, 1.0), weight: Default::default() }] },
+            TitleBlockLayout {
+                size: (180.0, 40.0),
+                items: vec![BlockItem::Line { a: (0.0, 0.0), b: (2401.0, 1.0), weight: Default::default() }],
+                ..TitleBlockLayout::default()
+            },
             "ends must be",
         ),
         (
             TitleBlockLayout {
                 size: (180.0, 40.0),
                 items: vec![BlockItem::Text { at: Rect::new(0.0, 0.0, 0.1, 5.0), text: "x".into(), draw: TextDraw::default() }],
+                ..TitleBlockLayout::default()
             },
             "sides of at least",
         ),
@@ -51,6 +68,7 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
             TitleBlockLayout {
                 size: (180.0, 40.0),
                 items: vec![BlockItem::Text { at: Rect::new(0.0, 0.0, 9.0, 5.0), text: "x".repeat(257), draw: TextDraw::default() }],
+                ..TitleBlockLayout::default()
             },
             "longer than 256",
         ),
@@ -62,13 +80,20 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
                     text: "x".into(),
                     draw: TextDraw { size: f64::INFINITY, ..TextDraw::default() },
                 }],
+                ..TitleBlockLayout::default()
             },
             "text size must be",
         ),
         (
             TitleBlockLayout {
                 size: (180.0, 40.0),
-                items: vec![BlockItem::RevTable { at: Rect::new(0.0, 0.0, 9.0, 5.0), rows: 0, header: true, newest: Default::default() }],
+                items: vec![BlockItem::RevTable {
+                    at: Rect::new(0.0, 0.0, 9.0, 5.0),
+                    rows: RevRows::Count(0),
+                    header: true,
+                    newest: Default::default(),
+                }],
+                ..TitleBlockLayout::default()
             },
             "1 to 20 rows",
         ),
@@ -81,6 +106,7 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
                     prims: vec![Primitive::Point { at: Pt::new(0.0, 0.0) }; 2001],
                     image: None,
                 }],
+                ..TitleBlockLayout::default()
             },
             "2 000 at most",
         ),
@@ -99,7 +125,7 @@ fn every_bound_refuses_in_words_and_is_skipped_when_drawing() {
         prims: vec![Primitive::Point { at: Pt::new(0.0, 0.0) }; 2000],
         image: None,
     };
-    let l = TitleBlockLayout { size: (180.0, 40.0), items: vec![logo(), logo(), logo()] };
+    let l = TitleBlockLayout { size: (180.0, 40.0), items: vec![logo(), logo(), logo()], ..TitleBlockLayout::default() };
     assert!(l.check().unwrap_err().to_string().contains("4 000 at most"));
     assert_eq!(l.usable().0, vec![0, 1]);
 }
@@ -127,7 +153,7 @@ fn frame(sheet: &str, margins: &str, h: f64) -> StyleRecord {
 fn the_frame_decides_sheet_margins_and_keep_out() {
     let (mut doc, page) = doc_with_page();
     assert_eq!(sheet::sheet_of(&doc, page), SheetSpec::default());
-    assert_eq!(sheet::keep_out(&doc, page), doc.title_block_height());
+    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
     doc.edit_parts(|parts| {
         parts.styles.entry(ecad_model::StyleCatalogue::Frame).or_default().insert(StyleRef::Own(7), frame("A2", "15,10,12,8", 55.0))
     });
@@ -152,7 +178,7 @@ fn the_frame_decides_sheet_margins_and_keep_out() {
     doc.edit_parts(|parts| parts.styles.entry(ecad_model::StyleCatalogue::Frame).or_default().insert(StyleRef::Own(7), frame("A5", "1,2", 1e9)));
     assert_eq!(sheet::sheet_of(&doc, page).width, 841);
     assert_eq!(sheet::margins_of(&doc, page), Margins::default());
-    assert_eq!(sheet::keep_out(&doc, page), doc.title_block_height());
+    assert_eq!(sheet::keep_out(&doc, page), sheet::title_block_height());
     for bad in ["", "1,2,3", "1,2,3,51", "a,b,c,d", "NaN,1,1,1", "-1,1,1,1"] {
         assert_eq!(sheet::parse_margins(bad), None, "{bad}");
     }
@@ -182,7 +208,7 @@ fn run_merge(a: &Document, t: &Document, s: &Document, scope: &Scope) -> Plan {
 #[test]
 fn a_frame_record_is_one_merge_unit() {
     let rec = |x: f64| {
-        let title_block = Some(TitleBlockLayout { size: (180.0, 40.0), items: vec![field(x)] });
+        let title_block = Some(TitleBlockLayout { size: (180.0, 40.0), items: vec![field(x)], ..TitleBlockLayout::default() });
         StyleRecord::new("A3 Northfield", StyleBody::Frame(FrameStyle { title_block, ..FrameStyle::default() }))
     };
     let set = |id: u128, before: Option<StyleRecord>, after: StyleRecord| Op::SetStyle {

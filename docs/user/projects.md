@@ -153,7 +153,7 @@ For a job like one you have drawn before. What was drawn and set comes along; wh
 | The devices with their tags, parts and links, the wires with their numbers, the cables, terminal strips and connectors | The history, with its branches and checkpoints |
 | The PLC and its channels | The revisions, and the revision clouds on the pages |
 | The panel layout, with its enclosures and loose parts | Each **Order qty** you typed |
-| The locations and functions | The checks you ignored |
+| The locations and functions, the company and its notice | The checks you ignored |
 | The settings, the standard, the project's own styles and symbols, and the logo | The values of your own fields, on every kind of object and in the title block. Their names stay |
 | The company, unless you type another, and the cover's notes | The link to a 3D model |
 | The output sets, the reports and the tests of the simulation | The results of the tests |
@@ -230,7 +230,7 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Project** | Project title, project number, drawing number, customer, site, company, the company's notice and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them the title block of the page shown, as it prints, with what you type ([Title blocks](pages.md#title-blocks)) and the logo |
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |

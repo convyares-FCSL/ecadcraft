@@ -230,6 +230,7 @@ const KIND_STYLES: [(&str, &str); TextKind::ALL.len()] = [
     ("ECAD-FREE", "ECAD-FREE-BOLD"),
     ("ECAD-TITLE-PAGE", "ECAD-TITLE-PAGE-BOLD"),
     ("ECAD-TITLE-REV", "ECAD-TITLE-REV-BOLD"),
+    ("ECAD-TITLE-NUMBER", "ECAD-TITLE-NUMBER-BOLD"),
     ("ECAD-TABLE-HEADING", "ECAD-TABLE-HEADING-BOLD"),
     ("ECAD-COVER", "ECAD-COVER-BOLD"),
     ("ECAD-CHANNEL-TEXT", "ECAD-CHANNEL-TEXT-BOLD"),
@@ -367,7 +368,7 @@ mod tests {
     use ecad_model::{Device, DeviceId, LengthUnit, Page, PageId, Representation, RepresentationId};
 
     /// The built-in table, written out here so a reader and its entry cannot drift.
-    const TABLE: [(TextKind, f64, Weight); 27] = [
+    const TABLE: [(TextKind, f64, Weight); 28] = [
         (TextKind::Tag, 2.5, Weight::Bold),
         (TextKind::PointLabel, 1.8, Weight::Regular),
         (TextKind::Description, 2.0, Weight::Regular),
@@ -379,14 +380,15 @@ mod tests {
         (TextKind::CableText, 1.5, Weight::Regular),
         (TextKind::LocationLabel, 1.5, Weight::Regular),
         (TextKind::TitleValue, 2.5, Weight::Regular),
-        (TextKind::TitleCaption, 1.5, Weight::Regular),
-        (TextKind::TitleMain, 2.5, Weight::Bold),
+        (TextKind::TitleCaption, 1.8, Weight::Bold),
+        (TextKind::TitleMain, 5.0, Weight::Bold),
         (TextKind::Grid, 2.5, Weight::Regular),
         (TextKind::Table, 2.0, Weight::Regular),
         (TextKind::TableHeader, 2.0, Weight::Bold),
         (TextKind::Free, 2.0, Weight::Regular),
-        (TextKind::TitlePage, 2.5, Weight::Regular),
-        (TextKind::TitleRev, 2.5, Weight::Regular),
+        (TextKind::TitlePage, 2.5, Weight::Bold),
+        (TextKind::TitleRev, 4.0, Weight::Bold),
+        (TextKind::TitleNumber, 4.0, Weight::Bold),
         (TextKind::TableHeading, 2.5, Weight::Regular),
         (TextKind::Cover, 10.0, Weight::Regular),
         (TextKind::ChannelText, 1.5, Weight::Regular),

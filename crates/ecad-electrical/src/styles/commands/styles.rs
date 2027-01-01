@@ -455,6 +455,10 @@ pub(crate) fn plan_standard(
             let Some((id, src)) = layers.first_mut() else { return Err(CmdError::refused(NOTHING_TO_COPY)) };
             let id = *id;
             if let Some(copy) = &mut src.copy {
+                // The other project's pictures stay there: the company's logo is that which this project has.
+                let here = |i: Option<ecad_model::ImageId>| i.filter(|i| doc.images().contains_key(i));
+                let held = doc.company().map_or((None, None), |c| (c.logo, c.logo_black));
+                (copy.logo, copy.logo_black) = if here(copy.logo).is_some() { (copy.logo, here(copy.logo_black)) } else { held };
                 for styles in copy.styles.values_mut() {
                     *styles = std::mem::take(styles).into_iter().take(MAX_STYLES_PER_CATALOGUE).collect();
                 }

@@ -113,6 +113,9 @@ pub struct ProjectpropsParams {
     /// The company that makes the drawing (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub company: Option<Option<String>>,
+    /// Its small print in the title block, as whose property the drawing is (null clears; blank prints no line).
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub notice: Option<Option<String>>,
     /// The status, any text (null clears).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub status: Option<Option<String>>,
@@ -226,6 +229,7 @@ impl ProjectpropsParams {
             crate::pages::frames::CUSTOMER => &mut self.customer,
             crate::pages::frames::SITE => &mut self.site,
             crate::pages::frames::COMPANY => &mut self.company,
+            crate::pages::frames::NOTICE => &mut self.notice,
             crate::pages::frames::STATUS => &mut self.status,
             ecad_model::document::book::FUNCTION_KEY => &mut self.function,
             ecad_model::document::book::LOCATION_KEY => &mut self.location,
@@ -244,6 +248,7 @@ impl ProjectpropsParams {
             &self.customer,
             &self.site,
             &self.company,
+            &self.notice,
             &self.status,
             &self.function,
             &self.location,
@@ -582,7 +587,7 @@ impl Generic for Projectprops {
         if p.is_empty() {
             return Ok(Outcome::answer(project_reply(doc, registry)));
         }
-        let given = [p.title, p.drawing_number, p.project_number, p.customer, p.site, p.company, p.status, p.function, p.location];
+        let given = [p.title, p.drawing_number, p.project_number, p.customer, p.site, p.company, p.notice, p.status, p.function, p.location];
         let fields = PROJECT_KEYS.into_iter().zip(given).filter_map(|(k, v)| v.map(|v| (k, v))).collect();
         let mut change = ProjectChange {
             fields,

@@ -25,7 +25,12 @@ fn now() -> Vec<String> {
         out.push(format!("paper for {w} x {h}: {:?}", paper_for(w, h)));
     }
     out.push(format!("no such paper {:?} {}", paper_mm("B4"), paper_media("B4")));
-    out.push(format!("margins {} | {} | title block {}", margins_text(&Margins::default()), Margins::default().left, doc.title_block_height()));
+    out.push(format!(
+        "margins {} | {} | title block {}",
+        margins_text(&Margins::default()),
+        Margins::default().left,
+        ecad_model::document::sheet::title_block_height()
+    ));
     out.push(format!("scales of a drawing under a page {:?}", scales(&doc)));
     out.push(format!("text sizes {:?}", text_sizes(&doc)));
     out.push(format!("thicknesses {:?}", offered_thicknesses(&doc)));

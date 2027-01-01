@@ -467,6 +467,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Simulation",
             "Pause",
             "Images",
+            "Pixels",
+            "kB",
             "Horizontal",
             "Vertical",
             "Auto",
@@ -579,8 +581,10 @@ fn demo_data() -> Vec<String> {
         })
         .flatten()
         .collect();
+    // The pictures of the project, by the names it gave them. One word, `Logo`, would take every row about logos out of the check.
+    let pictures = d.images().values().map(|i| i.name.to_string()).filter(|n| n.contains(' '));
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description", "Sheet"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)
@@ -591,6 +595,7 @@ fn demo_data() -> Vec<String> {
         .chain(symbols)
         .chain(wire_types)
         .chain(fields)
+        .chain(pictures)
         .filter(|w| !w.is_empty())
         .collect()
 }
@@ -670,6 +675,10 @@ fn workspace_surfaces(language: &str) -> Surfaces {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    // What a person wrote is in no language of the program.
+    let details = ["title", "project_number", "drawing_number", "customer", "site", "status", "company", "notice"];
+    let blank = details.iter().map(|k| (k.to_string(), serde_json::Value::Null)).collect();
+    h.state_mut().cad.run("projectprops", serde_json::Value::Object(blank)).unwrap();
     h.run_steps(3);
     let mut out = Vec::new();
     for w in Workspace::ALL {

@@ -525,7 +525,7 @@ the field. An element is one of two:
 - A **copy** has `values` (by registry key, as `setdefault` takes them), `field_values` (by style catalogue and field), `styles`
   (by catalogue and ID, as the project's own), `fields`, `checks`, and `lists`: `conductor_colours`, `core_schemes`,
   `channel_points` and `potentials`, each row by its key, as its cells by the word of their column. A figure in a cell is in the
-  program's unit. Each is left out while empty.
+  program's unit. `logo` and `logo_black` are IDs of images of the project, whose bytes are kept once. Each is left out while empty.
 - **The company's layer** is the standard when that stands on another standard. What is written at the Standard level
   (`SetProperty` on `Standard`, and `SetStyle`, `SetFieldRule` and `SetCheckSwitch` at `standard`) is written in its copy, and is
   refused when there is none. Every other change of a library is a `SetLibrary`, and `SetStandard` picks one.
@@ -853,6 +853,23 @@ Each field is left out while empty.
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
+- A **title block** is the `title_block` of a frame style (the style catalogue `frame`), in millimetres from its bottom-left corner: `size`, and
+  `items` in the order they are drawn: `line`, `shape`, `text`, `field`, `rev_table` and `logo`. What it says beyond that is left out when it is
+  not used:
+  - `columns` from the left and `rows` from the bottom, each `{"from", "size", "least"}`: `from` is where it starts in the block as drawn, 0 for the
+    first. `size` is where its width or height comes from: left out, as drawn; `rest`, what the others leave of the frame's width, or of the block's
+    height; a size in Settings, `top_row` and `middle_row` for a row, `drawing_column`, `project_column` and `rev_box` for a column.
+    Below `least` the `rest` column is left out, with what is wholly in it, and the others share the width.
+  - `narrow`, `{"below", "block"}`: another arrangement, with a size, columns, rows and items of its own, for a frame narrower than `below`. It has no
+    `narrow` itself.
+  - On a text or a field, `draw` has a height `size` or a text `style` (`value`, `caption`, `title`, `drawing_number`, `page_number` or `revision`),
+    never both, and `lines`, the most lines it takes (2 to 4).
+  - `own_caption` on a field, in place of a `label`: the field's own name, in the language of the drawings.
+  - `rows` of a `rev_table` is a number, or `"settings"`.
+
+  A frame with no title block takes that of the frame `sheet`, and where the project has none for that either, the nearest layer's.
+  A library has a title block in `title_blocks/<key>.toml`, in the same words, with `format`, `key`, `name` and `frame`, the frame it is for, over
+  them ([`house.toml`](../../library/base/title_blocks/house.toml)).
 - A style record that came from a library has an `origin`: `{"library": "<id>", "key": "<its key there>", "hash": "<SHA-256>"}`. The hash is that of
   the record as it was taken, as canonical JSON and without its origin; a record whose hash is another one now was edited in the project. A
   ready-made report that was changed has one too, with the hash of the report as its library has it.

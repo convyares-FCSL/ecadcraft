@@ -134,6 +134,7 @@ fn every_object_type_counts_its_required_blanks_and_follows_each_edit() {
     run(&mut h, "plcslot", json!({"slot": slot, "node": null}));
     run(&mut h, "plcchannel", json!({"slot": slot, "channel": 0, "plc_variable": "Door_Closed"}));
     run(&mut h, "designationadd", json!({"aspect": "location", "tag": "+QA9"}));
+    run(&mut h, "projectprops", json!({"site": null}));
     let types = [Object::CableType, Object::Strip, Object::Connector, Object::Plc, Object::Designation, Object::Project];
     for f in FieldId::ALL.into_iter().filter(|f| types.contains(&f.object())) {
         require(&mut h, f.word(), f.user_no().is_some());
@@ -228,6 +229,7 @@ fn a_blank_project_detail_is_a_row_only_while_it_is_required() {
         kept.into_iter().filter(|w| w.starts_with("The project")).collect::<Vec<_>>()
     };
     assert!(says(&mut h).is_empty(), "none is required to start with");
+    run(&mut h, "projectprops", json!({"site": null}));
     run(&mut h, "fieldrule", json!({"field": "project.site", "required": "yes"}));
     assert_eq!(says(&mut h), ["The project has no Site"]);
     run(&mut h, "projectprops", json!({"site": "North"}));

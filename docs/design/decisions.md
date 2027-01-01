@@ -31,7 +31,7 @@ command ids use the same words.
 - `ecad-widgets` is the UI kit (generic controls and screen tokens; tokens are a module).
 - Core is ordered by what a crate knows: `ecad-model` defines what things are (a project, a page, a title block
   and its fields, the text kinds), `ecad-electrical` what they mean electrically (location, function, revisions,
-  what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
+  what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (frames and their title blocks laid out on a sheet, text styles, fonts
   and text fitting). The order is model → store → file → electrical → simulation → plc-link → drawing-style.
 - What a project draws and starts with (symbols, style catalogues, defaults, the types of terminals, connectors and PLC slots, the
   languages) and the words findings are said in are to be a crate of their own, `ecad-library`, between `ecad-file` and
@@ -40,7 +40,7 @@ command ids use the same words.
   ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later part.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
-  page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
+  page frame's text styles, lines and title block (that of the frame `sheet` when the frame defines none). The checks that
   read the look (a title block field cut, the cover legend) stay in electrical and are given it.
 - The defaults registry's mechanism (keys, levels, resolution) is `ecad-model`'s; each crate contributes its own
   entries (electrical the electrical ones, drawing-style the look ones). Drawing-style assembles them into one
@@ -241,6 +241,9 @@ As in [`layout.md`](layout.md), and:
 - The model origin is the page's bottom-left corner, the paper edge. The grid's zones span the whole frame, title
   block included. A new project's sheet is A3 landscape with columns 1–8 and rows A–F.
 - The sheet frame is drawn on the locked layer `ECAD-FRAME` and is never edited as drawing.
+- A title block is data, in a project and in a library alike: no title block is drawn in code. One function (`TitleBlockLayout::fitted`) lays it
+  out on a sheet. A block stands where its own frame has it and in that frame's line weights, whichever page borrows it.
+- Every frame with no title block of its own takes that of the frame `sheet`, from the project, its standard, or the nearest layer that has one.
 - Reference texts are derived, never stored; editing one is refused. A reference reads from the frame of each
   end's own page, in the project's reference style (a new project uses `105/B3`). An orphan reads `?`.
 - References are by ID, never by tag or page name.

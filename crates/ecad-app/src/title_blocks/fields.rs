@@ -1,7 +1,7 @@
 //! The fields under the block, in a strip of chips: each is dragged onto the block, or put at the next free place by a
 //! double click. What each drops is [`PALETTE`].
 
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, Newest, Rect as BRect, TextDraw};
+use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, Newest, Rect as BRect, RevRows, TextDraw};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{line, radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, Stroke, vec2};
@@ -100,11 +100,13 @@ impl PaletteRow {
                     let x = at.0 + (FIELD_SIZE.0 + 2.0) * i as f64;
                     let bind = Binding::parse(b).ok()?;
                     let red = matches!(&bind, Binding::Project(k) if k.as_str() == "status");
-                    let draw = TextDraw { size: 2.5, bold: red, align: Align::Left, colour: if red { Ink::Red } else { Ink::Ink } };
+                    let draw =
+                        TextDraw { size: 2.5, bold: red, align: Align::Left, colour: if red { Ink::Red } else { Ink::Ink }, ..TextDraw::default() };
                     Some(BlockItem::Field {
                         at: BRect::new(x, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
                         bind,
                         label: Some((*label).to_string()),
+                        own_caption: false,
                         draw,
                         if_empty: IfEmpty::Blank,
                     })
@@ -112,7 +114,7 @@ impl PaletteRow {
                 .collect(),
             Drops::Table => vec![BlockItem::RevTable {
                 at: BRect::new(at.0, at.1 - TABLE_SIZE.1, TABLE_SIZE.0, TABLE_SIZE.1),
-                rows: 4,
+                rows: RevRows::Count(4),
                 header: true,
                 newest: Newest::Top,
             }],
@@ -215,6 +217,7 @@ fn key_row(ui: &mut egui::Ui, ed: &mut Editor, acts: &mut Vec<Act>) {
                 at: BRect::new(at.0, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
                 bind: Binding::Project(pk),
                 label: Some(k.replace('_', " ")),
+                own_caption: false,
                 draw: TextDraw::default(),
                 if_empty: IfEmpty::Blank,
             });

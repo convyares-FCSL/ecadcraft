@@ -42,7 +42,7 @@ The built-in heights match printed A3 drawings: judge a size on paper, not on th
 | Wire label | 1.5 mm | regular |
 | Cable text (core labels, the cable's label box) | 1.5 mm | regular |
 | Location label | 1.5 mm | regular |
-| Title block caption / value / title / page number / revision | 1.5 / 2.5 / 2.5 / 2.5 / 2.5 mm | regular (title bold) |
+| Title block caption / value / title / drawing number / page number / revision | 1.8 / 2.5 / 5 / 4 / 2.5 / 4 mm | bold (value regular) |
 | Frame grid label | 2.5 mm | regular |
 | Table text and header / table heading | 2 / 2.5 mm | regular (header bold) |
 | Free text | 2 mm | regular |
@@ -260,6 +260,7 @@ has.
 | --- | --- |
 | **Sheets ▸ Frames** and **Sheets ▸ Cover**, under **Sizes** | The built-in title block's rows and columns, its Rev box and how many revisions it lists; the cover's lines, symbols, logo and text sizes |
 | **Sheets ▸ Frames**, under **Sizes**: **Line weights of computed pages** | Five weights: see [below](#the-five-line-weights) |
+| **Sheets ▸ Frames**, under **Sizes**: **Line weight of symbols** | The lines of every symbol on a drawing, 0.25 mm built in. Wires, clouds and lines drawn by hand stay as they are |
 | **Sheets ▸ Contact tables**, under **Sizes** | The height of a row, and the room between power and auxiliary contacts |
 | **Lists and release ▸ Reports** | The rows, heading and line weight of report tables; under **Sizes**, the boxes of the network page and the room between them |
 | **Lists and release ▸ Revisions**, under **Sizes** | How large the arcs of a cloud are, for the clouds **Cloud what changed** draws from then on |
@@ -270,7 +271,8 @@ has.
 | **Terminals and connectors ▸ Strip pages**, under **Sizes** | A strip page's column width, body, leads and margins, the space between jumper bars and between cable bars, the box of a cable and of an end device, and the room for the text at a lead |
 | **Wires and cables ▸ Wires**, under **More** | The line weight of a whole cable and of a busbar, and the diameter of a junction's dot |
 
-- The built-in title block stays 40 mm high: its bottom row takes what the two above it leave. A block of your own is drawn as you made it.
+- The built-in title block keeps its height: its bottom row takes what the two above it leave. A copy of it follows these sizes too; a block you
+  start empty is drawn as you made it.
 - The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and says how many more there are.
 - Taller table rows put fewer on a sheet, so a report may take more sheets. Look at the numbers of the pages after it.
 - A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A size outside its range is
@@ -286,8 +288,6 @@ has.
 | **Medium** | 0.35 mm | Devices of a layout, visible lines of a background drawing |
 | **Thick** | 0.5 mm | The lines of a graph in test results |
 | **Heavy** | 0.7 mm | The bridge inside a terminal, a failed result |
-
-The lines of symbols on a drawing have no setting yet. They print at 0.25 mm.
 
 ## Limits
 

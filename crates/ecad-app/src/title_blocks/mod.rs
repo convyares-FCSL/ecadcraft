@@ -32,6 +32,7 @@ use std::sync::Arc;
 use ecad_drawing_style::title_blocks::commands::{NewParams, Titleblock, TitleblockParams, TitleblockReply};
 use ecad_drawing_style::title_blocks::commands::{layout_of, pages_using};
 use ecad_electrical::commands::input::{Said, TextOrNumber};
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams};
 use ecad_engine::images::commands::{Addimage, AddimageParams};
@@ -94,6 +95,10 @@ pub struct Sample {
     pub newest: BTreeMap<String, String>,
     /// `on page 2`.
     pub page: String,
+    /// The language of the drawings, which a field's own caption is in.
+    pub language: Language,
+    /// The title block's **Revision rows** in Settings.
+    pub revision_rows: u8,
 }
 
 impl Sample {
@@ -264,7 +269,7 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
                 Some(s) => crate::settings::pages::sheet_words(&s),
                 None => tr!("title_blocks.any_sheet").to_string(),
             };
-            let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };
+            let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: sheet::frame_block(doc, &r.id).0.clone() };
             Row { id: r.id.text(), name: r.name, layer: r.layer, line: row_line(&sheet_text, pages), pages, layout: Arc::new(layout), state }
         })
         .collect()
@@ -294,7 +299,9 @@ fn sample_of(p: &ecad_engine::project::Project, active: Option<PageId>, layout: 
             (f, v)
         })
         .collect();
-    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input })
+    let rows = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::pages::TITLE_REVISION_ROWS, ecad_model::registry::Scope::project());
+    let (language, revision_rows) = (Language::of(doc), rows.number().round() as u8);
+    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input, language, revision_rows })
 }
 
 impl App {
@@ -639,7 +646,7 @@ impl App {
             shows_project |= l.items.iter().any(empty);
             wanted.extend(l.logos());
         }
-        let project = self.read_doc(|d| d.settings().logo).flatten().filter(|_| shows_project);
+        let project = self.read_doc(ecad_electrical::images::logo).flatten().map(|l| l.image).filter(|_| shows_project);
         wanted.extend(project);
         let images = if wanted.is_empty() {
             BTreeMap::new()

@@ -15,7 +15,7 @@ use crate::settings::{card, row};
 use crate::shell::app::App;
 use crate::title_blocks::picture::Prints;
 use ecad_electrical::images::commands::{Projectlogo, ProjectlogoParams};
-use ecad_model::ImageId;
+use ecad_model::{ImageId, StyleLayer};
 
 /// Other properties: the key entry's width, the value's least width, and the room for the remove cross.
 /// The narrowest an own property's name box is, and what it has around the name.
@@ -28,12 +28,19 @@ const REMOVE_WIDTH: f32 = 30.0;
 pub(crate) const NO_PROJECT: &str = "No project is open.";
 /// The logo's stable id.
 pub(crate) const LOGO: &str = "ecad.project.logo";
+/// That of the logo for Black printing, and of the company's two.
+pub(crate) const LOGO_BLACK: &str = "ecad.project.logo.black";
+pub(crate) const COMPANY_LOGO: &str = "ecad.project.logo.company";
+pub(crate) const COMPANY_LOGO_BLACK: &str = "ecad.project.logo.company.black";
+
+/// The logo and the one for Black of one level, as they are or as they are being chosen.
+type Chosen = (Option<ImageId>, Option<ImageId>);
 
 /// Opens the pictured title block in Library ▸ Title blocks.
 pub(crate) const EDIT_BLOCK: &str = "settings.project.edit_title_block";
 
 /// The project's details, in display order.
-pub(crate) const DETAILS: [&str; 7] = ["title", "project_number", "drawing_number", "customer", "site", "company", "status"];
+pub(crate) const DETAILS: [&str; 8] = ["title", "project_number", "drawing_number", "customer", "site", "company", "notice", "status"];
 
 /// The words of the detail `key`.
 pub(crate) fn detail_label(key: &str) -> &'static str {
@@ -44,6 +51,7 @@ pub(crate) fn detail_label(key: &str) -> &'static str {
         "customer" => tr!("settings.project.customer"),
         "site" => tr!("settings.project.site"),
         "company" => tr!("settings.project.company"),
+        "notice" => tr!("settings.project.company_notice"),
         _ => tr!("cables.list.status"),
     }
 }
@@ -63,6 +71,29 @@ fn refusal(ui: &mut egui::Ui, d: &ProjectProps, part: &Part) {
     }
 }
 
+/// The choice of a logo from `images`, and under it of the one for Black while there is a logo. `blank` is the word of none.
+fn logo_rows(
+    ui: &mut egui::Ui, images: &[(ImageId, String)], of: &mut Chosen, blank: &'static str, words: [&'static str; 2], ids: [&'static str; 2],
+) {
+    let choose = |ui: &mut egui::Ui, of: &mut Option<ImageId>, blank: &str, label: &'static str, id: &'static str| {
+        let names: Vec<&str> = std::iter::once(blank).chain(images.iter().map(|(_, n)| n.as_str())).collect();
+        let mut at = of.and_then(|l| images.iter().position(|(id, _)| *id == l)).map_or(0, |i| i + 1);
+        let was = at;
+        row(ui, label, |ui| {
+            Select::new(&mut at, &names, label).author_id(id).show(ui);
+        });
+        if at != was {
+            *of = at.checked_sub(1).and_then(|i| images.get(i)).map(|(id, _)| *id);
+        }
+    };
+    choose(ui, &mut of.0, blank, words[0], ids[0]);
+    if of.0.is_some() {
+        choose(ui, &mut of.1, tr!("settings.project.logo_in_grey"), words[1], ids[1]);
+    } else {
+        of.1 = None;
+    }
+}
+
 /// Settings ▸ Project.
 pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     if !t.project_open() {
@@ -74,19 +105,20 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
     // The project's list, read again only after a commit that could change it.
     // A new location or function is typed in Devices \u{25b8} Structure, where the lists are.
     let mut to_structure = false;
-    // The project's images by name, none first, and which is its logo.
-    let (images, was) = t
+    // The project's images by name, and which are its logos and the company's.
+    let (images, project_was, company_was) = t
         .read_doc(|d| {
             let ids = ecad_electrical::images::by_name(d);
             let named = |id: &ImageId| d.images().get(id).map(|i| i.name.to_string()).unwrap_or_default();
-            (ids.iter().map(|id| (*id, named(id))).collect::<Vec<_>>(), d.settings().logo)
+            (
+                ids.iter().map(|id| (*id, named(id))).collect::<Vec<_>>(),
+                (d.settings().logo, d.settings().logo_black),
+                d.company().map(|c| (c.logo, c.logo_black)),
+            )
         })
         .unwrap_or_default();
-    let mut logo_names = vec![tr!("settings.project.no_logo")];
-    logo_names.extend(images.iter().map(|(_, n)| n.as_str()));
-    let logo_was = was.and_then(|l| images.iter().position(|(id, _)| *id == l)).map_or(0, |i| i + 1);
-    let mut logo = logo_was;
-    t.title_block_picture(ui.ctx());
+    let (mut project_logo, mut company_logo) = (project_was, company_was);
+    t.title_block_picture();
     let picture = &mut t.settings.title_block;
     let Some(d) = &mut t.dialogs.project_props else { return };
     let ro = d.read_only;
@@ -226,13 +258,20 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     }
                 },
                 |ui| {
-                    picture.show(ui, &d.fields);
+                    picture.show(ui);
                     ui.add_space(space::XS);
                     ui.label(small(tr!("settings.project.lit_where_it_prints")));
                     ui.add_space(space::S);
-                    let label = tr!("title_blocks.canvas.logo");
-                    row(ui, label, |ui| {
-                        ui.add_enabled_ui(!ro, |ui| Select::new(&mut logo, &logo_names, label).author_id(LOGO).show(ui));
+                    let none = tr!("settings.project.no_logo");
+                    // With no logo of its own the project shows the company's.
+                    let blank = if company_logo.is_some_and(|c| c.0.is_some()) { tr!("settings.project.logo_of_company") } else { none };
+                    ui.add_enabled_ui(!ro, |ui| {
+                        let words = [tr!("title_blocks.canvas.logo"), tr!("settings.project.logo_black")];
+                        logo_rows(ui, &images, &mut project_logo, blank, words, [LOGO, LOGO_BLACK]);
+                        if let Some(of) = &mut company_logo {
+                            let words = [tr!("settings.project.company_logo"), tr!("settings.project.company_logo_black")];
+                            logo_rows(ui, &images, of, none, words, [COMPANY_LOGO, COMPANY_LOGO_BLACK]);
+                        }
                     });
                     ui.add(egui::Label::new(small(tr!("settings.project.logo_note"))).wrap());
                 },
@@ -247,9 +286,10 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         t.open_pictured_title_block();
         return;
     }
-    if logo != logo_was {
-        let image = logo.checked_sub(1).and_then(|i| images.get(i)).map(|(id, _)| *id);
-        if let Err(e) = t.call::<Projectlogo>(ProjectlogoParams { image }) {
+    let project = (project_logo != project_was).then_some((project_logo, StyleLayer::Project));
+    let company = company_logo.filter(|_| company_logo != company_was).map(|l| (l, StyleLayer::Standard));
+    for ((image, black), layer) in project.into_iter().chain(company) {
+        if let Err(e) = t.call::<Projectlogo>(ProjectlogoParams { image, black, layer: Some(layer) }) {
             t.cad.session.echo(e.to_string());
         }
     }

@@ -64,7 +64,7 @@ fn whole_example() -> Memory {
         .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
         .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
         .with("reports/fuses.toml", REPORT)
-        .with("title_blocks/ex_a4.toml", "a = 1.50\n");
+        .with("title_blocks/ex_a4.toml", TITLE_BLOCK);
     l.files.insert("images/relay.png".into(), PNG.to_vec());
     l.files.insert("images/sheets/relay.pdf".into(), PDF.to_vec());
     l
@@ -95,6 +95,9 @@ const LISTS: [&str; 9] = [
     "channel_points.csv",
     "papers.csv",
 ];
+
+const TITLE_BLOCK: &str = "format = 1\nkey = \"ex_a4\"\nname = \"Example A4\"\nframe = \"ex_a4\"\nsize = [190, 20.50]\n\
+    items = [{ kind = \"line\", a = [0, 20.5], b = [190, 20.5] }]\n";
 
 /// Whether two folders say the same, line for line, comments and blank lines apart. Names the first line that differs.
 fn same_text(from: &Memory, back: &Memory) {

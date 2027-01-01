@@ -116,3 +116,52 @@ fn a_title_blocks_own_logo_stands_before_the_projects() {
     assert!(blocks.flat_map(|b| &b.items).all(|i| !matches!(i, BlockItem::Logo { image: Some(_), .. })));
     close(h);
 }
+
+/// The company's logo is kept once in its standard: a project shows it until it has one of its own, and a print in Black has the one for it.
+#[test]
+fn a_company_has_one_logo_and_a_projects_own_wins() {
+    let d = TempDir::new("logo-company");
+    let (mut h, _) = saved(&d, 5203);
+    add(&mut h, &d, "Works.jpg", &photo_jpeg(800, 200));
+    add(&mut h, &d, "Ink.png", &logo(600, 200));
+    add(&mut h, &d, "Site.png", &logo(200, 300));
+    let page = h.first_page();
+    let company = json!({"image": "Works", "black": "Ink", "layer": "standard"});
+    assert!(h.run("projectlogo", company.clone()).is_err(), "there is no company's standard yet");
+    h.run("standard", json!({"new": "Northfield"})).unwrap();
+    assert_eq!(pictures(&mut h, page), [], "a new project has no logo");
+    let checks = h.run("checks", json!({})).unwrap().to_string().to_lowercase();
+    assert!(!checks.contains("logo"), "and nothing asks for one: {checks}");
+    let head = h.head();
+    h.run("projectlogo", company).unwrap();
+    assert_eq!(h.head(), head + 1, "one step");
+    assert_eq!(logo_on(&mut h, page).source.px, [800, 200]);
+    h.check();
+
+    // In colour the logo, in Black the other.
+    let shown = |h: &mut H, colour: &str| {
+        let file = d.path(&format!("{colour}.pdf"));
+        h.run("printbook", json!({"path": file, "colour": colour})).unwrap();
+        let pdf = std::fs::read(file).unwrap();
+        [&b"/Width 800"[..], b"/Width 600"].map(|w| pdf.windows(w.len()).any(|x| x == w))
+    };
+    assert_eq!((shown(&mut h, "colour"), shown(&mut h, "mono")), ([true, false], [false, true]));
+
+    // The project's own stands before it, and undo brings the company's back.
+    h.run("projectlogo", json!({"image": "Site"})).unwrap();
+    assert_eq!(logo_on(&mut h, page).source.px, [200, 300]);
+    assert_eq!(shown(&mut h, "mono"), [false, false], "the one for Black goes with the logo it is for");
+    h.check();
+    h.run("u", Value::Null).unwrap();
+    assert_eq!(logo_on(&mut h, page).source.px, [800, 200]);
+
+    // The pictures are kept once, and taking one away takes it out of the standard too.
+    let used = h.run("removeimage", json!({"image": "Works"})).unwrap()["used"].clone();
+    assert_eq!(used, json!(["the company's logo"]));
+    assert_eq!(pictures(&mut h, page), []);
+    h.run("u", Value::Null).unwrap();
+    h.run("projectlogo", json!({"layer": "standard"})).unwrap();
+    assert_eq!(pictures(&mut h, page), [], "none");
+    assert!(h.run("projectlogo", json!({"black": "Ink"})).is_err(), "one for Black alone");
+    close(h);
+}

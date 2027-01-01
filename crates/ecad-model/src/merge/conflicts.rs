@@ -922,6 +922,11 @@ fn list_differences(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, t: &Library, s:
         let show = |rows: &BTreeMap<RowKey, RowCells>| format!("{} rows", rows.len());
         field(ctx, obj, &format!("library.{}", crate::Word::word(l)), format!("{what} · {words}"), &of(t), &of(t), &of(s), &show);
     }
+    for (key, words, of) in [("library.logo", "logo", [t.logo, s.logo]), ("library.logo_black", "logo in black", [t.logo_black, s.logo_black])] {
+        field(ctx, obj, key, format!("{what} · {words}"), &of[0], &of[0], &of[1], &|i: &Option<crate::ImageId>| {
+            i.map_or_else(|| "none".into(), |i| i.hex())
+        });
+    }
 }
 
 /// How many things in which two libraries differ are named in a question.

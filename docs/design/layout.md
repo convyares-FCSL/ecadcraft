@@ -157,7 +157,7 @@ ecad-drawing-style/src/
   defaults/        the look's registry entries (text.rs, styles.rs) and its data set (data.rs)
   text/            text styles (mod.rs), fonts and FontLook (fonts.rs), textstyle and showtext rules (commands.rs)
   catalogues/      the text, location box and frame catalogues
-  title_blocks/    the block a frame draws (block_of), the built-in house block, the title block commands
+  title_blocks/    the block a frame draws, laid out on its sheet (block_of), and the title block commands
 ```
 The rules ask the look through `ecad_model::look::Look`, which `FontLook` implements; the cover layout and text
 fitting (`fit`) are still in `ecad-electrical/src/pages/`.

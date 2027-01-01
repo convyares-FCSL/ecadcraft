@@ -295,7 +295,7 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         // An underlay is drawn on its own page.
         Effect::Underlay { before, after, .. } => extend(out, before.iter().chain(after.iter()).map(|u| u.page)),
         // A logo is on every page of its frames.
-        Effect::Image { id, .. } if doc.settings().logo == Some(*id) || !crate::images::title_blocks_with(doc, *id).is_empty() => *out = PageSet::All,
+        Effect::Image { id, .. } if crate::images::is_logo(doc, *id) || !crate::images::title_blocks_with(doc, *id).is_empty() => *out = PageSet::All,
         // Its copies on pages, wherever its picture changed.
         Effect::Image { id, .. } => extend(out, doc.placed_images().values().filter(|p| p.image == *id).map(|p| p.page)),
         // A test is on no page.

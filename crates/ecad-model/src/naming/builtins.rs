@@ -32,9 +32,6 @@ pub const SHEET: &str = "page.sheet";
 /// Registry key of the reference style.
 pub const REFERENCE_STYLE: &str = "print.reference_style";
 
-/// Registry key of the height of the built-in title block.
-pub const TITLE_BLOCK_HEIGHT: &str = "page.title_block.height";
-
 /// Every key [`Builtins`] has. It has the margins of a frame too, which are a field of the frame styles.
 pub const KEYS: &[&str] = &[
     TAG_PADDING,
@@ -45,15 +42,11 @@ pub const KEYS: &[&str] = &[
     PAGE_NUMBER_STEP,
     SHEET,
     REFERENCE_STYLE,
-    TITLE_BLOCK_HEIGHT,
     NUMBER_AUTO_KEY,
     NUMBER_CORES_KEY,
     NUMBER_ORDER_KEY,
     crate::connectivity::number_pattern::NUMBER_PATTERN_KEY,
 ];
-
-/// The least and the most height of the built-in title block, in millimetres: under its two upper rows at their highest a third still fits.
-pub const TITLE_BLOCK_HEIGHTS: (f64, f64) = (40.0, 100.0);
 
 /// The most a page number may step by (a guard, not a preference).
 pub const MAX_PAGE_NUMBER_STEP: u32 = 1000;
@@ -71,8 +64,6 @@ pub struct Builtins {
     pub page_number_step: u32,
     pub sheet: SheetSpec,
     pub reference_style: ReferenceStyle,
-    /// In millimetres.
-    pub title_block_height: f64,
     /// Those of a frame that says none.
     pub margins: Margins,
     pub numbering: Numbering,
@@ -98,7 +89,6 @@ impl Builtins {
         let whole = |key: &str, most: u32| first(said(key), |t| t.parse::<u32>().ok().filter(|n| (1..=most).contains(n))).unwrap_or(1);
         let small = |key: &str, most: u8| u8::try_from(whole(key, u32::from(most))).unwrap_or(1);
         let yes = |key: &str| first(said(key), flag).unwrap_or(false);
-        let (lowest, highest) = TITLE_BLOCK_HEIGHTS;
         Builtins {
             tag_padding: small(TAG_PADDING, crate::naming::tag::MAX_PADDING),
             tag_dash: word(said(crate::naming::tag::DASH_KEY), crate::naming::tag::DASH_WORDS).unwrap_or(crate::naming::tag::DASH_WORDS[0]),
@@ -108,7 +98,6 @@ impl Builtins {
             page_number_step: whole(PAGE_NUMBER_STEP, MAX_PAGE_NUMBER_STEP),
             sheet: first(said(SHEET), |t| SheetSpec::parse(t).ok()).unwrap_or_default(),
             reference_style: first(said(REFERENCE_STYLE), ReferenceStyle::parse).unwrap_or(ReferenceStyle::PageZone),
-            title_block_height: first(said(TITLE_BLOCK_HEIGHT), |t| t.parse().ok().filter(|h| (lowest..=highest).contains(h))).unwrap_or(lowest),
             margins: first(margins, parse_margins).unwrap_or(Margins { left: 0.0, right: 0.0, bottom: 0.0, top: 0.0 }),
             numbering: Numbering {
                 auto: yes(NUMBER_AUTO_KEY),
