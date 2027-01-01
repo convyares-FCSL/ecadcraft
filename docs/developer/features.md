@@ -73,8 +73,8 @@ The layout, the slow set and how to run only what changed are in [`testing.md`](
 
 A built-in value is data, never a number written where it is used. It stands in `library/iso/defaults.toml` when only
 ISO can say it, else in `library/base/defaults.toml` ([how](../../library/README.md#changing-a-value-or-a-row-of-a-list)), and each
-area of `ecad-electrical` has a file under `src/defaults/` with its registry entries (`ENTRIES`). Read a value through `ecad_model::registry::resolve` or a typed reader over it. The
-look's entries are `ecad-drawing-style`'s (`src/defaults/`). The read-only
+area of `ecad-electrical` has a file under `src/defaults/` with its registry entries (`ENTRIES`); a value with no row in Settings is in
+`unlisted.rs` there. Read a value through `ecad_model::registry::resolve` or a typed reader over it. The look's entries are `ecad-drawing-style`'s (`src/defaults/`). The read-only
 `defaults` command and Settings ▸ Standard list every entry; `setdefault` writes one at a level. A device's
 rating has no registry default: a test checks that no entry is one
 ([`guards.md`](guards.md#tests-that-guard-the-docs-and-the-data)).

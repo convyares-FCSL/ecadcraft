@@ -509,9 +509,9 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
 
 **The count: 57 kinds of thing.** 32 are in the library files already, 19 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **19 still have to leave the program.** The 449 default values have: 253 are in the base and 14 in ISO, and 182 are said by a thing of ISO (164 tag letters
-by their symbols, 18 names of levels and descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or
-a size inside a function can be missing from it.
+there yet. So **19 still have to leave the program.** The 449 default values have: 253 are in the base and 14 in ISO, and 182 are said by a thing of
+ISO (164 tag letters by their symbols, 18 names of levels and descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It
+was made by reading every list of constants in the crates; a single constant or a size inside a function can be missing from it.
 
 **What stays in the program**
 
