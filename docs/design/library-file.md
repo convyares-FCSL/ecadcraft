@@ -357,13 +357,14 @@ stands beside, and is only picked from.
 
 | Stored | Today | With libraries |
 | --- | --- | --- |
-| The libraries it uses | Nothing | ID, name, version when last taken; which are its layers, and which groups of each are off |
+| The libraries it uses | ID, name, short name, version when last taken; what each stands on, which one is the standard, and which groups of each are off. A new project has ISO and its base | The same, and those it only picks from |
 | Symbols it uses | A copy with its origin | The same |
 | Types, title blocks, reports it uses | Copies without an origin | Copies with one |
 | Parts it uses | Typed on each device | One copy of each. What is typed on the device stays, over it (SYM-10, SYM-35) |
-| Default values | Only what the project or its standard sets; the rest is the program's | A copy of those of its layers, once: an estimated 5 to 15 kB |
+| Default values | A copy of those of its layers, once: 16 kB of the file (about 7 in the first step and 9 in the first snapshot), 48 kB as JSON. The program still reads its own (FIL-8) | The copy is read |
 
-**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. The values change by
+**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
+style is changed in the project, in the company's layer. The values change by
 **Update** alone, so a new version of the program changes no old drawing. A project never needs a library to open, print or be edited.
 
 When a project is open, the hash of each copy is held against the libraries on this computer, in the background. Nothing is fetched from the internet.
@@ -386,7 +387,7 @@ When a project is open, the hash of each copy is held against the libraries on t
   goes in.
 - **A thing the library no longer has** stays in the project, and is listed.
 - **Placing something the project has already** uses the project's copy, so one drawing never shows a symbol in two ways.
-- **Two branches** that took different versions: the merge asks once for each library.
+- **Two branches** that changed one library differently: the merge asks once for it, names both versions and says what differs, with nothing picked.
 
 **Save to library** puts a project's symbol, title block, type or part into a library of the person or the company.
 
@@ -536,7 +537,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires (built), then pages, checks for each standard (with step 5), panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
-| 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
+| 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on every copy. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
 | 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |

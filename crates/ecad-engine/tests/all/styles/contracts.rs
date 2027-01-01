@@ -101,7 +101,7 @@ fn a_standard_value_reaches_new_devices_and_undoes_back_to_iec() {
     for _ in 0..3 {
         h.cmdline("u");
     }
-    assert!(h.doc().standard().is_none());
+    assert!(h.doc().company().is_none());
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn promote_moves_a_project_style_to_the_standard_with_the_same_id() {
     h.run("setdefault", json!({"key": "symbol.coil.prefix", "level": "project", "value": "KA"})).unwrap();
     h.run("promote", json!({"key": "symbol.coil.prefix"})).unwrap();
     let doc = h.doc();
-    assert_eq!(doc.standard().unwrap().values.get("symbol.coil.prefix").map(String::as_str), Some("KA"));
+    assert_eq!(doc.company().unwrap().values.get("symbol.coil.prefix").map(String::as_str), Some("KA"));
     assert_eq!(
         ecad_model::registry::resolve(&doc, ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap(), Scope::project()).from,
         Source::Standard
@@ -200,9 +200,9 @@ fn back_to_iec_needs_a_replacement_for_a_standard_only_style_in_use() {
     let v = h.run("standard", json!({"remove": true, "replace_with": {"text": "tag"}})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
     assert_eq!(v["message"], json!("1 values and 1 styles went back to IEC; project values stay."));
-    assert!(h.doc().standard().is_none());
+    assert!(h.doc().company().is_none());
     h.cmdline("u");
-    assert_eq!(h.doc().standard().map(|s| s.values.len()), Some(1), "undo restores the values");
+    assert_eq!(h.doc().company().map(|s| s.values.len()), Some(1), "undo restores the values");
 }
 
 #[test]
@@ -688,7 +688,7 @@ pub(crate) fn inverses_restore(h: &mut H) -> usize {
 }
 
 pub(crate) fn is_new_op(op: &Op) -> bool {
-    matches!(op.name(), "SetStyle" | "SetStandard") || matches!(op, Op::SetProperty { object: ObjectRef::Standard, .. })
+    matches!(op.name(), "SetStyle" | "SetLibrary" | "SetStandard") || matches!(op, Op::SetProperty { object: ObjectRef::Standard, .. })
 }
 
 /// The record JSON of the last transaction, for building stored values no command writes.
@@ -775,7 +775,7 @@ fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let v = h.run("standard", json!({})).unwrap();
     assert_eq!((s(&v["name"]), v["id"].clone()), ("IEC (built in)".to_string(), Value::Null), "{v}");
     let d = h.doc();
-    assert!(d.standard().is_none() && d.styles().is_empty(), "nothing stored for a new project");
+    assert!(d.company().is_none() && d.styles().is_empty(), "nothing of its own stored for a new project");
     let rows = styles(&mut h, "text");
     assert_eq!(rows.len(), ecad_model::look::TextKind::ALL.len(), "{rows:?}");
     for (word, height, weight) in BUILTIN_TEXT {
@@ -924,12 +924,12 @@ fn standard_level_values_resolve_between_built_in_and_project() {
     let mut h = H::new(0x50a_0202);
     let base = h.doc();
     let (v, tx) = one_tx(&mut h, "standard", json!({"new": "House"}));
-    assert_eq!(op_names(&tx), ["SetStandard"], "{v}");
+    assert_eq!(op_names(&tx), ["SetLibrary", "SetStandard"], "{v}");
     let r = h.run("standard", json!({})).unwrap();
     assert_eq!(s(&r["name"]), "House");
-    assert_eq!(s(&r["based_on"]).to_lowercase(), "iec");
-    assert!(r["origin"].is_null(), "origin is reserved, null");
-    assert!(!s(&r["id"]).is_empty(), "a fresh StandardId");
+    let iso = ecad_iso::library().unwrap().header().id;
+    assert_eq!(s(&r["stands_on"]), iso.hex(), "it stands on ISO");
+    assert!(!s(&r["id"]).is_empty() && s(&r["id"]) != iso.hex(), "a fresh ID");
     let e = ecad_drawing_style::REGISTRY.find("symbol.coil.prefix").unwrap();
     let (_, tx) = one_tx(&mut h, "setdefault", json!({"key": e.key, "level": "standard", "value": "Q"}));
     assert!(matches!(tx.ops.as_slice(), [Op::SetProperty { object: ObjectRef::Standard, .. }]), "{:?}", tx.ops);
@@ -1020,7 +1020,7 @@ fn hostile_standard_level_values_resolve_to_the_built_in() {
         ("print.colour", "sepia".to_string()),
     ] {
         let e = ecad_drawing_style::REGISTRY.find(key).unwrap();
-        let before = h.doc().standard().and_then(|s| s.values.get(key).cloned());
+        let before = h.doc().company().and_then(|s| s.values.get(key).cloned());
         inject(&mut h, vec![Op::SetProperty { object: ObjectRef::Standard, key: key.into(), before, after: Some(value.clone()) }]);
         let d = h.doc();
         let r = ecad_model::registry::resolve(&d, e, Scope::project());
@@ -1294,7 +1294,7 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     );
     a.run("setstyle", json!({"catalogue": "location", "id": "box", "layer": "standard", "fields": {"line_type": "continuous"}})).unwrap();
     let a_std = a.run("standard", json!({})).unwrap();
-    let a_doc_std = a.doc().standard().cloned();
+    let a_doc_std = a.doc().company().cloned();
     let path_a = save_as(&mut a, &dir, "Panel Std (A).ecadproj");
     a.close_all();
     drop(a);
@@ -1309,21 +1309,22 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     refused(&mut b, "standard", json!({"from": dir.join("missing.ecadproj").display().to_string()}));
     let (_, _tx) = one_tx(&mut b, "standard", json!({"from": path_a}));
     let r = b.run("standard", json!({})).unwrap();
-    assert_eq!((r["id"].clone(), r["name"].clone()), (a_std["id"].clone(), a_std["name"].clone()), "same StandardId and name");
-    assert!(b.doc().standard().cloned() == a_doc_std, "header, values and styles copied");
+    assert_eq!((r["id"].clone(), r["name"].clone()), (a_std["id"].clone(), a_std["name"].clone()), "same ID and name");
+    assert!(b.doc().company().cloned() == a_doc_std, "values and styles copied");
     assert_eq!(s(&style_row(&mut b, "text", &own)["layer"]), "standard");
     assert_eq!(hash(&path_a), before, "the first file is unchanged on disk");
     // Replacing an existing standard; the project's own values stay.
     let rule = ecad_drawing_style::REGISTRY.find("wiring.label_rule").unwrap();
     b.run("setdefault", json!({"key": rule.key, "level": "project", "value": "each"})).unwrap();
+    b.run("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "KA"})).unwrap();
     one_tx(&mut b, "standard", json!({"from": path_a}));
+    assert!(b.doc().company().cloned() == a_doc_std, "as it is in the first file again");
     assert_eq!(ecad_model::registry::resolve(&b.doc(), rule, Scope::project()).from, Source::Project, "project values stay");
     undo(&mut b);
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// `standard {remove}`: back to IEC in one transaction whose value and record ops come before
-/// `SetStandard { after: None }`; undo restores everything; explicit users of a standard-only
+/// `standard {remove}`: back to IEC in one transaction that picks ISO and takes the company's library out whole; undo restores everything; explicit users of a standard-only
 /// own style need `replace_with`.
 #[test]
 fn back_to_iec_is_one_transaction_and_undo_restores_it() {
@@ -1339,21 +1340,19 @@ fn back_to_iec_is_one_transaction_and_undo_restores_it() {
     let before = h.doc();
     let (v, tx) = one_tx(&mut h, "standard", json!({"remove": true, "replace_with": {"text": "tag"}}));
     let names = op_names(&tx);
-    assert_eq!(names.last(), Some(&"SetStandard"), "SetStandard comes last: {names:?}");
-    assert!(
-        names.iter().filter(|n| **n == "SetStyle").count() >= 2
-            && tx.ops.iter().any(|o| matches!(o, Op::SetProperty { object: ObjectRef::Standard, .. })),
-        "{names:?}"
-    );
+    assert_eq!(names[names.len() - 2..], ["SetStandard", "SetLibrary"], "another is picked, then the library goes: {names:?}");
+    let Some(Op::SetLibrary { before: Some(gone), after: None, .. }) = tx.ops.last() else { panic!("{:?}", tx.ops) };
+    let copy = gone.copy.as_ref().unwrap();
+    assert!(copy.values.contains_key("symbol.coil.prefix") && copy.styles.values().map(|m| m.len()).sum::<usize>() == 2, "{copy:?}");
     assert!(v.to_string().contains('1') && v.to_string().contains('2'), "the result says how many values and styles went: {v}");
     let d = h.doc();
-    assert!(d.standard().is_none());
+    assert!(d.company().is_none());
     assert_eq!(d.devices()[&k].properties.get("text.tag.style").map(String::as_str), Some("tag"));
     assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "IEC (built in)");
     undo(&mut h);
     assert!(h.doc() == before, "undo restores the standard, its values, its records and the user");
     redo(&mut h);
-    assert!(h.doc().standard().is_none());
+    assert!(h.doc().company().is_none());
 }
 
 /// `new` is refused when a standard exists; `name` renames it; names are 1–64 characters.
@@ -1362,7 +1361,7 @@ fn standard_new_and_rename_refusals() {
     let mut h = with_standard(0x50a_0605);
     refused(&mut h, "standard", json!({"new": "Second"}));
     let (_, tx) = one_tx(&mut h, "standard", json!({"name": "House 2026"}));
-    assert_eq!(op_names(&tx), ["SetStandard"]);
+    assert_eq!(op_names(&tx), ["SetLibrary"]);
     assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "House 2026");
     for bad in [String::new(), "x".repeat(65), "a\u{7}b".into()] {
         refused(&mut h, "standard", json!({"name": bad}));
@@ -1451,7 +1450,7 @@ fn exercised(seed: u64) -> (H, DeviceId) {
 fn new_ops_apply_invert_and_round_trip_through_records() {
     let (mut h, _) = exercised(0x50a_0801);
     let names: std::collections::BTreeSet<&str> = h.p(|p| p.ledger.log().iter().flat_map(|t| t.ops.iter().map(Op::name)).collect());
-    assert!(names.contains("SetStyle") && names.contains("SetStandard"), "{names:?}");
+    assert!(names.contains("SetStyle") && names.contains("SetLibrary") && names.contains("SetStandard"), "{names:?}");
     let n = inverses_restore(&mut h);
     assert!(n >= 12, "only {n} new ops checked");
     records_round_trip(&mut h);
@@ -1462,7 +1461,7 @@ fn new_ops_apply_invert_and_round_trip_through_records() {
 }
 
 /// A Standard-layer `SetStyle` while there is no standard is refused by `apply`, never by a
-/// panic; `SetStandard { after: None }` removes header, values and records.
+/// panic; picking another standard while the company's library is there leaves a document that the check refuses.
 #[test]
 fn a_standard_layer_record_without_a_standard_is_refused_by_apply() {
     let mut h = with_standard(0x50a_0802);
@@ -1472,16 +1471,13 @@ fn a_standard_layer_record_without_a_standard_is_refused_by_apply() {
     let empty = H::new(0x50a_0803).doc();
     let mut d = empty.clone();
     assert!(std_op.apply(&mut d).is_err(), "no standard: refused");
-    // Directly removing the standard while records exist: the invariant `no Standard layer records
-    // without a standard` holds, whichever way apply resolves it (refuse, or remove them too).
+    // The pick taken back alone: the library is then a copy of no layer, which no commit leaves behind.
     let mut d = h.doc();
-    let header = d.standard().map(|s| s.header.clone());
-    let first = h.p(|p| p.ledger.log().iter().find(|t| t.ops.iter().any(|o| o.name() == "SetStandard")).cloned()).unwrap();
-    let remove = first.ops.iter().find(|o| o.name() == "SetStandard").unwrap().inverse();
-    match remove.apply(&mut d) {
-        Ok(()) => assert!(d.check().is_ok() && d.standard().is_none(), "removed with everything it held"),
-        Err(_) => assert!(header.is_some(), "or refused while it holds records"),
-    }
+    let first = h.p(|p| p.ledger.log().iter().find(|t| t.label.contains("House")).cloned()).unwrap();
+    let pick = first.ops.iter().find(|o| o.name() == "SetStandard").unwrap().inverse();
+    pick.apply(&mut d).unwrap();
+    assert!(d.company().is_none());
+    assert!(d.check().is_err(), "the company's library is no layer of the standard");
 }
 
 /// Save, close and reopen keep the standard, the records and every choice; undo and redo

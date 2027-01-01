@@ -26,7 +26,7 @@ fn expected(op: &Op) -> EffectKind {
         "NameVersion" | "UnnameVersion" => EffectKind::Version,
         "AddFolder" | "RemoveFolder" | "ModifyFolder" => EffectKind::Folder,
         "SetStyle" => EffectKind::Style,
-        "SetStandard" => EffectKind::Standard,
+        "SetLibrary" | "SetStandard" => EffectKind::Standard,
         "SetFieldRule" => EffectKind::FieldRule,
         "SetCheckSwitch" | "SetIgnore" => EffectKind::CheckChoice,
         "SetBomOrder" | "SetBomGroup" | "SetBomPlace" => EffectKind::BomOrder,

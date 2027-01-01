@@ -73,7 +73,7 @@ pub use crate::geometry::point::{ChannelRole, Compass, PointKey};
 pub use crate::naming::id::{
     AidId, AttachmentId, BomGroupId, CableId, ConductorId, ConnectionPointId, CoreId, DefinitionId, DeviceId, EnclosureId, FolderId, FunctionId,
     IdAllocator, ImageId, ItemId, LayerId, LibraryId, LinkId, LocationId, LoosePartId, NetId, OutputSetId, PageId, PanelItemId, PlacedImageId,
-    PotentialId, ProjectId, ReportId, RepresentationId, RouteId, StandardId, StripItemId, TxId, UnderlayId, WireId, hex_id,
+    PotentialId, ProjectId, ReportId, RepresentationId, RouteId, StripItemId, TxId, UnderlayId, WireId, hex_id,
 };
 pub use crate::naming::words::{Side, Word};
 pub use crate::objects::aid::{Aid, AidKind, BoxLabel, LocationBox, NodeOverview, RevisionRow};
@@ -82,12 +82,13 @@ pub use crate::objects::behaviour::Graphic;
 pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
+pub use crate::objects::library::{LayerCopy, LayerList, Libraries, Library, LibraryGroup, RowKey};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::panel_looks::{ItemFill, ItemLook, PanelLooks};
 pub use crate::objects::role::{PartPlace, PartRole, Role};
 pub use crate::objects::route::{Route, RouteEnd};
-pub use crate::objects::styles::{Standard, StandardHeader, StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
+pub use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 pub use crate::objects::underlay::Underlay;
 pub use crate::objects::user::{DeviceLink, LinkKind, UserFieldKind, UserFieldNo, UserText, UserValues};
 pub use crate::objects::wire::{End, Wire};

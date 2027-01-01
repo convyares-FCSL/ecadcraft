@@ -1111,7 +1111,7 @@ pub fn as_shipped(doc: &Document, id: ReportId) -> Option<Report> {
 /// `report`, which is `id` as shipped, with the user fields that print after its own columns.
 fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
     fn add<C: Word>(doc: &Document, columns: &mut Vec<ReportColumn<C>>) {
-        let standard = doc.standard().map(|s| &s.fields);
+        let standard = doc.company().map(|s| &s.fields);
         let prints = |c: &&C| c.user_field().is_some_and(|f| crate::objects::fields::prints(standard, &doc.settings().fields, f).0);
         columns.extend(C::ALL.iter().filter(prints).map(|c| ReportColumn { field: *c, heading: None }));
     }
@@ -1128,7 +1128,7 @@ fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
             let mut names = std::collections::BTreeSet::new();
             let kept = c.columns.split_off(own).into_iter().filter(|c| {
                 let Some(f) = c.field.user_field().filter(|f| matches!(f.object(), Object::Item | Object::PanelPart)) else { return false };
-                let name = name(doc.standard().map(|s| &s.fields), &doc.settings().fields, f);
+                let name = name(doc.company().map(|s| &s.fields), &doc.settings().fields, f);
                 name.is_none_or(|(n, _)| names.insert(n.to_string().to_lowercase()))
             });
             c.columns.extend(kept.collect::<Vec<_>>());

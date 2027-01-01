@@ -232,7 +232,7 @@ const SHOWN_CHARS: usize = 80;
 fn project_rows(doc: &Document, registry: &Registry, out: &mut Vec<Check>) {
     let row = Row { whose: Fill::Word("Project"), page: None, at: None, object: Object::None };
     row.unread(doc, registry, doc.display(), Level::Project, At::project(), out);
-    if let Some(s) = doc.standard() {
+    if let Some(s) = doc.company() {
         let standard = Row { whose: Fill::Word("Company standard"), ..row.clone() };
         standard.unread(doc, registry, &s.values, Level::Standard, At::project(), out);
     }

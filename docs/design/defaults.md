@@ -56,7 +56,7 @@ the same file.
 Narrowest level first, only the levels the entry allows:
 
 ```
-object → page → project → standard (the project's own copy) → built-in
+object → page → project → standard (the company's layer) → built-in
 ```
 
 A stored value that does not parse, is out of range, or names a style that does not exist counts
@@ -67,17 +67,22 @@ is a field read, not a lookup by key.
 
 ## What a saved project means
 
+- **A project has its own copy of what its standard says.** `Document.libraries` has each library the project
+  uses, and a copy of each that is a layer of its standard: every default value by its registry key, tag letters
+  and the names of terminals with them, the fields of styles, the built-in styles, and the lists a drawing is
+  read by (conductor colours, core schemes, points of a channel, potentials). A new project takes ISO and the
+  base in the step that makes it (`ecad_electrical::libraries`); one made from a template has the template's.
+- **The program reads its own built-ins, not yet the copy.** Both are the same until a default changes, so until
+  then nothing can be seen of it. Roadmap row FIL-8 has the values read from the copy.
 - **"Not set" is stored as not set, never as "equal to the built-in".** A project setting with a
-  built-in is optional in the file: absent means the project follows the built-in (or its standard)
-  and moves when the built-in changes; present means the project chose it, even when the value
-  equals the built-in today, and it never moves on its own.
-- **One built-in set, edited freely, until v1.** Every project reads the current build's
-  built-ins, so a project that relies on a built-in follows a change on its next open. Two
-  different builds may draw such a project differently; that is accepted before v1.
-- **A project never picks up a machine's files.** A company standard reaches a project only as a
-  copy inside it (`Document.standard`, changed by the `SetStandard` op): an explicit edit that is
-  recorded and can be undone. No company file is read on open, so a project reads the same on any
-  two machines with the same build.
+  built-in is optional in the file: absent means the project follows its standard; present means the
+  project chose it, even when the value equals the standard's today.
+- **A value that no copy says** is the program's: a default that came later than the copy.
+- **A project never picks up a machine's files.** A library reaches a project only as a copy inside it, by an
+  explicit edit that is recorded and can be undone (`SetLibrary`, and `SetStandard` for the one that is picked).
+  No library is read on open.
+- **An edit never writes a copy again.** The ops that write at the Standard level write one value, in the
+  company's layer; only `SetLibrary` changes another one, and it records the fields that changed.
 
 ## Broken or hostile data never crashes
 

@@ -381,7 +381,7 @@ pub(crate) fn check_table(w: &TableWrite) -> Result<crate::devices::ratings::dat
 /// refuses.
 pub(crate) fn plan_table(doc: &Document, ids: &mut IdAllocator, w: &TableWrite) -> Result<TablePlan, CmdError> {
     let data = check_table(w)?;
-    if w.layer == StyleLayer::Standard && doc.standard().is_none() {
+    if w.layer == StyleLayer::Standard && doc.company().is_none() {
         return Err(CmdError::refused(crate::styles::commands::styles::STANDARD_FIRST));
     }
     let cat = &ratingtable::CATALOGUE;

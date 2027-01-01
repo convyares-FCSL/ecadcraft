@@ -269,7 +269,7 @@ pub(crate) fn rows(doc: &Document, registry: &Registry) -> Vec<Check> {
         }
     };
     level(doc.display(), "Project", &mut out);
-    if let Some(s) = &doc.standard() {
+    if let Some(s) = doc.company() {
         level(&s.values, "Standard", &mut out);
     }
     // Bounds.

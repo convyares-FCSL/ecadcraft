@@ -114,6 +114,7 @@ impl Scope {
                 Op::SetProperty { object: ObjectRef::Project | ObjectRef::Standard, .. }
                     | Op::SetProjectSettings { .. }
                     | Op::SetStyle { .. }
+                    | Op::SetLibrary { .. }
                     | Op::SetStandard { .. }
                     | Op::AddDesignation(_)
                     | Op::RemoveDesignation(_)
@@ -634,7 +635,12 @@ pub(super) fn differs(a: &Document, b: &Document, obj: Obj) -> bool {
         Obj::Attachment(i) => a.attachments.get(&i) != b.attachments.get(&i),
         Obj::PlacedImage(i) => a.placed_images.get(&i) != b.placed_images.get(&i),
         Obj::Project => {
-            a.display != b.display || a.project != b.project || a.settings != b.settings || a.standard != b.standard || a.styles != b.styles
+            a.display != b.display
+                || a.project != b.project
+                || a.settings != b.settings
+                || a.libraries != b.libraries
+                || a.standard != b.standard
+                || a.styles != b.styles
         }
     }
 }

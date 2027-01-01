@@ -782,6 +782,6 @@ pub fn orphaned(doc: &Document) -> Vec<crate::Op> {
 pub fn switches(doc: &Document, level: RuleLevel) -> Option<&CheckSwitches> {
     match level {
         RuleLevel::Project => Some(&doc.settings().checks),
-        RuleLevel::Standard => doc.standard().map(|s| &s.checks),
+        RuleLevel::Standard => doc.company().map(|s| &s.checks),
     }
 }

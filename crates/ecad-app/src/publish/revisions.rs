@@ -214,7 +214,7 @@ impl App {
         let Ok(reply) = self.call::<Projectprops>(ProjectpropsParams::default()) else { return };
         let mut model = Revisions::from_reply(&reply, read_only || off_main.is_some());
         self.fill_folders(&mut model);
-        let standard = self.read_doc(|doc| doc.standard().map(|s| s.header.name.to_string())).flatten();
+        let standard = self.read_doc(|doc| doc.company_library().map(|(_, l)| l.name.to_string())).flatten();
         let v = &mut self.shell.revisions;
         v.rows.pending = model.pending.clone();
         v.rows.issued = model.issued.clone();

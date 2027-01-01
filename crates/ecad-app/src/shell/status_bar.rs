@@ -1127,10 +1127,9 @@ impl App {
     /// `Standard: <name>`, or [`STANDARD`] with IEC (built in) or no project. One
     /// field read, no copy of the project.
     pub fn standard_words(&mut self) -> String {
-        let name = self
-            .project
-            .clone()
-            .and_then(|p| p.read(&mut self.cad.session, |p, _| p.ledger.document().standard().map(|s| s.header.name.to_string())).ok().flatten());
+        let name = self.project.clone().and_then(|p| {
+            p.read(&mut self.cad.session, |p, _| p.ledger.document().company_library().map(|(_, l)| l.name.to_string())).ok().flatten()
+        });
         name.map_or_else(|| crate::text::label(STANDARD).to_string(), |n| tr!("shell.status_bar.standard_n", n = n.to_string()))
     }
 

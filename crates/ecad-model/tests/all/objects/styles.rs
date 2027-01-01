@@ -8,16 +8,35 @@ use ecad_model::document::diff::ops_between;
 use ecad_model::merge::apply;
 use ecad_model::merge::state::{Choice, Inputs, Plan, Scope};
 use ecad_model::naming::tag::HighWater;
-use ecad_model::objects::styles::{StandardHeader, StyleLayer, StyleRecord, StyleRef};
-use ecad_model::{Author, Device, DeviceId, Document, Ledger, ObjectRef, Op, StandardId};
+use ecad_model::objects::library::{Library, fixture};
+use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
+use ecad_model::{Author, Device, DeviceId, Document, Ledger, LibraryId, ObjectRef, Op};
 
-fn header(name: &str) -> StandardHeader {
-    StandardHeader {
-        id: StandardId(0x50),
-        name: ecad_model::objects::styles::StyleName::new(name).unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    }
+/// The ID of the company's standard in these tests.
+const HOUSE: LibraryId = LibraryId(0x50);
+
+/// The ops that make the company's standard `name`, on two layers that say nothing.
+fn house(name: &str) -> Vec<Op> {
+    fixture(HOUSE, ecad_model::objects::styles::StyleName::new(name).unwrap())
+}
+
+/// The op that gives the company's standard of `doc` the name `to`.
+fn renamed(doc: &Document, to: &str) -> Op {
+    let before = doc.libraries()[&HOUSE].clone();
+    let after = Library { name: ecad_model::objects::styles::StyleName::new(to).unwrap(), ..before.clone() };
+    Op::SetLibrary { id: HOUSE, before: Some(Box::new(before)), after: Some(Box::new(after)) }
+}
+
+/// The ops that go back from the company's standard of `doc` to the one below it.
+fn back(doc: &Document) -> Vec<Op> {
+    let house = doc.libraries()[&HOUSE].clone();
+    let below = house.stands_on;
+    vec![Op::SetStandard { before: Some(HOUSE), after: below }, Op::SetLibrary { id: HOUSE, before: Some(Box::new(house)), after: None }]
+}
+
+/// The name of the company's standard.
+fn company(doc: &Document) -> Option<&str> {
+    doc.company_library().map(|(_, l)| l.name.as_str())
 }
 
 fn rec(name: &str, fields: &[(&str, &str)]) -> StyleRecord {
@@ -40,16 +59,16 @@ fn set_style(layer: StyleLayer, id: StyleRef, before: Option<StyleRecord>, after
 fn each_op_inverts_exactly() {
     let mut l = Ledger::new(50);
     let empty = l.document().clone();
-    let ops = vec![
-        Op::SetStandard { before: None, after: Some(header("House")) },
+    let mut ops = house("House");
+    ops.extend([
         Op::SetProperty { object: ObjectRef::Standard, key: "tags.coil.prefix".into(), before: None, after: Some("K".into()) },
         set_style(StyleLayer::Standard, tag(), None, Some(rec("", &[("height", "3")]))),
         set_style(StyleLayer::Project, StyleRef::Own(7), None, Some(rec("Tag large", &[("height", "5")]))),
-    ];
+    ]);
     l.commit(Author::User, "make", ops).unwrap();
     let doc = l.document().clone();
-    assert_eq!(doc.standard().map(|s| s.header.name.as_str()), Some("House"));
-    assert_eq!(doc.standard().and_then(|s| s.values.get("tags.coil.prefix")).map(String::as_str), Some("K"));
+    assert_eq!(company(&doc), Some("House"));
+    assert_eq!(doc.company().and_then(|s| s.values.get("tags.coil.prefix")).map(String::as_str), Some("K"));
     assert!(doc.styles().get(&ecad_model::StyleCatalogue::Text).is_some_and(|m| m.contains_key(&StyleRef::Own(7))));
     l.undo(Author::User).unwrap();
     assert_eq!(*l.document(), empty, "undo restores the empty document");
@@ -73,22 +92,19 @@ fn a_standard_layer_write_needs_a_standard() {
     assert_eq!(*l.document(), Document::default(), "nothing changed");
 }
 
+/// The standard goes whole, in one step, and undo brings it back with what it said. One that is still picked can't go.
 #[test]
-fn removing_a_standard_needs_it_empty_first() {
+fn removing_a_standard_takes_all_it_says() {
     let mut l = Ledger::new(50);
-    l.commit(Author::User, "make", vec![Op::SetStandard { before: None, after: Some(header("House")) }]).unwrap();
+    l.commit(Author::User, "make", house("House")).unwrap();
     l.commit(Author::User, "value", vec![Op::SetProperty { object: ObjectRef::Standard, key: "a.b".into(), before: None, after: Some("1".into()) }])
         .unwrap();
-    assert!(l.commit(Author::User, "remove", vec![Op::SetStandard { before: Some(header("House")), after: None }]).is_err());
-    // Cleared in the same transaction first: undoable as one step.
-    let ops = vec![
-        Op::SetProperty { object: ObjectRef::Standard, key: "a.b".into(), before: Some("1".into()), after: None },
-        Op::SetStandard { before: Some(header("House")), after: None },
-    ];
+    let ops = back(l.document());
+    assert!(l.commit(Author::User, "remove", ops[1..].to_vec()).is_err(), "it is the project's standard still");
     l.commit(Author::User, "back to IEC", ops).unwrap();
-    assert!(l.document().standard().is_none());
+    assert!(l.document().company().is_none());
     l.undo(Author::User).unwrap();
-    assert_eq!(l.document().standard().map(|s| s.values.len()), Some(1));
+    assert_eq!(l.document().company().map(|s| s.values.len()), Some(1));
 }
 
 #[test]
@@ -141,7 +157,7 @@ fn style_choices_are_indexed_and_kept() {
 }
 
 /// The diff from one state to another gives ops that reproduce it, in an order each holds
-/// (standard first when it appears, its contents first when it goes).
+/// (a library before it is picked as the standard, and out after another is).
 #[test]
 fn the_diff_round_trips_the_standard_and_styles() {
     let mut a = Ledger::new(50);
@@ -151,12 +167,15 @@ fn the_diff_round_trips_the_standard_and_styles() {
     b.commit(
         Author::User,
         "std",
-        vec![
-            Op::SetStandard { before: None, after: Some(header("House")) },
-            Op::SetProperty { object: ObjectRef::Standard, key: "a.b".into(), before: None, after: Some("1".into()) },
-            set_style(StyleLayer::Standard, StyleRef::Own(3), None, Some(rec("Big", &[("height", "6")]))),
-            set_style(StyleLayer::Project, tag(), Some(rec("", &[("colour", "RD")])), None),
-        ],
+        [
+            house("House"),
+            vec![
+                Op::SetProperty { object: ObjectRef::Standard, key: "a.b".into(), before: None, after: Some("1".into()) },
+                set_style(StyleLayer::Standard, StyleRef::Own(3), None, Some(rec("Big", &[("height", "6")]))),
+                set_style(StyleLayer::Project, tag(), Some(rec("", &[("colour", "RD")])), None),
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     let to = b.document().clone();
@@ -190,7 +209,8 @@ pub(crate) fn run_merge(a: &Document, t: &Document, s: &Document, scope: &Scope,
 }
 
 /// A style record is merged whole: both branches changing it differently is one conflict, worded
-/// with the style's name; one side's change merges; the standard's values merge per key.
+/// with the style's name; one side's change merges. The company's standard is one unit: changed on both sides it is one question, and the
+/// answer is one side's whole.
 #[test]
 fn style_records_merge_as_units() {
     let mut base = Ledger::new(50);
@@ -198,10 +218,7 @@ fn style_records_merge_as_units() {
     base.commit(
         Author::User,
         "base",
-        vec![
-            Op::SetStandard { before: None, after: Some(header("House")) },
-            set_style(StyleLayer::Project, big.clone(), None, Some(rec("Tag large", &[("height", "5")]))),
-        ],
+        [house("House"), vec![set_style(StyleLayer::Project, big.clone(), None, Some(rec("Tag large", &[("height", "5")])))]].concat(),
     )
     .unwrap();
     let a = base.document().clone();
@@ -226,7 +243,9 @@ fn style_records_merge_as_units() {
     assert!(style_conflicts[0].what.contains("Text style \"Tag large\""), "{}", style_conflicts[0].what);
     let id = style_conflicts[0].id.clone();
     // Answered: the source's record, the other changes merged.
-    let choices = BTreeMap::from([(id, Choice::Source)]);
+    let library = format!("project/library.{}", HOUSE.hex());
+    assert_eq!(plan.conflicts.iter().filter(|c| c.id == library).count(), 1, "{:?}", plan.conflicts);
+    let choices = BTreeMap::from([(id, Choice::Source), (library, Choice::Source)]);
     let plan = run_merge(&a, t.document(), s.document(), &scope, &choices);
     assert!(plan.unanswered.is_empty() && plan.problem.is_none(), "{:?} {:?}", plan.unanswered, plan.problem);
     let mut m = t.clone();
@@ -240,27 +259,50 @@ fn style_records_merge_as_units() {
         d.styles().get(&ecad_model::StyleCatalogue::Text).and_then(|x| x.get(&tag())).and_then(|r| r.body.entry("colour")).as_deref(),
         Some("BU")
     );
-    let values = &d.standard().unwrap().values;
-    assert_eq!((values.get("x.one").map(String::as_str), values.get("x.two").map(String::as_str)), (Some("1"), Some("2")));
+    let values = &d.company().unwrap().values;
+    assert_eq!((values.get("x.one").map(String::as_str), values.get("x.two").map(String::as_str)), (None, Some("2")), "the source's standard whole");
     assert!(d.check().is_ok());
 }
 
-/// The standard's header is one unit: renamed differently on both sides is a conflict.
+/// A question on a library names both, says what differs, and has nothing picked beforehand.
 #[test]
-fn the_standard_header_merges_as_one_unit() {
+fn a_library_changed_on_both_sides_is_one_question() {
     let mut base = Ledger::new(50);
-    base.commit(Author::User, "base", vec![Op::SetStandard { before: None, after: Some(header("House")) }]).unwrap();
-    let a = base.document().clone();
-    let (mut t, mut s) = (base.clone(), base.clone());
-    let t_ops = vec![Op::SetStandard { before: Some(header("House")), after: Some(header("House A")) }];
-    let s_ops = vec![Op::SetStandard { before: Some(header("House")), after: Some(header("House B")) }];
-    t.commit(Author::User, "t", t_ops.clone()).unwrap();
-    s.commit(Author::User, "s", s_ops.clone()).unwrap();
-    let mut scope = Scope::default();
-    scope.add_ops(&t_ops);
-    scope.add_ops(&s_ops);
-    let plan = run_merge(&a, t.document(), s.document(), &scope, &BTreeMap::new());
-    assert!(plan.conflicts.iter().any(|c| c.id == "project/standard"), "{:?}", plan.conflicts);
+    base.commit(Author::User, "base", house("House")).unwrap();
+    let to = |version: &str, prefix: &str| {
+        let before = base.document().libraries()[&HOUSE].clone();
+        let mut after = Library { version: Some(version.parse().unwrap()), ..before.clone() };
+        after.copy.as_mut().unwrap().values.insert("tags.coil.prefix".into(), prefix.into());
+        vec![Op::SetLibrary { id: HOUSE, before: Some(Box::new(before)), after: Some(Box::new(after)) }]
+    };
+    let id = format!("project/library.{}", HOUSE.hex());
+    let (plan, none) = merged(&base, to("2", "K"), to("3", "CR"), &BTreeMap::new());
+    assert!(none.is_none());
+    let [c] = plan.conflicts.as_slice() else { panic!("{:?}", plan.conflicts) };
+    assert_eq!((c.id.as_str(), c.chosen.as_ref()), (id.as_str(), None));
+    assert_eq!(c.what, "Standard \"House\" \u{b7} changed on both");
+    assert_eq!([c.target.as_str(), c.source.as_str()], ["House 2: tags.coil.prefix K", "House 3: tags.coil.prefix CR"]);
+    for (choice, prefix) in [(Choice::Target, "K"), (Choice::Source, "CR")] {
+        let (_, d) = merged(&base, to("2", "K"), to("3", "CR"), &BTreeMap::from([(id.clone(), choice)]));
+        assert_eq!(d.unwrap().company().unwrap().values["tags.coil.prefix"], prefix);
+    }
+    // The same on both, or changed on one: no question.
+    let (plan, d) = merged(&base, to("2", "K"), to("2", "K"), &BTreeMap::new());
+    assert!(plan.conflicts.is_empty() && d.is_some());
+    let other = vec![Op::SetProperty { object: ObjectRef::Project, key: "a".into(), before: None, after: Some("1".into()) }];
+    let (plan, d) = merged(&base, other, to("3", "CR"), &BTreeMap::new());
+    assert!(plan.conflicts.is_empty());
+    assert_eq!(d.unwrap().libraries()[&HOUSE].named(), "House 3");
+}
+
+/// Renamed differently on both sides is a question.
+#[test]
+fn a_standard_renamed_on_both_sides_is_one_question() {
+    let mut base = Ledger::new(50);
+    base.commit(Author::User, "base", house("House")).unwrap();
+    let to = |name: &str| vec![renamed(base.document(), name)];
+    let (plan, _) = merged(&base, to("House A"), to("House B"), &BTreeMap::new());
+    assert!(plan.conflicts.iter().any(|c| c.target == "House A" && c.source == "House B"), "{:?}", plan.conflicts);
 }
 
 pub(crate) fn merged(base: &Ledger, t_ops: Vec<Op>, s_ops: Vec<Op>, choices: &BTreeMap<String, Choice>) -> (Plan, Option<Document>) {
@@ -290,33 +332,34 @@ pub(crate) fn merged(base: &Ledger, t_ops: Vec<Op>, s_ops: Vec<Op>, choices: &BT
 #[test]
 fn a_standard_removed_on_one_side_and_changed_on_the_other_is_one_conflict() {
     let mut base = Ledger::new(50);
-    base.commit(Author::User, "base", vec![Op::SetStandard { before: None, after: Some(header("House")) }]).unwrap();
-    let remove = || vec![Op::SetStandard { before: Some(header("House")), after: None }];
+    base.commit(Author::User, "base", house("House")).unwrap();
+    let remove = || back(base.document());
+    let id = format!("project/library.{}", HOUSE.hex());
     let value = || vec![Op::SetProperty { object: ObjectRef::Standard, key: "text.tag.style".into(), before: None, after: Some("x".into()) }];
     let style = || vec![set_style(StyleLayer::Standard, tag(), None, Some(rec("", &[("colour", "RD")])))];
 
     // The target removes, the source adds a value.
     let (plan, _) = merged(&base, remove(), value(), &BTreeMap::new());
-    let c: Vec<_> = plan.conflicts.iter().filter(|c| c.id == "project/standard").collect();
+    let c: Vec<_> = plan.conflicts.iter().filter(|c| c.id == id).collect();
     assert_eq!(c.len(), 1, "{:?}", plan.conflicts);
     assert_eq!(plan.conflicts.len(), 1, "one conflict, not one per key: {:?}", plan.conflicts);
     assert!(c[0].what.contains("Standard \"House\"") && c[0].what.contains("removed on main; changed on branch"), "{}", c[0].what);
-    let keep = BTreeMap::from([("project/standard".to_string(), Choice::Source)]);
+    let keep = BTreeMap::from([(id.clone(), Choice::Source)]);
     let d = merged(&base, remove(), value(), &keep).1.unwrap();
-    let st = d.standard().expect("kept with the branch's change");
-    assert_eq!((st.header.name.as_str(), st.values.get("text.tag.style").map(String::as_str)), ("House", Some("x")));
-    let drop = BTreeMap::from([("project/standard".to_string(), Choice::Target)]);
-    assert!(merged(&base, remove(), value(), &drop).1.unwrap().standard().is_none());
+    let st = d.company().expect("kept with the branch's change");
+    assert_eq!((company(&d).unwrap(), st.values.get("text.tag.style").map(String::as_str)), ("House", Some("x")));
+    let drop = BTreeMap::from([(id.clone(), Choice::Target)]);
+    assert!(merged(&base, remove(), value(), &drop).1.unwrap().company().is_none());
 
     // The mirror: the target adds a standard-layer style, the source removes.
     let (plan, _) = merged(&base, style(), remove(), &BTreeMap::new());
-    assert_eq!(plan.conflicts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec!["project/standard"], "{:?}", plan.conflicts);
-    let keep = BTreeMap::from([("project/standard".to_string(), Choice::Target)]);
+    assert_eq!(plan.conflicts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), vec![id.as_str()], "{:?}", plan.conflicts);
+    let keep = BTreeMap::from([(id.clone(), Choice::Target)]);
     let d = merged(&base, style(), remove(), &keep).1.unwrap();
-    let st = d.standard().unwrap();
+    let st = d.company().unwrap();
     assert!(st.styles.get(&ecad_model::StyleCatalogue::Text).is_some_and(|m| m.contains_key(&tag())), "{st:?}");
-    let drop = BTreeMap::from([("project/standard".to_string(), Choice::Source)]);
-    assert!(merged(&base, style(), remove(), &drop).1.unwrap().standard().is_none());
+    let drop = BTreeMap::from([(id.clone(), Choice::Source)]);
+    assert!(merged(&base, style(), remove(), &drop).1.unwrap().company().is_none());
 
     // Removed on one side, untouched on the other: it goes, no conflict.
     let (plan, d) = merged(
@@ -326,5 +369,5 @@ fn a_standard_removed_on_one_side_and_changed_on_the_other_is_one_conflict() {
         &BTreeMap::new(),
     );
     assert!(plan.conflicts.is_empty(), "{:?}", plan.conflicts);
-    assert!(d.unwrap().standard().is_none());
+    assert!(d.unwrap().company().is_none());
 }

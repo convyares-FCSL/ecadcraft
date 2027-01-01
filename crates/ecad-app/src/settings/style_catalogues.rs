@@ -298,7 +298,7 @@ pub fn detail(doc: &Document, cat: &Catalogue, id: &StyleRef) -> Detail {
         name: ecad_model::registry::styles::name(doc, cat, id),
         layer,
         fields,
-        has_standard: doc.standard().is_some(),
+        has_standard: doc.company().is_some(),
         users: (c.explicit + c.implicit, explicit),
     }
 }

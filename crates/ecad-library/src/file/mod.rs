@@ -16,6 +16,7 @@
 //! Excluded: how a whole library file is made ([`build`](fn@build)), and the text of its source folder ([`LibraryFile::write_out`]).
 
 mod build;
+mod copy;
 mod out;
 mod show;
 

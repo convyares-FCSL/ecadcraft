@@ -1,5 +1,5 @@
 //! `SetStyle`,
-//! `SetStandard` and `SetProperty` on the standard through the op records, a project file's log
+//! `SetLibrary`, `SetStandard` and `SetProperty` on the standard through the op records, a project file's log
 //! and its snapshot chunks; hostile records are refused in words, never by a panic.
 
 use crate::common::op_record;
@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use crate::common::{PROJECT, SEED, WRITER, chunk_json, chunk_of_json};
 use ecad_file::{Project, Store};
-use ecad_model::objects::styles::{StandardHeader, StyleLayer, StyleRecord, StyleRef};
-use ecad_model::{Author, Ledger, ObjectRef, Op, StandardId};
+use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
+use ecad_model::{Author, Ledger, LibraryId, ObjectRef, Op};
 
 struct TempDir(PathBuf);
 
@@ -29,14 +29,7 @@ impl Drop for TempDir {
     }
 }
 
-fn header(name: &str) -> StandardHeader {
-    StandardHeader {
-        id: StandardId(0x50a),
-        name: ecad_model::objects::styles::StyleName::new(name).unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    }
-}
+const HOUSE: LibraryId = LibraryId(0x50a);
 
 fn rec(name: &str, fields: &[(&str, &str)]) -> StyleRecord {
     // A text style's fields, as a file holds them (numbers as numbers).
@@ -51,17 +44,20 @@ fn styled() -> Ledger {
     l.commit(
         Author::User,
         "Make standard House",
-        vec![
-            Op::SetStandard { before: None, after: Some(header("House")) },
-            Op::SetProperty { object: ObjectRef::Standard, key: "tags.coil.prefix".into(), before: None, after: Some("K".into()) },
-            Op::SetStyle {
-                layer: StyleLayer::Standard,
-                catalogue: ecad_model::StyleCatalogue::Text,
-                id: StyleRef::Builtin("tag".into()),
-                before: None,
-                after: Some(rec("", &[("colour", "RD")])),
-            },
-        ],
+        [
+            ecad_model::objects::library::fixture(HOUSE, "House".parse().unwrap()),
+            vec![
+                Op::SetProperty { object: ObjectRef::Standard, key: "tags.coil.prefix".into(), before: None, after: Some("K".into()) },
+                Op::SetStyle {
+                    layer: StyleLayer::Standard,
+                    catalogue: ecad_model::StyleCatalogue::Text,
+                    id: StyleRef::Builtin("tag".into()),
+                    before: None,
+                    after: Some(rec("", &[("colour", "RD")])),
+                },
+            ],
+        ]
+        .concat(),
     )
     .unwrap();
     l.commit(
@@ -76,7 +72,9 @@ fn styled() -> Ledger {
         }],
     )
     .unwrap();
-    l.commit(Author::User, "Rename", vec![Op::SetStandard { before: Some(header("House")), after: Some(header("House 2026")) }]).unwrap();
+    let before = l.document().libraries()[&HOUSE].clone();
+    let after = ecad_model::Library { name: "House 2026".parse().unwrap(), ..before.clone() };
+    l.commit(Author::User, "Rename", vec![Op::SetLibrary { id: HOUSE, before: Some(Box::new(before)), after: Some(Box::new(after)) }]).unwrap();
     l.undo(Author::User).unwrap();
     l
 }

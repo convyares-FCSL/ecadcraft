@@ -51,7 +51,8 @@ It stands between `ecad-file` and `ecad-iso` and uses `ecad-model`, `ecad-store`
   by the same code: a new one is a type of row and one line in each table there.
 - `src/text.rs`: what a library says as text, in the program's own order.
 - `src/file/mod.rs`: the library file opened, and one thing or a list read. `src/file/build.rs` makes one, `src/file/out.rs` turns one into its
-  source folder, and `src/file/show.rs` shows its rows to whoever looks into one.
+  source folder, `src/file/show.rs` shows its rows to whoever looks into one,
+  and `src/file/copy.rs` gives the lists a project copies.
 - `src/units.rs`: every unit there is, and what it is in another.
 - `src/contents.rs`, `src/findings.rs`: what a library holds, and what is wrong in it.
 - `src/check.rs`: how the things of a library, and libraries, fit together.

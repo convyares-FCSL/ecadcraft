@@ -191,7 +191,6 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<o::wire::WireNumber>(notes, json!({"text": "101"}));
     note::<o::network::CablePort>(notes, json!({"device": id(1), "port": "X1"}));
     note::<ecad_model::DeviceShape>(notes, json!({"stepped": {"nose": 45.0, "shoulder": 44.0}}));
-    note::<o::styles::StandardOrigin>(notes, json!({"library": id(1)}));
     note::<ecad_model::ProjectInfo>(notes, json!({}));
     note::<ecad_model::document::project::ChecksLeftOut>(notes, json!({}));
     note::<o::devices::RatedFrequency>(notes, json!({"low": 47.0, "high": 63.0}));

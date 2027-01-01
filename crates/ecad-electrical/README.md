@@ -77,8 +77,9 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
 | `styles/`, `defaults/`, `language/` | The catalogues of wires, pages, cables and rating tables, the default values, the language pages print in | Library, Circuits (who uses a style), Commands |
 | `commands/`, `properties/`, `lists/` | The generic command runner and its JSON input, the rows of the Properties palette, lists read from and written to spreadsheets | Words, Equipment (a row of the palette), On the sheet (what a change shows in it), Commands |
 
-- `error.rs`, `fields.rs`, `hover.rs`, `phrases.rs`, `user_fields.rs`: the crate's errors, the grammars of text typed into a field, a line of a hover, small
-  pieces of a sentence (a text cut to a length, a list of names), the fields a company names itself. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
+- `error.rs`, `fields.rs`, `hover.rs`, `phrases.rs`, `user_fields.rs`, `libraries.rs`: the crate's errors, the grammars of text typed into a field, a line of a hover, small
+  pieces of a sentence (a text cut to a length, a list of names), the fields a company names itself, the libraries
+  a new project starts with. `merge.rs`: what a value typed in a merge conflict is stored as. `template.rs`: what a project made from another one holds of it.
 - `dev.rs`: test counters. `checks/dev.rs`: three readings of a device's poles, for the test that compares them all (`references::poles` in
   `ecad-mcp`). Built only with the `test-counts` feature, which the tests of the engine and of `ecad-mcp` turn on.
 - `examples/check_panel_drawing.rs`: reads a panel drawing file, for the SolidCraft plugin's tests.

@@ -131,6 +131,33 @@ fn a_name_and_a_session_are_written_once_and_a_later_value_needs_them() {
     assert!(compact::read::<Value>(&first, &other).is_err());
 }
 
+/// A library's step says its words itself: the names that later steps go on from stay few, and it reads back the same.
+#[test]
+fn a_library_gives_the_names_of_later_steps_nothing() {
+    let rows: BTreeMap<String, String> = (0..300).map(|n| (format!("key.{n}"), "x".to_string())).collect();
+    let mut names = Names::default();
+    let b = compact::write(&json!({"known": 1}), &mut names, 1).unwrap();
+    assert!(!b.is_empty() && names.len().0 == 1);
+    let once = compact::write(&(compact::Once(&json!({"known": rows})), json!({"later": 1})), &mut names, 2).unwrap();
+    let texts: Vec<&str> = names.texts().map(|(t, _)| t).collect();
+    assert_eq!(texts, ["known", "later"], "a name in it that is known is its number, and after it names are numbered again");
+    assert_eq!(compact::read::<Value>(&once, &names).unwrap(), json!([{"known": rows}, {"later": 1}]));
+
+    let f = fixture();
+    let mut names = Names::default();
+    let (mut libraries, mut others) = (0, 0);
+    for tx in f.ledger.log() {
+        let before = names.len().0;
+        let b = ecad_file::record::bytes(tx, &mut names).unwrap();
+        let same = |v: &Value| ecad_file::canonical::canonical(v).unwrap();
+        assert_eq!(same(&compact::read(&b, &names).unwrap()), same(&ecad_file::record::tx_value(tx).unwrap()));
+        let of_library = tx.ops.iter().all(|op| matches!(op, ecad_model::Op::SetLibrary { .. }));
+        *(if of_library { &mut libraries } else { &mut others }) += names.len().0 - before;
+    }
+    assert!(others > 50 && libraries < 10, "{libraries} names from steps of libraries, {others} from the others");
+    assert!(names.texts().all(|(t, _)| t != "field_values"), "a word of a copy has no number");
+}
+
 #[test]
 fn a_value_that_cannot_be_written_leaves_the_names_as_they_were() {
     let mut names = Names::default();

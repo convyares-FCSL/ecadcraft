@@ -90,6 +90,7 @@ pub fn op_view(op: &Op) -> OpView {
             val(&json!({"layer": layer, "catalogue": catalogue, "id": id, "record": before})),
             val(&json!({"layer": layer, "catalogue": catalogue, "id": id, "record": after})),
         ),
+        Op::SetLibrary { before, after, .. } => (before.as_ref().and_then(val), after.as_ref().and_then(val)),
         Op::SetStandard { before, after } => (val(before), val(after)),
         Op::SetFieldRule { at, field, before, after } => {
             (val(&json!({"at": at, "field": field, "rule": before})), val(&json!({"at": at, "field": field, "rule": after})))
@@ -282,7 +283,9 @@ pub(crate) fn op_targets(op: &Op) -> Vec<ObjectId> {
         // Folders are not among the debugger's objects yet.
         Op::AddFolder { .. } | Op::RemoveFolder { .. } | Op::ModifyFolder { .. } => {}
         // The standard and style records are project-wide, like the settings.
-        Op::SetStyle { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } | Op::SetCheckSwitch { .. } => out.push(ObjectId::Settings),
+        Op::SetStyle { .. } | Op::SetLibrary { .. } | Op::SetStandard { .. } | Op::SetFieldRule { .. } | Op::SetCheckSwitch { .. } => {
+            out.push(ObjectId::Settings)
+        }
     }
     let mut seen = BTreeSet::new();
     out.retain(|i| seen.insert(*i));
@@ -432,7 +435,7 @@ pub fn object_json(doc: &Document, id: ObjectId) -> Option<Value> {
         // the ignored findings, the typed BOM orders and the output sets when there are any.
         ObjectId::Settings => {
             let mut v = val(&doc.settings())?;
-            if let (Some(s), Some(o)) = (doc.standard(), v.as_object_mut()) {
+            if let (Some(s), Some(o)) = (doc.company(), v.as_object_mut()) {
                 o.insert("standard_fields".into(), val(&s.fields)?);
                 if !s.checks.is_empty() {
                     o.insert("standard_checks".into(), val(&s.checks)?);

@@ -517,6 +517,7 @@ impl Connectivity {
             | Op::ModifyDesignation { .. }
             | Op::ModifyProject { .. }
             | Op::SetStyle { .. }
+            | Op::SetLibrary { .. }
             | Op::SetStandard { .. }
             | Op::SetFieldRule { .. }
             | Op::SetCheckSwitch { .. }

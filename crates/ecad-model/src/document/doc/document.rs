@@ -103,9 +103,12 @@ pub struct Document {
     /// Every folder once; siblings are ordered as they appear here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) folder_order: Vec<FolderId>,
-    /// The project's standard; `None` is IEC (built in).
+    /// The libraries the project uses, with its copies of the layers of its standard.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) libraries: crate::objects::library::Libraries,
+    /// The library picked as the project's standard.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) standard: Option<crate::objects::styles::Standard>,
+    pub(crate) standard: Option<crate::naming::id::LibraryId>,
     /// The project layer of style records.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) styles: crate::objects::styles::StyleCatalogues,
@@ -177,7 +180,9 @@ pub(super) struct DocumentData {
     #[serde(default)]
     folder_order: Vec<FolderId>,
     #[serde(default)]
-    standard: Option<crate::objects::styles::Standard>,
+    libraries: crate::objects::library::Libraries,
+    #[serde(default)]
+    standard: Option<crate::naming::id::LibraryId>,
     #[serde(default)]
     styles: crate::objects::styles::StyleCatalogues,
 }
@@ -217,6 +222,7 @@ impl From<DocumentData> for Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
         } = d;
@@ -253,6 +259,7 @@ impl From<DocumentData> for Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
             index: Index::default(),
@@ -300,6 +307,7 @@ impl PartialEq for Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
             index: _,
@@ -338,6 +346,7 @@ impl PartialEq for Document {
             && *project == other.project
             && *folders == other.folders
             && *folder_order == other.folder_order
+            && *libraries == other.libraries
             && *standard == other.standard
             && *styles == other.styles
     }
@@ -399,8 +408,10 @@ pub struct DocumentParts {
     pub folders: BTreeMap<FolderId, Folder>,
     /// Every folder once; siblings are ordered as they appear here.
     pub folder_order: Vec<FolderId>,
-    /// The project's standard; `None` is IEC (built in).
-    pub standard: Option<crate::objects::styles::Standard>,
+    /// The libraries the project uses, with its copies of the layers of its standard.
+    pub libraries: crate::objects::library::Libraries,
+    /// The library picked as the project's standard.
+    pub standard: Option<crate::naming::id::LibraryId>,
     /// The project layer of style records.
     pub styles: crate::objects::styles::StyleCatalogues,
 }
@@ -467,6 +478,7 @@ impl Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
         } = parts;
@@ -503,6 +515,7 @@ impl Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
             index: Index::default(),
@@ -547,6 +560,7 @@ impl Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
             index: _,
@@ -586,6 +600,7 @@ impl Document {
             project,
             folders,
             folder_order,
+            libraries,
             standard,
             styles,
         }
@@ -815,12 +830,6 @@ impl Document {
     #[must_use]
     pub fn folder_order(&self) -> &[FolderId] {
         &self.folder_order
-    }
-
-    /// The `standard` of the document.
-    #[must_use]
-    pub fn standard(&self) -> Option<&crate::objects::styles::Standard> {
-        self.standard.as_ref()
     }
 
     /// The `styles` of the document.

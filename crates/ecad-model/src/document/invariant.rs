@@ -120,7 +120,7 @@ pub struct Touched {
     pub folders: BTreeSet<FolderId>,
     /// Pages whose properties changed (only I21 depends on them).
     pub page_properties: BTreeSet<PageId>,
-    /// The standard or a style record changed: the style invariants are checked.
+    /// The libraries, the standard or a style record changed: their invariants are checked.
     pub styles: bool,
     /// The project's own data changed: I22 is checked.
     pub project: bool,
@@ -571,7 +571,7 @@ impl Document {
         if let Some(p) = self.settings.strips.problem() {
             return bad(p);
         }
-        for (f, r) in self.settings.fields.iter().chain(self.standard.iter().flat_map(|s| &s.fields)) {
+        for (f, r) in self.settings.fields.iter().chain(self.libraries.values().filter_map(|l| l.copy.as_ref()).flat_map(|c| &c.fields)) {
             if let Some(p) = crate::objects::fields::rule_problem(*f, r) {
                 return bad(p);
             }
@@ -592,11 +592,14 @@ impl Document {
         Ok(())
     }
 
-    /// I-styles: every catalogue word is well formed, and no
-    /// standard-layer record exists without a standard (the op refuses that, so this holds by
-    /// construction). A dangling style reference is not a breach: it falls through.
+    /// I-styles: the layers of the project's standard are all there, each with its copy, and no other library has one; every
+    /// catalogue word is well formed. A dangling style reference is not a breach: it falls through.
     fn check_styles(&self) -> Result<()> {
-        let layers = std::iter::once(&self.styles).chain(self.standard.as_ref().map(|s| &s.styles));
+        if let Some(p) = crate::objects::library::problem(&self.libraries, self.standard) {
+            return bad(p);
+        }
+        let copies = self.libraries.values().filter_map(|l| l.copy.as_ref());
+        let layers = std::iter::once(&self.styles).chain(copies.map(|c| &c.styles));
         for cats in layers {
             for (word, styles) in cats {
                 if styles.is_empty() {

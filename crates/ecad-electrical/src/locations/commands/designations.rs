@@ -544,7 +544,7 @@ pub fn rows_changed_since(ledger: &ecad_model::Ledger, seen: usize) -> bool {
     log.get(seen..).unwrap_or_default().iter().flat_map(|tx| tx.ops.iter()).any(|op| match op {
         Op::SetProperty { key, .. } => Aspect::of_property(key).is_some() || key == crate::language::LANGUAGE.key,
         // It may hold another drawing language, which says which description is shown.
-        Op::SetStandard { .. } => true,
+        Op::SetLibrary { .. } | Op::SetStandard { .. } => true,
         Op::ModifyDevice { before, after, .. } => before.location != after.location || before.function != after.function,
         Op::CreateDevice { .. } | Op::DeleteDevice { .. } | Op::AddPage { .. } | Op::RemovePage { .. } | Op::ModifyProject { .. } => true,
         Op::AddDesignation(_) | Op::RemoveDesignation(_) | Op::ModifyDesignation { .. } => true,

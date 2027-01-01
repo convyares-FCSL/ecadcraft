@@ -198,6 +198,8 @@ In **Settings ▸ Standard**:
 - **Copy from project…** takes the standard of another project's file, which is only read.
 - **Back to IEC** takes it off.
 
+When two [branches](history.md) changed the standard differently, the merge asks once which of the two to keep, and says what differs.
+
 Each says what it will do before anything is written. No company file is read from the computer, so a project looks the same everywhere.
 
 ## Style catalogues

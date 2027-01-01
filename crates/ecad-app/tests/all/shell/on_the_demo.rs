@@ -803,6 +803,6 @@ fn a_new_project_copies_the_demos_standard() {
     }
     h.state_mut().create_new_project();
     h.run_steps(6);
-    let name = doc(&mut h).standard().map(|s| s.header.name.to_string());
+    let name = doc(&mut h).company_library().map(|(_, l)| l.name.to_string());
     assert_eq!(name.as_deref(), Some("Panel shop"), "the new project's standard is the demo's");
 }

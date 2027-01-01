@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::FileError;
 use crate::canonical::MAX_SAFE_INTEGER;
 use crate::chain;
-use crate::compact::{self, Names};
+use crate::compact::{self, Names, Once};
 use crate::records;
 
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
@@ -22,7 +22,7 @@ use crate::records;
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
-pub const SCHEMA_VERSION: u64 = 20;
+pub const SCHEMA_VERSION: u64 = 21;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -152,7 +152,40 @@ pub fn tx_value(tx: &m::Transaction) -> Result<Value, FileError> {
 /// # Errors
 /// As [`tx_value`]; `names` is then as it was.
 pub fn bytes(tx: &m::Transaction, names: &mut Names) -> Result<Vec<u8>, FileError> {
-    compact::write(&tx_value(tx)?, names, tx.seq).map_err(|e| FileError::Compact(e.to_string()))
+    compact::write(&Step(&tx_value(tx)?), names, tx.seq).map_err(|e| FileError::Compact(e.to_string()))
+}
+
+/// A record as its step is written: the same value, each library in it a [`Once`].
+struct Step<'a>(&'a Value);
+
+impl Serialize for Step<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let Value::Object(fields) = self.0 else { return self.0.serialize(s) };
+        s.collect_map(fields.iter().map(|(name, v)| (name, StepField(v))))
+    }
+}
+
+/// A field of a record: its ops, or a value as it is.
+struct StepField<'a>(&'a Value);
+
+impl Serialize for StepField<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Array(ops) => s.collect_seq(ops.iter().map(StepOp)),
+            v => v.serialize(s),
+        }
+    }
+}
+
+struct StepOp<'a>(&'a Value);
+
+impl Serialize for StepOp<'_> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.0.get("op").and_then(Value::as_str) {
+            Some("SetLibrary") => Once(self.0).serialize(s),
+            _ => self.0.serialize(s),
+        }
+    }
 }
 
 /// The record in `bytes` as a value, which says all that it holds, read with the `names` of its branch.
