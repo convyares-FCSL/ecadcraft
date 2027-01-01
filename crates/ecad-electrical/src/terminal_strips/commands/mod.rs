@@ -1,6 +1,7 @@
 //! This feature's commands.
 
 pub mod accessories;
+pub mod by_rule;
 pub mod cells;
 pub(crate) mod copy;
 pub mod edit;
