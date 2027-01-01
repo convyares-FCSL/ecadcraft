@@ -31,6 +31,10 @@ use crate::plc::{ChannelState, SlotData, kept::Plc};
 use crate::reports::kept::{Across, Judge, ListRows, Read, RowsOf, Under};
 use crate::reports::{Cell, ReportColumn};
 
+pub use crate::plc::signals::Target;
+
+pub(crate) use crate::plc::overview::rep_place;
+
 /// Said by the release when the project has no slot with channels.
 pub const NO_SLOTS: &str = "No PLC slots with channels.";
 /// Most targets one wire of a channel names, of the terminals it passes through and again of what it reaches.
@@ -52,19 +56,6 @@ pub(crate) const EDITABLE: [(&str, &str); 14] = [
     ("not_used", "plcchannel"),
     ("test_pulse", "testpulse"),
 ];
-
-/// What a channel is wired to: another connection point on its nets.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Target {
-    pub device: String,
-    pub point: String,
-    pub place: String,
-    /// A terminal or connector half, which the channel passes through.
-    pub through: bool,
-    /// Where it is drawn (a go-to).
-    pub page: Option<PageId>,
-    pub at: Option<Pt>,
-}
 
 /// What one net of a channel joins: the channel's terminals on it, its wire number and where it goes.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -247,16 +238,6 @@ fn place_of(points: &[ecad_model::ConnectionPointId], slot: DeviceId, index: u32
 /// What channel `index` of `slot` is, as its checks are looked for: the same as [`Row::of`] for a list with rows of its own.
 pub fn row_of(doc: &Document, slot: DeviceId, index: u32) -> marks::Row {
     place_of(&super::copies(doc, slot, index).concat(), slot, index)
-}
-
-/// The place of a symbol representation, in the project's reference style.
-pub(crate) fn rep_place(doc: &Document, r: &ecad_model::Representation) -> (Option<String>, Option<Pt>) {
-    let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin).or_else(|| r.connection_points.values().next().copied());
-    let place = at
-        .and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
-        .map(|p| p.text(doc.settings().reference_style()))
-        .or_else(|| Some(crate::references::cables::page_number_words(doc, r.page)));
-    (place, at)
 }
 
 /// The slots with channels in list order.

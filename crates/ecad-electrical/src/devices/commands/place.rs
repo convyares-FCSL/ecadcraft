@@ -21,6 +21,8 @@ use crate::error::CmdError;
 use crate::symbols::proposals::Proposed;
 use crate::symbols::{Side, Starter};
 
+pub use crate::devices::placing::{CutWire, InLineWire};
+
 /// The device `device` names: an ID or any tag the app prints for it ([`devices::tags::device_named`];
 /// `None` when not given).
 ///
@@ -303,28 +305,6 @@ pub struct Split {
     pub route: RouteId,
     /// The new second part.
     pub new: RouteId,
-}
-
-/// A wire cut where a symbol was put on it: each part ends on a connection point of the symbol.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct CutWire {
-    /// Its line, which keeps its first end.
-    pub route: RouteId,
-    /// The wire as it was, by its number or its ends.
-    pub wire: String,
-}
-
-/// A wire drawn straight across from a placed symbol to a point it faces.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct InLineWire {
-    /// Its line.
-    pub route: RouteId,
-    /// The symbol's connection point.
-    pub from: ConnectionPointId,
-    /// The connection point it faces.
-    pub to: ConnectionPointId,
-    /// The two points in words (`-K1:1 to -Q1:2`).
-    pub words: String,
 }
 
 /// `place` of a starter symbol.

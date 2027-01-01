@@ -11,8 +11,8 @@ use ecad_model::objects::devices::{Operator, PoleKind};
 use ecad_model::{DeviceId, DeviceType, Document, Representation, Subject};
 
 use crate::connectors;
-use crate::devices::device_list::SymbolPage;
 use crate::devices::placing::{join_labels, labels_of};
+use crate::devices::symbol_page::SymbolPage;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
 use crate::plc::channels;

@@ -544,13 +544,13 @@ pub fn texts_beside(
         // frame's name block, not beside it.
         let framed = crate::plc::draw::framed(doc, c, rid, r);
         // A slot body's caption at its anchor, under the body.
-        if !framed && let Some(text) = crate::plc::caption_text(doc, c, rid, r, &pl, m) {
+        if !framed && let Some(text) = crate::plc::texts::caption_text(doc, c, rid, r, &pl, m) {
             out.push(text);
         }
         // A channel cell's number (shown as its own kind, at this symbol), address and description.
         let number = shown(TextKind::ChannelNumber);
         let shift = plc_shifts.get(&rid).copied().unwrap_or_default();
-        out.extend(crate::plc::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
+        out.extend(crate::plc::texts::channel_texts(doc, c, rid, r, &pl, plc, &mut plc_blocks, m, shift).into_iter().map(|mut t| {
             if t.text.of == TextOf::ChannelNo {
                 t.shown = number;
             }

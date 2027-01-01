@@ -22,12 +22,10 @@ use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::devices;
 use crate::error::CmdError;
 
-// ---------------------------------------------------------------- tagsettings
+pub(crate) use crate::devices::deleted::delete_devices_ops;
 
-/// The `tagsettings` prefix key of busbars, which have no symbol.
-pub const BUSBAR_KEY: &str = "busbar";
-/// The `tagsettings` prefix key of cables, which have no symbol.
-pub const CABLE_KEY: &str = "cable";
+pub(crate) use crate::devices::type_letters::prefixes;
+pub use crate::devices::type_letters::{BUSBAR_KEY, CABLE_KEY};
 
 /// Tag settings to write: the padding, and per starter symbol key the prefix (`None`: back to the
 /// built-in one).
@@ -141,40 +139,6 @@ fn remove_representations(doc: &Document, subject: Subject) -> Vec<Op> {
         }
     }
     ops
-}
-
-/// The ops deleting devices `cs` with their symbols (but those in `gone`, which the edit already
-/// unlinks) and connection points; their links go and a node's slots leave it. Their routes are
-/// the caller's: it frees every doomed point in one pass, so no route is edited twice. Also how many
-/// slots were released.
-pub(crate) fn delete_devices_ops(doc: &Document, cs: &[DeviceId], gone: &BTreeSet<RepresentationId>) -> (Vec<Op>, usize) {
-    let doomed: BTreeSet<DeviceId> = cs.iter().copied().collect();
-    let mut ops = crate::devices::commands::device_links::unlink_ops(doc, &doomed);
-    let mut released = 0;
-    for c in cs {
-        let Some(component) = doc.devices().get(c) else { continue };
-        for (rid, r) in doc.representations_of(Subject::Device(*c)).filter(|(rid, _)| !gone.contains(rid)) {
-            ops.push(Op::UnlinkRepresentation { id: rid, rep: r.clone() });
-            ops.extend(r.items.iter().filter_map(|i| doc.items().get(i).map(|item| Op::RemoveItem { id: *i, item: item.clone() })));
-        }
-        for (t, term) in doc.connection_points_of(*c) {
-            ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
-        }
-        if crate::plc::edit::node_of(doc, *c).is_some() {
-            let (r, n) = crate::plc::node::release_slots(doc, *c, &doomed);
-            ops.extend(r);
-            released += n;
-            ops.extend(crate::plc::drawn_overview::remove_ops(doc, *c, gone));
-        }
-        ops.extend(off_the_panel(doc, *c));
-        ops.push(Op::DeleteDevice { id: *c, device: component.clone() });
-    }
-    (ops, released)
-}
-
-/// The op that takes busbar `c`'s place on a panel with it, if it lies on one.
-pub(crate) fn off_the_panel(doc: &Document, c: DeviceId) -> Option<Op> {
-    crate::panel::busbar_place(doc, c).map(|(id, item)| Op::DeletePanelItem { id, item: item.clone() })
 }
 
 fn kept_words(n: usize) -> String {
@@ -450,20 +414,6 @@ pub fn plan_addconnectionpoint(
     Ok((t, ops))
 }
 
-/// The prefix of every starter symbol, of a busbar and of a cable, as this project uses it (`-K`).
-pub(crate) fn prefixes(doc: &ecad_model::Document) -> BTreeMap<String, String> {
-    crate::symbols::catalogue::STARTERS
-        .iter()
-        // Junctions and continuations have no tag.
-        .filter(|s| s.kind != crate::symbols::Kind::Tagless)
-        .map(|s| (s.key.to_string(), format!("-{}", devices::prefix_for(doc, s))))
-        .chain(
-            [(BUSBAR_KEY, devices::tags::busbar_prefix(doc)), (CABLE_KEY, devices::tags::cable_prefix(doc))]
-                .map(|(k, p)| (k.to_string(), format!("-{p}"))),
-        )
-        .collect()
-}
-
 // ---------------------------------------------------------------- the commands (generic)
 
 /// The starter symbols and devices matching `query`. Read only.
@@ -489,7 +439,7 @@ impl Generic for Symbols {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: SymbolsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::SymbolsReply>, CmdError> {
-        Ok(Outcome::answer(devices::json::symbols(cx.doc, p.query.as_deref())))
+        Ok(Outcome::answer(super::listed::symbols(cx.doc, p.query.as_deref())))
     }
 }
 
@@ -516,7 +466,7 @@ impl Generic for Devices {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: DevicesParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::DevicesReply>, CmdError> {
-        Ok(Outcome::answer(devices::json::devices_listed(cx.doc, p.tag.as_deref())))
+        Ok(Outcome::answer(super::listed::devices_listed(cx.doc, p.tag.as_deref())))
     }
 }
 
@@ -545,7 +495,7 @@ impl Generic for Deviceprops {
         if !cx.doc.devices().contains_key(&p.device) {
             return Err(CmdError::NotFound(Noun::Device));
         }
-        Ok(Outcome::answer(devices::json::device_props(cx.doc, p.device)))
+        Ok(Outcome::answer(super::listed::device_props(cx.doc, p.device)))
     }
 }
 

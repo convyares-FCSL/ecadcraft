@@ -53,3 +53,22 @@ pub(crate) fn one_point(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionP
     );
     out
 }
+
+/// Whether a line ends on point `t` itself.
+pub fn wired(doc: &Document, t: ConnectionPointId) -> bool {
+    doc.has_ends(t) || doc.routes_at(t).next().is_some()
+}
+
+/// Whether nothing is on point `t`, and it is the one side that speaks for the point: a terminal shows one point on
+/// several sides, which is wired when any side has a line, and whose first side (N, E, S, W) stands for it.
+pub fn stands_open(doc: &Document, t: ConnectionPointId) -> bool {
+    let Some(x) = doc.connection_points().get(&t) else { return false };
+    if wired(doc, t) {
+        return false;
+    }
+    let Some(side) = x.key.as_ref().and_then(|k| k.edge()) else { return true };
+    !doc.connection_points_of(x.owner)
+        .filter(|(id, o)| *id != t && o.label == x.label)
+        .filter_map(|(id, o)| o.key.as_ref().and_then(|k| k.edge()).map(|c| (id, c)))
+        .any(|(id, c)| c < side || wired(doc, id))
+}
