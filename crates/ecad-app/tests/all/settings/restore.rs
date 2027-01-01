@@ -35,7 +35,7 @@ fn it_says_what_changes_and_is_one_step() {
     click_key(&mut h, sure::YES);
     h.run_steps(3);
     let now = doc(&mut h);
-    assert_eq!((head(&mut h), now.settings().tag_padding()), (before + 1, 2));
+    assert_eq!((head(&mut h), now.tag_padding()), (before + 1, 2));
     assert_eq!(now.settings().wiring.label_rule, set.settings().wiring.label_rule, "another page's stays");
     assert_eq!(now.project(), set.project());
     ok(&mut h, "u");

@@ -222,7 +222,10 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let strip = o.rows.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
     let (cols, blocks) = ecad_electrical::terminal_strips::pages::columns(strip, &geometry);
-    let sheets = ecad_electrical::terminal_strips::pages::paginate(&blocks, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
+    let sheets = ecad_electrical::terminal_strips::pages::paginate(
+        &blocks,
+        geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page), &doc.margins()),
+    );
     assert_eq!(sheets.len(), 2);
     assert_eq!(blocks.iter().map(|b| b.end - b.first).sum::<usize>(), cols.len(), "blocks cover every column");
     // jumper_bar.2 (30-45) crosses the break: a stub past the first column of sheet 2 and past the last

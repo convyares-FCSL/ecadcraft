@@ -74,28 +74,29 @@ pub(crate) fn style_boxes(
         let Some(e) = item_handle(item).and_then(|h| index.get(&h)).and_then(|i| ents.get_mut(*i)) else { continue };
         e.common.linetype = draw.linetype.into();
         e.common.lineweight = ecad_canvas::doc::Lineweight::Mm100(u16::try_from(draw.lineweight).unwrap_or(25));
-        if let Some(rgb) = crate::cables::draw::colour_rgb(&draw.colour, sheet) {
+        if let Some(rgb) = crate::cables::draw::colour_rgb(doc.colours(), &draw.colour, sheet) {
             e.common.color = ecad_canvas::doc::color::Color::True(rgb);
         }
     }
 }
 
-/// Load ECAD's own linetypes into `d` when they are missing: the fine dashed and dash-dot that wire and location box
+/// Load ECAD's own linetypes into `d`, as the libraries of `doc` have them: the fine dashed and dash-dot that wire and location box
 /// styles and a panel layout page draw, and the busbar runs' short dashes; and [`LINETYPE`] (a jumper bar's pieces) from the
 /// canvas's standard linetypes.
-pub(crate) fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
+pub(crate) fn add_linetype(doc: &Document, d: &mut ecad_canvas::doc::Drawing) {
     use ecad_canvas::doc::Linetype;
     use ecad_electrical::styles::wire::dashes_of;
     use ecad_model::palette::line::{DASHDOT, DASHED};
     use ecad_model::palette::wire::BUSBAR_LINETYPE;
     let own = [(BUSBAR_LINETYPE, "Busbar"), (DASHED, "ECAD dashed"), (DASHDOT, "ECAD dash-dot")].into_iter().filter_map(|(name, says)| {
-        let [dash, gap] = dashes_of(name)?;
+        let [dash, gap] = dashes_of(doc, name)?;
         let dot = if name == DASHDOT { &[dash, -gap, 0.0, -gap][..] } else { &[dash, -gap] };
         Some(Linetype::simple(name, says, dot))
     });
     for lt in own {
-        if d.linetype(&lt.name).is_none() {
-            d.linetypes.push(lt);
+        match d.linetypes.iter_mut().find(|l| l.name == lt.name) {
+            Some(held) => *held = lt,
+            None => d.linetypes.push(lt),
         }
     }
     if d.linetype(LINETYPE).is_none()

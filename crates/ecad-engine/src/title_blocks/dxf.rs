@@ -250,9 +250,9 @@ pub(crate) fn run_import(s: &mut Session, params: &TitleblockimportParams) -> Re
             let doc = p.ledger.document();
             let spec = match params.sheet.as_deref() {
                 Some(t) => SheetSpec::parse(t)?,
-                None => doc.settings().sheet(),
+                None => doc.sheet(),
             };
-            let margins = ecad_model::document::sheet::Margins::default();
+            let margins = doc.margins();
             let (layout, skipped) = block(&bytes, &spec, &margins)?;
             let items = layout.items.len();
             let base = format!("{} imported block", ecad_electrical::title_blocks::sheet_name(&spec));

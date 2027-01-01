@@ -119,7 +119,7 @@ pub fn rows(doc: Option<&Document>, query: &str) -> (Vec<Row>, usize, Option<Str
             });
         }
     }
-    for s in symbols::project::search(&q) {
+    for s in symbols::project::search(doc.unwrap_or_else(|| ecad_engine::project::no_project()), &q) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
         out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
     }

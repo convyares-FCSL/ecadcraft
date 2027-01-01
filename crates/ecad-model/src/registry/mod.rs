@@ -13,12 +13,14 @@
 //! Narrowest level first, only the levels the entry allows: object (a symbol's
 //! `text.<rep>.<rest>` key on its component, then the component's or conductor's own `key`) →
 //! page → project (the project property `key`, or [`ProjectSource::Settings`]) → standard (the
-//! values of the company's layer, when the project's standard is one) → the built-in. A stored value that does not parse or
+//! values of the company's layer, when the project's standard is one) → the default, which the project's own copies of its libraries say
+//! ([`default_of`]; only for a key that none has, the program's). A stored value that does not parse or
 //! is out of range counts as absent, so a hostile file never gives a value outside the entry's
 //! range. A style choice ([`Kind::Style`]) also counts as absent when no style of that ID exists
 //! in its catalogue.
 
 pub mod data;
+pub(crate) mod layers;
 pub mod styles;
 
 use crate::registry::data::Slot;
@@ -333,9 +335,9 @@ impl Resolved<'_> {
 }
 
 impl Entry {
-    /// The built-in value, from the data files: read once, then a
+    /// The program's own value, from the data files: read once, then a
     /// field read. A missing or damaged built-in gives the kind's safe value
-    /// ([`data::safe_value`]), never a crash.
+    /// ([`data::safe_value`]), never a crash. What a project goes by is [`default_of`].
     pub fn builtin(&self) -> Value<'static> {
         *self.slot.get_or_init(|| self.slot.data().builtin_value(self))
     }
@@ -513,7 +515,13 @@ pub fn resolve<'a>(doc: &'a Document, entry: &Entry, at: Scope) -> Resolved<'a> 
     {
         return Resolved { value, from: Source::Standard };
     }
-    Resolved { value: entry.builtin(), from: Source::Builtin }
+    Resolved { value: default_of(doc, entry), from: Source::Builtin }
+}
+
+/// The default value of `entry` in `doc`: what the nearest of its libraries that has the key says, and the program's value for a key that
+/// none has. The company's layer is left out where it is a level of its own ([`Level::Standard`]).
+pub fn default_of<'a>(doc: &'a Document, entry: &Entry) -> Value<'a> {
+    doc.said_values(entry.key, entry.allows(Level::Standard)).find_map(|t| entry.parse_in(doc, t)).unwrap_or_else(|| entry.builtin())
 }
 
 /// `entry`'s value stored on `page`: its display bag, or for the page type the page's field,
@@ -539,10 +547,14 @@ pub fn wire_value<'a>(doc: &Document, entry: &Entry, w: &'a crate::Wire) -> Opti
 
 /// The standard's valid value of `entry`, if the project has a standard that sets one.
 pub(crate) fn standard_value<'a>(doc: &'a Document, entry: &Entry) -> Option<Value<'a>> {
-    doc.company()?.values.get(entry.key).and_then(|v| entry.parse_in(doc, v.as_str()))
+    let (_, company) = doc.company_library()?;
+    if layers::is_off(company, entry.key) {
+        return None;
+    }
+    company.copy.as_ref()?.values.get(entry.key).and_then(|v| entry.parse_in(doc, v.as_str()))
 }
 
-/// The chain of `entry` at `at`, broadest first: the built-in, then each
+/// The chain of `entry` at `at`, broadest first: the default ([`default_of`]), then each
 /// level that holds a value at `at` or that the entry allows, with the value it holds
 /// there, if any. The standard (reserved: IEC, built in) holds none of its own yet. The object
 /// level is the symbol's own value when `at` names a representation and it holds one, else the
@@ -551,7 +563,7 @@ pub(crate) fn standard_value<'a>(doc: &'a Document, entry: &Entry) -> Option<Val
 /// Read only; allocates the list and at most one symbol key.
 pub fn chain<'a>(doc: &'a Document, entry: &Entry, at: Scope) -> Vec<(Source, Option<Value<'a>>)> {
     let stored = |props: &'a crate::Properties, key: &str| props.get(key).and_then(|v| entry.parse_in(doc, v.as_str()));
-    let mut out = vec![(Source::Builtin, Some(entry.builtin()))];
+    let mut out = vec![(Source::Builtin, Some(default_of(doc, entry)))];
     if entry.allows(Level::Standard) {
         out.push((Source::Standard, standard_value(doc, entry)));
     }

@@ -156,7 +156,7 @@ pub struct DefaultEntry {
 /// One registry entry as `defaults` lists it, resolved at `at`.
 pub(crate) fn entry_reply(doc: &Document, e: &Entry, at: Scope) -> DefaultEntry {
     let r = ecad_model::registry::resolve(doc, e, at);
-    let builtin = Resolved { value: e.builtin(), from: Source::Builtin };
+    let builtin = Resolved { value: ecad_model::registry::default_of(doc, e), from: Source::Builtin };
     DefaultEntry {
         key: e.key.to_string(),
         label: e.label.to_string(),

@@ -136,12 +136,12 @@ pub(crate) struct Offer {
 /// The built-in symbol a typed answer to "Enter symbol" names: its key, or the one symbol the
 /// text finds (as the tool takes one match). `None` for a device tag, a project symbol or an
 /// answer that matches several.
-pub(crate) fn typed_symbol(text: &str) -> Option<symbols::StarterKey> {
+pub(crate) fn typed_symbol(letters: &symbols::project::Letters, text: &str) -> Option<symbols::StarterKey> {
     let t = text.trim();
     if let Some(s) = symbols::catalogue::by_key(t) {
         return Some(s.key);
     }
-    match symbols::project::search(t).as_slice() {
+    match letters.search(t).as_slice() {
         [one] => Some(one.key),
         _ => None,
     }
@@ -429,7 +429,9 @@ impl App {
             }
             None => {
                 if let Some(t) = self.shell.tools.placing.typed.take() {
-                    self.choose(Some(&t), typed_symbol);
+                    self.listed_symbols();
+                    let found = typed_symbol(&self.shell.tools.symbol_library.letters, &t);
+                    self.choose(Some(&t), |_| found);
                 }
             }
         }
@@ -598,7 +600,7 @@ mod tests {
 
     #[test]
     fn a_typed_symbol_is_its_key_or_its_one_match() {
-        assert_eq!(typed_symbol(" lamp "), Some(symbols::StarterKey::Lamp));
-        assert_eq!(typed_symbol("-K01"), None, "a device tag names no symbol");
+        assert_eq!(typed_symbol(&Default::default(), " lamp "), Some(symbols::StarterKey::Lamp));
+        assert_eq!(typed_symbol(&Default::default(), "-K01"), None, "a device tag names no symbol");
     }
 }

@@ -741,7 +741,7 @@ its symbols, its panel symbol, its kind for simulation, its figures, its termina
 | FIL-54 | What is read from a file is checked in the program people use, not only in tests, and a value that can't be read is a row in Checks | In tests only | Design |
 | FIL-55 | What a branch and a merge store: fixed on purpose, or marked as not fixed yet | Not decided | Design |
 | FIL-19 | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Not built | Design |
-| FIL-8 | A project keeps the look it was made with when the built-in defaults change ([brief](briefs/README.md)) | Not built | Owner |
+| FIL-8 W | A project keeps the look it was made with when the built-in defaults change | Built: a drawing, its lists and its checks read the project's own copy of its libraries ([how](user/styles.md#standards-a-house-style)), and a guard keeps the code to it | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 
 **Languages**

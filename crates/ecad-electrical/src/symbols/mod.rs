@@ -881,7 +881,10 @@ impl Starter {
     /// (`symbol.<key>.prefix`, [`crate::defaults::symbols`]); empty for a tagless symbol. A
     /// project's own prefix is [`crate::devices::prefix_for`].
     pub fn prefix(&self) -> &'static str {
-        crate::defaults::symbols::prefix_entry(self.key).map_or("", crate::defaults::symbols::builtin_prefix)
+        match crate::defaults::symbols::prefix_entry(self.key).map(|e| e.builtin()) {
+            Some(ecad_model::registry::Value::Text(t)) => t,
+            _ => "",
+        }
     }
 
     /// Whether it can join an existing device (every starter symbol can, within the joining rules).

@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::document::effect::Effect;
+use ecad_model::geometry::colour::ColourTable;
 use ecad_model::{DefinitionId, Document};
 
 use crate::CmdError;
@@ -226,9 +227,9 @@ impl Block {
 }
 
 /// The colour words of colours `c` in `lang`: `BK` black, `GN/YE` green / yellow, from
-/// [`ecad_model::geometry::colour::ConductorColour::forms`].
-pub fn colour_words(lang: Language, c: &ecad_model::objects::wire::Colours) -> String {
-    c.list().iter().map(|x| lang.say(x.shown(ecad_model::geometry::colour::ColourWords::Name)).to_lowercase()).collect::<Vec<_>>().join(" / ")
+/// `table` ([`Document::colours`]).
+pub fn colour_words(table: &ColourTable, lang: Language, c: &ecad_model::objects::wire::Colours) -> String {
+    c.list().iter().map(|x| lang.say(&table.forms(*x).name).to_lowercase()).collect::<Vec<_>>().join(" / ")
 }
 
 /// One line of the wire-colour legend: the potentials whose wires are so, the cross-section and the colour
@@ -240,6 +241,8 @@ pub struct WireLine {
     pub colour: Option<ecad_model::objects::wire::Colours>,
     /// The person's own words for the line (the table editor), shown instead of the generated.
     pub label: Option<String>,
+    /// What the project's libraries call the colours.
+    pub table: ColourTable,
 }
 
 impl WireLine {
@@ -264,7 +267,7 @@ impl WireLine {
             parts.push(format!("{} mm²", self.cross_section));
         }
         if let Some(c) = &self.colour {
-            parts.push(colour_words(lang, c));
+            parts.push(colour_words(&self.table, lang, c));
         }
         parts.join(" · ")
     }
@@ -323,7 +326,7 @@ fn generated_wire_lines(doc: &Document, draws: &WireDraws) -> Vec<WireLine> {
         if let Some(l) = out.iter_mut().find(|l| l.colour == colour && l.cross_section == cross_section) {
             l.names.extend(name);
         } else if out.len() < MAX_WIRE_LINES {
-            out.push(WireLine { names: name.into_iter().collect(), cross_section, colour, label: None });
+            out.push(WireLine { names: name.into_iter().collect(), cross_section, colour, label: None, table: doc.colours().clone() });
         }
     }
     out

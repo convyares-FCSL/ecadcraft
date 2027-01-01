@@ -36,18 +36,19 @@ pub(super) struct Of {
 impl Of {
     pub(super) fn read(doc: &Document, f: FieldId) -> Of {
         let (own, none) = (&doc.settings().fields, FieldRules::default());
-        let standard = doc.company().map(|s| &s.fields);
+        let company = doc.company().map(|s| &s.fields);
+        let standard = Some(doc.standard_fields());
         let said = |rules: Option<&FieldRules>| rules.and_then(|r| r.get(&f)).and_then(|r| r.kind.clone());
         let kind = |project| fields::kind(standard, project, f).0.clone();
         let of_standard = || match f.object() {
             Object::Device => {
                 let key = f.user_no()?.show_key();
-                Some(doc.company().and_then(|s| ecad_model::naming::words::flag(s.values.get(key)?)).unwrap_or(false))
+                Some(doc.library_value(key).and_then(ecad_model::naming::words::flag).unwrap_or(false))
             }
             _ => fields::rule_has_prints(f).then(|| fields::prints(standard, &none, f).0),
         };
         Of {
-            own: [said(Some(own)), said(standard)],
+            own: [said(Some(own)), said(company)],
             kind: [kind(own), kind(&none)],
             prints: [ecad_electrical::user_fields::prints(doc, f), of_standard()],
         }

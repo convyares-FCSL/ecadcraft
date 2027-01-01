@@ -7,8 +7,6 @@
 //!
 //! Excludes: reading the DXF and drawing it (the engine's).
 
-use std::sync::OnceLock;
-
 use ecad_model::{Document, PageId, Pt, Underlay, UnderlayId};
 
 use crate::CmdError;
@@ -16,9 +14,8 @@ use crate::defaults::unlisted;
 
 /// The scales a new underlay is placed at (paper mm per mm of the DXF), largest first: the steps from one sheet size to the
 /// next, then those a thing drawn at its full size is shown at.
-pub fn scales() -> &'static [f64] {
-    static ALL: OnceLock<Vec<f64>> = OnceLock::new();
-    unlisted::figures(&unlisted::UNDERLAY_SCALES, &ALL)
+pub fn scales(doc: &Document) -> Vec<f64> {
+    unlisted::figures(doc, &unlisted::UNDERLAY_SCALES)
 }
 /// The margin kept free around a fitted underlay inside the page's room, paper millimetres.
 pub const MARGIN: f64 = 5.0;
@@ -58,7 +55,8 @@ pub fn fit(doc: &Document, page: PageId, size: [f64; 2]) -> (Pt, f64) {
     let (lo, hi) = room(doc, page);
     let k = ecad_model::document::sheet::unit_scale(doc.settings().length_unit);
     let (w, h) = (hi.x - lo.x - 2.0 * MARGIN * k, hi.y - lo.y - 2.0 * MARGIN * k);
-    let scale = scales().iter().find(|s| size[0] * *s <= w && size[1] * *s <= h).or_else(|| scales().last()).copied().unwrap_or(1.0);
+    let scales = scales(doc);
+    let scale = scales.iter().find(|s| size[0] * *s <= w && size[1] * *s <= h).or_else(|| scales.last()).copied().unwrap_or(1.0);
     (centred(doc, page, size, scale), scale)
 }
 

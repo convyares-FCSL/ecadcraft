@@ -238,5 +238,5 @@ pub const PROPERTIES: [(&str, &str); 6] = [
 /// How many digits this project pads tag numbers to (its `tag_padding` setting, at most
 /// [`ecad_model::naming::tag::MAX_PADDING`]).
 pub fn padding(doc: &Document) -> u8 {
-    doc.settings().tag_padding().min(tag::MAX_PADDING)
+    doc.tag_padding().min(tag::MAX_PADDING)
 }

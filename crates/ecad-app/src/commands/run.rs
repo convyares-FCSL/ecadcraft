@@ -846,7 +846,7 @@ impl App {
                 ecad_electrical::numbering::commands::choices(doc),
                 objects,
                 ecad_electrical::devices::padding(doc),
-                u8::try_from(doc.settings().wiring.digits()).unwrap_or(ecad_model::connectivity::wiring::MAX_DIGITS),
+                u8::try_from(doc.wire_digits()).unwrap_or(ecad_model::connectivity::wiring::MAX_DIGITS),
             )
         });
         let Ok((choices, objects, digits, wire_digits)) = read else { return };

@@ -120,25 +120,9 @@ pub struct Geometry {
 }
 
 impl Default for Geometry {
-    /// The built-ins.
+    /// Those of no project.
     fn default() -> Self {
-        let n = |e: &ecad_model::registry::Entry| match e.builtin() {
-            ecad_model::registry::Value::Length(x) | ecad_model::registry::Value::Number(x) => x,
-            _ => 0.0,
-        };
-        Geometry {
-            pitch: n(&entries::PITCH),
-            body: n(&entries::BODY),
-            lead: n(&entries::LEAD),
-            band_y: n(&entries::BAND_Y),
-            tagbox: n(&entries::TAGBOX),
-            bar: n(&entries::BAR),
-            margin: n(&entries::MARGIN),
-            tag_scale: n(&entries::TAG_SCALE),
-            jumper_bar_gap: n(&entries::JUMPER_BAR_GAP),
-            cable_gap: n(&entries::CABLE_GAP),
-            cable_box: (n(&entries::CABLE_BOX_WIDTH), n(&entries::CABLE_BOX_HEIGHT)),
-        }
+        Geometry::of(&Document::default())
     }
 }
 
@@ -182,17 +166,17 @@ impl Geometry {
         }
     }
 
-    /// The width columns may take on a sheet `spec`: the drawing area less the tag box and the
-    /// right margin (at least 1 mm).
-    pub fn available(&self, spec: &SheetSpec) -> f64 {
-        let area = ecad_model::document::sheet::frame_width(spec, &Margins::default()) - 2.0 * 5.0;
+    /// The width columns may take on a sheet `spec` with the margins of a frame that says none (`margins`): the drawing area less the tag
+    /// box and the right margin (at least 1 mm).
+    pub fn available(&self, spec: &SheetSpec, margins: &Margins) -> f64 {
+        let area = ecad_model::document::sheet::frame_width(spec, margins) - 2.0 * 5.0;
         (area - self.tagbox - TAG_GAP_MM - self.margin).max(1.0)
     }
 }
 
 /// The project's sheet (a page with no sheet of its own).
 fn project_sheet(doc: &Document) -> SheetSpec {
-    doc.settings().sheet()
+    doc.sheet()
 }
 
 /// One column of a strip's layout.
@@ -289,7 +273,7 @@ pub struct StripPages {
 impl Default for StripPages {
     fn default() -> Self {
         let geometry = Geometry::default();
-        StripPages { kept: BTreeMap::new(), avail: geometry.available(&SheetSpec::default()), geometry, sheets_total: 0 }
+        StripPages { kept: BTreeMap::new(), avail: geometry.available(&SheetSpec::default(), &Margins::default()), geometry, sheets_total: 0 }
     }
 }
 
@@ -297,7 +281,7 @@ impl StripPages {
     /// Every strip, from scratch (open, reload, first show).
     pub fn build(doc: &Document, strips: &Strips) -> StripPages {
         let geometry = Geometry::of(doc);
-        let mut p = StripPages { avail: geometry.available(&project_sheet(doc)), geometry, ..StripPages::default() };
+        let mut p = StripPages { avail: geometry.available(&project_sheet(doc), &doc.margins()), geometry, ..StripPages::default() };
         for (c, s) in &strips.strips {
             p.add(*c, s);
         }
@@ -323,7 +307,7 @@ impl StripPages {
 
 /// The column width of `page`'s sheet.
 pub fn page_avail(doc: &Document, page: PageId, o: &ReportPages) -> f64 {
-    o.sheets.strips.geometry.available(&ecad_model::document::sheet::sheet_of(doc, page))
+    o.sheets.strips.geometry.available(&ecad_model::document::sheet::sheet_of(doc, page), &doc.margins())
 }
 
 /// How many sheets a graphic `connection_points` page needs: each strip from a new sheet, its kept
@@ -402,7 +386,7 @@ pub fn far_place(doc: &Document, w: ecad_model::WireId, far: DeviceId, cx: &crat
     let (page, at) = at?;
     let grid = ecad_model::document::sheet::Grid::of(doc, page);
     let place = ecad_model::connectivity::derive::place_on(&grid, cx.number(page)?, at)?;
-    Some((place.text(doc.settings().reference_style()), (page, at)))
+    Some((place.text(doc.reference_style()), (page, at)))
 }
 
 /// A far device's stored location as printed under a cable's arrow: its tag and, when the location has one, its

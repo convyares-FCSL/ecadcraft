@@ -171,7 +171,7 @@ fn prefixes_are_registered_defaults() {
             defaults::symbols::prefix_entry(ecad_model::Word::parse(&e.key).unwrap()).unwrap_or_else(|| panic!("{}: no registry entry", e.key));
         assert_eq!(entry.key, format!("symbol.{}.prefix", e.key));
         assert!(ecad_drawing_style::REGISTRY.find(entry.key).is_some_and(|x| std::ptr::eq(x, entry)), "{}: listed in the registry", e.key);
-        assert_eq!(defaults::symbols::builtin_prefix(entry), e.prefix, "{}", e.key);
+        assert_eq!(defaults::symbols::builtin_prefix(&ecad_model::Document::default(), entry), e.prefix, "{}", e.key);
         assert_eq!(s(&e.key).prefix(), e.prefix, "{}: Starter::prefix reads the registry", e.key);
     }
     let mut doc = ecad_model::Document::default();

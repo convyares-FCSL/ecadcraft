@@ -168,6 +168,8 @@ pub struct Editor {
     pub dxf: Option<DxfAsk>,
     /// The unit the project shows lengths in.
     pub(crate) unit: ecad_model::LengthUnit,
+    /// The heights the project's libraries offer for a text, mm.
+    pub(crate) text_sizes: Vec<f64>,
     /// What the list is searched for.
     pub query: String,
     /// The new name being typed for the open block.
@@ -200,6 +202,7 @@ impl Default for Editor {
             new_block: None,
             dxf: None,
             unit: ecad_model::LengthUnit::default(),
+            text_sizes: Vec::new(),
             query: String::new(),
             renaming: None,
             project_key: None,
@@ -254,7 +257,7 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
         .into_iter()
         .map(|r| {
             let spec = sheet::frame_spec(doc, &r.id);
-            let shown = spec.unwrap_or(doc.settings().sheet());
+            let shown = spec.unwrap_or(doc.sheet());
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
@@ -316,7 +319,9 @@ impl App {
         self.library.tb.unit = self.length_unit();
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             if self.library.tb.rows.is_empty() {
-                self.library.tb.rows = read_rows(&ecad_model::Document::default());
+                let none = ecad_engine::project::no_project();
+                self.library.tb.rows = read_rows(none);
+                self.library.tb.text_sizes = ecad_electrical::title_blocks::text_sizes(none);
             }
             return;
         };
@@ -328,11 +333,12 @@ impl App {
         let layout = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone());
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))))
+            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))), ecad_electrical::title_blocks::text_sizes(doc))
         });
-        let Ok((rows, sample)) = read else { return };
+        let Ok((rows, sample, sizes)) = read else { return };
         let ed = &mut self.library.tb;
         ed.rows = rows;
+        ed.text_sizes = sizes;
         ed.rows_head = head;
         if sample.is_some() {
             ed.sample_data = sample;
@@ -510,7 +516,7 @@ impl App {
 
     /// A copy of title block `id` for the same paper, opened.
     pub(crate) fn tb_copy(&mut self, id: &str) {
-        let project = self.read_doc(|doc| doc.settings().sheet()).unwrap_or_default();
+        let project = self.read_doc(|doc| doc.sheet()).unwrap_or_default();
         let rows = &self.library.tb.rows;
         let Some(row) = rows.iter().find(|r| r.id == id) else { return };
         let taken: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();

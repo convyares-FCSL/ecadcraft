@@ -669,7 +669,7 @@ impl Potentials {
         if self.source.rows.iter().enumerate().any(|(i, r)| i != k && r.name.as_str().eq_ignore_ascii_case(name)) {
             return Err(AppError::refused(tr!("settings.potentials.name_is_already_a_potential", name = name.to_string())));
         }
-        let said = said_by(name);
+        let said = said_by(&self.source.offers.known, name);
         self.table_line(|rows| {
             if let Some(row) = rows.get_mut(k) {
                 row.name = name.to_string();
@@ -686,7 +686,7 @@ impl Potentials {
     fn filled_in(&self, picked: Option<usize>) -> Option<String> {
         let row = picked.and_then(|k| self.source.rows.get(k)).filter(|r| self.named.as_deref() == Some(r.name.as_str()))?;
         let name = row.name.to_string();
-        let Some(kind) = said_by(&name).kind else {
+        let Some(kind) = said_by(&self.source.offers.known, &name).kind else {
             return row.kind.is_none().then(|| tr!("settings.potentials.name_says_nothing", name = name));
         };
         let supply = row.supply.filter(|_| !row.follows_incoming).map(|s| s.to_string());

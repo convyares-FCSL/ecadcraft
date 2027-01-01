@@ -64,7 +64,7 @@ pub(crate) fn test_sheet(
         return;
     };
     let slots = testsheet::slots(plc, groups);
-    let sheets = testsheet::pack(plc, groups, ecad_electrical::pages::generated::rows_per_sheet(doc, page));
+    let sheets = testsheet::pack(plc, groups, ecad_electrical::pages::generated::rows_per_sheet(doc, page), testsheet::signed_by(doc).len());
     let Some(segs) = sheets.get(i) else { return };
     let room = Some(a.r - a.l);
     let mut y = a.t;
@@ -131,7 +131,7 @@ fn signatures(doc: &Document, d: &mut Draw, a: Area, mut y: f64, lang: Language,
         x += w;
     }
     y -= line;
-    for who in testsheet::signed_by() {
+    for who in testsheet::signed_by(doc) {
         d.line((a.l, y), (a.l + total, y));
         let high = line * testsheet::SIGN_ROW;
         d.text((a.l + 1.0, y - high / 2.0), cell, lang.say(who), HAlign::Left, None, widths.first().map(|w| w - 2.0));

@@ -249,7 +249,7 @@ fn project_rows(doc: &Document, registry: &Registry, out: &mut Vec<Check>) {
         }
     }
     if let Some(s) = doc.settings().sheet.filter(|s| s.check().is_err()) {
-        out.push(row.value(Fill::Word(SHEET), &s.text(), &doc.settings().sheet().text()));
+        out.push(row.value(Fill::Word(SHEET), &s.text(), &doc.sheet().text()));
     }
     // A symbol's own description or rating.
     for (key, value) in doc.display() {

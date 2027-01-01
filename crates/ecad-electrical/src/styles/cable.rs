@@ -15,7 +15,7 @@ use ecad_model::objects::parts::OnBom;
 use ecad_model::objects::styles::cable::{CableVoltage, CoreColours, CoreOffer, CoreScheme, Supplied};
 use ecad_model::objects::styles::{CableType, StyleLayer};
 use ecad_model::objects::wire::{Colours, WireSize};
-use ecad_model::{Document, StyleRef, Word};
+use ecad_model::{Document, LayerList, StyleRef, Word};
 
 use crate::CmdError;
 use crate::styles::rating_fields as fields;
@@ -193,7 +193,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    adjust: None,
+    said_by: None,
     set: set_body,
     implicit: ecad_model::registry::styles::no_implicit,
     reach: ecad_model::registry::styles::no_reach,
@@ -253,7 +253,7 @@ pub(crate) fn type_colours(doc: &Document, id: &StyleRef, offered: &dyn Fn() -> 
     }
     let Some(scheme) = own(&|t| t.core_scheme.is_some()).and_then(|t| t.core_scheme) else { return Vec::new() };
     let Some((cores, earth)) = offered() else { return Vec::new() };
-    scheme_colours(scheme, cores, earth).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
+    scheme_colours(doc, scheme, cores, earth).map(|v| v.iter().map(ToString::to_string).collect()).unwrap_or_default()
 }
 
 /// The `setprop` key word ticking core `<label>` as **Spare**:
@@ -401,9 +401,10 @@ fn set_body(b: &mut ecad_model::objects::styles::StyleBody, key: &str, value: Op
 }
 
 /// The colours scheme `scheme` gives a cable of `n` cores, with an earth core (`G`) or without
-/// (`X`); `None` when the scheme (and the ones it hands on to) does not cover `n`.
-pub fn scheme_colours(scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
-    scheme_colours_in(ecad_iso::core_schemes(), scheme, n, earth, 0)
+/// (`X`), as the libraries of `doc` have it; `None` when the scheme (and the ones it hands on to) does not cover `n`.
+pub fn scheme_colours(doc: &Document, scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
+    let own = doc.said_list(LayerList::CoreSchemes, ecad_library::file::copied_schemes);
+    scheme_colours_in(own.map_or_else(|| ecad_iso::core_schemes(), |own| own.as_slice()), scheme, n, earth, 0)
 }
 
 fn scheme_colours_in(all: &[Scheme], scheme: CoreScheme, n: usize, earth: bool, depth: usize) -> Option<Vec<Colours>> {
@@ -453,13 +454,13 @@ mod scheme_tests {
 
     #[test]
     fn a_scheme_gives_colours_by_core_count() {
-        assert_eq!(codes(scheme_colours(CoreScheme::Harmonised, 5, true)), ["BN", "BK", "GY", "BU", "GN/YE"]);
-        assert_eq!(codes(scheme_colours(CoreScheme::Harmonised, 3, false)), ["BN", "BK", "GY"]);
+        assert_eq!(codes(scheme_colours(&Document::default(), CoreScheme::Harmonised, 5, true)), ["BN", "BK", "GY", "BU", "GN/YE"]);
+        assert_eq!(codes(scheme_colours(&Document::default(), CoreScheme::Harmonised, 3, false)), ["BN", "BK", "GY"]);
         // Six cores and up: numbered black cores and the earth.
-        assert_eq!(codes(scheme_colours(CoreScheme::Harmonised, 7, true)), ["BK", "BK", "BK", "BK", "BK", "BK", "GN/YE"]);
-        assert_eq!(codes(scheme_colours(CoreScheme::Din47100, 4, false)), ["WH", "BN", "GN", "YE"]);
-        assert_eq!(codes(scheme_colours(CoreScheme::IceaK2, 3, true)), ["BK", "RD", "GN/YE"]);
-        assert_eq!(scheme_colours(CoreScheme::Din47100, 61, false).map(|v| v.len()), Some(61));
+        assert_eq!(codes(scheme_colours(&Document::default(), CoreScheme::Harmonised, 7, true)), ["BK", "BK", "BK", "BK", "BK", "BK", "GN/YE"]);
+        assert_eq!(codes(scheme_colours(&Document::default(), CoreScheme::Din47100, 4, false)), ["WH", "BN", "GN", "YE"]);
+        assert_eq!(codes(scheme_colours(&Document::default(), CoreScheme::IceaK2, 3, true)), ["BK", "RD", "GN/YE"]);
+        assert_eq!(scheme_colours(&Document::default(), CoreScheme::Din47100, 61, false).map(|v| v.len()), Some(61));
         assert!(offer_has_earth("4G1.5") && offer_has_earth("3g") && !offer_has_earth("4X") && !offer_has_earth("BN,BK"));
     }
 }

@@ -544,7 +544,7 @@ pub fn plan_channels(
         let drawn = points(doc, c);
         edge::beside_channel(doc, c, from.or_else(|| (0..channel_count(doc, c)).find(|i| !drawn.contains_key(i))).unwrap_or(0))
     });
-    let (members, beside) = if wiring.points().len() == 1 { split_beside(&found.members, own) } else { (found.members.clone(), Vec::new()) };
+    let (members, beside) = if wiring.points(doc).len() == 1 { split_beside(&found.members, own) } else { (found.members.clone(), Vec::new()) };
     let landings = landings(doc, starter, &members, point_role);
     // Cells are one width apart at least, or they overlap.
     let anchors: Vec<crate::cables::slash::Crossing> = landings.iter().filter_map(|l| l.points.first().map(|x| x.1)).collect();

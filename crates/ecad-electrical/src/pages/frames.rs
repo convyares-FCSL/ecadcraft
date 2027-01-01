@@ -114,6 +114,8 @@ pub struct FrameInput {
     pub draw: FrameDraw,
     /// The block the frame draws (its own, or the built-in block for this sheet).
     pub block: FrameBlock,
+    /// How high the project's built-in block is, mm.
+    pub builtin_height: f64,
     /// The project properties the block's fields read, by key (empty when unset): the
     /// block's bound key set.
     pub project: BTreeMap<String, String>,
@@ -159,6 +161,7 @@ impl FrameInput {
             .unwrap_or(0)
             .min(usize::from(ecad_model::objects::title_block::MAX_TABLE_ROWS));
         FrameInput {
+            builtin_height: doc.title_block_height(),
             sheet,
             unit: doc.settings().length_unit,
             project_title: prop(TITLE),
@@ -285,7 +288,7 @@ impl FrameInput {
     /// (the built-in's 40 mm), never more than the frame's height. As
     /// `ecad_model::document::sheet::keep_out`.
     pub fn keep_out(&self) -> f64 {
-        let h = self.block.layout.height().unwrap_or_else(ecad_model::document::sheet::title_block_height);
+        let h = self.block.layout.height().unwrap_or(self.builtin_height);
         let m = self.draw.margins;
         h.min((f64::from(self.sheet.height) - m.bottom - m.top).max(0.0))
     }

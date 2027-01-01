@@ -261,7 +261,7 @@ pub fn tag_style(doc: &ecad_model::Document) -> ecad_model::naming::tag::Style {
     use ecad_model::naming::words::Word;
     let word = |e: &Entry| ecad_model::registry::resolve(doc, e, ecad_model::registry::Scope::project()).word();
     Style {
-        padding: doc.settings().tag_padding().min(MAX_PADDING),
+        padding: doc.tag_padding().min(MAX_PADDING),
         dash: ecad_model::naming::words::flag(word(&TAG_DASH)).unwrap_or(true),
         case: Case::parse(word(&TAG_CASE)).unwrap_or_default(),
     }

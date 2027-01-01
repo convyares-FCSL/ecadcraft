@@ -12,10 +12,10 @@ pub(crate) fn valid_prefix(text: &str) -> Option<String> {
     ecad_model::naming::prefix::TagPrefix::typed(text).map(|p| p.to_string())
 }
 
-/// Set (with `None` remove) the project's prefix of symbol `of` in `s`: a
-/// starter's own built-in prefix, or text that is not a prefix, is stored as none.
-pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::SymbolId, prefix: Option<&str>) {
-    let builtin = crate::symbols::catalogue::by_symbol(of).map(|x| x.prefix());
+/// Set (with `None` remove) the prefix of symbol `of` in `s`, the settings of `doc`: the
+/// prefix its libraries give, or text that is not a prefix, is stored as none.
+pub(crate) fn set_symbol_prefix(doc: &Document, s: &mut ecad_model::ProjectSettings, of: ecad_model::naming::prefix::SymbolId, prefix: Option<&str>) {
+    let builtin = crate::symbols::catalogue::by_symbol(of).map(|x| crate::defaults::symbols::library_prefix(doc, x));
     match prefix.and_then(ecad_model::naming::prefix::TagPrefix::typed) {
         Some(p) if builtin != Some(p.as_str()) => {
             s.tag_prefixes.insert(of, p);
@@ -29,9 +29,9 @@ pub(crate) fn set_symbol_prefix(s: &mut ecad_model::ProjectSettings, of: ecad_mo
 /// Set (with `None` remove) the prefix of the starter a word names, as [`set_symbol_prefix`]
 /// stores it under the starter's identity. A word no starter has changes nothing: the commands
 /// that call this resolve the word through the catalogue and refuse an unknown one first.
-pub(crate) fn set_starter_prefix(s: &mut ecad_model::ProjectSettings, word: &str, prefix: Option<&str>) {
+pub(crate) fn set_starter_prefix(doc: &Document, s: &mut ecad_model::ProjectSettings, word: &str, prefix: Option<&str>) {
     if let Some(starter) = crate::symbols::catalogue::by_key(word) {
-        set_symbol_prefix(s, starter.symbol(), prefix);
+        set_symbol_prefix(doc, s, starter.symbol(), prefix);
     }
 }
 

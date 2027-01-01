@@ -50,7 +50,7 @@ impl Generic for Stripplan {
         let after = p.after.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
         let accessories = p.accessories.unwrap_or(true);
         let doc = cx.doc;
-        let style = doc.settings().reference_style();
+        let style = doc.reference_style();
         let o = cx.derived.reports(doc);
         let shown: Vec<&StripData> = match p.strip {
             Some(c) => vec![o.strips.get(c).ok_or(CmdError::NotFound(Noun::TerminalStrip))?],

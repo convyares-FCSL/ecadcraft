@@ -34,7 +34,7 @@ impl Generic for Cablecores {
         let doc = cx.doc;
         let o = cx.derived.reports(doc);
         let row = o.cable_row(k).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
-        let style = doc.settings().reference_style();
+        let style = doc.reference_style();
         let count = &row.count;
         let size = |label: Option<&str>| row.core_sizes.get(&label?.trim().to_ascii_uppercase()).cloned();
         let member = |i: usize, label: Option<String>, state: CoreState| {

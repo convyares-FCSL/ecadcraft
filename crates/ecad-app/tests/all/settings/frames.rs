@@ -67,12 +67,12 @@ fn a_setting_of_a_frame_is_written_when_it_is_left() {
     let id = new_frame(&mut h);
     let left = frames::MARGINS[0];
     let before = head(&mut h);
-    let was = frame_margins(&doc(&mut h), &id).unwrap_or_default();
+    let was = frame_margins(&doc(&mut h), &id);
     type_over(&mut h, left, "20");
     assert_eq!(head(&mut h), before, "nothing is written while it is typed");
     key(&mut h, Key::Tab);
     h.run_steps(3);
-    let now = frame_margins(&doc(&mut h), &id).unwrap();
+    let now = frame_margins(&doc(&mut h), &id);
     assert_eq!((head(&mut h), now.left, now.right), (before + 1, 20.0, was.right));
 
     // Esc puts back what the project holds.
@@ -90,13 +90,13 @@ fn a_setting_of_a_frame_is_written_when_it_is_left() {
     // Going to another page of Settings leaves the box.
     h.state_mut().open_settings(Section::Look);
     h.run_steps(3);
-    assert_eq!((head(&mut h), frame_margins(&doc(&mut h), &id).unwrap().left), (before + 2, 25.0));
+    assert_eq!((head(&mut h), frame_margins(&doc(&mut h), &id).left), (before + 2, 25.0));
 }
 
 #[test]
 fn a_frame_has_the_projects_sheet_or_its_own() {
     let (_tmp, mut h) = demo(Section::Sheets);
-    let project = doc(&mut h).settings().sheet();
+    let project = doc(&mut h).sheet();
     let id = new_frame(&mut h);
     let sheet = |h: &mut H| frame_spec(&doc(h), &id);
     assert_eq!(sheet(&mut h), Some(project), "a frame of one's own has the sheet it was made for");
@@ -105,14 +105,14 @@ fn a_frame_has_the_projects_sheet_or_its_own() {
     key(&mut h, Key::Tab);
     h.run_steps(3);
     assert_eq!((head(&mut h), sheet(&mut h).map(|s| s.columns)), (before + 1, Some(10)));
-    assert_eq!(doc(&mut h).settings().sheet(), project, "the project's sheet is as it was");
+    assert_eq!(doc(&mut h).sheet(), project, "the project's sheet is as it was");
 
     // The built-in frame has the project's sheet, which is what is typed then.
     click_key(&mut h, &format!("{}.{BUILTIN}", frames::TILE));
     type_over(&mut h, sheet_edit::ROWS, "5");
     key(&mut h, Key::Tab);
     h.run_steps(3);
-    assert_eq!((head(&mut h), doc(&mut h).settings().sheet().rows), (before + 2, 5));
+    assert_eq!((head(&mut h), doc(&mut h).sheet().rows), (before + 2, 5));
     assert_eq!(sheet(&mut h).map(|s| s.rows), Some(project.rows));
 }
 

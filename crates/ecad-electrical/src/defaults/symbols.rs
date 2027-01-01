@@ -369,9 +369,9 @@ pub fn own_value(doc: &Document, symbol: &str, field: Field) -> Option<(String, 
     let ok = |v: &str| field.accepts(v).then(|| v.trim().to_string());
     if let Some(s) = crate::symbols::catalogue::by_key(symbol) {
         return match field {
-            Field::Prefix => {
-                prefix_entry(s.key).map(|e| (builtin_prefix(e).to_string(), ecad_model::registry::Source::Builtin)).filter(|(p, _)| !p.is_empty())
-            }
+            Field::Prefix => prefix_entry(s.key)
+                .map(|e| (builtin_prefix(doc, e).to_string(), ecad_model::registry::Source::Builtin))
+                .filter(|(p, _)| !p.is_empty()),
             Field::Description => Some((s.name.to_string(), ecad_model::registry::Source::Builtin)),
             Field::Rating | Field::Join => None,
         };
@@ -400,7 +400,7 @@ pub fn prefix(doc: &Document, key: crate::symbols::StarterKey) -> String {
         return resolve_for(doc, ecad_model::Word::word(key), Field::Prefix).map(|(p, _)| p).unwrap_or_default();
     };
     let resolved = ecad_model::registry::resolve(doc, entry, Scope::project()).text();
-    crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(entry).to_string())
+    crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(doc, entry).to_string())
 }
 
 /// The tag letters of the symbols as a file of values, from the list of the ISO library.
@@ -417,9 +417,14 @@ pub(super) fn letters() -> &'static str {
     &TEXT
 }
 
-/// The built-in prefix of an entry of this file (empty for any other entry).
-pub fn builtin_prefix(entry: &Entry) -> &'static str {
-    match entry.builtin() {
+/// The prefix that the libraries of `doc` give `symbol`, whatever the project itself says.
+pub fn library_prefix<'a>(doc: &'a Document, symbol: &crate::symbols::Starter) -> &'a str {
+    prefix_entry(symbol.key).map_or("", |e| builtin_prefix(doc, e))
+}
+
+/// The prefix that the libraries of `doc` give an entry of this file (empty for any other entry).
+pub fn builtin_prefix<'a>(doc: &'a Document, entry: &Entry) -> &'a str {
+    match ecad_model::registry::default_of(doc, entry) {
         Value::Text(t) => t,
         _ => "",
     }

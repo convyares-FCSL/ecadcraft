@@ -3,6 +3,7 @@
 //! changes a wire's values, is its own inverse and never moves its ends, and every edit of the
 //! routes rewrites the wires of the nets whose points changed, in the same transaction.
 
+use ecad_model::geometry::colour::{ColourWords, ColourWriter};
 use ecad_model::geometry::units::Amps;
 use ecad_model::naming::text::Text;
 use ecad_model::objects::wire::{Basis, Bundling, CableInputs, Colours, InstallMethod, SupplySystem, WireInputs, WireNumber, WireSize};
@@ -58,8 +59,9 @@ fn colours_are_ordered_lists_stored_by_two_letter_code() {
         assert_eq!(Colours::parse(typed).map(|c| c.to_string()).as_deref(), *want, "{typed:?}");
     }
     let gy = Colours::parse("GN/YE").unwrap();
-    assert_eq!(gy.shown(ecad_model::geometry::colour::ColourWords::Code3), "GRN/YEL");
-    assert_eq!(gy.shown(ecad_model::geometry::colour::ColourWords::Name), "Green/Yellow");
+    let shown = |words| ColourWriter { words, ..ColourWriter::default() }.write(&gy);
+    assert_eq!(shown(ColourWords::Code3), "GRN/YEL");
+    assert_eq!(shown(ColourWords::Name), "Green/Yellow");
     assert_eq!(serde_json::from_str::<Colours>("\"GN/YE\"").unwrap(), gy);
     for not_stored in ["\"GNYE\"", "\"gn/ye\"", "\"green\"", "\"XX\""] {
         assert!(serde_json::from_str::<Colours>(not_stored).is_err(), "{not_stored} is not the stored form");

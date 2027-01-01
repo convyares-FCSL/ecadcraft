@@ -153,7 +153,7 @@ fn the_covers_wire_colours_print_in_colour_and_as_greys_in_black_and_white() {
         .iter()
         .flat_map(|w| w.colour.as_ref().map(|c| c.list().to_vec()).unwrap_or_default())
         .map(|c| {
-            let c = ecad_electrical::cables::words::drawn(c, sheet);
+            let c = ecad_electrical::cables::words::drawn(doc.colours(), c, sheet);
             [c.r, c.g, c.b]
         })
         .collect();

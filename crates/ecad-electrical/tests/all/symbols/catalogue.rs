@@ -517,7 +517,7 @@ fn every_tagged_starter_has_anchors() {
 
 #[test]
 fn search_table() {
-    let keys = |q: &str| search(q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
+    let keys = |q: &str| search(&ecad_model::Document::default(), q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
     assert_eq!(keys("-Q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
     // A bare letter is also a substring of an alias (`dq`, `frequency converter`).
     assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3", "plcdq", "chdq", "drive3", "drive1", "drivectl"]);
@@ -652,7 +652,7 @@ fn the_poles_of_every_symbol_line_up() {
 /// is found as it was typed is not mixed with what only has the words.
 #[test]
 fn a_built_in_symbol_is_found_by_its_everyday_names_and_word_by_word() {
-    let found = |q: &str| search(q).iter().map(|s| s.key.word()).collect::<Vec<_>>();
+    let found = |q: &str| search(&ecad_model::Document::default(), q).iter().map(|s| s.key.word()).collect::<Vec<_>>();
     for (q, key) in [
         ("changeover contact", "co"),
         ("normally open contact", "no"),

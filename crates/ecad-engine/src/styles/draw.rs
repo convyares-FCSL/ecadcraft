@@ -4,6 +4,7 @@
 //! [`ecad_drawing_style::text`] and `ecad_electrical::devices::text_place`.
 
 use ecad_model::Document;
+use ecad_model::geometry::colour::ColourTable;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -31,17 +32,19 @@ pub fn apply(doc: &Document, e: &mut ecad_canvas::doc::Entity, kind: TextKind, s
         t.height = s.height;
     }
     let bold_lineweight = fonts::Fonts::of_kind_with(doc, kind, &EngineMetrics).bold_lineweight;
-    style_entity(e, s, bold_lineweight, sheet);
+    style_entity(e, s, bold_lineweight, (doc.colours(), sheet));
 }
 
-/// Set `s`'s style name on a text entity, its colour on `sheet`, and the bold lineweight when bold
+/// Set `s`'s style name on a text entity, its colour of the project's `table` on `sheet`, and the bold lineweight when bold
 /// is drawn in the stroke font.
-fn style_entity(e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight: Option<u16>, sheet: &ecad_model::palette::Sheet) {
+fn style_entity(
+    e: &mut ecad_canvas::doc::Entity, s: TextStyle, bold_lineweight: Option<u16>, (table, sheet): (&ColourTable, &ecad_model::palette::Sheet),
+) {
     if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
         t.style = s.style_name.to_string();
     }
     // A style's colour (ink otherwise; a mono print prints ink regardless).
-    if let Some(rgb) = s.colour.and_then(|c| crate::cables::draw::text_colour_rgb(c, sheet)) {
+    if let Some(rgb) = s.colour.and_then(|c| crate::cables::draw::text_colour_rgb(table, c, sheet)) {
         e.common.color = ecad_canvas::doc::color::Color::True(rgb);
     }
     if let (Weight::Bold, Some(lw)) = (s.weight, bold_lineweight) {
@@ -247,6 +250,8 @@ pub struct DrawStyles {
     pub rules: fonts::DrawStyles,
     /// The sheet the texts are drawn on: a style's colour code takes that sheet's colour.
     pub sheet: &'static ecad_model::palette::Sheet,
+    /// The colours as the project's libraries have them.
+    pub colours: ColourTable,
     /// The colour of a copy of a wire's number; none: as the number.
     pub number_copy: Option<ecad_canvas::doc::color::Rgb>,
     /// The weight of a whole cable's line, hundredths of a millimetre.
@@ -266,10 +271,17 @@ impl std::ops::Deref for DrawStyles {
 impl DrawStyles {
     /// Resolve every kind's style and the fonts of `doc`, for texts drawn on `sheet`.
     pub fn new(doc: &Document, sheet: &'static ecad_model::palette::Sheet) -> DrawStyles {
-        let number_copy = crate::cables::draw::colour_rgb(&ecad_electrical::defaults::wires::label_copy_colour(doc), sheet);
+        let number_copy = crate::cables::draw::colour_rgb(doc.colours(), &ecad_electrical::defaults::wires::label_copy_colour(doc), sheet);
         let cable_weight = ecad_electrical::defaults::line_weight(doc, &ecad_electrical::defaults::wires::CABLE_WEIGHT);
         let cable_linetype = ecad_electrical::defaults::wires::cable_linetype(doc);
-        DrawStyles { rules: fonts::DrawStyles::with(doc, &EngineMetrics), sheet, number_copy, cable_weight, cable_linetype }
+        DrawStyles {
+            rules: fonts::DrawStyles::with(doc, &EngineMetrics),
+            sheet,
+            colours: doc.colours().clone(),
+            number_copy,
+            cable_weight,
+            cable_linetype,
+        }
     }
 }
 
@@ -287,11 +299,11 @@ pub(crate) trait DrawApply {
 
 impl DrawApply for DrawStyles {
     fn apply(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind) {
-        style_entity(e, self.style(kind), self.fonts_for(kind).bold_lineweight, self.sheet);
+        style_entity(e, self.style(kind), self.fonts_for(kind).bold_lineweight, (&self.colours, self.sheet));
     }
 
     fn apply_own(&self, e: &mut ecad_canvas::doc::Entity, kind: TextKind, own: &OwnStyle) {
-        style_entity(e, own.style, self.fonts_for(kind).bold_lineweight, self.sheet);
+        style_entity(e, own.style, self.fonts_for(kind).bold_lineweight, (&self.colours, self.sheet));
         if let ecad_canvas::doc::EntityKind::Text(t) = &mut e.kind {
             t.style.clone_from(&own.name);
         }
@@ -329,7 +341,7 @@ pub fn sample_picture(
     let style = TextStyle { height: sample.height, weight: sample.weight, style_name, ..look.style(sample.kind) };
     let kind = crate::pointer::preview::preview_text_kind(ecad_model::Pt::new(0.0, 0.0), sample.height, sample.words.clone());
     let mut e = ecad_canvas::doc::Entity { handle: ecad_canvas::doc::Handle(0), common: ecad_canvas::doc::Common::default(), kind };
-    style_entity(&mut e, style, fonts.bold_lineweight, sheet);
+    style_entity(&mut e, style, fonts.bold_lineweight, (doc.colours(), sheet));
     printable(&d, &mut e);
     d.add(e.common, e.kind);
     let (wide, high) = (d.extents().max.x + 2.0 * SAMPLE_MARGIN, sample.height * SAMPLE_LINE + 2.0 * SAMPLE_MARGIN);

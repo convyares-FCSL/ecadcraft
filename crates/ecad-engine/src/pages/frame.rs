@@ -100,7 +100,7 @@ pub fn entity(part: &Part, handle: Handle) -> Entity {
 
 /// The frame style's line colour of `page` as drawn on `sheet`, or `None` for ink.
 pub fn line_colour(doc: &Document, page: PageId, sheet: &ecad_model::palette::Sheet) -> Option<ecad_canvas::doc::color::Rgb> {
-    crate::cables::draw::colour_rgb(&ecad_drawing_style::catalogues::frame::frame_draw(doc, page).colour, sheet)
+    crate::cables::draw::colour_rgb(doc.colours(), &ecad_drawing_style::catalogues::frame::frame_draw(doc, page).colour, sheet)
 }
 
 /// How much of the ink a watermark has; the rest is the sheet's own colour.

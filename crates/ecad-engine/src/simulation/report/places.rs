@@ -57,7 +57,7 @@ impl<'a> Places<'a> {
         let (page, at) = self.project.thing_place(self.drawn.rest(), thing)?;
         let place = place_on(&Grid::of(doc, page), &page_number(doc, page), at)?;
         Some(Spot {
-            text: place.text(doc.settings().reference_style()),
+            text: place.text(doc.reference_style()),
             words: self.project.trial_words(self.drawn.rest(), thing),
             page: place.page,
             column: place.column_label,
