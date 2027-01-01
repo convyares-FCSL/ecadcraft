@@ -19,7 +19,7 @@ fn nets_and_shorts(h: &mut H, device: DeviceId) -> (usize, usize) {
 }
 
 /// A wire of potential `potential` from the point of `device` that `is` names, 20 mm to the right.
-fn live(h: &mut H, device: DeviceId, is: &str, potential: &str) {
+pub(crate) fn live(h: &mut H, device: DeviceId, is: &str, potential: &str) {
     let d = h.doc();
     let named = |t: &ConnectionPointId| d.connection_points()[t].key.as_ref().is_some_and(|k| *k == *is);
     let t = d.connection_points_of(device).map(|(t, _)| t).find(named).unwrap_or_else(|| panic!("no point {is}"));

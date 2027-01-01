@@ -45,6 +45,14 @@ Which crate a test belongs to:
   50th commit is checked in full (the full check costs time in proportion to the project, so checking every
   commit makes such a test quadratic), and sets it back to 1 before its last checks. It holds for the test's
   own thread only; the scoped check still runs on every commit.
+- **The kept Checks list can be held against one made afresh.** With `ECAD_HOLD_CHECKS=1` in the environment, the tests of
+  `ecad-engine`, `ecad-mcp` and `ecad-app` compare the two after every commit, and a test fails with the rows that only one of
+  them has. Run the first two so after a change to what a check reads, or to what an effect names for the list
+  (`Scope::note`): `ECAD_HOLD_CHECKS=1 cargo nextest run -p ecad-engine -p ecad-mcp`. It is off by default, as it goes through
+  the whole project after each commit: the two crates then take about half as long again, and
+  `cables::slash::crossings_closer_than_the_tolerance_are_ordered_without_panicking` takes about nine minutes instead of seconds (give it a longer limit). It keeps views of its own
+  beside the project's (`ecad-engine/src/dev/held_checks.rs`), so what a test counts of the project's stays as it is. A
+  commit that `set_verify_every` leaves out is followed and not compared.
 - **UI tests** run the app headless (`egui_kittest`). A test that writes screenshots writes them only when
   `$ECAD_TESTER_SHOTS` names a folder and a wgpu adapter exists.
   A check of a picture takes its colours from the sheet shown (`common::sheet_colour`, `common::drawn_colour`), never a

@@ -71,6 +71,7 @@ const FRESH_CALLS: &[&str] = &[".detached(", ".report_models(", "Detached::build
 /// or a check that must not trust the kept views. A file not listed may not.
 const FRESH_BUILDS: &[(&str, &str)] = &[
     ("crates/ecad-engine/src/dev/checks.rs", "debugger projection check, on a copy, must not trust the kept models"),
+    ("crates/ecad-engine/src/dev/held_checks.rs", "tests, when asked: the kept Checks list against one made afresh"),
     ("crates/ecad-engine/src/checks.rs", "the `checks` command's from-scratch pass, on request"),
     ("crates/ecad-engine/src/history/compare.rs", "the pages changed since a revision: that revision's state is not kept"),
     ("crates/ecad-engine/src/pages/preview.rs", "previews: a page outside its window, and an issued revision's state"),
