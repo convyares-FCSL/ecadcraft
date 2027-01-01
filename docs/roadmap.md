@@ -25,7 +25,7 @@ the owner](#waiting-for-the-owner), what was [dropped](#dropped) or [joined](#jo
 
 ## In progress
 
-**0.4.0** is done, and tagged `ecad-v0.4.0`. **0.4.1** is built, and the work goes on with 0.5.0. The live list of work is the [open pull requests into
+**0.4.1** is done, and tagged `ecad-v0.4.1`. The work goes on with 0.5.0. The live list of work is the [open pull requests into
 `dev`](https://github.com/convyares-FCSL/ecadcraft/pulls?q=is%3Apr+is%3Aopen+base%3Adev). Releases are tagged on `dev`. To take an item
 on, ask in Discussions › Proposals first.
 
