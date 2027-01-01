@@ -69,7 +69,7 @@ pub(crate) struct Ask {
 
 impl std::fmt::Debug for Ask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ask").field("wanted", &self.wanted).finish_non_exhaustive()
+        write!(f, "{:?}", self.wanted)
     }
 }
 

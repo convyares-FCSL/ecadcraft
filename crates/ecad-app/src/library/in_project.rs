@@ -122,7 +122,9 @@ pub(crate) fn value_of(doc: &Document, shelf: &Shelf, what: &What, said: &str) -
             let value = field.and_then(|f| ecad_model::registry::parse_value(f.kind, said));
             value.map_or_else(|| said.to_string(), |value| styles::value_words(&Resolved { value, from: Source::Builtin }))
         }
-        What::Check(_) => if said == "yes" { tr!("simulation.state.on") } else { tr!("simulation.state.off") }.to_string(),
+        What::Check(_) => {
+            if ecad_model::naming::words::flag(said) == Some(true) { tr!("simulation.state.on") } else { tr!("simulation.state.off") }.to_string()
+        }
         What::StandIn(_) => {
             let of = |id: &LibraryId| shelf.named(&format!("{}:{said}", id.hex()))?.ok();
             doc.standard_layers().find_map(|(id, _)| of(&id)).map_or_else(|| said.to_string(), |s| s.about.name.clone())

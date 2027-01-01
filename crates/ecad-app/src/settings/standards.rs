@@ -285,7 +285,12 @@ fn detail(t: &mut App, entry: &'static Entry) -> Option<Detail> {
         let mut chain = Vec::new();
         // The program's own, for what no layer has.
         if nearest.is_none() {
-            chain.push(Step { source: Source::Builtin, library: None, value: Some(shown(entry.builtin())), in_use: of_standard });
+            chain.push(Step {
+                source: Source::Builtin,
+                library: None,
+                value: Some(shown(ecad_model::registry::default_of(doc, entry))),
+                in_use: of_standard,
+            });
         }
         for (at, (name, value)) in layers.into_iter().enumerate() {
             chain.push(Step { source: Source::Standard, library: Some(name), value, in_use: of_standard && nearest == Some(at) });

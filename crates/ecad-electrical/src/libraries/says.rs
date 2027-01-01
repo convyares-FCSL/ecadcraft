@@ -15,7 +15,7 @@ use ecad_model::objects::checks::CheckKind;
 use ecad_model::objects::fields::FieldId;
 use ecad_model::objects::styles::StyleRef;
 use ecad_model::registry::data::Registry;
-use ecad_model::registry::{Entry, ProjectSource, Source, Value};
+use ecad_model::registry::{Entry, ProjectSource, Resolved, Source, default_of, program_row, styles};
 use ecad_model::{Document, LayerCopy, LayerList, Library, LibraryGroup, LibraryId, RowKey, StyleCatalogue, Word};
 
 /// A thing that a layer can say.
@@ -189,19 +189,19 @@ fn cells_of(row: &BTreeMap<String, String>) -> String {
     row.values().map(String::as_str).collect::<Vec<_>>().join(", ")
 }
 
-/// What the program goes by where no layer says `what`, for a value it has a default of.
-fn of_program(registry: &Registry, what: &What) -> Option<String> {
-    let text = |v: Value<'_>| ecad_model::registry::Resolved { value: v, from: Source::Builtin }.text();
-    Some(match what {
-        What::Value(key) => registry.known(key)?.builtin().text(),
-        What::Field(c, key) => text(registry.catalogue(*c)?.field(key)?.builtin()),
-        What::Style(c, id, key) => {
-            let cat = registry.catalogue(*c)?;
-            text(cat.builtin(id).and_then(|b| b.value(key)).or_else(|| Some(cat.field(key)?.builtin()))?)
-        }
-        What::Row(list, key) => cells_of(ecad_model::registry::program_row(*list, key)?),
-        What::Check(_) | What::Rule(_) | What::StandIn(_) => return None,
-    })
+/// What `doc` goes by where no layer of it says `what` and the project neither; `None` for what the program has no answer to.
+fn without(doc: &Document, registry: &Registry, what: &What) -> Option<String> {
+    let of_style = |c: StyleCatalogue, id: &StyleRef, key: &str| {
+        let cat = registry.catalogue(c)?;
+        Some(styles::library_field(doc, cat, id, cat.field(key)?).text())
+    };
+    match what {
+        What::Value(key) => Some(Resolved { value: default_of(doc, registry.known(key)?), from: Source::Builtin }.text()),
+        What::Field(c, key) => of_style(*c, &StyleRef::Builtin(String::new()), key),
+        What::Style(c, id, key) => of_style(*c, id, key),
+        What::Row(list, key) => Some(cells_of(program_row(*list, key)?)),
+        What::Check(_) | What::Rule(_) | What::StandIn(_) => None,
+    }
 }
 
 /// What is another thing in `after` than in `now`.
@@ -213,8 +213,8 @@ pub fn reach(registry: &Registry, now: &Document, after: &Document) -> Reach {
     let mut out = Reach::default();
     for what in all {
         let (a, b) = (x.get(what), y.get(what));
-        let goes_by = |s: Option<&Said>| s.map(|s| s.value.clone()).or_else(|| of_program(registry, what));
-        let (was, is) = (goes_by(a), goes_by(b));
+        let goes_by = |s: Option<&Said>, doc: &Document| s.map(|s| s.value.clone()).or_else(|| without(doc, registry, what));
+        let (was, is) = (goes_by(a, now), goes_by(b, after));
         if was == is {
             out.same += usize::from(a != b);
         } else if own.contains_key(what) {
