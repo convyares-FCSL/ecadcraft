@@ -115,7 +115,7 @@ fn what_is_refused_stays_as_typed_and_the_rest_is_written() {
     type_over(&mut h, digits, "3");
     key(&mut h, Key::Enter);
     h.run_steps(3);
-    assert_eq!((head(&mut h), doc(&mut h).settings().tag_padding(), why(&h).len()), (before + 2, 3, 0));
+    assert_eq!((head(&mut h), doc(&mut h).tag_padding(), why(&h).len()), (before + 2, 3, 0));
 }
 
 /// A choice and a switch are written as they are picked.
@@ -129,7 +129,7 @@ fn a_choice_is_written_when_it_is_picked() {
     h.run_steps(3);
     crate::common::click_key(&mut h, code3);
     assert_eq!(head(&mut h), before + 1);
-    assert_eq!(doc(&mut h).settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
+    assert_eq!(doc(&mut h).colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
 }
 
 /// One's own property is written once it has a name and a value, and keeps its place in the list.

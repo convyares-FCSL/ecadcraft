@@ -330,7 +330,7 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if let Some(why) = symbols::smart::problem(c, rules.grid.then(|| crate::defaults::symbols::point_grid(rules.doc))) {
         push(ProblemItem::Other, why);
     }
-    if let Some(why) = symbols::panel_side::problem(c) {
+    if let Some(why) = symbols::panel_side::problem(c.panel.as_ref(), &c.points) {
         push(ProblemItem::Other, why);
     }
     if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
@@ -493,7 +493,7 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     if c.states.is_none() {
         *d.states = comes.states.clone();
     }
-    symbols::panel_side::goes_on(&mut d, c, &comes.panel, comes.drawn_for);
+    symbols::panel_side::goes_on(&mut d, c.panel.as_ref(), c.drawn_for, (&comes.panel, comes.drawn_for));
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
         d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);

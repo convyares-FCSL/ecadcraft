@@ -33,3 +33,6 @@ pub use table::MAX_ROWS;
 
 /// The ID of the ISO library, its own for good: a project finds the symbols it has from there by it.
 pub const ISO: ecad_model::LibraryId = ecad_model::LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0001);
+
+/// The ID of the base library, which every standard stands on.
+pub const BASE: ecad_model::LibraryId = ecad_model::LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0002);

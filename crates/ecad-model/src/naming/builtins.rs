@@ -1,25 +1,23 @@
-//! The built-in project settings this crate computes with, as data.
+//! The settings of a project that this crate computes with where the project chose none: what its libraries say of them.
 //!
 //! # Semantics
-//! - A project setting left unchosen (`None` in [`crate::ProjectSettings`]) reads its value from
-//!   [`builtins`]; a chosen one is kept, even when it equals the built-in.
-//! - **Read from the text of the libraries,** `library/iso` and `library/base` ([`TEXTS`]), and not from the library files in the program as
-//!   every other value is: what reads those stands on this crate. The registry has the same values from the library files, and a test holds
-//!   the two to each other.
-//! - Parsed once, on first use. A value missing or out of range in the file (not reachable in a
-//!   tested build) takes its safe value: the low end of its range or its first word; never a crash.
+//! - A project setting left unchosen (`None` in [`crate::ProjectSettings`]) is read by the [`crate::Document`] it is of, such as
+//!   [`crate::Document::tag_padding`], from its own copies of its libraries ([`crate::registry::layers`]); a chosen one is kept, even when it
+//!   equals theirs.
+//! - [`builtins`] has those of the program's libraries, for what has no project at hand. The registry has the same values from the library
+//!   files, and a test holds the two to each other.
+//! - A value that a layer has wrong or out of range is asked of the layer below. One that none has (not reachable in a tested build) takes its
+//!   safe value: the low end of its range or its first word; never a crash.
 //!
-//! Excluded: kinds, ranges and labels (the registry's), the standard level (this crate reads the
-//! project's own value or the built-in), and reading any file from disk.
+//! Excluded: kinds, ranges and labels (the registry's), and reading any file from disk.
 
 use std::sync::OnceLock;
 
 use crate::ReferenceStyle;
+use crate::connectivity::wiring::{NUMBER_AUTO_KEY, NUMBER_CORES_KEY, NUMBER_ORDER_KEY, NumberOrder, Numbering};
 use crate::document::sheet::{Margins, SheetSpec, parse_margins};
 use crate::geometry::colour::ColourWords;
-
-/// The default values of the two libraries, the nearest layer first.
-const TEXTS: [&str; 2] = [include_str!("../../../../library/iso/defaults.toml"), include_str!("../../../../library/base/defaults.toml")];
+use crate::naming::words::{Word, flag};
 
 /// Registry key of the tag padding.
 pub const TAG_PADDING: &str = "tags.padding";
@@ -37,7 +35,7 @@ pub const REFERENCE_STYLE: &str = "print.reference_style";
 /// Registry key of the height of the built-in title block.
 pub const TITLE_BLOCK_HEIGHT: &str = "page.title_block.height";
 
-/// Every key [`builtins`] reads. It reads the margins of a frame too, which are a field of the frame styles.
+/// Every key [`Builtins`] has. It has the margins of a frame too, which are a field of the frame styles.
 pub const KEYS: &[&str] = &[
     TAG_PADDING,
     crate::naming::tag::DASH_KEY,
@@ -48,6 +46,10 @@ pub const KEYS: &[&str] = &[
     SHEET,
     REFERENCE_STYLE,
     TITLE_BLOCK_HEIGHT,
+    NUMBER_AUTO_KEY,
+    NUMBER_CORES_KEY,
+    NUMBER_ORDER_KEY,
+    crate::connectivity::number_pattern::NUMBER_PATTERN_KEY,
 ];
 
 /// The least and the most height of the built-in title block, in millimetres: under its two upper rows at their highest a third still fits.
@@ -56,7 +58,7 @@ pub const TITLE_BLOCK_HEIGHTS: (f64, f64) = (40.0, 100.0);
 /// The most a page number may step by (a guard, not a preference).
 pub const MAX_PAGE_NUMBER_STEP: u32 = 1000;
 
-/// The built-in project settings.
+/// The settings of a project that says none of them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Builtins {
     pub tag_padding: u8,
@@ -73,38 +75,48 @@ pub struct Builtins {
     pub title_block_height: f64,
     /// Those of a frame that says none.
     pub margins: Margins,
+    pub numbering: Numbering,
+    /// A pattern of wire numbers ([`crate::connectivity::number_pattern::NumberPattern`]), or `none`.
+    pub number_pattern: String,
 }
 
-/// The built-in project settings, read once.
+/// Those of the program's libraries, read once.
 pub fn builtins() -> &'static Builtins {
     static B: OnceLock<Builtins> = OnceLock::new();
-    B.get_or_init(|| load(&TEXTS))
+    B.get_or_init(crate::registry::layers::of_program)
 }
 
-/// Read the built-ins from `texts`, each from the first that has it; one missing or out of range takes its safe value.
-fn load(texts: &[&str]) -> Builtins {
-    let tables: Vec<toml::Table> = texts.iter().filter_map(|t| toml::from_str(t).ok()).collect();
-    let get = |key: &str| tables.iter().find_map(|t| t.get("values")?.get(key));
-    let int = |key: &str, lo: i64, hi: i64| get(key).and_then(toml::Value::as_integer).filter(|n| (lo..=hi).contains(n));
-    let word =
-        |key: &str, words: &'static [&'static str]| get(key).and_then(toml::Value::as_str).and_then(|s| words.iter().copied().find(|w| *w == s));
-    let small = |key: &str, max: u8| int(key, 1, i64::from(max)).and_then(|n| u8::try_from(n).ok()).unwrap_or(1);
-    let length = |key: &str| get(key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)));
-    let (lowest, highest) = TITLE_BLOCK_HEIGHTS;
-    let margins = tables.iter().find_map(|t| t.get("fields")?.get("frame")?.get("margins")?.as_str().and_then(parse_margins));
-    Builtins {
-        tag_padding: small(TAG_PADDING, crate::naming::tag::MAX_PADDING),
-        tag_dash: word(crate::naming::tag::DASH_KEY, crate::naming::tag::DASH_WORDS).unwrap_or(crate::naming::tag::DASH_WORDS[0]),
-        tag_case: word(crate::naming::tag::CASE_KEY, crate::naming::tag::CASE_WORDS).unwrap_or(crate::naming::tag::CASE_WORDS[0]),
-        wire_digits: small(WIRE_DIGITS, crate::connectivity::wiring::MAX_DIGITS),
-        colour_style: word(COLOUR_STYLE, crate::connectivity::wiring::COLOUR_STYLE_WORDS)
-            .and_then(<ColourWords as crate::naming::words::Word>::parse)
-            .unwrap_or_default(),
-        page_number_step: int(PAGE_NUMBER_STEP, 1, i64::from(MAX_PAGE_NUMBER_STEP)).and_then(|n| u32::try_from(n).ok()).unwrap_or(1),
-        sheet: get(SHEET).and_then(toml::Value::as_str).and_then(|s| SheetSpec::parse(s).ok()).unwrap_or_default(),
-        reference_style: word(REFERENCE_STYLE, ReferenceStyle::WORDS).and_then(ReferenceStyle::parse).unwrap_or(ReferenceStyle::PageZone),
-        title_block_height: length(TITLE_BLOCK_HEIGHT).filter(|h| (lowest..=highest).contains(h)).unwrap_or(lowest),
-        margins: margins.unwrap_or(Margins { left: 0.0, right: 0.0, bottom: 0.0, top: 0.0 }),
+impl Builtins {
+    /// Each from the first text that it takes, of those that `said` gives for its key, the nearest layer first.
+    pub(crate) fn read<'a>(said: impl Fn(&str) -> Vec<&'a str>, margins: Vec<&'a str>) -> Builtins {
+        fn first<T>(of: Vec<&str>, read: impl Fn(&str) -> Option<T>) -> Option<T> {
+            of.into_iter().find_map(read)
+        }
+        fn word(of: Vec<&str>, words: &'static [&'static str]) -> Option<&'static str> {
+            first(of, |t| words.iter().copied().find(|w| *w == t))
+        }
+        let whole = |key: &str, most: u32| first(said(key), |t| t.parse::<u32>().ok().filter(|n| (1..=most).contains(n))).unwrap_or(1);
+        let small = |key: &str, most: u8| u8::try_from(whole(key, u32::from(most))).unwrap_or(1);
+        let yes = |key: &str| first(said(key), flag).unwrap_or(false);
+        let (lowest, highest) = TITLE_BLOCK_HEIGHTS;
+        Builtins {
+            tag_padding: small(TAG_PADDING, crate::naming::tag::MAX_PADDING),
+            tag_dash: word(said(crate::naming::tag::DASH_KEY), crate::naming::tag::DASH_WORDS).unwrap_or(crate::naming::tag::DASH_WORDS[0]),
+            tag_case: word(said(crate::naming::tag::CASE_KEY), crate::naming::tag::CASE_WORDS).unwrap_or(crate::naming::tag::CASE_WORDS[0]),
+            wire_digits: small(WIRE_DIGITS, crate::connectivity::wiring::MAX_DIGITS),
+            colour_style: first(said(COLOUR_STYLE), <ColourWords as Word>::parse).unwrap_or_default(),
+            page_number_step: whole(PAGE_NUMBER_STEP, MAX_PAGE_NUMBER_STEP),
+            sheet: first(said(SHEET), |t| SheetSpec::parse(t).ok()).unwrap_or_default(),
+            reference_style: first(said(REFERENCE_STYLE), ReferenceStyle::parse).unwrap_or(ReferenceStyle::PageZone),
+            title_block_height: first(said(TITLE_BLOCK_HEIGHT), |t| t.parse().ok().filter(|h| (lowest..=highest).contains(h))).unwrap_or(lowest),
+            margins: first(margins, parse_margins).unwrap_or(Margins { left: 0.0, right: 0.0, bottom: 0.0, top: 0.0 }),
+            numbering: Numbering {
+                auto: yes(NUMBER_AUTO_KEY),
+                cores: yes(NUMBER_CORES_KEY),
+                order: first(said(NUMBER_ORDER_KEY), <NumberOrder as Word>::parse).unwrap_or_default(),
+            },
+            number_pattern: said(crate::connectivity::number_pattern::NUMBER_PATTERN_KEY).first().map(ToString::to_string).unwrap_or_default(),
+        }
     }
 }
 
@@ -121,19 +133,13 @@ mod tests {
     }
 
     #[test]
-    fn each_key_stands_in_one_of_the_libraries() {
-        let has = |text: &str, key: &str| toml::from_str::<toml::Table>(text).unwrap()["values"].get(key).is_some();
-        for key in KEYS {
-            assert_eq!(TEXTS.iter().filter(|t| has(t, key)).count(), 1, "{key}");
-        }
-    }
-
-    #[test]
-    fn a_damaged_file_gives_safe_values_never_a_crash() {
-        for text in ["", "not toml [[[", "[values]\n\"tags.padding\" = 99\n\"page.sheet\" = \"B9\"\n\"tags.dash\" = 7\n"] {
-            let b = load(&[text]);
-            assert_eq!((b.tag_padding, b.tag_dash, b.page_number_step), (1, "yes", 1), "{text:?}");
+    fn what_is_not_right_gives_the_next_text_and_then_a_safe_value_never_a_crash() {
+        for wrong in ["", "9999", "B9", "maybe", "-1", "1e999"] {
+            let b = Builtins::read(|_| vec![wrong], vec![wrong]);
+            assert_eq!((b.tag_padding, b.tag_dash, b.page_number_step), (1, "yes", 1), "{wrong:?}");
             assert!(b.sheet.check().is_ok());
+            let next = Builtins::read(|key| if key == PAGE_NUMBER_STEP { vec!["0", "5"] } else { vec![wrong, "3"] }, vec![wrong, "1,2,3,4"]);
+            assert_eq!((next.tag_padding, next.page_number_step, next.margins.top), (3, 5, 4.0), "{wrong:?}");
         }
     }
 }

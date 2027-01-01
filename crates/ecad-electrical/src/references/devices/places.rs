@@ -28,7 +28,7 @@ impl<'a> Places<'a> {
 
     /// `100-B-3` (or `/100.B`) for `at` on `page`, the page alone where it has no zone; `?` (`/?`) for a page not in the book.
     pub fn text(&mut self, page: PageId, at: Option<Pt>) -> String {
-        let style = self.doc.settings().reference_style();
+        let style = self.doc.reference_style();
         let (grid, number, located) = self.page(page);
         if !*located {
             return ecad_model::connectivity::derive::unlocated(style).to_string();
@@ -46,7 +46,7 @@ impl<'a> Places<'a> {
     /// then row, and its text; `None` (shown `?`, sorted last) when it cannot be located.
     pub fn sorted(&mut self, page: PageId, at: Option<Pt>) -> Option<((usize, u32, u32), String)> {
         let at = at?;
-        let style = self.doc.settings().reference_style();
+        let style = self.doc.reference_style();
         let doc = self.doc;
         let position = ecad_model::document::book::Book::of(doc).position(page)?;
         let (grid, number, located) = self.page(page);

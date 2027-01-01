@@ -128,7 +128,8 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
         out.push(Row { text, pick: Pick::Project(s.place_key()) });
     }
     let iso = shelf.offers_iso_symbols();
-    for s in symbols::project::search(&q).into_iter().filter(|_| iso) {
+    let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
+    for s in symbols::project::search(by, &q).into_iter().filter(|_| iso) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
         out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
     }

@@ -260,8 +260,9 @@ fn compared<P: Placed>(ecad: P, in_3d: P, agreed: Option<P>) -> Compared {
     }
 }
 
-fn device_place(p: &PanelPlacement) -> DevicePlace {
-    DevicePlace { face: p.face, at: p.at, turn: p.turn }
+/// Where device `d` stands at `p`, by the middle of its front, as 3D gives it.
+fn device_place(doc: &Document, d: DeviceId, p: &PanelPlacement) -> DevicePlace {
+    DevicePlace { face: p.face, at: doc.middle_of(d, p), turn: p.turn }
 }
 
 fn place_in_3d(d: &DeviceIn3d) -> DevicePlace {
@@ -896,8 +897,9 @@ impl Comparison<'_> {
         let last = ecad.and_then(|p| p.in_3d.as_deref());
         let agreed = self.agreed(d.agreed, last.map(place_in_3d));
         // The rail is said for the one place it belongs to.
-        let rails = [ecad.map(|p| (device_place(p), p.rail)), Some((s.place, s.rail))];
-        self.place(of, &who, ecad.map(device_place), s.place, agreed, |c, p| {
+        let place = |p| device_place(self.doc, id, p);
+        let rails = [ecad.map(|p| (place(p), p.rail)), Some((s.place, s.rail))];
+        self.place(of, &who, ecad.map(place), s.place, agreed, |c, p| {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });

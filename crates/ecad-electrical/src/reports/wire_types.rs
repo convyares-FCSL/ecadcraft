@@ -70,7 +70,7 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
         let key = (w.wire_type.as_ref().map(|c| c.0.clone()), w.cross_section.clone().unwrap_or_default(), w.colour.clone().unwrap_or_default());
         by.entry(key).or_insert_with(|| (w.part.as_ref().and_then(|p| p.manufacturer_part_no.clone()), Vec::new())).1.push(w.conductor);
     }
-    let words = doc.settings().wiring.colour_style();
+    let colours = doc.colour_writer();
     let catalogue = &crate::styles::wire::CATALOGUE;
     let mut out: Vec<WireTypeRow> = by
         .into_iter()
@@ -90,7 +90,7 @@ pub fn rows<'a>(doc: &Document, wires: impl IntoIterator<Item = &'a WireRow>) ->
                 manufacturer: text("manufacturer"),
                 manufacturer_part_no: part_no.unwrap_or_default(),
                 size,
-                colour: if colour.is_empty() { colour } else { ecad_model::connectivity::wiring::colour_text(words, &colour) },
+                colour: if colour.is_empty() { colour } else { colours.text(&colour) },
                 length: lengths.iter().sum(),
                 without_length: wires.len() - lengths.len(),
                 wires,

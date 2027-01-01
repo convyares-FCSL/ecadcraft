@@ -172,7 +172,7 @@ pub struct Entry {
     /// A project copy of a built-in: `from Coil (built-in v1)`.
     pub from: Option<String>,
     /// A built-in's tag prefix (`-K`).
-    pub prefix: Option<&'static str>,
+    pub prefix: Option<String>,
 }
 
 /// What the browser shows: the project's symbols and drafts, then the built-ins.
@@ -181,11 +181,14 @@ pub struct Listing {
     pub entries: Vec<Entry>,
     /// The symbols of the libraries that the search finds.
     found: BTreeSet<DefinitionId>,
+    /// The built-in symbols' letters, which the project's libraries give.
+    letters: symbols::project::Letters,
 }
 
 impl Listing {
     /// Read the listing from `doc` (`None`: no project), the drafts and what `shelf` offers; `query` is what is searched for.
     pub fn read(doc: Option<&Document>, drafts: &[crate::library::Draft], shelf: &Shelf, query: &str) -> Self {
+        let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
         let mut entries = Vec::new();
         let mut held = BTreeSet::new();
         if let Some(doc) = doc {
@@ -262,10 +265,10 @@ impl Listing {
                 placed,
                 versions: None,
                 from: None,
-                prefix: Some(s.prefix()),
+                prefix: Some(ecad_electrical::defaults::symbols::library_prefix(by, s).to_string()),
             });
         }
-        Listing { entries, found }
+        Listing { entries, found, letters: symbols::project::Letters::of(by) }
     }
 
     pub fn project_count(&self) -> usize {
@@ -292,7 +295,7 @@ impl Listing {
     /// The tiles shown for the category, the source and the query.
     pub fn shown(&self, b: &Browser) -> Vec<&Entry> {
         let q = b.query.trim().to_lowercase();
-        let starters: Option<Vec<&'static Starter>> = (!q.is_empty()).then(|| symbols::project::search(&q));
+        let starters: Option<Vec<&'static Starter>> = (!q.is_empty()).then(|| self.letters.search(&q));
         self.entries
             .iter()
             .filter(|e| match b.category {
@@ -714,7 +717,7 @@ fn tile(ui: &mut egui::Ui, b: &mut Browser, e: &Entry, sheet: &ecad_model::palet
                     slots = slots.join(", ")
                 ));
             }
-            if let Some(px) = e.prefix {
+            if let Some(px) = &e.prefix {
                 ui.label(
                     egui::RichText::new(tr!("library.browser.tag_letter_px", px = (ecad_electrical::fields::tag_prefix(px)).to_string()))
                         .color(c32(ecad_widgets::SHELL.text_2)),
@@ -824,7 +827,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
     let kv = |ui: &mut egui::Ui, k: &'static str, v: &str| crate::workspace::detail::prop_row(ui, &crate::workspace::detail::read(k, v));
     fold(ui, tr!("commands.actions.symbol"), "", &mut |ui| {
         kv(ui, tr!("library.browser.category"), heading_of(e).name());
-        if let Some(px) = e.prefix {
+        if let Some(px) = &e.prefix {
             kv(ui, tr!("library.browser.tag_letter"), &ecad_electrical::fields::tag_prefix(px));
         }
         if !e.key.is_empty() {

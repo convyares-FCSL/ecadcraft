@@ -99,7 +99,8 @@ impl PlaceForm {
         let at = rail.map_or(at, |r| on_rail(doc, r, Some(p.device), p.size, at));
         // A device on a rail is where its rail is.
         let plate = if rail.is_none() { ecad_electrical::panel::commands::plate_under(doc, self.page.id, face, at) } else { None };
-        PanelPlacement { face, at, turn: self.turn, rail, plate, in_3d: None }
+        let place = PanelPlacement { face, at, turn: self.turn, rail, plate, in_3d: None };
+        PanelPlacement { at: doc.middle_of(p.device, &place), ..place }
     }
 
     fn read<T>(&self, s: &Session, f: impl FnOnce(&Document) -> T) -> R<T> {
@@ -295,7 +296,7 @@ impl Interactive for PlaceForm {
         }
         let Some((p, place, why)) = self.under(s, cursor) else { return Vec::new() };
         let aci = if why.is_some() { WARNING_ACI } else { ATTACHED_ACI };
-        let r = footprint_rect(footprint_size_unturned(&p, self.turn), &place);
+        let r = footprint_rect(footprint_size_unturned(&p, self.turn), (place.at, place.turn));
         let mut out: Vec<Entity> = PanelPage::coloured(s, self.page.outline(place.face, &r), aci).into_iter().collect();
         if let (Some(px), Some(c)) = (crate::pointer::pick::pixel(s), self.page.page_pt(place.face, place.at)) {
             out.push(crate::pointer::preview::preview_text(s, c, px, p.tag.clone(), aci));

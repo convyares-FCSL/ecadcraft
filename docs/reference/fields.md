@@ -176,6 +176,7 @@ Stored as `Datasheet`.
 | Size (width, height, depth) | `size` | typed | no |
 | Shape within its size: round (as wide as the size), stepped, or custom from blocks | `shape` | chosen, its lengths typed (blank: a plain box) | no |
 | Mounting | `mounting` | typed | no |
+| Rail position, in mm: the middle of its rail above the lower edge of its front, as mounted (blank: the middle of the front) | `rail_at` | typed | no |
 | Cut-out: the hole it needs in a door | `cut_out` | typed | no |
 | Depth behind, in mm: how far it reaches behind a door or a wall | `behind` | typed | no |
 | Pitch: a terminal strip's width per position | `pitch` | typed | no |
@@ -344,7 +345,7 @@ Stored as `PanelPlacement`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed | identity |
+| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed; on a rail with the rail position known, the part of `at` across the rail is worked out | identity |
 | The rail or fitted plate it stands on | `rail`, `plate` | set when it is placed | no |
 | What 3D last said of it | `in_3d` | read from 3D | no |
 
@@ -697,6 +698,7 @@ Stored as `Report`.
 | How its page draws it | `form` | typed | no |
 | Whether a release writes it | `release` | typed | no |
 | Whether rows that say the same are joined into one | `join` | typed | no |
+| The library it came from, for a ready-made one | `origin` | set when it is first changed | no |
 
 Stored as `Choices`.
 
@@ -849,8 +851,12 @@ Stored as `PanelSide`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Its size, how it mounts, the hole it needs, how far it reaches behind | `size`, `mounting`, `cut_out`, `behind` | typed, as a device's | no |
+| Its size, its shape, how it mounts, where its rail is, the hole it needs, how far it reaches behind | `size`, `shape`, `mounting`, `rail_at`, `cut_out`, `behind` | typed, as a device's | no |
 | Where its terminals are printed on the front, by their keys | `seats` | typed | no |
+
+A device takes each of these where it says nothing itself. On a device with a size of its own, the blocks of a `custom` shape get wider or narrower with
+its width; where its height or depth is not the symbol's, or the symbol says no size, the device is a plain box. A `rail_at` that is not below the
+device's upper edge says nothing.
 
 Stored as `Smart`. In the file its pieces stand in `graphics` and `connection_points` of the symbol, and the finished picture is not written.
 
@@ -941,6 +947,7 @@ Stored as `StyleRecord`.
 | --- | --- | --- | --- |
 | Name | `name` | typed (blank: it changes a built-in one, or is Custom) | no |
 | On a list, or Custom for one cable, gland or wire | `kind` | set when it is made | identity |
+| The library it came from, for a terminal type | `origin` | taken with it | no |
 | Its fields, by what it is a style of | `body` | typed: a cable, wire, gland or part type, a PLC part, or one of those below | identity |
 
 | Style | Stored as | Its fields |
@@ -952,8 +959,18 @@ Stored as `StyleRecord`.
 | Title block's layout | `TitleBlockLayout` | `size`, `items` |
 | Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
+| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order` |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
+
+Where the copy of something in a library came from. That it was edited in the project is worked out from the hash.
+
+Stored as `LibraryOrigin`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| The library, and its key there | `library`, `key` | taken with it | identity |
+| The hash of what was taken | `hash` | worked out when it is taken | identity |
 
 ## Checks a person ignored
 

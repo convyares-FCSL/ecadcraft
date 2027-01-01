@@ -1,15 +1,16 @@
-//! The panel side of the symbol being drawn: how it mounts, its real size, and where each terminal is on its front.
+//! The panel side of the symbol being drawn: how it mounts, its real size, and the terminals on its front.
 //!
 //! # Semantics
 //! - Every value is blank until a person types it, and then the symbol says nothing of it. A size needs its width and its height.
-//! - A terminal's place is an edge of the front, a row in from it and a place along it, as on a device. While none has one, each stands where the
-//!   drawing has it: those of the upper half along the top, the others along the bottom. Placing one gives all of them the place they are shown at.
+//! - A front is a box with its tag until terminals are turned on, and then starts with none. Each that is added is one of the symbol's connection
+//!   points at a place: an edge of the front, a row in from it and a place along it, as on a device. Those with no place are not on the front.
+//! - A shape that the symbol has is kept as it is: nothing here draws or changes it.
 
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{CutOutShape, DeviceSize, Mounting};
-use ecad_model::{ConnectionPointDef, DeviceEdge, PointKey, Pt, Seat};
+use ecad_model::{ConnectionPointDef, DeviceEdge, DeviceShape, PointKey, Pt, Seat};
 use serde::{Deserialize, Serialize};
 
 /// The most a length may be.
@@ -47,11 +48,6 @@ fn is_level(edge: DeviceEdge) -> bool {
     matches!(edge, DeviceEdge::Top | DeviceEdge::Bottom)
 }
 
-/// A seat, its row and its place held to the most there are.
-fn seat(edge: DeviceEdge, row: u8, place: u16) -> Option<Seat> {
-    Seat::new(edge, row.clamp(1, Seat::MAX_ROW), place.clamp(1, Seat::MAX_PLACE))
-}
-
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PanelSide {
@@ -60,25 +56,34 @@ pub struct PanelSide {
     pub height: Option<f64>,
     /// How far it stands out.
     pub depth: Option<f64>,
+    /// How far the middle of its rail is above the lower edge of its front; blank for a front with its middle on the rail.
+    pub rail_at: Option<f64>,
     /// How far it reaches behind a door or a wall.
     pub behind: Option<f64>,
     /// The hole in that door or wall.
     pub hole: Option<CutOutShape>,
-    /// The places of the terminals, by their keys.
+    /// As the symbol had it when it was opened.
+    pub shape: Option<DeviceShape>,
+    /// Whether its front has terminals.
+    pub has_terminals: bool,
+    /// The places of the terminals on its front, by the keys of their connection points.
     pub seats: BTreeMap<PointKey, Seat>,
 }
 
 impl PanelSide {
     /// That of a symbol which is opened.
     pub fn of(stored: &ecad_model::PanelSide) -> PanelSide {
-        let ecad_model::PanelSide { size, mounting, cut_out, behind, seats } = stored.clone();
+        let ecad_model::PanelSide { size, mounting, shape, rail_at, cut_out, behind, seats } = stored.clone();
         PanelSide {
             mounting,
             width: size.map(|s| s.width.0),
             height: size.map(|s| s.height.0),
             depth: size.and_then(|s| s.depth).map(|d| d.0),
+            rail_at: rail_at.map(|r| r.0),
             behind: behind.map(|b| b.0),
             hole: cut_out,
+            shape,
+            has_terminals: !seats.is_empty(),
             seats,
         }
     }
@@ -88,18 +93,26 @@ impl PanelSide {
         matches!(self.mounting, Some(Mounting::Door | Mounting::Wall))
     }
 
+    /// Whether it says where its rail is: that of a front on a rail.
+    pub fn is_on_a_rail(&self) -> bool {
+        self.mounting == Some(Mounting::Rail)
+    }
+
     /// Whether a length is typed that says nothing without the width and the height.
     pub fn is_half_a_size(&self) -> bool {
         self.stored(&[]).size.is_none() && (self.width.is_some() || self.height.is_some() || self.depth.is_some())
     }
 
-    /// As the symbol keeps it, for the terminals `points`. A hole and a depth behind are those of a door or a wall alone.
+    /// As the symbol keeps it, for the connection points `points`. A hole and a depth behind are those of a door or a wall alone, and its rail
+    /// that of what stands on one.
     pub fn stored(&self, points: &[ConnectionPointDef]) -> ecad_model::PanelSide {
         let size = self.width.zip(self.height).map(|(w, h)| DeviceSize::new(w, h, self.depth));
         let is_there = |k: &PointKey| points.iter().any(|p| p.key == *k);
         ecad_model::PanelSide {
             size,
             mounting: self.mounting,
+            shape: self.shape.clone(),
+            rail_at: self.rail_at.filter(|_| self.mounting.is_none_or(|m| m == Mounting::Rail)).map(Mm),
             cut_out: self.hole.filter(|_| self.goes_through()),
             behind: self.behind.filter(|_| self.goes_through()).map(Mm),
             seats: self.seats.iter().filter(|(k, _)| is_there(k)).map(|(k, s)| (k.clone(), *s)).collect(),
@@ -111,34 +124,34 @@ impl PanelSide {
         self.width.zip(self.height).map_or(UNSIZED, |(w, h)| [w, h])
     }
 
-    /// The seat each of `points` is shown at. One with none beside others that have one follows them.
-    pub fn shown(&self, points: &[ConnectionPointDef]) -> Vec<Seat> {
-        let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.at.y), hi.max(p.at.y)));
-        let mid = (lo + hi) / 2.0;
-        let mut order: Vec<usize> = (0..points.len()).collect();
-        order.sort_by(|a, b| points.get(*a).map(|p| p.at.x).partial_cmp(&points.get(*b).map(|p| p.at.x)).unwrap_or(std::cmp::Ordering::Equal));
-        let mut out: Vec<Option<Seat>> = points.iter().map(|p| self.seats.get(&p.key).copied()).collect();
-        for i in order {
-            let Some(p) = points.get(i).filter(|p| !self.seats.contains_key(&p.key)) else { continue };
-            let edge = if p.at.y >= mid { DeviceEdge::Top } else { DeviceEdge::Bottom };
-            let last = out.iter().flatten().filter(|s| s.edge() == edge && s.row() == 1).map(|s| s.place()).max().unwrap_or(0);
-            if let Some(o) = out.get_mut(i) {
-                *o = seat(edge, 1, last.saturating_add(1));
-            }
-        }
-        out.into_iter().flatten().collect()
+    /// Turns the terminals on, which adds none, or off, which takes them all away.
+    pub fn turn_terminals(&mut self, on: bool) {
+        self.has_terminals = on;
+        self.seats.clear();
+    }
+
+    /// The connection points on the front, in the order of their places: along the top, then the bottom, the left and the right.
+    pub fn placed<'a>(&self, points: &'a [ConnectionPointDef]) -> Vec<(Seat, &'a ConnectionPointDef)> {
+        let mut out: Vec<_> = points.iter().filter_map(|p| Some((*self.seats.get(&p.key)?, p))).collect();
+        out.sort_by_key(|(s, _)| *s);
+        out
+    }
+
+    /// The connection points that are not on the front, in the symbol's order. The first is the one a click adds.
+    pub fn waiting<'a>(&self, points: &'a [ConnectionPointDef]) -> Vec<&'a ConnectionPointDef> {
+        points.iter().filter(|p| !self.seats.contains_key(&p.key)).collect()
     }
 
     /// How many places an edge is divided in: two edges across from each other have theirs in line.
-    fn places(shown: &[Seat], edge: DeviceEdge) -> u16 {
-        shown.iter().filter(|s| is_level(s.edge()) == is_level(edge)).map(|s| s.place()).max().unwrap_or(1)
+    fn places(&self, points: &[ConnectionPointDef], edge: DeviceEdge) -> u16 {
+        self.placed(points).iter().filter(|(s, _)| is_level(s.edge()) == is_level(edge)).map(|(s, _)| s.place()).max().unwrap_or(1)
     }
 
-    /// Where the seat `s` of `shown` is, millimetres from the middle of the front, y up.
-    pub fn at(&self, shown: &[Seat], s: Seat) -> Pt {
+    /// Where the seat `s` is, millimetres from the middle of the front, y up.
+    pub fn at(&self, points: &[ConnectionPointDef], s: Seat) -> Pt {
         let [w, h] = self.front();
         let long = if is_level(s.edge()) { w } else { h };
-        let along = long * (f64::from(s.place()) - 0.5) / f64::from(Self::places(shown, s.edge()));
+        let along = long * (f64::from(s.place()) - 0.5) / f64::from(self.places(points, s.edge()));
         let inwards = IN_FROM_EDGE + ROWS_APART * f64::from(s.row() - 1);
         match s.edge() {
             DeviceEdge::Top => Pt::new(along - w / 2.0, h / 2.0 - inwards),
@@ -148,8 +161,11 @@ impl PanelSide {
         }
     }
 
-    /// Puts terminal `i` of `points` at the place nearest to `at`: at the nearest edge, in the row it is in, between those it is between.
-    pub fn place(&mut self, points: &[ConnectionPointDef], i: usize, at: Pt) {
+    /// Adds the next of `points` that waits at the place nearest to `at`: at the nearest edge, in the row it is in. On one that is there already it
+    /// goes before or after that, and those after it move on. Whether there was one to add and room for it.
+    pub fn add(&mut self, points: &[ConnectionPointDef], at: Pt) -> bool {
+        self.seats.retain(|k, _| points.iter().any(|p| p.key == *k));
+        let Some(key) = self.waiting(points).first().map(|p| p.key.clone()) else { return false };
         let [w, h] = self.front();
         let far = |edge| match edge {
             DeviceEdge::Top => h / 2.0 - at.y,
@@ -157,47 +173,49 @@ impl PanelSide {
             DeviceEdge::Left => w / 2.0 + at.x,
             DeviceEdge::Right => w / 2.0 - at.x,
         };
-        let Some(edge) = EDGES.into_iter().min_by(|a, b| far(*a).total_cmp(&far(*b))) else { return };
+        let Some(edge) = EDGES.into_iter().min_by(|a, b| far(*a).total_cmp(&far(*b))) else { return false };
         // A row that would be past the middle of the front is the other edge's.
-        let across = if is_level(edge) { h } else { w };
+        let (long, across) = if is_level(edge) { (w, h) } else { (h, w) };
         let most = ((across / 2.0 - IN_FROM_EDGE) / ROWS_APART).floor().max(0.0) + 1.0;
-        let row = (((far(edge) - IN_FROM_EDGE) / ROWS_APART).round().max(0.0) + 1.0).min(most) as u8;
-        let along = |p: Pt| if is_level(edge) { p.x } else { -p.y };
-        let shown = self.shown(points);
-        let here = shown.iter().enumerate().filter(|(n, s)| *n != i && s.edge() == edge && s.row() == row);
-        let before = here.filter(|(_, s)| along(self.at(&shown, **s)) < along(at)).map(|(_, s)| s.place()).max().unwrap_or(0);
-        self.put(points, i, edge, row, before.saturating_add(1));
+        let row = (((far(edge) - IN_FROM_EDGE) / ROWS_APART).round().max(0.0) + 1.0).min(most).min(f64::from(Seat::MAX_ROW)) as u8;
+        let along = (if is_level(edge) { at.x + w / 2.0 } else { h / 2.0 - at.y }).clamp(0.0, long);
+        let wide = long / f64::from(self.places(points, edge));
+        let nearest = ((along / wide).ceil() as u16).max(1);
+        let is_taken = |place: u16| self.seats.values().any(|s| (s.edge(), s.row(), s.place()) == (edge, row, place));
+        let is_after = is_taken(nearest) && along >= wide * (f64::from(nearest) - 0.5);
+        let place = nearest + u16::from(is_after);
+        let free = (place..=Seat::MAX_PLACE).find(|p| !is_taken(*p));
+        let (Some(free), Some(seat)) = (free, Seat::new(edge, row, place)) else { return false };
+        for s in self.seats.values_mut().filter(|s| (s.edge(), s.row()) == (edge, row) && (place..free).contains(&s.place())) {
+            *s = Seat::new(edge, row, s.place() + 1).unwrap_or(*s);
+        }
+        self.seats.insert(key, seat);
+        true
     }
 
-    /// Puts terminal `i` of `points` last in the first row of `edge`.
-    pub fn put_last(&mut self, points: &[ConnectionPointDef], i: usize, edge: DeviceEdge) {
-        let shown = self.shown(points);
-        let last = shown.iter().filter(|s| s.edge() == edge && s.row() == 1).map(|s| s.place()).max().unwrap_or(0);
-        self.put(points, i, edge, 1, last.saturating_add(1));
-    }
-
-    /// Puts terminal `i` at `place`: what stood there and after it moves on, and what it leaves behind closes up.
-    fn put(&mut self, points: &[ConnectionPointDef], i: usize, edge: DeviceEdge, row: u8, mut place: u16) {
-        let mut shown = self.shown(points);
-        let Some(was) = shown.get(i).copied() else { return };
-        for (_, s) in shown.iter_mut().enumerate().filter(|(n, _)| *n != i) {
-            let mut to = s.place();
-            if (s.edge(), s.row()) == (was.edge(), was.row()) && to > was.place() {
-                to -= 1;
+    /// Adds every one of `points` that waits where the drawing suggests it: those of its upper half along the top and the others along the bottom,
+    /// each from the left and after what is there.
+    pub fn add_all(&mut self, points: &[ConnectionPointDef]) {
+        let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.at.y), hi.max(p.at.y)));
+        let mid = (lo + hi) / 2.0;
+        let mut waiting = self.waiting(points);
+        waiting.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+        for p in waiting {
+            let edge = if p.at.y >= mid { DeviceEdge::Top } else { DeviceEdge::Bottom };
+            let last = self.placed(points).iter().filter(|(s, _)| s.edge() == edge && s.row() == 1).map(|(s, _)| s.place()).max().unwrap_or(0);
+            if let Some(seat) = Seat::new(edge, 1, last.saturating_add(1)) {
+                self.seats.insert(p.key.clone(), seat);
             }
-            *s = seat(s.edge(), s.row(), to).unwrap_or(*s);
         }
-        if (edge, row) == (was.edge(), was.row()) && place > was.place() {
-            place -= 1;
+    }
+
+    /// Makes the terminal that is `was` the connection point `to`; one that is on the front already takes the place of `was` in turn.
+    pub fn allocate(&mut self, was: &PointKey, to: &PointKey) {
+        let (Some(seat), theirs) = (self.seats.remove(was), self.seats.remove(to)) else { return };
+        self.seats.insert(to.clone(), seat);
+        if let Some(theirs) = theirs {
+            self.seats.insert(was.clone(), theirs);
         }
-        let is_taken = shown.iter().enumerate().any(|(n, s)| n != i && (s.edge(), s.row(), s.place()) == (edge, row, place));
-        for (_, s) in shown.iter_mut().enumerate().filter(|(n, s)| is_taken && *n != i && (s.edge(), s.row()) == (edge, row) && s.place() >= place) {
-            *s = seat(edge, row, s.place().saturating_add(1)).unwrap_or(*s);
-        }
-        if let Some((s, to)) = shown.get_mut(i).zip(seat(edge, row, place)) {
-            *s = to;
-        }
-        self.seats = points.iter().map(|p| p.key.clone()).zip(shown).collect();
     }
 }
 
@@ -220,37 +238,84 @@ mod tests {
         works::made(&Shape { contacts: Some(contacts), ..Shape::default() }, None).points
     }
 
-    fn on(side: &PanelSide, points: &[ConnectionPointDef], edge: DeviceEdge) -> Vec<String> {
-        let mut here: Vec<(Seat, String)> =
-            side.shown(points).into_iter().zip(points).filter(|(s, _)| s.edge() == edge).map(|(s, p)| (s, p.key.to_string())).collect();
-        here.sort();
-        here.into_iter().map(|(_, k)| k).collect()
+    fn on(side: &PanelSide, points: &[ConnectionPointDef], edge: DeviceEdge) -> Vec<(u16, String)> {
+        side.placed(points).into_iter().filter(|(s, _)| s.edge() == edge).map(|(s, p)| (s.place(), p.key.to_string())).collect()
+    }
+
+    fn at(list: &[(u16, &str)]) -> Vec<(u16, String)> {
+        list.iter().map(|(n, k)| (*n, k.to_string())).collect()
     }
 
     #[test]
     fn nothing_is_said_until_it_is_typed() {
-        let (side, points) = (PanelSide::default(), points());
+        let (mut side, points) = (PanelSide::default(), points());
         assert!(side.stored(&points).is_empty());
-        assert_eq!(on(&side, &points, DeviceEdge::Top), ["c1-1", "c2-1", "c3-1"]);
-        assert_eq!(on(&side, &points, DeviceEdge::Bottom), ["c1-2", "c2-2", "c3-2"]);
+        side.turn_terminals(true);
+        assert!(side.stored(&points).is_empty(), "turned on, with none added");
+        assert_eq!((side.placed(&points).len(), side.waiting(&points).len()), (0, 6));
         let half = PanelSide { width: Some(45.0), depth: Some(60.0), ..PanelSide::default() };
         assert!(half.is_half_a_size() && half.stored(&points).size.is_none());
     }
 
     #[test]
-    fn a_terminal_goes_where_it_is_put_and_the_others_close_up() {
-        let (mut side, points) = (PanelSide::default(), points());
-        // The first one between the two others of the top.
-        side.place(&points, 0, Pt::new(8.0, 17.0));
-        assert_eq!(on(&side, &points, DeviceEdge::Top), ["c2-1", "c1-1", "c3-1"]);
-        // To the left edge, and the top closes up.
-        side.place(&points, 0, Pt::new(-19.0, 0.0));
-        assert_eq!(on(&side, &points, DeviceEdge::Left), ["c1-1"]);
-        assert_eq!(side.shown(&points)[2], Seat::new(DeviceEdge::Top, 1, 1).unwrap());
-        side.put_last(&points, 0, DeviceEdge::Bottom);
-        assert_eq!(on(&side, &points, DeviceEdge::Bottom), ["c1-2", "c2-2", "c3-2", "c1-1"]);
-        let keys: Vec<PointKey> = points.iter().map(|p| p.key.clone()).collect();
-        assert_eq!(side.stored(&points).problem(&keys), None);
+    fn a_click_adds_the_next_connection_point_where_it_is() {
+        let (mut side, points) = (PanelSide { has_terminals: true, ..PanelSide::default() }, points());
+        let keys: Vec<String> = points.iter().map(|p| p.key.to_string()).collect();
+        // The first at the top, the second after it, the third between the two.
+        for x in [0.0, 10.0, -1.0] {
+            assert!(side.add(&points, Pt::new(x, 17.0)));
+        }
+        assert_eq!(on(&side, &points, DeviceEdge::Top), at(&[(1, &keys[0]), (2, &keys[2]), (3, &keys[1])]));
+        // Under the last one, in line with it, and at the left.
+        side.add(&points, Pt::new(15.0, -17.0));
+        side.add(&points, Pt::new(-19.0, 0.0));
+        assert_eq!(on(&side, &points, DeviceEdge::Bottom), at(&[(3, &keys[3])]));
+        assert_eq!(on(&side, &points, DeviceEdge::Left), at(&[(1, &keys[4])]));
+        assert!(side.add(&points, Pt::new(0.0, -17.0)) && !side.add(&points, Pt::new(0.0, 17.0)), "six and no more");
+        let all: Vec<PointKey> = points.iter().map(|p| p.key.clone()).collect();
+        assert_eq!(side.stored(&points).problem(&all), None);
         assert_eq!(PanelSide::of(&side.stored(&points)), side);
+        side.turn_terminals(false);
+        assert!(side.stored(&points).is_empty());
+    }
+
+    #[test]
+    fn two_terminals_swap_and_one_that_waits_takes_a_place() {
+        let (mut side, points) = (PanelSide { has_terminals: true, ..PanelSide::default() }, points());
+        let key = |n: usize| points[n].key.clone();
+        side.add(&points, Pt::new(0.0, 17.0));
+        side.add(&points, Pt::new(0.0, -17.0));
+        let (first, second) = (side.seats[&key(0)], side.seats[&key(1)]);
+        side.allocate(&key(0), &key(1));
+        assert_eq!((side.seats[&key(0)], side.seats[&key(1)]), (second, first));
+        side.allocate(&key(0), &key(5));
+        assert_eq!((side.seats.get(&key(0)), side.seats[&key(5)]), (None, second));
+        side.add_all(&points);
+        assert!(side.waiting(&points).is_empty());
+        assert_eq!((side.seats[&key(5)], side.seats[&key(1)]), (second, first), "those that are there stay");
+    }
+
+    #[test]
+    fn all_are_added_where_the_drawing_has_them() {
+        let (mut side, points) = (PanelSide { has_terminals: true, ..PanelSide::default() }, points());
+        side.add_all(&points);
+        assert_eq!(on(&side, &points, DeviceEdge::Top), at(&[(1, "c1-1"), (2, "c2-1"), (3, "c3-1")]));
+        assert_eq!(on(&side, &points, DeviceEdge::Bottom), at(&[(1, "c1-2"), (2, "c2-2"), (3, "c3-2")]));
+    }
+
+    #[test]
+    fn a_shape_is_kept_and_a_rail_is_for_what_stands_on_one() {
+        let block = ecad_model::ShapeBlock::read("18x90 at 0,0 depth 44").unwrap();
+        let stored = ecad_model::PanelSide {
+            size: Some(DeviceSize::new(18.0, 90.0, Some(70.0))),
+            mounting: Some(Mounting::Rail),
+            shape: Some(DeviceShape::Custom { blocks: vec![block] }),
+            rail_at: Some(Mm(50.0)),
+            ..Default::default()
+        };
+        let mut side = PanelSide::of(&stored);
+        assert_eq!(side.stored(&[]), stored);
+        side.mounting = Some(Mounting::Plate);
+        assert_eq!((side.stored(&[]).rail_at, side.stored(&[]).shape), (None, stored.shape));
     }
 }

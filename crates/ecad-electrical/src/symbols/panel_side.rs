@@ -6,10 +6,9 @@
 //!
 //! Excludes: what a device on a panel takes from its symbol ([`ecad_model::objects::panel_side`]).
 
-use ecad_model::{Definition, DrawnFor, PanelSide, PointKey};
+use ecad_model::{ConnectionPointDef, Definition, DrawnFor, PanelSide, PointKey};
 use serde_json::{Map, Value};
 
-use super::commands::Content;
 use crate::error::CmdError;
 
 /// How a device stands on a panel, as the file's record of it.
@@ -23,22 +22,22 @@ pub(crate) fn read(given: Option<Map<String, Value>>) -> Result<Option<PanelSide
         .map_err(|e| CmdError::input(format!("How the symbol stands on a panel could not be read: {e}")))
 }
 
-/// `d`, made of `content`, with what the version before it says where `content` says nothing.
-pub(super) fn goes_on(d: &mut Definition, content: &Content, panel: &PanelSide, drawn_for: DrawnFor) {
-    if content.panel.is_none() {
-        *d.panel = panel.clone();
+/// `d`, for which `panel` and `drawn_for` were given, with what the version `before` it says where one was not.
+pub(super) fn goes_on(d: &mut Definition, panel: Option<&PanelSide>, drawn_for: Option<DrawnFor>, before: (&PanelSide, DrawnFor)) {
+    if panel.is_none() {
+        *d.panel = before.0.clone();
         let is_there = |k: &PointKey| d.connection_points.iter().any(|p| p.key == *k);
         d.panel.seats.retain(|k, _| is_there(k));
     }
-    if content.drawn_for.is_none() {
-        d.drawn_for = drawn_for;
+    if drawn_for.is_none() {
+        d.drawn_for = before.1;
     }
 }
 
-/// Why `content` does not say well how its device stands on a panel, if it does not.
-pub(super) fn problem(content: &Content) -> Option<String> {
-    let keys: Vec<PointKey> = content.points.iter().map(|p| p.key.clone()).collect();
-    content.panel.as_ref()?.problem(&keys).map(|why| format!("The symbol's panel side: {why}."))
+/// Why `panel` does not say well how the device of a symbol with `points` stands on a panel, if it does not.
+pub(super) fn problem(panel: Option<&PanelSide>, points: &[ConnectionPointDef]) -> Option<String> {
+    let keys: Vec<PointKey> = points.iter().map(|p| p.key.clone()).collect();
+    panel?.problem(&keys).map(|why| format!("The symbol's panel side: {why}."))
 }
 
 /// Why `d` can't be put on a page; `None` when it can.

@@ -526,10 +526,10 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
         let turn = if span.axis == Axis::Vertical { 270 } else { 0 };
         ExchangePlacement { face: item.face, at: [at.x.0, at.y.0], turn, rail: None, plate: None }
     });
-    let placement = placed.map(|f| ExchangePlacement {
+    let placement = placed.map(|f| (crate::panel::stands(doc, &f), f)).map(|((middle, turn), f)| ExchangePlacement {
         face: f.place.face,
-        at: [f.place.at.x.0, f.place.at.y.0],
-        turn: match f.place.turn {
+        at: [middle.x.0, middle.y.0],
+        turn: match turn {
             ecad_model::objects::panel::QuarterTurn::R0 => 0,
             ecad_model::objects::panel::QuarterTurn::R90 => 90,
             ecad_model::objects::panel::QuarterTurn::R180 => 180,
@@ -538,7 +538,7 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
         rail: f.place.rail.map(item_text),
         plate: f.place.plate.map(item_text),
     });
-    let shown = if crate::terminal_strips::strip_of(doc, id).is_some() { Default::default() } else { terminals::lines(doc, id) };
+    let shown = if crate::terminal_strips::strip_of(doc, id).is_some() { Default::default() } else { terminals::printed(doc, id) };
     let printed = terminals::EDGES.iter().zip(shown).flat_map(|((edge, _), line)| {
         line.rows.into_iter().flat_map(move |(row, places)| {
             places.into_iter().map(move |(place, label)| ExchangeTerminal {

@@ -133,7 +133,7 @@ fn the_colour_of_a_measure_is_no_wires() {
         let colour = page.placement_preview;
         assert!(colour.contrast(page.sheet) >= 4.5, "{}", page.word);
         for wire in ecad_model::geometry::colour::ConductorColour::ALL {
-            assert_ne!(colour, wire.drawn(dark), "{wire:?} on the {} page", page.word);
+            assert_ne!(colour, ecad_model::geometry::colour::ColourTable::default().drawn(*wire, dark), "{wire:?} on the {} page", page.word);
         }
     }
 }

@@ -24,6 +24,7 @@ use crate::naming::id::{LocationId, ReportId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::fields::FieldId;
+use crate::objects::library::LibraryOrigin;
 use crate::objects::shipped_reports::{Shipped, shipped};
 
 /// What a cell says where its column does not apply to its row. A blank cell is one still to be filled.
@@ -913,9 +914,18 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[merge(label = "alike rows joined")]
     pub join: bool,
+    /// The library it came from, when it is a ready-made one that was changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[merge(with = crate::merge::report::origin)]
+    pub origin: Option<LibraryOrigin>,
 }
 
 impl Report {
+    /// Whether it says what `other` says, wherever the two came from.
+    pub fn says_what(&self, other: &Report) -> bool {
+        Report { origin: None, ..self.clone() } == Report { origin: None, ..other.clone() }
+    }
+
     /// Whether a release writes report `id`, which this is: as ticked, else as it is shipped ([`in_a_release`]).
     pub fn released(&self, id: ReportId) -> bool {
         self.release.unwrap_or_else(|| in_a_release(id))
@@ -975,6 +985,11 @@ pub fn in_a_release(id: ReportId) -> bool {
     shipped_as(id).is_some_and(|s| s.in_release)
 }
 
+/// The key the base library has the ready-made report `id` by.
+pub fn shipped_key(id: ReportId) -> Option<&'static str> {
+    shipped_as(id).map(|s| s.key.as_str())
+}
+
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
     shipped_as(id).map(|s| s.report.name.as_str())
@@ -1004,7 +1019,7 @@ pub fn as_shipped(doc: &Document, id: ReportId) -> Option<Report> {
 /// `report`, which is `id` as shipped, with the user fields that print after its own columns.
 fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
     fn add<C: Word>(doc: &Document, columns: &mut Vec<ReportColumn<C>>) {
-        let standard = doc.company().map(|s| &s.fields);
+        let standard = Some(doc.standard_fields());
         let prints = |c: &&C| c.user_field().is_some_and(|f| crate::objects::fields::prints(standard, &doc.settings().fields, f).0);
         columns.extend(C::ALL.iter().filter(prints).map(|c| ReportColumn { field: *c, heading: None }));
     }
@@ -1021,7 +1036,7 @@ fn with_printed(doc: &Document, id: ReportId, mut report: Report) -> Report {
             let mut names = std::collections::BTreeSet::new();
             let kept = c.columns.split_off(own).into_iter().filter(|c| {
                 let Some(f) = c.field.user_field().filter(|f| matches!(f.object(), Object::Item | Object::PanelPart)) else { return false };
-                let name = name(doc.company().map(|s| &s.fields), &doc.settings().fields, f);
+                let name = name(Some(doc.standard_fields()), &doc.settings().fields, f);
                 name.is_none_or(|(n, _)| names.insert(n.to_string().to_lowercase()))
             });
             c.columns.extend(kept.collect::<Vec<_>>());

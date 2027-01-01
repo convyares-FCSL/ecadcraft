@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use ecad_model::{Document, Primitive, Pt, RepresentationId};
 
-use crate::terminal_strips::terminal_blocks::of_starter;
+use crate::terminal_strips::terminal_blocks::rep_type;
 
 /// The first index of a level's tick parts among its symbol's derived parts (clear of its reference parts).
 pub const TICK_INDEX: u32 = 1 << 20;
@@ -22,7 +22,7 @@ pub fn level_ticks(doc: &Document, page: ecad_model::PageId, labelled: &BTreeSet
         if labelled.contains(&rid) || r.form != ecad_model::Form::Symbol {
             continue;
         }
-        let Some((t, Some(n))) = crate::devices::tags::rep_starter(doc, r).and_then(|s| of_starter(s.key)) else { continue };
+        let Some((t, Some(n))) = rep_type(doc, r) else { continue };
         let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { continue };
         if !t.multi() {
             continue;

@@ -41,21 +41,45 @@ pub fn changeover_labels(used: &BTreeSet<String>, who: &str) -> Result<Vec<Strin
 /// # Errors
 /// s would be over 9: `<who> already has 9 contacts.`
 pub fn sequence_labels(used: &BTreeSet<String>, skip: &BTreeSet<String>, suffixes: &[char], who: &str) -> Result<Vec<String>, CmdError> {
-    let highest = used
-        .iter()
-        .filter(|l| !skip.contains(*l))
-        .filter_map(|l| match l.as_bytes() {
-            [s @ b'1'..=b'9', b'1'..=b'4'] => Some(u32::from(s - b'0')),
-            _ => None,
-        })
-        .max()
-        .unwrap_or(0);
+    numbered_on(used, skip, &BTreeSet::new(), suffixes, who)
+}
+
+/// [`sequence_labels`], where the digits of the labels `delayed` count too.
+fn numbered_on(
+    used: &BTreeSet<String>, skip: &BTreeSet<String>, delayed: &BTreeSet<String>, suffixes: &[char], who: &str,
+) -> Result<Vec<String>, CmdError> {
+    let digit = |l: &String| match l.as_bytes() {
+        [s @ b'1'..=b'9', b'1'..=b'4'] => Some(u32::from(s - b'0')),
+        [s @ b'1'..=b'9', b'5'..=b'8'] if delayed.contains(l) => Some(u32::from(s - b'0')),
+        _ => None,
+    };
+    let highest = used.iter().filter(|l| !skip.contains(*l)).filter_map(digit).max().unwrap_or(0);
     let labels = |s: u32| suffixes.iter().map(|x| format!("{s}{x}")).collect::<Vec<_>>();
     // At most nine digits are tried.
     (highest + 1..=9)
         .map(labels)
         .find(|l| !l.iter().any(|x| used.contains(x)))
         .ok_or_else(|| CmdError::refused(format!("{who} already has 9 contacts.")))
+}
+
+/// The labels contact `s` gets joining device `c`, whose labels are `used`, those of `extra` given in the same transaction: the next
+/// sequence digit ([`sequence_labels`]), then the digits its own points end with.
+///
+/// # Semantics
+/// By IEC 60947 a plain contact ends with 1 to 4 and a delayed one with 5 to 8 (`13`/`14`, `27`/`28`), and no two contacts of a device
+/// have one sequence digit. So the digits of its delayed contacts count too.
+///
+/// # Errors
+/// As [`sequence_labels`].
+pub(crate) fn contact_labels(
+    doc: &Document, c: ecad_model::DeviceId, s: &Starter, used: &BTreeSet<String>, extra: &BTreeSet<String>, who: &str,
+) -> Result<Vec<String>, CmdError> {
+    use ecad_model::objects::behaviour::WayMoves;
+    let ends: Vec<char> = s.labels().iter().filter_map(|l| l.chars().last()).collect();
+    let poles = crate::devices::poles::Poles::of(doc, c);
+    let points = poles.iter().filter(|p| p.moves == WayMoves::AfterItsTime).flat_map(|p| p.points());
+    let delayed = points.map(|t| crate::devices::merge::label_of(doc, t)).chain(extra.iter().cloned()).collect();
+    numbered_on(used, &outputs(doc, c), &delayed, &ends, who)
 }
 
 /// The labels of device `c`'s outputs, a fuse bank's ways or an electronic circuit protector's channels, which are not

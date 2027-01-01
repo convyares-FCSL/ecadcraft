@@ -231,25 +231,54 @@ impl ProjectSettings {
     pub fn prefix_of(&self, symbol: crate::naming::prefix::SymbolId) -> Option<&crate::naming::prefix::TagPrefix> {
         self.tag_prefixes.get(&symbol)
     }
+}
 
-    /// The tag padding: the project's choice, else the built-in ([`crate::naming::builtins`]).
+/// What the project chose, and where it chose nothing what its libraries say ([`crate::naming::builtins`]).
+impl crate::Document {
+    /// The tag padding.
     pub fn tag_padding(&self) -> u8 {
-        self.tag_padding.unwrap_or_else(|| crate::naming::builtins::builtins().tag_padding)
+        self.settings.tag_padding.unwrap_or_else(|| self.said().settings.tag_padding)
     }
 
-    /// The project sheet: the project's choice when it is within the limits, else the built-in.
+    /// The project sheet. A chosen one counts when it is within the limits.
     pub fn sheet(&self) -> crate::document::sheet::SheetSpec {
-        self.sheet.filter(|s| s.check().is_ok()).unwrap_or(crate::naming::builtins::builtins().sheet)
+        self.settings.sheet.filter(|s| s.check().is_ok()).unwrap_or_else(|| self.said().settings.sheet)
     }
 
-    /// The page number step, within its limits: the project's choice, else the built-in.
+    /// The page number step, within its limits.
     pub fn page_number_step(&self) -> u32 {
-        use crate::naming::builtins::{MAX_PAGE_NUMBER_STEP, builtins};
-        self.page_number_step.unwrap_or_else(|| builtins().page_number_step).clamp(1, MAX_PAGE_NUMBER_STEP)
+        let step = self.settings.page_number_step.unwrap_or_else(|| self.said().settings.page_number_step);
+        step.clamp(1, crate::naming::builtins::MAX_PAGE_NUMBER_STEP)
     }
 
-    /// The reference style: the project's choice, else the built-in.
+    /// The reference style.
     pub fn reference_style(&self) -> ReferenceStyle {
-        self.reference_style.unwrap_or_else(|| crate::naming::builtins::builtins().reference_style)
+        self.settings.reference_style.unwrap_or_else(|| self.said().settings.reference_style)
+    }
+
+    /// In which words the colours of conductors are written.
+    pub fn colour_style(&self) -> crate::geometry::colour::ColourWords {
+        self.settings.wiring.colour_style.unwrap_or_else(|| self.said().settings.colour_style)
+    }
+
+    /// How the colours of conductors are written.
+    pub fn colour_writer(&self) -> crate::geometry::colour::ColourWriter {
+        crate::geometry::colour::ColourWriter { words: self.colour_style(), table: self.colours().clone() }
+    }
+
+    /// The digits of a wire number, 1 to [`crate::connectivity::wiring::MAX_DIGITS`].
+    pub fn wire_digits(&self) -> usize {
+        let digits = self.settings.wiring.digits.unwrap_or_else(|| self.said().settings.wire_digits);
+        usize::from(digits.clamp(1, crate::connectivity::wiring::MAX_DIGITS))
+    }
+
+    /// The margins of a frame that says none.
+    pub fn margins(&self) -> crate::document::sheet::Margins {
+        self.said().settings.margins
+    }
+
+    /// The height of the built-in title block under the drawing area, in millimetres.
+    pub fn title_block_height(&self) -> f64 {
+        self.said().settings.title_block_height
     }
 }

@@ -169,6 +169,13 @@ pub fn turned_back(p: Pt) -> Pt {
     Pt::new(-p.y, p.x)
 }
 
+/// Where `text` is written on `front`, nearest to its `middle`, and whether upwards: level, unless only upwards has room and it `turns`.
+pub fn tag_place(front: &Front, text: &Block, middle: Pt, turns: bool) -> Option<(Pt, bool)> {
+    let level = front.patch(text, middle).map(|p| (p, false));
+    let upwards = || front.turned().patch(text, clockwise(middle)).map(|p| (turned_back(p), true));
+    level.or_else(|| if turns { upwards() } else { None })
+}
+
 /// From where to where the line `a`–`b` runs between the heights `lo` and `hi`; `None` when it does not come between them.
 fn level_span(a: Pt, b: Pt, lo: f64, hi: f64) -> Option<(f64, f64)> {
     if a.y.max(b.y) <= lo || a.y.min(b.y) >= hi {

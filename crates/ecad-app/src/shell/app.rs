@@ -904,6 +904,7 @@ impl App {
         // the fonts at once.
         self.ecad_style(ui.ctx());
         self.sync_branch();
+        self.sync_colours();
         self.note_steps();
         self.watch_actions(ui.ctx());
         self.dialogs(ui.ctx());
@@ -1260,6 +1261,16 @@ impl App {
         }
         if self.dialogs.revisions.is_some() {
             self.open_revisions();
+        }
+    }
+
+    /// Shows the colours of wires as the open project's libraries have them.
+    fn sync_colours(&mut self) {
+        if let Some(p) = self.project.as_ref() {
+            // A project that is not read keeps the colours of the frame before.
+            let _ = p.read(&mut self.cad.session, |p, _| crate::wires::colour::follow(p.ledger.document()));
+        } else {
+            crate::wires::colour::follow(ecad_engine::project::no_project());
         }
     }
 

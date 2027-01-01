@@ -891,7 +891,7 @@ impl Generic for Wiresettings {
                         let supply = match r.supply {
                             None => None,
                             Some(SupplyInput::Fields(s)) => Some(s),
-                            Some(SupplyInput::Text(t)) if crate::devices::supply::is_zero(&t) => {
+                            Some(SupplyInput::Text(t)) if crate::devices::supply::is_zero(cx.doc, &t) => {
                                 kind = Some(wiring::PotentialKind::Dc0V);
                                 None
                             }

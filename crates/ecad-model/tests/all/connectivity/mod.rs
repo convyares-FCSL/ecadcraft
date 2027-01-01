@@ -2,14 +2,13 @@ pub(crate) mod contracts;
 pub(crate) mod kept_nets;
 
 use ecad_model::connectivity::jumper_bars::{BarEnd, JumperBar, parse};
-use ecad_model::naming::prefix::SymbolId;
 use ecad_model::objects::devices::{PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
-use ecad_model::{DefinitionId, LibraryId, StripItemId};
+use ecad_model::{LibraryId, StripItemId};
 
 /// The jumper bar `text` writes (`1-4, 7`, `1.2-3.2`, `2.1-2.3`), its positions put on `strip`'s list of items first
 /// (position n is item n; one that is no number, `1/2`, has an id made of its letters).
 pub(crate) fn bar(strip: &mut TerminalStrip, text: &str) -> JumperBar {
-    let ty = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(1) });
+    let ty = TerminalTypeRef::of(LibraryId(1), "terminal_block");
     let mut ends = Vec::new();
     for item in &parse(text).unwrap().0 {
         let (from, to) = (item.ends()[0], *item.ends().last().unwrap());

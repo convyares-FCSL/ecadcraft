@@ -369,7 +369,7 @@ pub fn add(doc: &Document, rows: &[(&str, wiring::PotentialKind)]) -> Result<Opt
         if let Some(p) = after.wiring.potential(name) {
             return Err(CmdError::refused(format!("There is a potential {} already.", p.name)));
         }
-        let row = new_row(&after.wiring, name, Some(*kind))?;
+        let row = new_row(doc.known_potentials(), &after.wiring, name, Some(*kind))?;
         after.wiring.potentials.push(row);
     }
     Ok((!rows.is_empty()).then(|| Op::SetProjectSettings { before: before.clone(), after }))

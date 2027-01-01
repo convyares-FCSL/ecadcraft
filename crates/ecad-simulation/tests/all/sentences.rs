@@ -166,9 +166,9 @@ fn refusals() -> Vec<Refusal> {
     ]
 }
 
-fn unknowns() -> [Unknown; 13] {
-    use Unknown::{Amps, Channel, Contact, Enable, Kind, NotTried, Output, Points, Rating, Release, Signal, Time, Volts};
-    [Kind, Contact, Channel(3), Rating, Volts, Amps, Output, Time, Signal, Points, Release, Enable, NotTried]
+fn unknowns() -> [Unknown; 14] {
+    use Unknown::{Amps, Channel, Contact, Delay, Enable, Kind, NotTried, Output, Points, Rating, Release, Signal, Time, Volts};
+    [Kind, Contact, Channel(3), Rating, Volts, Amps, Output, Time, Delay, Signal, Points, Release, Enable, NotTried]
 }
 
 fn states() -> Vec<State> {

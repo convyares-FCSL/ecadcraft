@@ -7,5 +7,5 @@ mod one_place;
 mod panels;
 mod project_made;
 pub(crate) mod restored_nets;
-mod strip_items;
+pub(crate) mod strip_items;
 pub(crate) mod typed_revisions;

@@ -40,6 +40,8 @@ pub struct BackgroundView {
     underlay: Underlay,
     /// What its DXF holds that is not drawn, in words.
     skipped: String,
+    /// The scales the project's libraries offer.
+    scales: Vec<f64>,
 }
 
 /// The section's state.
@@ -64,7 +66,7 @@ pub(crate) fn current(t: &mut App) -> Option<BackgroundView> {
             }
             let (_, u) = p.ledger.document().underlay_on(page)?;
             let skipped = ecad_engine::underlay::commands::skipped_words(p, page, &u.dxf);
-            Some(BackgroundView { page, at, underlay: u.clone(), skipped })
+            Some(BackgroundView { page, at, underlay: u.clone(), skipped, scales: scales(p.ledger.document()) })
         })
         .ok()
         .flatten();
@@ -104,16 +106,16 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, v: &BackgroundView, writable:
     w::section(ui, &mut folded, full, BACKGROUND, tr!("inspector.background.title"), &scale_words(u.scale), false, |ui| {
         let source = u.source.as_ref().map_or_else(|| tr!("inspector.background.placed_from_data").to_string(), ToString::to_string);
         w::read(ui, tr!("developer.debugger.file"), &source, SOURCE);
-        let mut words: Vec<String> = scales().iter().map(|s| scale_words(*s)).collect();
-        let mut k = scales().iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
+        let mut words: Vec<String> = v.scales.iter().map(|s| scale_words(*s)).collect();
+        let mut k = v.scales.iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
             words.insert(0, scale_words(u.scale));
             0
         });
-        let shift = words.len() - scales().len();
+        let shift = words.len() - v.scales.len();
         let opts: Vec<&str> = words.iter().map(String::as_str).collect();
         let label = tr!("publish.scale");
         if w::row(ui, label, |ui| Select::new(&mut k, &opts, label).author_id(SCALE).read_only(!writable).show(ui).changed())
-            && let Some(s) = k.checked_sub(shift).and_then(|i| scales().get(i))
+            && let Some(s) = k.checked_sub(shift).and_then(|i| v.scales.get(i)).copied()
         {
             todo = Some(("modifyunderlay", json!({"page": page, "scale": s})));
         }

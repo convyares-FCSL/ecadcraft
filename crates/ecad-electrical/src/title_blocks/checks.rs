@@ -96,7 +96,7 @@ pub fn rows(doc: &Document, registry: &ecad_model::registry::data::Registry, loo
 /// ID when no set declares the catalogue).
 fn frame_name(doc: &Document, registry: &ecad_model::registry::data::Registry, id: &ecad_model::StyleRef) -> String {
     if id.is_builtin() {
-        let sheet = ecad_model::document::sheet::frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+        let sheet = ecad_model::document::sheet::frame_spec(doc, id).unwrap_or(doc.sheet());
         let size = sheet.preset_name().map_or_else(|| sheet.size_name(), str::to_string);
         return format!("{size}, {} \u{d7} {}", sheet.columns, sheet.rows);
     }

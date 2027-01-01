@@ -96,6 +96,7 @@ library** are grey, and say why when you rest on them.
 | Kind | Symbols |
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
+| Timers | The coil of an on-delay and of an off-delay timer; NO and NC contacts for each, and an NO contact that gives a pulse |
 | Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
 | Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
 | Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |
@@ -113,6 +114,12 @@ overload relay and a motor one below the other are joined by straight wires.
 
 **The tag letter** comes with the symbol (a coil `K`, a fuse bank `F`). Change it in **Settings ▸ Text and tags**
 ([Devices](devices.md#tag-settings)).
+
+**The contacts of a timer** are placed with the tag of its coil, as those of a contactor are, and stand in its contact table. Use the delayed ones for what
+waits and the plain NO and NC for what moves with the coil. A delayed contact is numbered 7-8 (NO) or 5-6 (NC) after its place among the
+contacts, as `17/18` and `25/26`; a plain one 3-4 or 1-2. In the table, and in a typed list of contacts, a delayed contact is only NO or NC:
+one placed from **Symbols** in Device properties, or with the mark in the Devices list, is drawn plain. Place a delayed one from the Symbol library.
+How long it waits is in [A timer](simulation.md#a-timer).
 
 **The auxiliary contacts of a motor circuit breaker** or overload relay are NO and NC contacts placed with the same tag (`-Q12`). Each shows where the
 breaker is, and the breaker's contact table lists them.
@@ -141,7 +148,7 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
-7. **For** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
+7. **Drawn for** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
    can be kept and looked at.
 8. Press **Save to project**, at the left of the ribbon. While it is grey, hold the pointer on it: it says what is missing. The symbol stands under **This project**; **Place** places it.
 
@@ -182,13 +189,22 @@ It is stored when you save, as a step of its own: undoing a new symbol takes two
 
 ### Panel
 
-The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, and
-for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know.
+The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, for
+one on a rail the **Rail above lower edge**, and for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know: a
+box of the right size with its tag is enough for most layouts.
 
-Until you move one, the terminals of the upper half stand along the top and the others along the bottom. The **grid**
-behind the front is at its real scale, and says what one square is, so you can count a size. To place terminals as they
-are printed on the device, pick one and **click where it is on the front**: the next one is then picked. **Places as
-drawn** takes your places away again.
+The **grid** behind the front is at its real scale, and says what one square is, so you can count a size. The rail is drawn behind the front where the
+device holds on to it: blank, that is the middle.
+
+Turn on **Terminals** to show on the front which terminal is where. It starts with none:
+
+- **Click on the front** where a terminal is. It is the next connection point of the symbol that has no place yet.
+- The list says which connection point each one is. Pick another there; one that is used already swaps with it. **Remove** takes it off the front.
+- **Add all** puts those with no place yet where the drawing suggests.
+
+Turn it off to take them all away. The symbol's connection points on the schematic stay as they are.
+
+A shape the symbol has, such as a raised middle, is kept as it is when you save.
 
 A device uses these values only where it says nothing itself. In its Properties they are shown faint, and typing another is for that device alone. A
 terminal strip takes none of them, as it is as long as its terminals.
@@ -247,6 +263,7 @@ its wires.
 - **A copy you leave** shows **update available** in Symbol properties, with **Update** and **Compare**.
 - **An update keeps** the device, its connection points and its wires. The end of a wire follows a point that has moved. A label or a number of wires
   set by hand on the device stays; which points are + and - is always the symbol's.
+- **A terminal keeps its type:** a fuse, a disconnect or a terminal of several levels whose symbol you edit is still that on its strip, in the lists and in the BOM.
 - **Points joined inside** a built-in symbol stay joined: a terminal redrawn with a third clamp is still one piece of metal.
 - A symbol drawn on an empty sheet is a general device.
 

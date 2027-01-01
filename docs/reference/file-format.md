@@ -694,8 +694,8 @@ breaks a rule here is a read error, naming the field.
 - `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
-- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `cut_out`,
-  `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `rail_at` (the
+  middle of its rail above the lower edge of its front, in mm; left out, the middle of the front is on the rail), `cut_out`, `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
   `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
   `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
@@ -762,8 +762,10 @@ Each field is left out while empty.
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
 - `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
   <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
-- `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
-  (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
+- `terminal_parts` (`[{"terminal_type": <type>, "part": <part line>}]`) and `offer`
+  (`[{"terminal_type": <type>, "count": 1..}]`), each type once, at most 999 positions offered.
+- A `terminal_type` is the key of the project's style record of it (`#` and 32 hex digits), made from the library's ID and the type's key
+  there, so it is the same on every branch and in every project.
 - `bar_length` (2 to 50) and `marker_card` (1 to 100).
 
 ### PLC
@@ -850,6 +852,13 @@ Each field is left out while empty.
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
+- A style record that came from a library has an `origin`: `{"library": "<id>", "key": "<its key there>", "hash": "<SHA-256>"}`. The hash is that of
+  the record as it was taken, as canonical JSON and without its origin; a record whose hash is another one now was edited in the project. A
+  ready-made report that was changed has one too, with the hash of the report as its library has it.
+- A terminal type (the style catalogue `terminal_type`, in the project's styles only) has `short_name`, `code`, `symbol` (the `library` and
+  `definition` of the whole terminal), `levels` (their names, of one deck), `decks`, `bridged` (the levels joined inside, `[[1, 3]]`), `breaks`,
+  `pe_level` and `order`, each left out when its library says nothing. The project has one of each type that a strip or its strip parts name; it
+  comes and goes in the step that changes them, and one edited in the project stays.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
 - A cable type may have `rated_voltage` (`{"to_earth": 300.0, "between": 500.0}`; `to_earth` left out when its datasheet gives
@@ -915,8 +924,8 @@ Each field is left out while empty.
   more, and a connection point has `more` too (`repeats`, `between`, `stretches`, `end`). The finished picture is never written, and the content hash is
   without it. Its ready contacts are the `ways` of its `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. In repeat n of it, point `2` has
   the key `2-n`, and no point may have such a key typed.
-- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "mounting",
-  "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
+- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "shape", "mounting",
+  "rail_at", "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
   connection point's `seat`. A device's own values come first. A place is given to a point of the definition alone, and no two have one place.
 - A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. No page has a symbol that is made for another drawing.
 - `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the

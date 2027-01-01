@@ -75,7 +75,7 @@ pub struct ReportModels {
     loc_rows: BTreeMap<LocKey, usize>,
     /// The styles the tables write tags and places in.
     style: ecad_model::ReferenceStyle,
-    colour_style: ecad_model::geometry::colour::ColourWords,
+    colours: ecad_model::geometry::colour::ColourWriter,
     /// The fields a level renamed, by the name shown (report headings, [`Table::with_names`]); worked out again
     /// when the field rules change.
     pub(crate) field_names: BTreeMap<ecad_model::objects::fields::FieldId, String>,
@@ -105,8 +105,8 @@ impl ReportModels {
     pub fn build(doc: &Document) -> ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut o = ReportModels {
-            style: doc.settings().reference_style(),
-            colour_style: doc.settings().wiring.colour_style(),
+            style: doc.reference_style(),
+            colours: doc.colour_writer(),
             view: BomView::of(doc),
             saw_cut: bom::saw_cut(doc),
             build_id: BUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),

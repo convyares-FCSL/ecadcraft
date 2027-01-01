@@ -9,7 +9,7 @@ use crate::common::{H, close_all, id};
 use crate::terminal_strips::items::{bar, rail, strip};
 
 /// A saved project with a strip of three terminals and wires for more.
-fn project(d: &TempDir, seed: u64) -> (H, String, DeviceId) {
+pub(crate) fn project(d: &TempDir, seed: u64) -> (H, String, DeviceId) {
     let (mut h, path) = saved(d, seed);
     for i in 0..6 {
         let x = 1000.0 + 40.0 * f64::from(i);
@@ -22,7 +22,7 @@ fn project(d: &TempDir, seed: u64) -> (H, String, DeviceId) {
 }
 
 /// Merge branch S into main with no conflict, and hold the result against the project's own rules.
-fn merged(h: &mut H) {
+pub(crate) fn merged(h: &mut H) {
     let pv = raw(h, "merge", json!({"from": "S", "preview": true})).unwrap();
     assert_eq!(pv["conflicts"], json!([]), "{pv}");
     let r = raw(h, "merge", json!({"from": "S"})).unwrap();

@@ -256,8 +256,7 @@ fn a_sensor_rating_is_shown_raw_and_readable() {
 /// A strip whose rail has a terminal block at each of `labels`.
 fn strip_of(labels: &[&str]) -> ecad_model::objects::devices::TerminalStrip {
     use ecad_model::objects::devices::{PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
-    let ty =
-        TerminalTypeRef(ecad_model::naming::prefix::SymbolId { library: ecad_model::LibraryId(0x11), definition: ecad_model::DefinitionId(0x22) });
+    let ty = TerminalTypeRef::of(ecad_model::LibraryId(0x11), "terminal_block");
     let block = |l: &&str| TerminalBlock::new(PositionLabel::new(l).unwrap(), ty);
     let items = labels.iter().map(block).zip(1u128..).map(|(b, n)| StripItem::block(ecad_model::StripItemId(n), b)).collect();
     TerminalStrip { items, ..TerminalStrip::default() }

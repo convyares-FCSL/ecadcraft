@@ -206,8 +206,9 @@ impl ReportParams {
         })?;
         // A copy is not written because the report it starts as is.
         let release = if own.is_some() { was.release } else { None };
+        let origin = own.and(was.origin);
         let (roll_up, form) = (self.roll_up.unwrap_or(was.roll_up), self.form.unwrap_or(was.form));
-        let mut after = Report { name, lists, place, roll_up, form, release, join: self.join.unwrap_or(was.join) };
+        let mut after = Report { name, lists, place, roll_up, form, release, join: self.join.unwrap_or(was.join), origin };
         match (self.release, own) {
             (Some(on), Some(id)) => after.set_released(id, on),
             (Some(on), None) => after.release = on.then_some(true),
@@ -217,14 +218,17 @@ impl ReportParams {
     }
 }
 
-/// The ops that make report `id` be `after`.
-fn write(doc: &Document, id: ReportId, after: Report) -> Vec<Op> {
-    let shipped = report::as_shipped(doc, id);
+/// The ops that make report `id` be `after`. A ready-made one that is changed says the library it came from.
+fn write(doc: &Document, id: ReportId, mut after: Report) -> Vec<Op> {
+    let shipped = report::as_shipped(doc, id).filter(|s| s.says_what(&after));
+    if after.origin.is_none() {
+        after.origin = crate::libraries::origin_of_report(id);
+    }
     match doc.reports().get(&id) {
         Some(before) if *before == after => Vec::new(),
-        Some(before) if shipped.as_ref() == Some(&after) => vec![Op::DeleteReport { id, report: before.clone() }],
+        Some(before) if shipped.is_some() => vec![Op::DeleteReport { id, report: before.clone() }],
         Some(before) => vec![Op::ModifyReport { id, before: before.clone(), after }],
-        None if shipped.as_ref() == Some(&after) => Vec::new(),
+        None if shipped.is_some() => Vec::new(),
         None => vec![Op::CreateReport { id, report: after }],
     }
 }
@@ -279,7 +283,7 @@ fn change_of_page(doc: &Document, ids: &mut IdAllocator, page: PageId, p: &Repor
     }
     let start = kept.clone().or_else(|| report::ready_made(WIRE_LIST)).ok_or_else(|| CmdError::refused("There is no wire list to start from."))?;
     let mut after = p.apply(doc, None, start)?;
-    if kept.as_ref().is_some_and(|k| *k == Report { release: k.release, ..after.clone() }) && p.release.is_none() {
+    if kept.as_ref().is_some_and(|k| k.says_what(&Report { release: k.release, ..after.clone() })) && p.release.is_none() {
         return Ok((id, after.name.to_string(), Vec::new()));
     }
     if p.name.is_none() {

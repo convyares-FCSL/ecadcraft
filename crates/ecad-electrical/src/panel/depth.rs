@@ -249,7 +249,7 @@ fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
         behind: if through { sheet.behind.map(|b| b.0) } else { Some(0.0) },
     };
     let Some((size, shape)) = sheet.size.zip(sheet.shape.as_ref()) else { return vec![whole] };
-    let part = |s: Step| Solid { area: rect_on_device(size.front(), &f.place, &s.area), depth: s.depth, ..whole };
+    let part = |s: Step| Solid { area: rect_on_device(size.front(), crate::panel::stands(doc, f), &s.area), depth: s.depth, ..whole };
     boxes(&size, Some(shape)).into_iter().map(part).collect()
 }
 

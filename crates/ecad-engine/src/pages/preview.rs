@@ -144,7 +144,7 @@ fn drawing_with(
 pub fn frame_drawing(p: &Project, page: PageId, id: &StyleRef, draw: FrameDraw, sheet: SheetSpec) -> Drawing {
     let doc = p.ledger.document();
     let colours = p.display.sheet;
-    let ink = crate::cables::draw::colour_rgb(&draw.colour, colours);
+    let ink = crate::cables::draw::colour_rgb(doc.colours(), &draw.colour, colours);
     let input = crate::pages::generated::input_of(doc, page, p.last_reports()).0.in_frame(doc, id, draw, sheet);
     let mut d = Drawing { picture_files: p.pictures_of(input.logos.values()), ..base_drawing() };
     d.layers.push(crate::pages::frame::layer());

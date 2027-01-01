@@ -30,6 +30,7 @@ const PLAIN: &str = "ECAD-TESTS";
 pub(super) fn install(d: &mut Drawing, doc: &Document) {
     let styles = DrawStyles::new(doc, &ecad_model::palette::sheet::PAPER);
     crate::styles::draw::install(d, doc);
+    crate::locations::draw::add_linetype(doc, d);
     let font = styles.fonts_for(TextKind::Table).plain.clone();
     d.text_styles.push(TextStyle { name: PLAIN.to_string(), font, ..TextStyle::default() });
 }

@@ -10,6 +10,7 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("deletestyle", "Settings ▸ Standard: a style's Delete…"),
     ("promote", "Settings ▸ Standard: Promote to standard"),
     ("styles", "a read; Settings ▸ Standard shows the catalogues"),
+    ("libraries", "a read, for scripts and agents: what the project has of each library"),
     ("projectlogo", "Settings ▸ Project: Logo"),
     ("tagsettings", "Settings ▸ Text and tags"),
     ("numbering", "Settings ▸ Text and tags"),

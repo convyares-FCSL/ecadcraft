@@ -171,7 +171,7 @@ impl ListRows for TerminalColumn {
             T::ManufacturerPartNo => opt(r.part[1].as_ref()),
             T::Supplier => opt(r.part[2].as_ref()),
             T::SupplierPartNo => opt(r.part[3].as_ref()),
-            T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.settings().reference_style())).unwrap_or_default()),
+            T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.reference_style())).unwrap_or_default()),
             T::User(n) => super::kept::user_cell(n, &b.user),
             _ => Cell::default(),
         }

@@ -135,7 +135,7 @@ pub struct PropsView {
 
 /// The Sheet combo's choices for a page: the project's sheet, then the presets.
 pub(crate) fn sheet_choices(doc: &Document) -> Vec<String> {
-    let mut out = vec![format!("Project ({})", doc.settings().sheet().summary())];
+    let mut out = vec![format!("Project ({})", doc.sheet().summary())];
     out.extend(ecad_model::document::papers::presets().iter().map(|p| p.name.clone()));
     out
 }
@@ -180,7 +180,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         "Sheet",
         match pg.and_then(|x| x.sheet) {
             Some(t) => t.text(),
-            None => format!("Project ({})", doc.settings().sheet().summary()),
+            None => format!("Project ({})", doc.sheet().summary()),
         },
     );
     sheet.choices = sheet_choices(doc);
@@ -401,7 +401,7 @@ fn box_style_row(doc: &Document, registry: &ecad_model::registry::data::Registry
 }
 
 /// A device's datasheet value rows, as `setprop` takes them: `size` (`45x90x75`), `mounting` (one of its words),
-/// each with what its symbol says while it is blank; its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device
+/// each with what its symbol says while it is blank, as `rail_at` is on a device for a rail; its shape and the line of terminals along each edge of its front, `cut_out` (`22.5` round, `92x92`), `behind` on a device
 /// that goes through a door or a wall and, on a terminal strip, `pitch`; then its heat ([`heat_rows`]).
 fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<Row> {
     use ecad_model::Word;
@@ -427,7 +427,13 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     let mounting = from_symbol(mounting, own.mounting.is_some(), s.mounting.is_some());
     let mut rows = vec![from_symbol(Row::rw("size", "Size W \u{d7} H \u{d7} D (mm)", size), own.size.is_some(), s.size.is_some())];
     rows.extend(front_rows(doc, &BTreeSet::from([id])));
-    rows.extend([mounting, from_symbol(Row::rw("cut_out", "Cut-out (mm)", cut), own.cut_out.is_some(), s.cut_out.is_some())]);
+    rows.push(mounting);
+    let on_rail = || crate::panel::footprint_of(doc, id).is_some_and(|f| f.place.rail.is_some());
+    if s.rail_at.is_some() || s.mounting == Some(Mounting::Rail) || on_rail() {
+        let row = Row::rw("rail_at", "Rail above lower edge (mm)", s.rail_at.map(|r| n(r.0)).unwrap_or_default());
+        rows.push(from_symbol(row, own.rail_at.is_some(), s.rail_at.is_some()));
+    }
+    rows.extend([from_symbol(Row::rw("cut_out", "Cut-out (mm)", cut), own.cut_out.is_some(), s.cut_out.is_some())]);
     let through = || {
         let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
         let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
@@ -455,17 +461,22 @@ fn front_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
 fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
     use ecad_model::{DeviceShape, ShapeKind, Word as _};
     let of = |c: &DeviceId| {
-        let sheet = &doc.devices().get(c)?.datasheet;
-        doc.sheet_of(*c)?.size.filter(|_| crate::terminal_strips::strip_of(doc, *c).is_none())?;
-        Some(sheet.shape.as_ref())
+        let sheet = doc.sheet_of(*c)?;
+        sheet.size.filter(|_| crate::terminal_strips::strip_of(doc, *c).is_none())?;
+        Some(sheet)
     };
-    let Some(all) = devices.iter().map(of).collect::<Option<Vec<_>>>() else { return Vec::new() };
+    let Some(sheets) = devices.iter().map(of).collect::<Option<Vec<_>>>() else { return Vec::new() };
+    let all: Vec<Option<&DeviceShape>> = sheets.iter().map(|s| s.shape.as_ref()).collect();
+    // What its symbol says where the device says nothing is shown faint.
+    let is_own = |c: &DeviceId| doc.devices().get(c).is_some_and(|d| d.datasheet.shape.is_some());
+    let inherited = all.iter().any(Option::is_some) && !devices.iter().any(is_own);
     let kind = |s: &Option<&DeviceShape>| s.map_or(ShapeKind::Box, DeviceShape::kind);
     let row = |key: &str, label: &str, value: &dyn Fn(&Option<&DeviceShape>) -> String| {
         let mut each = all.iter().map(value);
         let first = each.next().unwrap_or_default();
         let varies = each.any(|v| v != first);
-        Row { varies, place: DevicePlace::Panel, ..Row::rw(key, label, if varies { "*varies*".into() } else { first }) }
+        let inherited = inherited && !varies && !first.is_empty();
+        Row { varies, inherited, place: DevicePlace::Panel, ..Row::rw(key, label, if varies { "*varies*".into() } else { first }) }
     };
     let mut shape = row("shape", "Shape", &|s| kind(s).label().to_string());
     shape.choices = ShapeKind::ALL.iter().map(|k| k.label().to_string()).collect();
@@ -496,7 +507,8 @@ fn shape_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
 /// The words before each edge's line, in the order of [`crate::panel::terminals::EDGES`].
 const TERMINALS: [&str; 4] = ["Terminals, top", "Terminals, bottom", "Terminals, left", "Terminals, right"];
 
-/// The terminals along each edge of the front of `devices`: a line as it is typed, or, faint, what the symbols say or Auto chose. None with a terminal
+/// The terminals along each edge of the front of `devices`: a line as it is typed, or, faint, what the symbols say or,
+/// while nobody says any, what the drawing suggests, which is not printed. None with a terminal
 /// strip among them or a device with no labelled point.
 fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
     use crate::panel::terminals::{EDGES, From, Line, lines};
@@ -513,7 +525,7 @@ fn terminal_rows(doc: &Document, devices: &BTreeSet<DeviceId>) -> Vec<Row> {
         let missing = (!varies && !line.not_placed.is_empty()).then(|| line.missing());
         Some(Row {
             varies,
-            inherited: line.from != From::Typed && !varies,
+            inherited: line.from != From::Typed && !line.rows.is_empty() && !varies,
             below: missing.map(|labels| Sentence::new("Not placed: {labels}").with("labels", labels)),
             place: DevicePlace::Panel,
             ..Row::rw(key, TERMINALS.get(n)?, if varies { "*varies*".into() } else { line.typed() })
@@ -738,7 +750,7 @@ pub fn device_section(
                     ecad_model::ItemKind::Primitive(_) => None,
                 })
                 .or_else(|| r.connection_points.values().next().copied());
-            let (number, style) = (book.number(doc, r.page), doc.settings().reference_style());
+            let (number, style) = (book.number(doc, r.page), doc.reference_style());
             let place = at
                 .and_then(|p| ecad_model::connectivity::derive::place_on(&grid, &number, p))
                 .map_or_else(|| ecad_model::connectivity::derive::page_place(style, &number), |pl| pl.text(style));
@@ -1229,11 +1241,11 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     top.push(potential);
     // What the wire has none of its own comes from its potential.
     let draw = crate::styles::wire::wire_draw(doc, w);
-    let words = doc.settings().wiring.colour_style();
+    let colours = doc.colour_writer();
     let size_default = draw.cross_section.map(|(s, from)| (s.to_string(), from));
-    let colour_default = draw.colour.as_ref().map(|(c, from)| (c.shown(words), *from));
+    let colour_default = draw.colour.as_ref().map(|(c, from)| (colours.write(c), *from));
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
-    let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
+    let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| colours.write(c));
     let rows = [
         (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, size_default),
         (crate::properties::commands::wires::COLOURS, "Colour", own_colours, colour_default),
@@ -1241,10 +1253,8 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     for (key, label, stored, default) in rows {
         let mut row = Row::rw(key, label, stored.clone().unwrap_or_default());
         if key == crate::properties::commands::wires::COLOURS {
-            row.choices = ecad_model::geometry::colour::ConductorColour::ALL
-                .iter()
-                .map(|c| c.shown(doc.settings().wiring.colour_style()).to_string())
-                .collect();
+            row.choices =
+                ecad_model::geometry::colour::ConductorColour::ALL.iter().map(|c| colours.table.forms(*c).shown(colours.words).to_string()).collect();
         }
         row.by_hand = stored.is_some() && !wiring::is_core(doc, w);
         if stored.is_none()

@@ -3,6 +3,7 @@
 
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{EntityKind, Fill, FillPattern, HAlign};
+use ecad_model::geometry::colour::ColourTable;
 use ecad_model::{DefinitionId, Document, Primitive, Pt};
 
 use crate::convert::kind_for_primitive;
@@ -70,14 +71,14 @@ fn title(d: &mut Draw, r: R, text: &str, draw: TextDraw, s: f64) -> f64 {
 
 /// A swatch of the insulation colour in a thin ink outline; two colours as halves. The colour is a fill, which a colour
 /// print keeps and a black and white one prints as its grey.
-fn swatch(d: &mut Draw, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_model::objects::wire::Colours>) {
+fn swatch(d: &mut Draw, table: &ColourTable, at: (f64, f64), w: f64, h: f64, colours: Option<&ecad_model::objects::wire::Colours>) {
     let colours = colours.map(|c| c.list()).unwrap_or_default();
     let share = w / colours.len().max(1) as f64;
     for i in 0..colours.len().max(1) {
         let x = at.0 + share * i as f64;
         d.rect((x, at.1 - h / 2.0), (x + share, at.1 + h / 2.0), ecad_electrical::cables::words::WIRE_WEIGHT, None);
         if let (Some(c), Some(part)) = (colours.get(i), d.out.last_mut()) {
-            let shown = ecad_electrical::cables::words::drawn(*c, &ecad_model::palette::sheet::PAPER);
+            let shown = ecad_electrical::cables::words::drawn(table, *c, &ecad_model::palette::sheet::PAPER);
             part.kind.set_fill(Some(Fill { pattern: FillPattern::Solid, color: Color::True(crate::cables::draw::rgb(shown)), in_place: false }));
         }
     }
@@ -262,7 +263,7 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
                 if yy < bottom + 2.0 * s {
                     break;
                 }
-                swatch(&mut d, (x + 4.0 * s, yy), 9.0 * s, 3.0 * s, w.colour.as_ref());
+                swatch(&mut d, doc.colours(), (x + 4.0 * s, yy), 9.0 * s, 3.0 * s, w.colour.as_ref());
                 d.text((x + 17.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(half - 21.0 * s));
                 yy -= line_h;
             }

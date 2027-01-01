@@ -10,7 +10,7 @@ and nothing of the other two is asked of it.
 | Side | What it holds | Where it is kept |
 | --- | --- | --- |
 | Symbol | The drawing, its connection points and texts, and the smart options | The symbol |
-| Panel | How it mounts, its real size, and where each terminal is | The symbol |
+| Panel | How it mounts, its real size, and, once turned on, which terminal is where on its front | The symbol |
 | How it works | What it is in a circuit, its positions, and where each contact closes | The symbol, as its [behaviour](behaviour.md) |
 
 ## Where its buttons are
@@ -70,7 +70,7 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 | Each graphic and connection point of it | What it does when there are more | It is drawn once |
 | The symbol | Its ready contacts: where the first stands, their spacing, what works them | It has none |
 | The symbol's behaviour | The positions each contact is closed in (`closed_in`, the one way to say it); the names of the positions, or how many there are, never both; which is at rest | At rest is 0 |
-| The symbol | Its panel side: size, mounting, door hole and depth behind, in the types of a device's datasheet, and a seat for each terminal | Nobody said it |
+| The symbol | Its panel side: size, shape, mounting, rail position, door hole and depth behind, in the types of a device's datasheet, and a seat for each terminal on its front | Nobody said it |
 | The symbol | Which drawing it is made for | A schematic |
 | A placed symbol | The number of its repeats, and which contacts are drawn there, by contact number | As the symbol says |
 | The device's behaviour | The positions a contact is closed in | As the symbol says |
@@ -81,6 +81,9 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
   out none. A test counts them in a small project and one ten times the size.
 - **Of the panel side the device's own values come first, then its symbol's** (`Document::sheet_of`, the one place a layout asks). A part says no size
   yet; it goes between the two once it does. Nothing is copied onto the device, so a new version of the symbol reaches every device that says nothing.
+- **A front is a box with its tag until it is given terminals**, by its symbol or on the device. One with no place is not drawn and not guessed.
+- **Where a device stands on its rail is worked out** from the rail and the rail position (`Document::middle_of`, the one place that does), so another
+  value moves what is shown and no device has to be placed again.
 - **A terminal strip takes nothing of it.** One terminal's size says nothing of a strip, which is as long as its positions.
 - **Which drawing a symbol is made for is said by whoever draws it** (`drawn_for`: a schematic, left out; a single line; a panel), and never worked out
   from its group or its name. Only one for a schematic goes on a page: a line to any other would count as a wire.

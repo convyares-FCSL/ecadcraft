@@ -1,0 +1,7 @@
+Historical record (2026-12-30). Not current; see [user/workspace.md](../../../user/workspace.md), [user/reports.md](../../../user/reports.md), [user/publish.md](../../../user/publish.md).
+
+# Report a problem, joined rows, and page numbers of a book
+
+1. **UI-48, Report a problem**, as agreed with the owner. A type (bug, idea, question), a title and what happened; only the last two are needed. All else is off until ticked: a picture of the window, shown small and taken again if it is wrong; pictures of your own; the project file, with its size and who will see it (the reports are public). The whole text that goes out is shown before it goes. The way it is sent today stays as it is: nothing is sent by itself, no new service, no new dependency, no account or key. What that way can't carry (a file) is said in plain words with what to do instead. No folder names or user names of the computer in the text unless the person typed them.
+2. **REP-42**: rows of a report that say the same joined into one, by a choice in the report's setup; off as built. Quantities add up, and a joined row says how many it stands for.
+3. **REP-41**: how the pages of a printed book are numbered, chosen in Publish: as in the project (as now), or counted from the first page printed. Page references on the pages must still lead a reader of the printed book to the right page; if that can't hold with the second choice, nothing is built.

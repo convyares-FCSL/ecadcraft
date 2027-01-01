@@ -19,7 +19,8 @@
 //! - **Which points make a pole or a contact** is what everything else goes by ([`Poles`]). The poles of a breaker or a fuse lead each
 //!   from its supply side to its load side.
 //! - **A contact** is open or closed at rest as its built-in symbol draws it. One of another symbol, an edited copy too, is
-//!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips.
+//!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips; one drawn with a delay after
+//!   the time of its timer. On a device that is no timer that one stays as it is at rest, and that is said ([`Unknown::Delay`]).
 //! - **A coil, a load** and what is fed are found by the points of its main symbol: two of them, or of more the one marked + and
 //!   the one marked -. Of two that are marked, the one marked + comes first, and what is wired to them changes nothing in that.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
@@ -409,6 +410,9 @@ impl<'s, 'd> Drawn<'s, 'd> {
             && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::Misfit | Unknown::NotTried))
         {
             unknown.push(Unknown::Kind);
+        }
+        if kind.as_ref().is_some_and(|k| !matches!(k, Kind::Timer(_) | Kind::SafetyRelay(_))) {
+            unknown.extend(ways.iter().any(|w| w.moves == Moves::AfterItsTime).then_some(Unknown::Delay));
         }
         unknown.sort_unstable();
         unknown.dedup();
