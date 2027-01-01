@@ -81,6 +81,8 @@ pub struct Display {
     pub join_in_line: Option<f64>,
     /// Where this user's cable views are remembered ([`crate::cables::views::Settings`]).
     pub view_settings: crate::cables::views::Settings,
+    /// The libraries of this computer, to place from.
+    pub libraries: std::sync::Arc<crate::libraries::Shelf>,
     /// Whether [`crate::cables::views::NOT_REMEMBERED`] was said in this session.
     pub(crate) said_not_remembered: bool,
     /// The page shown in the page window, if any.

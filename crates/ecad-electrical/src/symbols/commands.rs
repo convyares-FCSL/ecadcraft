@@ -902,7 +902,7 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
         None => Comes::default(),
         Some(f) => match doc.definitions().get(&f) {
             // A project's symbol passes on the built-in it was drawn from.
-            Some(d) if symbols::project::is_project_symbol(d) => Comes::of(d, d.derived_from.clone()),
+            Some(d) if symbols::project::is_project_symbol(d) => Comes::of(d, source_of(d)),
             Some(d) => Comes::of(d, d.origin.clone()),
             None => {
                 let s = symbols::catalogue::STARTERS
@@ -917,6 +917,11 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
     let (id, lineage): (DefinitionId, DefinitionId) = (ids.fresh(), ids.fresh());
     let def = version_definition(content, lineage, 1, &comes)?;
     Ok(SymbolPlan { ops: vec![Op::EmbedDefinition { id, definition: def }], label: format!("New symbol {}", content.name), id, updated: 0, left: 0 })
+}
+
+/// Where a change of the project's symbol `d` says that it came from: where `d` did, or the library `d` was taken from as it is.
+fn source_of(d: &Definition) -> Option<Origin> {
+    d.derived_from.clone().or_else(|| d.origin.clone().filter(|o| o.library != PROJECT_SYMBOLS))
 }
 
 /// What `symboledit` and `symbolimpact` are asked to save.
@@ -939,12 +944,12 @@ fn edit_of(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, new_line
             Ok(Edit {
                 lineage: v.lineage,
                 seq: newest.seq.saturating_add(1),
-                comes: Comes::of(newest.def, newest.def.derived_from.clone()),
+                comes: Comes::of(newest.def, source_of(newest.def)),
                 defs,
                 builtin: false,
             })
         }
-        Some(v) => Ok(Edit { lineage: ids.fresh(), seq: 1, comes: Comes::of(v.def, v.def.derived_from.clone()), defs: Vec::new(), builtin: false }),
+        Some(v) => Ok(Edit { lineage: ids.fresh(), seq: 1, comes: Comes::of(v.def, source_of(v.def)), defs: Vec::new(), builtin: false }),
         None => {
             // A built-in (or any other library's) symbol: a project copy that remembers its source.
             let lineage = ids.fresh();
@@ -1144,11 +1149,7 @@ pub(crate) fn plan_update(
         (None, Some(c)) => {
             let r = c.first().and_then(|r| doc.representations().get(r)).ok_or(CmdError::refused("Name a placed copy or a lineage."))?;
             let (d, _) = crate::devices::tags::rep_definition(doc, r).ok_or(CmdError::refused("That is not a placed symbol."))?;
-            d.origin
-                .as_ref()
-                .filter(|o| o.library == PROJECT_SYMBOLS)
-                .map(|o| o.definition)
-                .ok_or(CmdError::refused("That copy is not of a project symbol."))?
+            symbols::project::own_origin(d).map(|o| o.definition).ok_or(CmdError::refused("That copy is not of a project symbol."))?
         }
         (None, None) => return Err(CmdError::refused("Name the `copies` or the `lineage` to update.")),
     };

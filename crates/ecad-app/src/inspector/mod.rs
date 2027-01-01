@@ -582,6 +582,7 @@ fn list_word(t: &App) -> &'static str {
         Tab::Parts => tr!("cables.editor.part"),
         Tab::TitleBlocks => tr!("inspector.page.title_block"),
         Tab::Images => tr!("library.images.image"),
+        Tab::Libraries => tr!("shell.state.library"),
         _ => "",
     }
 }

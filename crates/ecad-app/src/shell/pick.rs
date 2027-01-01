@@ -61,6 +61,8 @@ pub enum PickFor {
     SaveOwnSettings,
     /// The file of one's own settings to take in.
     OpenOwnSettings,
+    /// The library file to open.
+    Library,
     /// The [`path_field`] with this id.
     Field(String),
 }
@@ -110,6 +112,8 @@ pub const DRAWINGS: &str = "drawing";
 pub const TABLES: &str = "table";
 pub const PICTURES: &str = "picture";
 pub const TESTS: &str = "test";
+/// A library file's folder.
+pub const LIBRARIES: &str = "library";
 
 /// One's own settings in a file.
 const SETTINGS: &str = "ecad.settings";
@@ -320,6 +324,7 @@ impl App {
                 start(None, PickRequest::open(PICTURES).title(tr!("shell.pick.choose_a_picture")).filter("PNG, JPEG", PICTURE_TYPES))
             }
             PickFor::Background => start(None, PickRequest::open(DRAWINGS).title(tr!("shell.pick.choose_a_dxf")).filter("DXF", &["dxf"])),
+            PickFor::Library => start(None, PickRequest::open(LIBRARIES).title(tr!("libraries.open_a_library")).filter("ECADLIB", &["ecadlib"])),
             PickFor::Test => start(None, PickRequest::open(TESTS).title(tr!("simulation.script.load_title")).filter("JSON", &["json"])),
             PickFor::SaveTest(kept) => {
                 let r = PickRequest::save(TESTS).title(tr!("simulation.script.save_title")).filter("JSON", &["json"]).suggested_extension("json");
@@ -405,6 +410,7 @@ impl App {
             PickFor::ReportPicture => self.report_picture(ctx, &path),
             PickFor::Background => self.background_file(&text),
             PickFor::Test => self.load_test(&text),
+            PickFor::Library => self.open_library(&text),
             PickFor::SaveTest(kept) => self.save_test(kept, &text),
             PickFor::TestsPdf => self.export_to(text),
             PickFor::SaveGraph(file) => self.save_graph(file, &text),

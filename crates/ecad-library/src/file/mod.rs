@@ -274,7 +274,8 @@ impl LibraryFile {
         }
         let none = |e: StoreError| match e {
             StoreError::Busy | StoreError::Denied(_) => LibraryError::Store(e),
-            e => LibraryError::Refused(format!("it is no library file, or a damaged one: {e}")),
+            // What the store says of it is of its own inside, and tells nobody what to do.
+            _ => LibraryError::Refused("it is no library file, or a damaged one: nothing of it can be read".into()),
         };
         let opened = match &at {
             Place::Disk(path) => Database::open(path, false),

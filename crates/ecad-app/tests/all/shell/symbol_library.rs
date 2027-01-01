@@ -195,7 +195,7 @@ fn a_group_has_the_same_count_here_and_in_library() {
     make(&mut h, "Odd thing", "odd1", None);
     right_click_copy_of_lamp(&mut h);
     let d = doc(&mut h);
-    let listing = Listing::read(Some(&d), &[]);
+    let listing = Listing::read(Some(&d), &[], &h.state().library.libraries.shelf, "");
     for (g, name) in GROUPS {
         let n = listing.group_count(g);
         assert_eq!(says(&h, &heading(g)), format!("{name}, {n} symbol{}", if n == 1 { "" } else { "s" }));
@@ -337,7 +337,13 @@ fn tiles_are_of_one_size_and_a_wider_card_has_more_in_a_row() {
 fn every_built_in_symbol_of_a_device_can_be_copied() {
     use ecad_electrical::symbols::Kind;
     let (_tmp, mut h) = demo();
-    let made = |h: &mut H| Listing::read(Some(&doc(h)), &[]).entries.iter().filter(|e| matches!(e.tile, Tile::Project(_))).count();
+    let made = |h: &mut H| {
+        Listing::read(Some(&doc(h)), &[], &h.state().library.libraries.shelf, "")
+            .entries
+            .iter()
+            .filter(|e| matches!(e.tile, Tile::Project(_)))
+            .count()
+    };
     for s in STARTERS.iter().filter(|s| !matches!(s.kind, Kind::Tagless | Kind::CableMark)) {
         h.state_mut().shell.tools.intent.refusal = None;
         let before = made(&mut h);

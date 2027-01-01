@@ -505,17 +505,29 @@ impl App {
         st.own = own;
     }
 
-    /// The project's symbol with the key `key`.
+    /// The symbol that `key` names, of the project or of a library (`library:key`): its tile, its name and its group. One of a library that
+    /// the project has a copy of is the project's.
+    fn own_tile(&mut self, key: &str) -> Option<(Tile, String, ecad_model::SymbolFamily)> {
+        let (key, project) = (key.trim(), self.listed_symbols());
+        let library = self.library.libraries.shelf.named(key).and_then(Result::ok);
+        let is = |p: &&crate::shell::symbol_library::ProjectSymbol| match &library {
+            Some(s) => p.lineage == s.id,
+            None => p.key.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(key)),
+        };
+        let own = project.iter().find(is).map(|p| (p.tile(), p.name.clone(), p.group));
+        own.or_else(|| library.as_ref().map(|s| (Tile::Library(s.symbol()), s.about.name.clone(), s.about.group)))
+    }
+
+    /// The symbol with the key `key`, of the project or of a library.
     fn own_symbol(&mut self, key: &str) -> Option<OwnSymbol> {
-        let project = self.listed_symbols();
-        let found = project.iter().find(|p| p.key.as_deref().is_some_and(|k| k.eq_ignore_ascii_case(key.trim())))?;
-        Some(OwnSymbol { key: found.key.clone()?, name: found.name.clone() })
+        let (_, name, _) = self.own_tile(key)?;
+        Some(OwnSymbol { key: key.trim().to_string(), name })
     }
 
     /// The symbol being placed, as the list has it.
     pub(crate) fn chosen_tile(&mut self) -> Option<Tile> {
         match self.shell.tools.placing.own.clone() {
-            Some(own) => self.listed_symbols().iter().find(|p| p.key.as_ref() == Some(&own.key)).map(|p| p.tile()),
+            Some(own) => self.own_tile(&own.key).map(|(tile, ..)| tile),
             None => self.shell.tools.placing.symbol.map(Tile::Builtin),
         }
     }
@@ -523,7 +535,7 @@ impl App {
     /// The group the symbol being placed is listed in.
     fn chosen_group(&mut self) -> Option<ecad_model::SymbolFamily> {
         match self.shell.tools.placing.own.clone() {
-            Some(own) => self.listed_symbols().iter().find(|p| p.key.as_ref() == Some(&own.key)).map(|p| p.group),
+            Some(own) => self.own_tile(&own.key).map(|(.., group)| group),
             None => self.shell.tools.placing.symbol.map(|k| symbols::catalogue::starter(k).group),
         }
     }

@@ -135,6 +135,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "symbols/poles.rs",
             "symbols/reps.rs",
             "symbols/rules.rs",
+            "symbols/taken.rs",
             "terminal_strips",
             "wires/by_hand.rs",
             "wires/kept_number.rs",
