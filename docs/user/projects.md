@@ -230,7 +230,7 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company, the company's notice and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Project** | Project title, project number, drawing number, customer, site, company, the company's notice and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them the title block of the page shown, as it prints, with what you type ([Title blocks](pages.md#title-blocks)) and the logo |
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |

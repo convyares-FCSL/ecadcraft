@@ -9,7 +9,7 @@
 //! Excluded: terminal and wire-end marks (the desktop app's overlay), grips, selection and any editing.
 
 use crate::ProjectError;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec2;
@@ -146,11 +146,42 @@ pub fn frame_drawing(p: &Project, page: PageId, id: &StyleRef, draw: FrameDraw, 
     let colours = p.display.sheet;
     let ink = crate::cables::draw::colour_rgb(doc.colours(), &draw.colour, colours);
     let input = crate::pages::generated::input_of(doc, page, p.last_reports()).0.in_frame(doc, id, draw, sheet);
+    frame_parts(p, &input, &crate::pages::frame::parts(&input), ink, colours)
+}
+
+/// The title block of `page` alone, as the page prints it on paper, with its bottom-left corner at the origin. `typed` has values of the
+/// project's fields by their keys, in place of those the project holds.
+pub fn block_drawing(p: &Project, page: PageId, typed: &BTreeMap<String, String>) -> Drawing {
+    let doc = p.ledger.document();
+    let colours = &ecad_model::palette::sheet::PAPER;
+    let mut input = crate::pages::generated::input_of(doc, page, p.last_reports()).0;
+    for (key, value) in &mut input.project {
+        if let Some(now) = typed.get(key) {
+            *value = now.trim().to_string();
+        }
+    }
+    let input = input.0.folded_texts(doc, &crate::styles::draw::LOOK);
+    let mut pen = crate::title_blocks::layout::Pen::new(unit_scale(input.unit));
+    crate::title_blocks::layout::block(&mut pen, &input, &input.block.layout, (0.0, 0.0));
+    frame_parts(p, &input, &pen.out, crate::pages::frame::line_colour(doc, page, colours), colours)
+}
+
+/// A drawing of `parts`, which are of the frame or the block `input` describes: in the project's fonts, with its lines in `ink`.
+fn frame_parts(
+    p: &Project, input: &ecad_electrical::pages::frames::FrameInput, parts: &[crate::pages::frame::Part], ink: Option<ecad_canvas::doc::color::Rgb>,
+    colours: &'static ecad_model::palette::Sheet,
+) -> Drawing {
     let mut d = Drawing { picture_files: p.pictures_of(input.logos.values()), ..base_drawing() };
+    crate::styles::draw::install(&mut d, p.ledger.document());
     d.layers.push(crate::pages::frame::layer());
-    for part in crate::pages::frame::parts(&input) {
+    for part in parts {
         let handle = d.new_handle();
-        d.model.push(crate::pages::frame::styled_entity(&part, handle, ink, colours));
+        let mut e = crate::pages::frame::styled_entity(part, handle, ink, colours);
+        if let ecad_canvas::doc::EntityKind::Picture(p) = &mut e.kind {
+            p.source.bytes = d.picture_files.get(&p.source.key).cloned();
+        }
+        crate::styles::draw::printable(&d, &mut e);
+        d.model.push(e);
     }
     d
 }

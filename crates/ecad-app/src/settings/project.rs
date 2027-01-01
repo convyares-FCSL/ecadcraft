@@ -118,7 +118,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
         })
         .unwrap_or_default();
     let (mut project_logo, mut company_logo) = (project_was, company_was);
-    t.title_block_picture(ui.ctx());
+    t.title_block_picture();
     let picture = &mut t.settings.title_block;
     let Some(d) = &mut t.dialogs.project_props else { return };
     let ro = d.read_only;
@@ -258,7 +258,7 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui) {
                     }
                 },
                 |ui| {
-                    picture.show(ui, &d.fields);
+                    picture.show(ui);
                     ui.add_space(space::XS);
                     ui.label(small(tr!("settings.project.lit_where_it_prints")));
                     ui.add_space(space::S);

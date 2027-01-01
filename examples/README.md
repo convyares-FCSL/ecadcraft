@@ -1,7 +1,7 @@
 # Examples
 
 **What it is.** Projects kept as the commands that draw them. The main one is the demo: a small motor control panel with a PLC,
-and made-up tags.
+and made-up tags, customer and numbers.
 
 **What it is not.** Not a finished `.ecadproj` file: the project is built from the list, so it always has the current format. Not
 a template for real work, and never real or customer material. The sample projects Home offers are files of their own, in `samples/`

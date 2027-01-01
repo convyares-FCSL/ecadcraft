@@ -15,6 +15,7 @@ type H = Harness<'static, App>;
 const KEYS: [&str; 7] = ["title", "project_number", "drawing_number", "customer", "site", "company", "notice"];
 const NOWHERE: &str = "No title block prints it.";
 
+/// The demo with the details of its project left blank.
 fn open(dir: &std::path::Path) -> H {
     let path = crate::checks::ui::demo_file(dir);
     let mut h = build(new_app(), None);
@@ -22,6 +23,8 @@ fn open(dir: &std::path::Path) -> H {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    let blank: serde_json::Map<String, Value> = KEYS.iter().map(|k| (k.to_string(), Value::Null)).collect();
+    h.state_mut().cad.run("projectprops", Value::Object(blank)).unwrap();
     h.run_steps(4);
     h
 }

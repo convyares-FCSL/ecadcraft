@@ -335,8 +335,13 @@ fn the_demo_locations_reports_and_generated_pages() {
 
 /// The demo prints the logo it was given, in colour and in Black, and none once it is taken out.
 #[test]
-fn the_demo_prints_its_logo() {
+fn the_demo_says_what_it_is_and_prints_its_logo() {
     let (folder, mut mcp) = on_the_demo();
+    let info = mcp.with_session(|s, p| p.read(s, |p, _| p.ledger.document().project().info.clone())).unwrap().unwrap();
+    for field in ["title", "project_number", "drawing_number", "customer", "site", "status", "company", "notice"] {
+        let field = <ecad_model::InfoField as ecad_model::Word>::parse(field).unwrap();
+        assert!(info.get(field).is_some_and(|v| !v.trim().is_empty()), "{field:?} is blank");
+    }
     let mut prints = |logo: bool, colour: &str| {
         let path = folder.path().join(format!("{logo}-{colour}.pdf"));
         let print = serde_json::json!({"path": path.to_string_lossy(), "colour": colour, "scope": {"pages": "1"}});

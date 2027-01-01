@@ -6,7 +6,8 @@
 // Pages: power distribution, motor starter, control, field, PLC digital, PLC analogue; the panel layout of +CP1; generated
 // report pages.
 
-{"command":"projectprops","params":{"location":"+CP1"}}
+// What the title blocks and the cover say of the project, all of it made up.
+{"command":"projectprops","params":{"location":"+CP1","title":"Transfer pump control panel","project_number":"P-26014","drawing_number":"26014-E-101","customer":"Northfield Water","site":"Works 2, Harbour Road","status":"For construction","company":"Electric CAD Monkey","notice":"This drawing is the property of Electric CAD Monkey. It may not be copied or given to others without written consent."}}
 // The demo numbers its wires as they are drawn (Settings ▸ Wires and cables ▸ Wire numbers; new projects leave it
 // off and number with a numbering run).
 {"command":"setdefault","params":{"key":"wiring.number_auto","value":"yes"}}
