@@ -863,6 +863,8 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
     // A contact is its coil's, a channel its protector's.
     let main = match s.key {
         K::No | K::Nc | K::Co | K::Power1 | K::Power2 | K::Power3 | K::Power4 => Some(K::Coil),
+        K::NoOnDelay | K::NcOnDelay | K::NoPulse => Some(K::CoilOnDelay),
+        K::NoOffDelay | K::NcOffDelay => Some(K::CoilOffDelay),
         K::Ssrout => Some(K::Ssrin),
         K::Ecpchannel | K::Ecpreset => Some(K::Ecpfeed),
         _ => None,
@@ -942,10 +944,11 @@ fn every_built_in_symbol_has_its_kind() {
         ("springs back", 2),
         ("stays", 5),
         ("supply", 6),
+        ("timer", 7),
         ("turns", 1),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.len(), 170);
+    assert_eq!(STARTERS.len(), 177);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),

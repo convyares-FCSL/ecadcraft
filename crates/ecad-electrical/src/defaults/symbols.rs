@@ -190,6 +190,13 @@ prefixes! {
     PSUOK1 = Psuok1 "psuok1", "Power supply, two outputs and DC OK";
     PSUOK3 = Psuok3 "psuok3", "Power supply, 3-phase, two outputs and DC OK";
     PSU3 = Psu3 "psu3", "Power supply, 3-phase";
+    COIL_ON_DELAY = CoilOnDelay "coil_on_delay", "Timer coil, on-delay";
+    COIL_OFF_DELAY = CoilOffDelay "coil_off_delay", "Timer coil, off-delay";
+    NO_ON_DELAY = NoOnDelay "no_on_delay", "NO contact, on-delay";
+    NC_ON_DELAY = NcOnDelay "nc_on_delay", "NC contact, on-delay";
+    NO_OFF_DELAY = NoOffDelay "no_off_delay", "NO contact, off-delay";
+    NC_OFF_DELAY = NcOffDelay "nc_off_delay", "NC contact, off-delay";
+    NO_PULSE = NoPulse "no_pulse", "NO contact, pulse";
 }
 
 // ---------------------------------------------------------------- the builder

@@ -588,6 +588,8 @@ pub enum Unknown {
     Output,
     /// Its time: it has [`Figures::timer_ms`].
     Time,
+    /// That it is a timer, which has a delayed contact: that contact never moves.
+    Delay,
     /// What its signal carries: no value is given or read there.
     Signal,
     /// Which points of a sensor are its supply, and which its signal: it gives nothing.
@@ -614,6 +616,7 @@ impl Unknown {
             Unknown::Amps => Sentence::new("The current it draws is not known, so the amps of all that feeds it are too low. Type its current or its power in its Properties"),
             Unknown::Output => Sentence::new("It is not known what voltage it gives, so it gives none. Type its output voltage in its Properties, or a supply for the potential it feeds in the potentials table"),
             Unknown::Time => Sentence::new("Its time is not known, so it takes 1 s. Type its time in its Properties"),
+            Unknown::Delay => Sentence::new("Nothing says that it is a timer, so its delayed contacts never move. Draw it with a timer coil, or give it the kind Timer"),
             Unknown::Signal => Sentence::new("It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its Properties, as 4..20 mA, 0..10 V or Pt100"),
             Unknown::Points => Sentence::new("It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor with two points in all gives a current"),
             Unknown::Release => Sentence::new("It is not known whether this coil trips its breaker when its voltage comes or when it goes, so it does nothing. For a trial it can be given as a shunt release or an undervoltage release of the breaker"),

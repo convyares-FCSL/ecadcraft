@@ -2,3 +2,4 @@
 
 mod on_the_demo;
 mod simulate_contracts;
+mod timers_contracts;
