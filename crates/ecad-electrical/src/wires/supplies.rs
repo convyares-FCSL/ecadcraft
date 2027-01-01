@@ -53,13 +53,19 @@ pub struct UsualSupply {
 }
 
 /// The usual supplies, in the file's order.
-pub(crate) fn usual() -> &'static [UsualSupply] {
+pub fn usual() -> &'static [UsualSupply] {
     static READ: OnceLock<Vec<UsualSupply>> = OnceLock::new();
     // A damaged built-in file offers none; `usual_supplies_data_reads` keeps it from shipping.
     READ.get_or_init(|| {
         let file = toml::from_str::<File>(DATA).unwrap_or_default();
         file.supply.iter().filter_map(|u| Some(UsualSupply { supply: u.supply()?.to_string(), source: u.source.clone() })).collect()
     })
+}
+
+/// The supplies a circuit is tried with, one after the other, where a person gave none. The first is offered before any was given.
+pub fn for_a_trial() -> &'static [String] {
+    static READ: OnceLock<Vec<String>> = OnceLock::new();
+    READ.get_or_init(|| ["400/230 V 3~ 50 Hz", "230 V 1~ 50 Hz", "24 V DC"].map(str::to_string).to_vec())
 }
 
 /// A typed incoming supply: `none` is no supply.

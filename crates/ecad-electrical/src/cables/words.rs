@@ -39,6 +39,17 @@ pub const CODE_COLOURS: [(ConductorColour, ecad_model::palette::Color, ecad_mode
     ]
 };
 
+/// The colours most wires and cores have, a click each: eight alone, and green/yellow.
+const USUAL: [&[ConductorColour]; 9] = {
+    use ConductorColour as C;
+    [&[C::Black], &[C::Brown], &[C::Grey], &[C::Blue], &[C::Red], &[C::Orange], &[C::White], &[C::Violet], &[C::Green, C::Yellow]]
+};
+
+/// The colours offered first for a wire or a core.
+pub fn usual_colours() -> Vec<Colours> {
+    USUAL.iter().filter_map(|c| Colours::new(c.to_vec())).collect()
+}
+
 /// The colours of a colour code: one colour (`BU`, `BLU`, `blue`), or two, the first solid and
 /// the second laid over it as dashes (`GNYE`, `GN/YE`, `GRN/YEL`, `RDBU`, `YEBN`), as indexes into
 /// [`CODE_COLOURS`]. Read by [`Colours::parse`], the one reader of colour words. `None` for a code

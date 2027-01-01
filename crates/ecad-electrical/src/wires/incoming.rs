@@ -32,8 +32,8 @@ use crate::defaults::wires::{INCOMING_PROTECTED_AT, INCOMING_SUPPLY};
 use crate::devices::ratings::parse;
 use crate::error::CmdError;
 
-pub use crate::wires::supplies::{NONE, UsualSupply};
-pub(crate) use crate::wires::supplies::{read, read_amps, stored, stored_amps, usual};
+pub use crate::wires::supplies::{NONE, UsualSupply, for_a_trial, usual};
+pub(crate) use crate::wires::supplies::{read, read_amps, stored, stored_amps};
 
 /// The names the lines and neutral of an incoming supply have (IEC 60445).
 const MAINS: &[&str] = &["L", "L1", "L2", "L3", "N"];

@@ -1,6 +1,7 @@
 //! The rule tests of this crate in one test executable: a `&Document` in, a result out. Session and
 //! drawing tests stay in `ecad-engine`.
 
+mod built_in;
 mod cables;
 mod checks;
 mod circuits;

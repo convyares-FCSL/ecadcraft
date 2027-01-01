@@ -62,10 +62,6 @@ use eframe::egui::{self, Rect};
 use crate::shell::app::App;
 use crate::shell::{Tab, Workspace};
 
-/// The supply offered before a person has given one.
-pub(crate) const FIRST_SUPPLY: &str = "400/230 V 3~ 50 Hz";
-/// The supplies tried one after the other where a person gave none.
-const USUAL_SUPPLIES: [&str; 3] = [FIRST_SUPPLY, "230 V 1~ 50 Hz", "24 V DC"];
 /// The name of the workspace, on what it refuses.
 const NAME: &str = "Simulation";
 /// How long a press lasts at least, in milliseconds of the circuit: longer than a contactor takes, so that a short click works it.
@@ -463,7 +459,7 @@ impl App {
         }
         let Some(unfed) = self.trial(|_, t| t.read().unfed.clone()) else { return };
         let last = self.shell.state.simulated_supply.clone();
-        for typed in std::iter::once(last.as_str()).chain(USUAL_SUPPLIES) {
+        for typed in std::iter::once(last.as_str()).chain(ecad_electrical::wires::incoming::for_a_trial().iter().map(String::as_str)) {
             let Ok(supply) = ecad_electrical::devices::supply::read(typed) else { continue };
             let with = Setup { supply: Some(supply), ..setup.clone() };
             self.start_simulation_with(is_running, &with);

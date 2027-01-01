@@ -444,7 +444,7 @@ fn schemes() -> &'static BTreeMap<CoreScheme, SchemeData> {
 
 /// The colours scheme `scheme` gives a cable of `n` cores, with an earth core (`G`) or without
 /// (`X`); `None` when the scheme (and the ones it hands on to) does not cover `n`.
-pub(crate) fn scheme_colours(scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
+pub fn scheme_colours(scheme: CoreScheme, n: usize, earth: bool) -> Option<Vec<Colours>> {
     scheme_colours_in(schemes(), scheme, n, earth, 0)
 }
 
