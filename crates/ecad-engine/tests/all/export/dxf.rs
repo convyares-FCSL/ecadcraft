@@ -5,7 +5,7 @@
 use crate::common::{H, id, place, pts};
 use ecad_canvas::doc::color::Color;
 use ecad_canvas::doc::{Drawing, EntityKind, HVal};
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_engine::export::dxf::{self, DxfFile, file_name};
 use ecad_engine::export::printbook;
 use ecad_model::objects::output_set::DxfVersion;
@@ -153,7 +153,7 @@ fn a_page_round_trips_in_every_version() {
         .filter_map(|(_, i)| if let ItemKind::Symbol(s) = &i.kind { doc.definitions().get(&s.definition).map(|d| d.name.to_string()) } else { None })
         .collect();
     let tol = h.p(|p| p.tolerance);
-    let reports = ReportModels::build(&doc);
+    let reports = ReportPages::build(&doc);
     let (printed, _) = printbook::build_in(&doc, &[page], &BTreeSet::new(), tol, Some(&reports), false, true).unwrap();
     // Every text the Print Book prints, without the screen-only ones (none on this page).
     let want = texts(&printed);
@@ -275,7 +275,7 @@ fn a_long_generated_page_gives_one_file_per_sheet() {
     h.run("strip", json!({"strip": strip.hex(), "offer": "120"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "number": "400"})).unwrap(), "page");
     let doc = h.doc();
-    let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build(&doc)));
+    let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportPages::build(&doc)));
     assert!(n >= 2, "the plan runs onto several sheets ({n})");
     let (reply, files) = export(&mut h, json!({"scope": {"pages": format!("400-{}", 400 + n - 1)}}));
     assert_eq!(files.len(), n, "{reply}");

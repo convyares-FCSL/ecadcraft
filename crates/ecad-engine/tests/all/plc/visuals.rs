@@ -40,7 +40,7 @@ fn fixture(seed: u64) -> F {
 pub(crate) fn texts(h: &mut H, page: PageId) -> Vec<String> {
     let d = h.doc();
     h.cfg(|p| {
-        ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports()))
+        ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports_with_pages()))
             .into_iter()
             .filter_map(|x| match x.kind {
                 EntityKind::Text(t) => Some(t.value),
@@ -52,7 +52,7 @@ pub(crate) fn texts(h: &mut H, page: PageId) -> Vec<String> {
 
 pub(crate) fn sheets_of(h: &mut H, page: PageId) -> usize {
     let d = h.doc();
-    h.cfg(|p| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports())))
+    h.cfg(|p| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports_with_pages())))
 }
 
 // ---------------------------------------------------------------- packing

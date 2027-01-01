@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ecad_app::text;
 use ecad_canvas::doc::{Drawing, EntityKind};
 use ecad_electrical::language::Prints;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_engine::HandleMap;
 use ecad_model::objects::devices::GapItem;
@@ -31,7 +31,7 @@ fn draw_in(h: &mut H, language: &str) {
 
 /// Every text of every page as it prints, by page.
 fn printed(d: &Document) -> BTreeMap<PageId, Vec<String>> {
-    let reports = ReportModels::build(d);
+    let reports = ReportPages::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let page = |p: &PageId| {
         let (drawing, _) = ecad_engine::project::project_page_with(d, *p, &base, &none, &BTreeSet::new(), 0.01, Some(&reports), paper).unwrap();

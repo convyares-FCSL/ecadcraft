@@ -36,7 +36,7 @@ use super::links::{Link, References};
 use super::pdf::Drawn;
 use crate::project::{HandleMap, base_drawing, project_page_framed};
 use ecad_electrical::pages::frames::AsOf;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
 
 /// Gap between pages on the scratch drawing, in millimetres.
@@ -96,7 +96,7 @@ pub fn resolve(doc: &Document, scope: &Scope) -> Result<Resolved, ProjectError> 
 ///
 /// # Errors
 /// An unknown folder.
-pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels>) -> Result<Resolved, ProjectError> {
+pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportPages>) -> Result<Resolved, ProjectError> {
     let b = Book::of(doc);
     match scope {
         Scope::All => Ok(Resolved { pages: b.order.clone(), ..Resolved::default() }),
@@ -168,7 +168,7 @@ pub fn resolve_with(doc: &Document, scope: &Scope, reports: Option<&ReportModels
 }
 
 /// The pages `set` has, in book order, and the sheets it has of a report it does not have whole.
-fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportModels>) -> Resolved {
+fn of_set(doc: &Document, b: &Book, set: &OutputSet, reports: Option<&ReportPages>) -> Resolved {
     let mut out = Resolved::default();
     for page in &b.order {
         match set.left_out.get(page) {
@@ -351,7 +351,7 @@ impl Sheet {
 }
 
 /// The sheets of `page` of `doc`, where they lie on its own drawing, without what is clickable on them.
-fn sheets_of(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>, on: Option<OnPaper>) -> Vec<Sheet> {
+fn sheets_of(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportPages>, on: Option<OnPaper>) -> Vec<Sheet> {
     let number = book.number(doc, page);
     let title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
     let named = |id: FolderId| Some((id, doc.folders().get(&id)?.name.to_string()));
@@ -383,7 +383,7 @@ fn sheets_of(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportM
 
 /// The sheets of what was `resolved`, in book order, as they lie on paper `on`: nothing is drawn.
 #[must_use]
-pub fn sheets_on(doc: &Document, resolved: &Resolved, reports: Option<&ReportModels>, on: OnPaper) -> Vec<Sheet> {
+pub fn sheets_on(doc: &Document, resolved: &Resolved, reports: Option<&ReportPages>, on: OnPaper) -> Vec<Sheet> {
     let book = Book::of(doc);
     let mut out: Vec<Sheet> = resolved.pages.iter().flat_map(|p| sheets_of(doc, book, *p, reports, Some(on))).collect();
     out.retain(|s| resolved.prints(s.page, s.index));
@@ -395,7 +395,7 @@ pub fn sheets_on(doc: &Document, resolved: &Resolved, reports: Option<&ReportMod
 /// # Errors
 /// A page that cannot be projected.
 pub fn build(
-    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     build_pending(doc, pages, fan, tol, reports, false)
 }
@@ -406,7 +406,7 @@ pub fn build(
 /// # Errors
 /// A page that cannot be projected.
 pub fn build_pending(
-    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool,
+    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>, pending: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     build_in(doc, pages, fan, tol, reports, pending, false)
 }
@@ -420,7 +420,7 @@ pub fn build_pending(
 /// # Errors
 /// A page that cannot be projected.
 pub fn build_in(
-    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, pending: bool, colour: bool,
+    doc: &Document, pages: &[PageId], fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>, pending: bool, colour: bool,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     let o = Options { mono: !colour, when: AsOf { pending, ..AsOf::default() }, ..Options::default() };
     build_with(doc, pages, &PictureFiles::new(), fan, tol, reports, o)
@@ -430,7 +430,7 @@ pub fn build_in(
 /// as a lost one.
 #[allow(clippy::too_many_arguments)]
 fn build_with(
-    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>, o: Options,
+    doc: &Document, pages: &[PageId], images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>, o: Options,
 ) -> Result<(Drawing, Vec<Sheet>), ProjectError> {
     let mut press = Press::new(doc, images, fan, tol, reports, o);
     let mut scratch = base_drawing();
@@ -494,7 +494,7 @@ struct Press<'a> {
     images: &'a PictureFiles,
     fan: &'a BTreeSet<CableId>,
     tol: f64,
-    reports: Option<&'a ReportModels>,
+    reports: Option<&'a ReportPages>,
     o: Options,
     book: &'a Book,
     /// How many sheets the book has: the title blocks' Total.
@@ -504,7 +504,7 @@ struct Press<'a> {
 
 impl<'a> Press<'a> {
     fn new(
-        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportModels>, o: Options,
+        doc: &'a Document, images: &'a PictureFiles, fan: &'a BTreeSet<CableId>, tol: f64, reports: Option<&'a ReportPages>, o: Options,
     ) -> Press<'a> {
         let total = ecad_electrical::pages::generated::book_sheets_of(doc, reports);
         Press { doc, images, fan, tol, reports, o, book: Book::of(doc), total, references: References::new(doc) }
@@ -546,7 +546,7 @@ impl<'a> Press<'a> {
 /// A page that cannot be projected.
 pub(crate) fn printed_page(
     doc: &Document, page: PageId, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, parts: &[crate::pages::frame::Part],
-    reports: Option<&ReportModels>, colour: bool, wire_order: bool, without: &BTreeSet<PrintLayer>,
+    reports: Option<&ReportPages>, colour: bool, wire_order: bool, without: &BTreeSet<PrintLayer>,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     // A print is on white paper: wire colours for the paper sheet.
     let base = Drawing { picture_files: images.clone(), ..base_drawing() };
@@ -710,7 +710,7 @@ pub struct Printed {
 /// A projection, plot or write failure; nothing is written then.
 pub fn print(
     doc: &Document, pages: &[PageId], only: &BTreeMap<PageId, BTreeSet<usize>>, images: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64,
-    reports: Option<&ReportModels>, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
+    reports: Option<&ReportPages>, o: Options, path: Option<&str>, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Printed, ProjectError> {
     if pages.is_empty() {
         return Err(ProjectError::not_found("page", "No page matches."));

@@ -21,6 +21,7 @@ use ecad_model::objects::report;
 use ecad_model::{Document, GenKind, Op, PageId, ReportId, Transaction};
 
 use crate::checks::{Check, Kind, Listed, Sentence, Severity};
+use crate::pages::laid_out::ReportPages;
 use crate::reports::kept::ReportModels;
 use crate::reports::{Cell, Table};
 
@@ -438,7 +439,7 @@ pub fn page_has_rows(kind: GenKind) -> bool {
 ///
 /// # Errors
 /// Why there is no table: the project has nothing to list, or the page has no rows.
-pub fn page_table(doc: &Document, page: PageId, o: &ReportModels) -> Result<(std::borrow::Cow<'static, str>, Table), &'static str> {
+pub fn page_table(doc: &Document, page: PageId, o: &ReportPages) -> Result<(std::borrow::Cow<'static, str>, Table), &'static str> {
     use crate::pages::generated::{Laid, kind_of, strip_of};
     const NO_ROWS: &str = "This page has no rows to export.";
     let kind = kind_of(doc, page).ok_or(NO_ROWS)?;
@@ -451,15 +452,15 @@ pub fn page_table(doc: &Document, page: PageId, o: &ReportModels) -> Result<(std
             const GONE: &str = "The report this page shows is no longer in the project.";
             let id = doc.pages().get(&page).and_then(|p| p.kind.report()).ok_or(GONE)?;
             let name = report::report(doc, id).ok_or(GONE)?.name.to_string();
-            return o.listed(doc, id).map(|l| (name.into(), l.file_table())).ok_or(GONE);
+            return o.rows.listed(doc, id).map(|l| (name.into(), l.file_table())).ok_or(GONE);
         }
         GenKind::Contents => return Ok(("Contents".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
         GenKind::Revisions => return Ok(("Revisions".into(), laid_table(Laid::of(doc, page, kind, Some(o))))),
     };
     let slot = LISTS.iter().find(|s| s.id == slot).ok_or(NO_ROWS)?;
     let table = match strip_of(doc, page) {
-        Some(strip) => Some(o.terminal_block_plan_csv(Some(strip))),
-        None => slot.table(doc, o),
+        Some(strip) => Some(o.rows.terminal_block_plan_csv(Some(strip))),
+        None => slot.table(doc, &o.rows),
     };
     table.map(|t| (slot.name().into(), t)).ok_or(slot.missing_why)
 }

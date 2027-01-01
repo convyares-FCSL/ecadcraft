@@ -25,7 +25,7 @@ use ecad_model::{CableId, Document, End, Form, ItemId, ItemKind, PageId, Pt, Sub
 use crate::convert::{ECAD_PREFIX, block_name, item_from, kind_for_primitive, marker_position};
 use crate::project::{HandleMap, Mapped, part_entity};
 use ecad_electrical::pages::frames::AsOf;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 
 /// What [`verify_page`] compared and what disagreed.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -92,7 +92,7 @@ fn same_points(a: Vec<Pt>, b: Vec<Pt>) -> bool {
 /// Check that `drawing` (with `map`) shows `page` of `doc`, without relying on handle numbers.
 /// Pages drawn from the report models are expected with `reports`
 /// ([`crate::pages::generated::parts_of`]).
-pub fn verify_page(doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, reports: Option<&ReportModels>) -> Verification {
+pub fn verify_page(doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, reports: Option<&ReportPages>) -> Verification {
     verify_page_with(doc, page, drawing, map, &BTreeSet::new(), 0.0, reports)
 }
 
@@ -100,7 +100,7 @@ pub fn verify_page(doc: &Document, page: PageId, drawing: &Drawing, map: &Handle
 /// fan can be drawn on the page must show exactly their fan ([`crate::cables::views::fan_on_page`] with
 /// tolerance `tol`) on the reserved layer, and the items the fan replaces must not be drawn.
 pub(crate) fn verify_page_with(
-    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>,
 ) -> Verification {
     verify_page_shown(doc, page, drawing, map, fan, tol, Default::default(), reports)
 }
@@ -109,7 +109,7 @@ pub(crate) fn verify_page_with(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_page_shown(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras,
-    reports: Option<&ReportModels>,
+    reports: Option<&ReportPages>,
 ) -> Verification {
     verify_page_pending(doc, page, drawing, map, fan, tol, extras, AsOf::default(), 0, reports, &ecad_model::palette::sheet::PAPER)
 }
@@ -119,7 +119,7 @@ pub(crate) fn verify_page_shown(
 #[allow(clippy::too_many_arguments)]
 pub fn verify_page_pending(
     doc: &Document, page: PageId, drawing: &Drawing, map: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: crate::project::Extras, when: AsOf,
-    sheet: usize, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    sheet: usize, reports: Option<&ReportPages>, colours: &'static ecad_model::palette::Sheet,
 ) -> Verification {
     let mut v = Verification::default();
     // A text's signs as the page draws them, on both sides.
@@ -206,7 +206,7 @@ pub fn verify_page_pending(
     // A panel layout page's drawing and a background drawing, derived the same way.
     let views = crate::panel::views::Views::of(doc, page, &drawing.picture_files);
     let mut panel_seen: BTreeMap<crate::panel::draw::PanelObject, usize> = BTreeMap::new();
-    for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, reports) {
+    for part in crate::panel::draw::parts_on_page(doc, page, &draw, &views, reports.map(|o| &o.rows)) {
         *panel_seen.entry(part.of).or_default() += 1;
         *fan_expected.entry(computed_key(&crate::panel::draw::entity(&draw, &part, Handle(0), colours))).or_default() += 1;
     }

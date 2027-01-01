@@ -5,6 +5,7 @@
 //! committed.
 
 use crate::common::{save_shot as save, shots as out, view};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::kept::WireColumn;
 use std::sync::Arc;
 
@@ -207,7 +208,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(3);
     // Every page, with the cover and contents; a generated page that runs on (the terminal plan) prints its sheets.
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
+    let o = ReportPages::build(&d);
     let book: usize = d.page_order().iter().map(|p| ecad_electrical::pages::generated::sheets_of(&d, *p, Some(&o)).max(1)).sum();
     assert!(book > d.page_order().len(), "the terminal plan runs to two sheets");
     assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, book, "every page, a cover and contents");

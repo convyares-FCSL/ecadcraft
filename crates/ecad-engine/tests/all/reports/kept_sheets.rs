@@ -4,14 +4,14 @@
 use std::sync::Arc;
 
 use ecad_electrical::pages::generated::{self, Laid};
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::{DeviceId, Document, GenKind, PageId};
 use serde_json::json;
 
 use crate::common::{H, id};
 
 /// The reports as a page is laid out from them.
-type Reports = ReportModels;
+type Reports = ReportPages;
 
 /// A project with a strip of six terminals that offers fourteen, one bought coil, and a page of each: the strip drawn, and
 /// the parts list. The drawing page is shown.

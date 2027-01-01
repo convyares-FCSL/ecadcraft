@@ -29,6 +29,7 @@ pub use crate::cables::views::View;
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, block_name, entity_for, kind_for_primitive, marker_entity};
 use crate::translate;
 use ecad_electrical::pages::frames::AsOf;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::kept::ReportModels;
 
 pub mod autosave;
@@ -366,7 +367,7 @@ fn placeholder_drawing() -> Drawing {
 /// # Errors
 /// An item that cannot be drawn (missing layer or definition).
 pub fn project_page(
-    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, reports: Option<&ReportModels>,
+    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, reports: Option<&ReportPages>,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_with(doc, page, base, prev, &BTreeSet::new(), 0.0, reports, &ecad_model::palette::sheet::PAPER)
 }
@@ -382,7 +383,7 @@ pub fn project_page(
 /// As [`project_page`].
 #[allow(clippy::too_many_arguments)]
 pub fn project_page_with(
-    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>,
     colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     project_page_framed(doc, page, base, prev, fan, tol, &crate::pages::generated::parts_of(doc, page, reports), Extras::default(), reports, colours)
@@ -396,9 +397,9 @@ pub fn project_page_with(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_framed(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    extras: Extras, reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    extras: Extras, reports: Option<&ReportPages>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
-    let plc = reports.map(|o| &o.plc);
+    let plc = reports.map(|o| &o.rows.plc);
     project_page_kept(doc, page, base, prev, fan, tol, frame, extras, reports, plc, colours)
 }
 
@@ -411,7 +412,7 @@ pub(crate) fn project_page_framed(
 #[allow(clippy::too_many_arguments)]
 pub fn project_page_pending(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, extras: Extras, when: AsOf, sheet: usize,
-    reports: Option<&ReportModels>, colours: &'static ecad_model::palette::Sheet,
+    reports: Option<&ReportPages>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let frame = crate::pages::generated::shown_parts(doc, page, reports, when, sheet);
     // The PLC addresses are read from `doc` itself: `reports` may be of an earlier state of it, as the window's were.
@@ -440,7 +441,7 @@ const TEE_COVER_FROM_MM: f64 = 0.08;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn project_page_kept(
     doc: &Document, page: PageId, base: &Drawing, prev: &HandleMap, fan: &BTreeSet<CableId>, tol: f64, frame: &[crate::pages::frame::Part],
-    extras: Extras, kept: Option<&ReportModels>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
+    extras: Extras, kept: Option<&ReportPages>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let mut d = base.clone();
     for l in doc.layers().values() {
@@ -725,7 +726,7 @@ pub(crate) fn project_page_kept(
     // A label is one object: its parts are one selectable group, so a click picks the whole of it and a drag moves it
     // (`translate`). So is every device and panel item, with the blank area under it: a click takes the whole of it.
     let views = crate::panel::views::Views::of(doc, page, &d.picture_files);
-    let drawn = crate::panel::draw::drawn_on_page(doc, page, &draw, &views, kept);
+    let drawn = crate::panel::draw::drawn_on_page(doc, page, &draw, &views, kept.map(|o| &o.rows));
     let parts: Vec<&crate::panel::draw::PanelPart> = drawn.iter().collect();
     under.reserve(parts.len());
     // One object's parts follow each other, so its handles are looked up once for them all.
@@ -953,7 +954,7 @@ impl Project {
     /// The report models a page in the window is drawn from: as they were last brought up to date, worked out now when
     /// they never were and a page needs them. What opens or shows a page drawn from them brings them up to date first
     /// ([`Project::follow_reports`]).
-    pub(crate) fn page_models(&self) -> Option<&ReportModels> {
+    pub(crate) fn page_models(&self) -> Option<&ReportPages> {
         self.last_reports().or_else(|| self.derived.page_reports(self.ledger.document()))
     }
 
@@ -966,21 +967,21 @@ impl Project {
     /// The report that report page `page` shows, worked out as the page is drawn.
     pub fn page_report(&self, page: PageId) -> Option<Arc<ecad_electrical::reports::kept::Listed>> {
         let doc = self.ledger.document();
-        self.page_models()?.listed(doc, doc.pages().get(&page)?.kind.report()?)
+        self.page_models()?.rows.listed(doc, doc.pages().get(&page)?.kind.report()?)
     }
 
     /// The build of the reports the pages are drawn from; `None` before there is one.
     pub fn pages_drawn_from(&self) -> Option<u64> {
-        self.page_models().map(|o| o.build_id)
+        self.page_models().map(|o| o.rows.build_id)
     }
 
     /// What decides whether `page` shows something else than when it was drawn: the build of the report models and, for a
     /// cover or a list of revisions, which read the project itself, the change it was drawn at.
-    fn drawn_as_of(&self, page: PageId, models: Option<&ReportModels>) -> (Option<u64>, u64) {
+    fn drawn_as_of(&self, page: PageId, models: Option<&ReportPages>) -> (Option<u64>, u64) {
         use ecad_electrical::pages::generated::{kind_of, shows_reports};
         let doc = self.ledger.document();
         let reads_project = kind_of(doc, page).is_some() && !shows_reports(doc, page);
-        (models.map(|o| o.build_id), if reads_project { self.change_count() } else { 0 })
+        (models.map(|o| o.rows.build_id), if reads_project { self.change_count() } else { 0 })
     }
 
     /// What decides whether a window showing `page` as last drawn shows something else now, beside the page's own changes:
@@ -1358,9 +1359,14 @@ impl Project {
         self.derived.reports(self.ledger.document())
     }
 
+    /// The report models with the sheets of their pages, brought up to date by being read: what a page is drawn and counted from.
+    pub fn reports_with_pages(&self) -> &ReportPages {
+        self.derived.reports_with_pages(self.ledger.document())
+    }
+
     /// The report models as they were last brought up to date, if they ever were: what page numbers and sheet counts go by
     /// between those moments. Never for a value somebody reads ([`Project::reports`]).
-    pub fn last_reports(&self) -> Option<&ReportModels> {
+    pub fn last_reports(&self) -> Option<&ReportPages> {
         self.derived.last_reports()
     }
 
@@ -1449,12 +1455,12 @@ impl Project {
 
     /// The report models the page in the window is drawn from, to check the drawing with: worked out from scratch while
     /// they are up to date, so the check does not trust the kept ones; between those moments as they last were.
-    pub(crate) fn drawn_from(&self) -> Option<ReportModels> {
+    pub(crate) fn drawn_from(&self) -> Option<ReportPages> {
         self.reports_behind().or_else(|| self.derived.report_models(self.ledger.document()))
     }
 
     /// The report models as they last were, when they are behind the project.
-    pub(crate) fn reports_behind(&self) -> Option<ReportModels> {
+    pub(crate) fn reports_behind(&self) -> Option<ReportPages> {
         self.last_reports().filter(|_| !self.derived.reports_current()).cloned()
     }
 

@@ -995,7 +995,7 @@ pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::reg
     let plc = crate::plc::kept::Plc::build(doc);
     let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &power, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
-    let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build(doc));
+    let reports = follow_reports(doc).then(|| crate::pages::laid_out::ReportPages::build(doc));
     kept.set_pages(page_rows(doc, reports.as_ref(), m));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
     out.sort(doc);
@@ -1008,9 +1008,9 @@ pub fn follow_reports(doc: &Document) -> bool {
 }
 
 /// The rows about the generated pages, as the report models `reports` have them ([`Key::ReportPages`]).
-pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::reports::kept::ReportModels>, m: &dyn Look) -> Vec<Check> {
+pub(crate) fn page_rows(doc: &Document, reports: Option<&crate::pages::laid_out::ReportPages>, m: &dyn Look) -> Vec<Check> {
     let mut out = match reports {
-        Some(o) => o.page_checks().to_vec(),
+        Some(o) => o.checks().cloned().collect(),
         None => crate::pages::generated::continuation_checks(doc, None),
     };
     out.extend(crate::pages::front::check_rows(doc, m));

@@ -19,9 +19,9 @@ use crate::defaults::strip_pages;
 use crate::error::{CmdError, msg};
 use crate::locations::designations::{self, Aspect, Pending};
 use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, PROJECT_NUMBER, SITE, STATUS, TITLE};
+use crate::pages::laid_out::ReportPages;
 use crate::pages::page_types::MAX_NUMBER_CHARS;
 use crate::releases::revisions::{self, FIELDS, Revision};
-use crate::reports::kept::ReportModels;
 use crate::symbols::proposals::{self, Mode, Planned};
 use ecad_model::GenKind;
 
@@ -259,7 +259,7 @@ pub const NUMBER_WORDS: &str = "A page number is 1 to 12 letters, digits or _ (n
 ///
 /// # Errors
 /// In words.
-pub fn check_number(doc: &Document, book: &Book, page: Option<PageId>, number: &str, reports: Option<&ReportModels>) -> Result<(), CmdError> {
+pub fn check_number(doc: &Document, book: &Book, page: Option<PageId>, number: &str, reports: Option<&ReportPages>) -> Result<(), CmdError> {
     let n = number.chars().count();
     if !(1..=MAX_NUMBER_CHARS).contains(&n) || !number.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(CmdError::refused(NUMBER_WORDS));
@@ -516,7 +516,7 @@ fn designation_with(doc: &Document, pending: &Pending, a: Aspect, key: &str) -> 
 /// # Errors
 /// No such page, a page number in use, a bad function, location or sheet.
 pub(crate) fn page_props(
-    doc: &Document, ids: &mut IdAllocator, page: PageId, change: &PageChange, reports: Option<&ReportModels>,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, change: &PageChange, reports: Option<&ReportPages>,
 ) -> Result<PropsPlan, CmdError> {
     let old = doc.pages().get(&page).cloned().ok_or(CmdError::NotFound(ecad_model::Noun::Page))?;
     let book = Book::of(doc);
@@ -1180,7 +1180,7 @@ pub fn undone_issue(undo: &[Op]) -> Result<ecad_model::Rev, CmdError> {
 /// digits plus the project's step, skipping numbers in use; with no digits or no page before, its
 /// book position `position`. `count` of them, for pages added one after another.
 pub fn default_numbers(
-    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, count: usize,
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportPages>, count: usize,
 ) -> Vec<String> {
     free_numbers(doc, book, before, position, reports, None, count)
 }
@@ -1188,7 +1188,7 @@ pub fn default_numbers(
 /// The next `count` numbers free after `before`; from `start`, that start when it is free, else the next free after it. Leading
 /// zeros keep their width (`01` gives `01`, `02`), from the start or from the page before.
 fn free_numbers(
-    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportModels>, start: Option<&str>, count: usize,
+    doc: &Document, book: &Book, before: Option<PageId>, position: usize, reports: Option<&ReportPages>, start: Option<&str>, count: usize,
 ) -> Vec<String> {
     // Every sheet's number, continuation sheets included, is in use.
     let used: BTreeSet<String> =
@@ -1262,13 +1262,13 @@ pub fn new_page_at(
 
 /// The number a new page placed by [`new_page_at`] gets: the first page of a
 /// folder with a start number takes it; every other page the next after the page before it.
-pub fn next_number(doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportModels>) -> String {
+pub fn next_number(doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportPages>) -> String {
     next_numbers(doc, book, folder, place, reports, 1).pop().unwrap_or_default()
 }
 
 /// [`next_number`] for `count` pages added one after another.
 pub fn next_numbers(
-    doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportModels>, count: usize,
+    doc: &Document, book: &Book, folder: Option<FolderId>, place: (Option<PageId>, usize), reports: Option<&ReportPages>, count: usize,
 ) -> Vec<String> {
     let (before, position) = place;
     let first = before.is_none_or(|b| book::folder_of(doc, b).filter(|f| doc.folders().contains_key(f)) != folder);
@@ -1350,7 +1350,7 @@ pub struct PageReply {
 impl crate::commands::request::Reply for PageReply {}
 
 /// The page's properties as `pageprops` reports them.
-pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportModels>) -> PageReply {
+pub(crate) fn page_reply(doc: &Document, book: &Book, page: PageId, reports: Option<&ReportPages>) -> PageReply {
     let pg = doc.pages().get(&page);
     use crate::locations::designations::{Aspect, inherited_key, page_key};
     let prop = |k: &str| Aspect::of_property(k).and_then(|a| pg.and_then(|x| page_key(x, a)));

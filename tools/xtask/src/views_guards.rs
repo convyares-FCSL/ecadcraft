@@ -8,8 +8,8 @@
 //! may `Views` itself (ecad-electrical's `views/`); every own-module file that does, outside `Views`
 //! and the view notes, is listed with its reason ([`OWN_BUILDS`]). Working views out from scratch
 //! (`.detached(`, …) happens only in the files [`FRESH_BUILDS`] lists, and the bench's probes
-//! ([`PROBES`]) time full rebuilds on purpose. What else builds a view directly is in [`DIRECT_BUILDS`]. The lists have no counts: a listed file that no
-//! longer does it fails until it is removed.
+//! ([`PROBES`]) time full rebuilds on purpose. What else builds a view directly is in
+//! [`DIRECT_BUILDS`]. The lists have no counts: a listed file that no longer does it fails until it is removed.
 //!
 //! In ecad-electrical and ecad-simulation, no match over `Effect`/`EffectKind` ends in a wildcard arm, so a new effect
 //! kind needs a decision in every view's note, and no view note routes a property key by its prefix
@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 /// The view types whose `::build(` is counted.
-const VIEW_TYPES: &[&str] = &["ReportModels", "Checks", "RefIndex", "connectors::Index", "Uses", "Plc", "Strips", "StripPages"];
+const VIEW_TYPES: &[&str] = &["ReportModels", "ReportPages", "Checks", "RefIndex", "connectors::Index", "Uses", "Plc", "Strips", "StripPages"];
 
 /// The modules where a view may build itself or its parts,
 /// and `Views`. A path ending in `/` is a folder.
@@ -31,6 +31,7 @@ const OWN_SLOTS: &[&str] = &[
     "crates/ecad-electrical/src/connectors/view.rs",
     "crates/ecad-electrical/src/devices/view.rs",
     "crates/ecad-electrical/src/pages/frame_view.rs",
+    "crates/ecad-electrical/src/pages/laid_out.rs",
     "crates/ecad-electrical/src/pages/tree_view.rs",
     "crates/ecad-electrical/src/pages/view.rs",
     "crates/ecad-electrical/src/properties/view.rs",
@@ -81,7 +82,8 @@ const FRESH_BUILDS: &[(&str, &str)] = &[
 /// view rebuilding itself or its parts, or a verify pass against a rebuild.
 const OWN_BUILDS: &[(&str, &str)] = &[
     ("crates/ecad-electrical/src/checks/mod.rs", "the whole list from scratch, for a state that is not kept: the PLC model its rows are made from"),
-    ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips and strip pages on first show"),
+    ("crates/ecad-electrical/src/reports/kept/mod.rs", "The report models build their strips on first show"),
+    ("crates/ecad-electrical/src/pages/laid_out.rs", "the report models with their sheets, built together on first show"),
     ("crates/ecad-electrical/src/references/devices/index.rs", "RefIndex::verify compares the kept index with a rebuild"),
 ];
 

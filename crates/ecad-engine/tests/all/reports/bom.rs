@@ -654,7 +654,7 @@ fn the_bom_page_shows_units_articles_and_nested_lines() {
         .unwrap();
     let texts = |h: &mut H| -> Vec<String> {
         h.cfg(|p| {
-            let o = p.reports().clone();
+            let o = p.reports_with_pages().clone();
             ecad_engine::pages::generated::parts_of(p.ledger.document(), page, Some(&o))
                 .into_iter()
                 .filter_map(|p| match p.kind {

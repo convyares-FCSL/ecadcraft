@@ -12,6 +12,7 @@ use ecad_canvas::Session;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
 use ecad_electrical::locations::designations::{self, Aspect};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_engine::{Persistence, ProjectHandle};
 use ecad_model::AidId;
 use ecad_model::Author;
@@ -608,7 +609,7 @@ fn a_rename_redraws_its_users_pages_and_no_other() {
     assert!(!pages.contains(&other), "page 120 has no user: {pages:?}");
     same_as_built(h, "rename");
     let texts: Vec<String> = h.cfg(|p| {
-        let o = p.reports().clone();
+        let o = p.reports_with_pages().clone();
         ecad_engine::pages::generated::parts_of(p.ledger.document(), bom, Some(&o))
             .into_iter()
             .filter_map(|x| match x.kind {
@@ -821,7 +822,7 @@ fn the_parts_lists_page_heads_no_location_as_blank_and_flags_a_missing_manufactu
     h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
-    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build(&doc)));
+    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportPages::build(&doc)));
     let qs: Vec<_> =
         parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == ecad_electrical::pages::generated::MISSING)).collect();
     assert!(!qs.is_empty(), "the Manufacturer nobody typed");

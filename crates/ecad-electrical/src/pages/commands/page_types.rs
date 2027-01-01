@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::commands::input::nullable;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
+use crate::pages::laid_out::ReportPages;
 use crate::pages::page_types::*;
-use crate::reports::kept::ReportModels;
 
 /// Most pages one `deletepage` names.
 pub const MAX_PAGES: usize = 1_000;
@@ -120,7 +120,7 @@ pub struct Renumbered {
 
 /// `renumberpages {folder?}`: each folder from its start number, one with none on from the page before; with `scope`,
 /// that folder and its sub-folders only. `reports` are the generated pages kept.
-pub(crate) fn plan_renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<FolderId>) -> Renumbered {
+pub(crate) fn plan_renumber(doc: &Document, reports: Option<&ReportPages>, scope: Option<FolderId>) -> Renumbered {
     let pages = renumber(doc, reports, scope);
     let overlaps = overlaps(doc, reports).into_iter().map(|(a, b, n)| overlap_sentence(doc, a, b, n).english()).collect();
     let ops = pages

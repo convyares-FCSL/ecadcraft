@@ -22,6 +22,7 @@
 use crate::common::{H, id, pts};
 use crate::common::{close_all, reopen};
 use ecad_electrical::locations::Source;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::AidId;
 use ecad_model::ItemId;
 use ecad_model::ItemKind;
@@ -340,7 +341,7 @@ fn generated_pages_follow_the_project_and_print() {
     let hexes: Vec<String> = coils.iter().map(|c| c.hex()).collect();
     h.run("setlocation", json!({"devices": hexes, "value": "+CP1"})).unwrap();
     let doc = h.doc();
-    assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, bom_page, Some(&ReportModels::build(&doc))), 2);
+    assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, bom_page, Some(&ReportPages::build(&doc))), 2);
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom_page, ecad_engine::project::engine_views().report_models(&doc).as_ref());
     let texts: Vec<String> = parts
         .iter()
@@ -507,11 +508,12 @@ fn keep_models(h: &mut H) {
 
 /// The oracle: the kept models equal a rebuild; every device's kept location equals `resolve`.
 fn verify(h: &mut H, what: &str) {
-    let (kept, built, doc) = h.cfg(|p| {
-        let kept = p.reports().clone();
+    let (kept_pages, built_pages, doc) = h.cfg(|p| {
+        let kept = p.reports_with_pages().clone();
         let doc = p.ledger.document().clone();
-        (kept, ReportModels::build(&doc), doc)
+        (kept, ReportPages::build(&doc), doc)
     });
+    let (kept, built) = (&kept_pages.rows, &built_pages.rows);
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "{what}: BOM by location");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
     assert_eq!(kept.wire_table(), built.wire_table(), "{what}: wire report");
@@ -538,8 +540,8 @@ fn verify(h: &mut H, what: &str) {
     for p in doc.page_order() {
         if ecad_electrical::pages::generated::kind_of(&doc, *p).is_some() {
             assert_eq!(
-                ecad_electrical::pages::generated::sheets_of(&doc, *p, Some(&kept)),
-                ecad_electrical::pages::generated::sheets_of(&doc, *p, Some(&built)),
+                ecad_electrical::pages::generated::sheets_of(&doc, *p, Some(&kept_pages)),
+                ecad_electrical::pages::generated::sheets_of(&doc, *p, Some(&built_pages)),
                 "{what}: sheets of a generated page"
             );
         }
@@ -1209,7 +1211,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
     }
     let n = |h: &mut H| {
         let doc = h.doc();
-        let o = h.cfg(|p| p.reports().clone());
+        let o = h.cfg(|p| p.reports_with_pages().clone());
         (ecad_electrical::pages::generated::sheets_of(&doc, bom, Some(&o)), ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&o)))
     };
     assert_eq!(n(&mut h), (1, 2));
@@ -1228,7 +1230,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
         assert!(t.iter().any(|x| x.split(", ").any(|y| y == tag)), "{tag} is on no sheet: {t:?}");
     }
     // The Total in the title block of an ordinary page counts the sheets.
-    let total = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&ReportModels::build(&doc)));
+    let total = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&ReportPages::build(&doc)));
     assert!(texts(&doc, first).contains(&total.to_string()), "{total}: {:?}", texts(&doc, first));
     // Undo back to one sheet.
     h.run("u", Value::Null).unwrap();
@@ -1256,7 +1258,7 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
         h.s.execute("partset", &json!({"device": c["device"], "manufacturer_part_no": format!("CT-{i}")})).unwrap();
     }
     let doc = h.doc();
-    let o = ReportModels::build(&doc);
+    let o = ReportPages::build(&doc);
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, bom, Some(&o)), 3);
     // Sheet 2 (x from 470 to 890 mm): the lowest content text's row must end inside the area.
     let bottom = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&o))

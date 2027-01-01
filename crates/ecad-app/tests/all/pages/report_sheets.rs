@@ -86,7 +86,8 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         let first = d.page_order()[0];
-        p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), first, Some(p.reports())).1).unwrap()
+        p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::input_of(p.ledger.document(), first, Some(p.reports_with_pages())).1)
+            .unwrap()
     };
     assert_eq!(total, book, "the title block's total counts every sheet");
     // So does Project info's title block preview.
@@ -116,7 +117,12 @@ fn on_the_demo_a_terminal_plans_second_sheet_is_a_page_of_the_book() {
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let laid = ecad_electrical::pages::generated::Laid::of(p.ledger.document(), plan, ecad_model::GenKind::TerminalBlocks, Some(p.reports()));
+            let laid = ecad_electrical::pages::generated::Laid::of(
+                p.ledger.document(),
+                plan,
+                ecad_model::GenKind::TerminalBlocks,
+                Some(p.reports_with_pages()),
+            );
             laid.rows.iter().map(|r| r.cells.clone()).collect::<Vec<_>>()
         })
         .unwrap()

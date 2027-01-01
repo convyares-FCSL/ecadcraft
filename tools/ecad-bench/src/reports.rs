@@ -107,7 +107,7 @@ fn wire_list(s: &mut Session, project: &ProjectHandle, runs: usize) -> Result<Me
         project
             .read(s, |p, _| {
                 let doc = p.ledger.document();
-                ecad_electrical::pages::generated::sheets_of(doc, page, Some(p.derived().reports(doc)))
+                ecad_electrical::pages::generated::sheets_of(doc, page, Some(p.derived().reports_with_pages(doc)))
             })
             .map_err(|e| e.to_string())?;
         laid.push(ms(t));

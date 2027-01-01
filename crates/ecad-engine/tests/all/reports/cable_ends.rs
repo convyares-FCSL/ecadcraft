@@ -16,7 +16,7 @@ fn ends(t: &Table) -> [String; 2] {
 /// The ends of -W1 between -X1 and -X2, as `page` and the list on screen have them.
 fn shown(h: &mut H, page: PageId) -> [[String; 2]; 2] {
     let doc = h.doc();
-    let laid = h.cfg(|p| Laid::of(&doc, page, GenKind::Report, Some(p.reports())));
+    let laid = h.cfg(|p| Laid::of(&doc, page, GenKind::Report, Some(p.reports_with_pages())));
     let at = |name: &str| laid.cols.iter().position(|c| c.0 == name).unwrap();
     let printed = [at("From"), at("To")].map(|i| laid.rows.last().unwrap().cells[i].clone());
     [printed, ends(&h.cfg(|p| p.reports().cable_table()))]

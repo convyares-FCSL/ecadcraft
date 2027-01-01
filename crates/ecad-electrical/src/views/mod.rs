@@ -48,6 +48,7 @@ pub use crate::references::view::{ReferencesScope, ReferencesView};
 pub use changes::Changes;
 
 use crate::checks::kept::{Checks, Moved};
+use crate::pages::laid_out::ReportPages;
 use crate::plc::kept::Plc;
 use crate::reports::kept::ReportModels;
 
@@ -250,7 +251,7 @@ impl std::ops::Sub for Work {
 #[derive(Debug)]
 pub struct Detached {
     inputs: EngineInputs,
-    reports: OnceLock<ReportModels>,
+    reports: OnceLock<ReportPages>,
 }
 
 impl Detached {
@@ -259,9 +260,9 @@ impl Detached {
         Detached { inputs, reports: OnceLock::new() }
     }
 
-    /// The report models of that state, `doc`.
-    pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.get_or_init(|| ReportModels::build(doc))
+    /// The report models of that state, `doc`, with their sheets.
+    pub fn reports(&self, doc: &Document) -> &ReportPages {
+        self.reports.get_or_init(|| ReportPages::build(doc))
     }
 
     /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, in book order.
@@ -287,7 +288,7 @@ pub struct Views {
     pages: PagesView,
     frame: FrameView,
     // Worked out whole when read.
-    reports: Whole<ReportModels>,
+    reports: Whole<ReportPages>,
     plc: Whole<Plc>,
     // Followed after the command: the rating results, built on first show (the Wires and Cables tabs, or the Checks list),
     // and the load tree, built with them (their current from Power) and with the Checks list; then the Checks list, built
@@ -351,7 +352,7 @@ impl Views {
 
     /// Put in report models built elsewhere (off the window's thread) of the current document. Refused (`false`) when they
     /// are up to date already.
-    pub fn install_reports(&mut self, models: ReportModels) -> bool {
+    pub fn install_reports(&mut self, models: ReportPages) -> bool {
         self.reports.now.set(models).is_ok()
     }
 
@@ -430,7 +431,12 @@ impl Views {
 
     /// The report models of `doc`, the current document: brought up to date by being read.
     pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.read(|| ReportModels::build(doc))
+        &self.reports_with_pages(doc).rows
+    }
+
+    /// The report models of `doc`, the current document, with the sheets of their pages: brought up to date by being read.
+    pub fn reports_with_pages(&self, doc: &Document) -> &ReportPages {
+        self.reports.read(|| ReportPages::build(doc))
     }
 
     /// Whether the report models are up to date, so reading them costs nothing.
@@ -438,20 +444,20 @@ impl Views {
         self.reports.now.get().is_some()
     }
 
-    /// The report models as they were last brought up to date, if they ever were: what sheet counts and page numbers go by
+    /// The report models with their sheets, as they were last brought up to date, if they ever were: what sheet counts and page numbers go by
     /// between those moments. Never for a value somebody reads: that is [`Views::reports`].
-    pub fn last_reports(&self) -> Option<&ReportModels> {
+    pub fn last_reports(&self) -> Option<&ReportPages> {
         self.reports.last()
     }
 
     /// The report models, brought up to date, when a page of `doc` is drawn from them: what page numbers are checked with.
-    pub fn page_reports(&self, doc: &Document) -> Option<&ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| self.reports(doc))
+    pub fn page_reports(&self, doc: &Document) -> Option<&ReportPages> {
+        crate::pages::generated::has_bom_page(doc).then(|| self.reports_with_pages(doc))
     }
 
     /// What an answer about `page` reads: the report models brought up to date when the page is drawn from them, as last
     /// brought up to date for any other.
-    pub fn reports_of(&self, doc: &Document, page: ecad_model::PageId) -> Option<&ReportModels> {
+    pub fn reports_of(&self, doc: &Document, page: ecad_model::PageId) -> Option<&ReportPages> {
         if crate::pages::generated::shows_reports(doc, page) { self.page_reports(doc) } else { self.last_reports() }
     }
 
@@ -550,7 +556,7 @@ impl Views {
         if self.checks.get().is_none() || !std::mem::take(&mut self.pages_stale) {
             return;
         }
-        let reports = crate::checks::follow_reports(doc).then(|| self.reports(doc));
+        let reports = crate::checks::follow_reports(doc).then(|| self.reports_with_pages(doc));
         let rows = crate::checks::page_rows(doc, reports, &*self.inputs.look);
         if let Some(view) = self.checks.get_mut() {
             view.model_mut().set_pages(rows);
@@ -766,8 +772,8 @@ impl Views {
     /// from them ([`crate::pages::generated::has_bom_page`]); `None` otherwise. For drawing a state the
     /// project does not keep (debugger, verification, a revision, tests): the project passes its
     /// kept models instead.
-    pub fn report_models(&self, doc: &Document) -> Option<ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build(doc))
+    pub fn report_models(&self, doc: &Document) -> Option<ReportPages> {
+        crate::pages::generated::has_bom_page(doc).then(|| ReportPages::build(doc))
     }
 }
 

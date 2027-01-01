@@ -1135,7 +1135,7 @@ pub(crate) fn show_panels(t: &mut crate::shell::app::App, ui: &mut eframe::egui:
                     );
                     if was != (v.source.find.clone(), v.source.hide_not_drawn) {
                         if let Some(p) = &t.project {
-                            let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), o));
+                            let mut words = |p: &ecad_engine::Project| p.last_reports().map(|o| v.source.read_words(p.ledger.document(), &o.rows));
                             let _ = p.read(&mut t.cad.session, |p, _| words(p));
                         }
                         v.source.refresh();

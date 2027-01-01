@@ -5,16 +5,16 @@ use crate::common::run_undrawn as run;
 use ecad_canvas::doc::EntityKind;
 use ecad_electrical::checks::Kind;
 use ecad_electrical::pages::generated::{Laid, TRow, kind_of, sheets_of};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::Group;
-use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::{Document, GenKind, PageId};
 use serde_json::json;
 
 use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
-fn reports(d: &Document) -> ReportModels {
-    ReportModels::build(d)
+fn reports(d: &Document) -> ReportPages {
+    ReportPages::build(d)
 }
 
 fn page_of(d: &Document, kind: GenKind) -> PageId {
@@ -46,7 +46,7 @@ fn one_part_is_one_bom_row_in_upper_or_lower_case() {
     let o = reports(&d);
     for group in [Group::Location, Group::Part] {
         let same = |r: &ecad_electrical::reports::BomRow| r.manufacturer_part_no.as_deref().is_some_and(|p| p.trim().eq_ignore_ascii_case("zz-9"));
-        let rows: Vec<_> = o.bom(group).into_iter().filter(same).collect();
+        let rows: Vec<_> = o.rows.bom(group).into_iter().filter(same).collect();
         let hexes = |r: &ecad_electrical::reports::BomRow| r.devices.iter().map(|c| c.hex()).collect::<Vec<_>>();
         assert_eq!(rows.len(), 2, "one row for each manufacturer's part: {rows:?}");
         let shared = rows.iter().find(|r| r.manufacturer.as_deref() != Some("Other")).unwrap();
@@ -57,7 +57,7 @@ fn one_part_is_one_bom_row_in_upper_or_lower_case() {
             "as most of its lines spell it"
         );
         assert!(shared.qty > rows.iter().find(|r| r.manufacturer.as_deref() == Some("Other")).unwrap().qty, "the quantities add up");
-        assert_eq!(o.bom(group).len(), o.bom_count(group), "the count is the rows listed");
+        assert_eq!(o.rows.bom(group).len(), o.rows.bom_count(group), "the count is the rows listed");
     }
 }
 
@@ -72,7 +72,7 @@ fn a_row_says_what_a_device_is_for_only_when_all_its_devices_say_it() {
         let o = reports(&d);
         let mut said = Vec::new();
         for (group, csv) in [(Group::Location, false), (Group::Location, true), (Group::Part, false)] {
-            let t = o.bom_table_with(group, ecad_electrical::reports::BomView::of(&d), csv);
+            let t = o.rows.bom_table_with(group, ecad_electrical::reports::BomView::of(&d), csv);
             let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap();
             let row = t.rows.iter().find(|r| r[at("Manufacturer Part No")].text.eq_ignore_ascii_case("zz-9")).unwrap();
             assert!(row[at("Description")].flag.is_none());
@@ -96,16 +96,16 @@ fn an_items_function_is_typed_and_shown_with_the_devices() {
     let shown = |h: &mut H| {
         let d = doc(h);
         let o = reports(&d);
-        let t = o.bom_table_with(Group::Part, ecad_electrical::reports::BomView::of(&d), true);
+        let t = o.rows.bom_table_with(Group::Part, ecad_electrical::reports::BomView::of(&d), true);
         let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap();
         let row = t.rows.iter().find(|r| r[at("Manufacturer Part No")].text == "TIE-100").unwrap();
-        let page = o.parts_by(&d, ecad_electrical::reports::kept::Split::Function);
+        let page = o.rows.parts_by(&d, ecad_electrical::reports::kept::Split::Function);
         let group = page.into_iter().find(|(_, r)| r.manufacturer_part_no.as_deref() == Some("TIE-100")).unwrap().0;
         // The project's own kept models follow each edit as a fresh build does.
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         let kept = p.configure(&mut t.cad.session, |p| p.reports().parts_by(&d, ecad_electrical::reports::kept::Split::Function)).unwrap();
-        assert_eq!(kept, o.parts_by(&d, ecad_electrical::reports::kept::Split::Function));
+        assert_eq!(kept, o.rows.parts_by(&d, ecad_electrical::reports::kept::Split::Function));
         (row[at("Function")].text.clone(), group)
     };
     assert_eq!(shown(&mut h), ("=PACK".into(), Some("=PACK".into())));

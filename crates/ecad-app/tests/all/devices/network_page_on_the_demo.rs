@@ -114,7 +114,7 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
 
     // In the PDF a device's box goes to its symbol.
     let d = doc(&mut h);
-    let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
+    let reports = ecad_electrical::pages::laid_out::ReportPages::build(&d);
     let (_, sheets) = ecad_engine::export::printbook::build(&d, &[page], &Default::default(), 0.01, Some(&reports)).unwrap();
     let (at_page, at) = ecad_electrical::symbols::reps::goto_place(&d, last).unwrap();
     let goes = ecad_electrical::pages::generated::Goes::spot((at_page, at.unwrap()));

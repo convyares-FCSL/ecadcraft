@@ -27,7 +27,7 @@ use ecad_model::{Document, FolderId, ObjectRef, PageId, StyleRef};
 
 use crate::checks::{About, Check, Fill, Kind, Object, Sentence};
 use crate::pages::generated;
-use crate::reports::kept::ReportModels;
+use crate::pages::laid_out::ReportPages;
 use crate::styles::page as ptype;
 use ecad_model::GenKind;
 
@@ -126,7 +126,7 @@ fn fmt(n: u64, width: usize) -> String {
 /// One run's pages in book order, with their sheet counts.
 type Runs = BTreeMap<Option<FolderId>, Vec<(PageId, usize)>>;
 
-fn runs(doc: &Document, book: &Book, reports: Option<&ReportModels>) -> Runs {
+fn runs(doc: &Document, book: &Book, reports: Option<&ReportPages>) -> Runs {
     let mut out: Runs = BTreeMap::new();
     for (p, run) in page_runs(doc, book) {
         out.entry(run).or_default().push((p, generated::sheets_of(doc, p, reports).max(1)));
@@ -155,7 +155,7 @@ fn spans(doc: &Document, runs: &Runs) -> BTreeMap<Option<FolderId>, BTreeSet<u64
 
 /// Where two runs' spans meet: the run that reaches into the other, the other, and the first
 /// number they share. Each pair once, the earlier start first.
-pub fn overlaps(doc: &Document, reports: Option<&ReportModels>) -> Vec<(Option<FolderId>, Option<FolderId>, u64)> {
+pub fn overlaps(doc: &Document, reports: Option<&ReportPages>) -> Vec<(Option<FolderId>, Option<FolderId>, u64)> {
     let book = Book::of(doc);
     let rs = runs(doc, book, reports);
     let sp = spans(doc, &rs);
@@ -188,7 +188,7 @@ pub(crate) fn overlap_sentence(doc: &Document, from: Option<FolderId>, into: Opt
 }
 
 /// What [`renumber`] would write: each page whose number changes, with its new number.
-pub fn renumber(doc: &Document, reports: Option<&ReportModels>, scope: Option<FolderId>) -> Vec<(PageId, String)> {
+pub fn renumber(doc: &Document, reports: Option<&ReportPages>, scope: Option<FolderId>) -> Vec<(PageId, String)> {
     let book = Book::of(doc);
     let step = u64::from(doc.settings().page_number_step().max(1));
     let rs = runs(doc, book, reports);

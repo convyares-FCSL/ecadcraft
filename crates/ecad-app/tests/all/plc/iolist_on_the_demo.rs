@@ -98,7 +98,7 @@ fn added(h: &mut H, what: serde_json::Value, pdf: &str) -> PageId {
         let d = doc(h);
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
-        let sheets = p.read(&mut t.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports()))).unwrap();
+        let sheets = p.read(&mut t.cad.session, |p, _| ecad_electrical::pages::generated::sheets_of(&d, page, Some(p.reports_with_pages()))).unwrap();
         let last = ecad_electrical::pages::generated::sheet_number(&first, sheets - 1);
         let number = if sheets > 1 { format!("{first}-{last}") } else { first };
         let path = dir.join(pdf);
@@ -118,7 +118,7 @@ pub(super) fn placed(h: &mut H, page: PageId) -> Vec<(String, f64)> {
     let d = doc(h);
     let t = h.state_mut();
     let p = t.project().unwrap().clone();
-    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports())))
+    p.read(&mut t.cad.session, |p, _| ecad_engine::pages::generated::parts_of(&d, page, Some(p.reports_with_pages())))
         .unwrap()
         .into_iter()
         .filter_map(|x| match x.kind {
@@ -260,9 +260,9 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let fresh = ecad_electrical::reports::kept::ReportModels::build(&d);
+            let fresh = ecad_electrical::pages::laid_out::ReportPages::build(&d);
             let count = |o| ecad_electrical::pages::generated::sheets_of(&d, id, Some(o));
-            (count(p.reports()), count(&fresh))
+            (count(p.reports_with_pages()), count(&fresh))
         })
         .unwrap()
     };

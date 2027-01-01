@@ -111,7 +111,7 @@ fn size_and_mounting_ticked_on_the_devices_list_go_along_to_its_page_and_files()
     let size = "Size W \u{d7} H \u{d7} D (mm)";
     let sheet = |h: &mut H, page: PageId| {
         let d = doc(h);
-        let o = ecad_electrical::reports::kept::ReportModels::build(&d);
+        let o = ecad_electrical::pages::laid_out::ReportPages::build(&d);
         // What Export writes, as CSV and as Excel.
         ecad_electrical::releases::release::page_table(&d, page, &o).unwrap().1
     };

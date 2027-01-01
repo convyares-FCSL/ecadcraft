@@ -736,7 +736,7 @@ impl App {
         let (serial, counted) = (self.seen.project_serial, &mut self.seen.book_pages);
         p.read(&mut self.cad.session, |p, _| {
             // Pages of the Book: a report's every sheet is one.
-            let key = (serial, p.change_count(), p.last_reports().map(|o| o.build_id));
+            let key = (serial, p.change_count(), p.last_reports().map(|o| o.rows.build_id));
             let count = || ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.last_reports());
             let pages = counted.take().filter(|(k, _)| *k == key).map_or_else(count, |(_, n)| n);
             *counted = Some((key, pages));
@@ -1059,7 +1059,7 @@ impl App {
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown
             // sheet or the report models move. Page numbers go by the reports as they were last brought up to date.
-            let models = p.last_reports().map(|o| o.build_id);
+            let models = p.last_reports().map(|o| o.rows.build_id);
             let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0), models);
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();

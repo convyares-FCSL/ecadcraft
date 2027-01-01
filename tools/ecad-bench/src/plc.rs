@@ -389,7 +389,7 @@ fn measure_fenced_slot_rows(
                     p.reports();
                     let doc = p.ledger.document();
                     let t = Instant::now();
-                    std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, Some(p.reports())));
+                    std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, sheet, Some(p.reports_with_pages())));
                     ms(t)
                 })
                 .map_err(|e| e.to_string())?,

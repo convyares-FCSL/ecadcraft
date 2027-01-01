@@ -17,7 +17,7 @@
 
 use std::time::Duration;
 
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::views::ChecksBuild;
 
 use crate::background::{At, Jobs};
@@ -28,7 +28,7 @@ use crate::project::Project;
 pub struct Warm {
     /// Each with the views' [`ecad_electrical::views::Views::epoch`] it was copied at.
     checks: Jobs<(u64, Box<ChecksBuild>)>,
-    reports: Jobs<(u64, Box<ReportModels>)>,
+    reports: Jobs<(u64, Box<ReportPages>)>,
     /// The state each was last started for, so a state is started once.
     checks_asked: Option<(At, u64)>,
     reports_asked: Option<(At, u64)>,
@@ -103,7 +103,7 @@ impl Project {
         }
         self.warm.reports_asked = Some((now, epoch));
         let doc = self.ledger.shared();
-        self.warm.reports.spawn(now, move || (epoch, Box::new(ReportModels::build(&doc))));
+        self.warm.reports.spawn(now, move || (epoch, Box::new(ReportPages::build(&doc))));
         false
     }
 }

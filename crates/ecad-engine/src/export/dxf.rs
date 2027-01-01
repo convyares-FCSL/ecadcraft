@@ -38,7 +38,7 @@ use ecad_model::{CableId, Document, LengthUnit, PageId};
 
 use crate::ProjectError;
 use ecad_electrical::pages::frames::AsOf;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_store::disk;
 
 /// Export options.
@@ -303,7 +303,7 @@ fn unique_stem(stem: &str, taken: &mut BTreeSet<String>) -> String {
 /// # Errors
 /// No page, a page that cannot be projected, the writer's error, or stopped.
 pub fn export(
-    doc: &Document, project: &str, pages: &[PageId], files: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportModels>,
+    doc: &Document, project: &str, pages: &[PageId], files: &PictureFiles, fan: &BTreeSet<CableId>, tol: f64, reports: Option<&ReportPages>,
     o: &Options, progress: &mut dyn FnMut(usize, usize) -> bool,
 ) -> Result<Vec<DxfFile>, ProjectError> {
     if pages.is_empty() {

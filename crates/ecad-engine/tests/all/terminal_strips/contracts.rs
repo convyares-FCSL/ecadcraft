@@ -12,6 +12,7 @@ use crate::common::place;
 use crate::common::reopen;
 use crate::common::tmp_dir;
 use crate::common::{H, ends_by_terminal, id, pts, sides_of, terminal_of};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::terminal_strips::strip_model::Strips;
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -393,7 +394,7 @@ fn terminal_block_plan_and_cable_schedule_pages() {
     let doc = t.h.doc();
     assert_eq!(ecad_electrical::pages::generated::kind_of(&doc, plan_page), Some(ecad_model::GenKind::TerminalBlocks));
     assert_eq!(ecad_electrical::pages::generated::strip_of(&doc, plan_page), Some(x1));
-    let o = ReportModels::build(&doc);
+    let o = ReportPages::build(&doc);
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, plan_page, Some(&o)), 1);
     let parts = ecad_engine::pages::generated::parts_of(&doc, plan_page, Some(&o));
     assert!(parts.len() > 20, "the plan draws its table");

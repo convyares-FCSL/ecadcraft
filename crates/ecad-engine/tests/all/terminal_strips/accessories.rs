@@ -196,7 +196,7 @@ fn other_rail_parts_are_placed_shown_and_bought() {
     f.same_as_built();
     for style in ["graphic", "table"] {
         let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": style, "strip": strip})).unwrap(), "page");
-        let kept = f.h.cfg(|p| p.reports().clone());
+        let kept = f.h.cfg(|p| p.reports_with_pages().clone());
         let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
         let has = |s: &str| parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == s));
         for name in ["test plug", "shield clamp", "Cable foot"] {

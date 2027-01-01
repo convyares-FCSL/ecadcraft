@@ -4,6 +4,7 @@ use crate::canvas::mouse::{doc, harness_with};
 use crate::checks::ui::demo_file;
 use ecad_canvas::doc::EntityKind;
 use ecad_canvas::fonts::TextFont;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::terminal_strips::accessories::Acc;
 use ecad_model::objects::devices::GapItem;
 use ecad_model::{DeviceType, GenKind, Word};
@@ -50,7 +51,7 @@ fn every_sign_on_the_demos_printed_pages_is_in_its_font() {
         }
         h.run_steps(3);
         let d = doc(&mut h);
-        let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
+        let reports = ReportPages::build(&d);
         let (drawing, _) =
             ecad_engine::export::printbook::build_in(&d, d.page_order(), &Default::default(), 0.01, Some(&reports), false, true).unwrap();
         let mut seen = 0;

@@ -22,7 +22,7 @@ pub struct ProjectionInputs {
     /// What the pages show beside the drawing: the fresh projection shows the same.
     pub extras: crate::project::Extras,
     /// The report models the pages were drawn from, when these are older than `doc`; none: they are worked out here.
-    pub reports: Option<ecad_electrical::reports::kept::ReportModels>,
+    pub reports: Option<ecad_electrical::pages::laid_out::ReportPages>,
     /// When the pages were drawn, so the fresh frame shows the same Rev box and day.
     pub when: ecad_electrical::pages::frames::AsOf,
     /// The sheet the pages are shown on, so the fresh projection draws the same colours.

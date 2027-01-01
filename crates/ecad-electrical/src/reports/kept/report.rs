@@ -298,16 +298,15 @@ pub(crate) fn own_widths(doc: &Document, report: &Report) -> (Vec<(usize, Option
     }
 }
 
-/// The reports worked out so far, and the pages laid out from them.
+/// The reports worked out so far.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     listed: Mutex<HashMap<ReportId, Option<Arc<Listed>>>>,
-    laid: Mutex<HashMap<PageId, Arc<crate::pages::generated::Laid>>>,
     own_rows: Mutex<HashMap<(), Arc<Vec<BomRow>>>>,
 }
 
 /// `kept`'s value of `key`, worked out by `make` the first time.
-fn once<K: std::hash::Hash + Eq, V: Clone>(kept: &Mutex<HashMap<K, V>>, key: K, make: impl FnOnce() -> V) -> V {
+pub(crate) fn once<K: std::hash::Hash + Eq, V: Clone>(kept: &Mutex<HashMap<K, V>>, key: K, make: impl FnOnce() -> V) -> V {
     let read = |kept: &HashMap<K, V>| kept.get(&key).cloned();
     if let Some(v) = read(&kept.lock().unwrap_or_else(PoisonError::into_inner)) {
         return v;
@@ -602,11 +601,6 @@ impl ReportModels {
     fn one_for_a_name<C: ListRows>(&self, c: &mut Choices<C>) {
         let offered = crate::user_fields::offered::<C>(&self.field_names, &[]);
         c.columns.retain(|c| offered.contains(&c.field));
-    }
-
-    /// Page `page` as laid out, worked out by `make` the first time.
-    pub(crate) fn laid_page(&self, page: PageId, make: impl FnOnce() -> crate::pages::generated::Laid) -> Arc<crate::pages::generated::Laid> {
-        once(&self.kept_reports.laid, page, || Arc::new(make()))
     }
 
     /// The reports to choose from: every one there is, but the wires between cabinets only while there are any.
