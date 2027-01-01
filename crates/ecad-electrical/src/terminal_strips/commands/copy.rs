@@ -16,8 +16,8 @@ use crate::terminal_strips::items;
 use crate::terminal_strips::terminal_blocks as tt;
 
 /// `strip` offering exactly the positions of `held`.
-fn offering(strip: &TerminalStrip, held: &Held) -> TerminalStrip {
-    let unknown = strip.offer.iter().filter(|x| tt::by_type_ref(x.terminal_type).is_none());
+fn offering(doc: &Document, strip: &TerminalStrip, held: &Held) -> TerminalStrip {
+    let unknown = strip.offer.iter().filter(|x| tt::by_type_ref(doc, x.terminal_type).is_none());
     let offer = tt::count_entries(&held.counts()).into_iter().chain(unknown.cloned()).collect();
     TerminalStrip { offer, ..strip.clone() }
 }
@@ -28,7 +28,7 @@ fn offering(strip: &TerminalStrip, held: &Held) -> TerminalStrip {
 /// A part line that does not read.
 pub(crate) fn copy_of(doc: &Document, c: DeviceId, device: &Device, strip: &TerminalStrip) -> Result<Device, CmdError> {
     let held = Held::of(doc, c);
-    let mut copy = offering(strip, &held);
+    let mut copy = offering(doc, strip, &held);
     // A block only a jumper bar keeps on the list is no position of the strip.
     let on: BTreeSet<&str> = held.order.iter().map(String::as_str).collect();
     let gone: BTreeSet<String> = strip.blocks().map(|(_, b)| b.label.to_string()).filter(|l| !on.contains(l.as_str())).collect();

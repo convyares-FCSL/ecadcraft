@@ -362,6 +362,7 @@ stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
 stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "type", "at": ["4", "5"], "type": "fuse"}
+terminaltype {"type": "x2", "new": "Motor terminal", "code": "MOT", "levels": ["U", "V"], "rated_current": 32}
 stripposition {"strip": "<id>", "edit": "fields", "at": ["4", "5"], "user": {"1": "Shop"}}
 placebyrule {"strips": ["<id>"]}
 stripends {"strips": ["<id>"], "end_stop_start": true, "end_stop_end": true, "end_plate": true}
@@ -384,6 +385,9 @@ renumber {"kind": "terminal_blocks", "preview": true}
 
 - `terminalblocks` takes at most 200 crossings.
 - `stripposition` also has the edits `insert_before`, `delete`, `up`, `swap`, `demote`, `new_sheet` and `same_sheet`.
+- `terminaltype` edits a terminal type for every terminal of it in the project: `name`, `short_name`, `code`, `levels`, `bridged`, `pe_level`,
+  `symbol`, `rated_current`, `rated_voltage` and `wire_sizes`. With `new` it makes one of the project's own, and with `"delete": true` it takes out one
+  that nothing uses. A count takes its code: `strip {"strip": "<id>", "offer": "12+2MOT"}`.
 - `jumperbar` also takes `remove`, `split_at` and `delete`.
 - `newpage` with `"style": "table"` makes the terminal plan; without `strip` it has every strip.
 - `stripplan` only reads. Each of its rows has a `kind`, `terminal_block` or `accessory`.

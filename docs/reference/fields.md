@@ -950,7 +950,7 @@ Stored as `StyleRecord`.
 | A title block's arrangement for narrow sheets | `Narrow` | `below`, `block` |
 | Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `own_caption`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
-| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order` |
+| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order`, `rated_current`, `rated_voltage`, `wire_sizes` |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
 

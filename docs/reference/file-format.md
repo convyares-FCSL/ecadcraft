@@ -878,7 +878,8 @@ Each field is left out while empty.
   ready-made report that was changed has one too, with the hash of the report as its library has it.
 - A terminal type (the style catalogue `terminal_type`, in the project's styles only) has `short_name`, `code`, `symbol` (the `library` and
   `definition` of the whole terminal), `levels` (their names, of one deck), `decks`, `bridged` (the levels joined inside, `[[1, 3]]`), `breaks`,
-  `pe_level` and `order`, each left out when its library says nothing. The project has one of each type that a strip or its strip parts name; it
+  `pe_level`, `order`, `rated_current` (A), `rated_voltage` (V) and `wire_sizes` (what a clamp takes, `"0.14-4, 26-12 AWG"`), each left out when
+  nothing is said. What a terminal is comes from this record, whichever library it is from. The project has one of each type that a strip or its strip parts name; it
   comes and goes in the step that changes them, and one edited in the project stays.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.

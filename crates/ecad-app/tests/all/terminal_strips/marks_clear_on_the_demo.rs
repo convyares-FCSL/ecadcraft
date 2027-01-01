@@ -80,7 +80,7 @@ fn bars_on_marks(d: &Document, page: PageId, numbers_hidden: bool) -> Vec<String
 fn touching(across: bool) -> Vec<String> {
     let mut types: Vec<(Value, String)> = Vec::new();
     for t in TYPE_WORDS {
-        let ty = by_word(t).unwrap();
+        let ty = by_word(&ecad_model::Document::default(), t).unwrap();
         for n in 1..=ty.count() {
             types.push((json!({"type": t, "level": n.to_string()}), if ty.multi() { format!(".{n}") } else { String::new() }));
         }

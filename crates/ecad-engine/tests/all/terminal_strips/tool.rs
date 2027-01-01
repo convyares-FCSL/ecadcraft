@@ -132,7 +132,7 @@ fn the_strip_and_the_type_are_those_last_used() {
     h.s.start("terminalblocks").unwrap();
     set(&mut h, |c| {
         c.across = false;
-        c.take_type(by_word("FUSE").unwrap());
+        c.take_type(by_word(&ecad_model::Document::default(), "FUSE").unwrap());
     });
     click(&mut h, 0.0, 50.0);
     h.s.cancel();
@@ -159,7 +159,7 @@ fn the_strip_and_the_type_are_those_last_used() {
 #[test]
 fn every_type_is_placed_at_a_click() {
     let mut h = wires(0x2100_1006, &[]);
-    let types: Vec<_> = h.p(|p| ecad_electrical::terminal_strips::terminal_blocks::offered(p.ledger.document()).collect());
+    let types: Vec<_> = h.p(|p| ecad_electrical::terminal_strips::terminal_blocks::types(p.ledger.document()).to_vec());
     h.s.start("terminalblocks").unwrap();
     for (i, ty) in types.into_iter().enumerate() {
         let x = 60.0 * i as f64;

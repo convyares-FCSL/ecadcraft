@@ -41,7 +41,7 @@ pub struct TerminalRow {
 fn rows_of(s: &StripData) -> impl Iterator<Item = TerminalRow> + '_ {
     s.rows.iter().enumerate().map(|(i, r)| {
         // What it is bought as: its own part, else its type's.
-        let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+        let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| t.ty == r.ty).map(|t| &t.line));
         let bars = s.acc.jumper_bars.iter().filter(|l| l.joins(i)).map(|l| match l.clamps_at(i).map(|c| c.to_string()).collect::<Vec<_>>() {
             clamps if r.breaks() => format!("{} ({})", l.text, on_clamp(clamps.join("+"))),
             _ => l.text.clone(),

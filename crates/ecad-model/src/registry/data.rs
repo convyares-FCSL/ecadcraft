@@ -310,7 +310,12 @@ impl Registry {
                         says = true;
                     }
                 }
-                if says {
+                // One that no file says anything of is in the lowest copy as it is, so that what a later version says of it is no news to the project.
+                let unsaid = || {
+                    at.checked_add(1) == Some(files.len())
+                        && !c.fields.iter().any(|f| files.iter().any(|x| x.field_value(c, Some(b.id), f.key).is_some()))
+                };
+                if says || unsaid() {
                     out.styles.entry(c.catalogue).or_default().insert(StyleRef::Builtin(b.id.to_string()), record);
                 }
             }

@@ -838,6 +838,7 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
 pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
+    m.terminal_types_changed();
     if [t, s].iter().all(|d| d.libraries == a.libraries && d.standard == a.standard) {
         return;
     }

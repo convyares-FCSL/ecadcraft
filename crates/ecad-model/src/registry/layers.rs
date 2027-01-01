@@ -190,7 +190,11 @@ impl Said {
             let mut seen = BTreeSet::new();
             for (id, r) in below(doc, Some(LibraryGroup::of_style(c))).filter_map(|l| l.styles.get(&c)).flatten() {
                 let program = || own.and_then(|s| if let StyleRef::Builtin(w) = id { s.get(w) } else { None });
-                let same = || program().is_some_and(|p| r.name.is_none() && r.body.entries().into_iter().collect::<BTreeMap<_, _>>() == *p);
+                // One that says nothing is the program's only while the program says nothing of it either.
+                let same = || {
+                    let says: BTreeMap<_, _> = r.body.entries().into_iter().collect();
+                    r.name.is_none() && program().map_or_else(|| id.is_builtin() && says.is_empty(), |p| says == *p)
+                };
                 if !seen.insert(id) || !same() {
                     styles.entry(c).or_insert_with(BTreeSet::new).insert(id.clone());
                 }

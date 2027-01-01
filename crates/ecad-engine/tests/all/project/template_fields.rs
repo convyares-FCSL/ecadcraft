@@ -331,7 +331,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("TagSlot", "Automatic Fixed Provisional"),
     ("TerminalBlock", "function label levels marker new_sheet numbering part terminal_type"),
     ("TerminalStrip", "bar_length items jumper_bars marker_card numbering offer parts terminal_parts"),
-    ("TerminalType", "bridged breaks code decks levels order pe_level short_name symbol"),
+    ("TerminalType", "bridged breaks code decks levels order pe_level rated_current rated_voltage short_name symbol wire_sizes"),
     ("TerminalTypeRef", "0"),
     ("Test", "Contains Is IsNot"),
     ("TestPulse", "from name"),

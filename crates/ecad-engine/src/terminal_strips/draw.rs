@@ -395,7 +395,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
                         pen.line((cx, bot), (cx, y0));
                         pen.line((cx, y1), (cx, top));
                     }
-                    if r.ty.key == ecad_electrical::symbols::StarterKey::TerminalBlockFuse {
+                    if r.ty.is_fuse() {
                         let m = (y0 + y1) / 2.0;
                         pen.line((cx, y0), (cx, y1));
                         pen.rect((cx - 1.5, m - 3.0), (cx + 1.5, m + 3.0));

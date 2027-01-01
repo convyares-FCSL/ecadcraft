@@ -4,7 +4,7 @@
 //! against [`Effect`], never against [`Op`]. This module holds the **only** `match` on `Op` those
 //! views rely on, with no wildcard arm: a new op does not compile until it is classified here.
 //!
-//! An effect is computed from the ops alone. Every op carries what it changes (whole objects for
+//! An effect is computed from the ops alone, but for an edited terminal type, which needs the strips that use it ([`Effects::with_types`]). Every op carries what it changes (whole objects for
 //! add and remove, `before` and `after` for modify), so the classifier needs no document and never
 //! fails. A view looks things up in the document itself.
 //!
@@ -21,8 +21,9 @@ use crate::naming::keys::{Area, area_of};
 use crate::objects::fields::RuleLevel;
 use crate::objects::library::{LayerCopy, Library};
 use crate::objects::route::Route;
+use crate::objects::styles::terminal::TERMINAL_TYPE_KEY;
 use crate::objects::styles::{StyleCatalogue, StyleLayer, StyleRecord, StyleRef};
-use crate::{Cable, ConnectionPoint, Definition, Device, Folder, Item, Layer, Page, ProjectSettings, Representation, Wire};
+use crate::{Cable, ConnectionPoint, Definition, Device, Document, Folder, Item, Layer, Page, ProjectSettings, Representation, Wire};
 
 /// A property key with its area, classified once ([`area_of`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,7 +393,7 @@ impl Effect<'_> {
 /// The effects of a transaction's ops, in op order, with pairs folded.
 ///
 /// # Semantics
-/// One effect per op, but for the record of a terminal type, which has none as nothing that is worked out reads it, a library
+/// One effect per op, but for the record of a terminal type, which is read by the strips that use it alone ([`Effects::with_types`]), a library
 /// ([`Op::SetLibrary`]), which has those of each thing its copy says anew beside its own, and a remove followed by an add of the same page, connection point
 /// or folder in one transaction folds into one effect with both sides, standing where the remove
 /// stood. A pair separated by another op naming that object (another effect on it, or for a page
@@ -453,6 +454,9 @@ fn differences<K: Ord, V: PartialEq>(of: [Option<&BTreeMap<K, V>>; 2]) -> impl I
     gone.filter(|(_, b, a)| b != a).chain(made)
 }
 
+/// The strip's own value that a change of its terminal types stands for.
+const TYPE_EDITED: &str = "terminal_block.level.separator";
+
 impl<'a> Effects<'a> {
     /// Classify `ops`.
     pub fn of(ops: &'a [Op]) -> Self {
@@ -484,6 +488,21 @@ impl<'a> Effects<'a> {
             }
         }
         Effects { list }
+    }
+
+    /// [`Effects::of`], and for a terminal type that changes an effect on each strip of `doc` that uses it: as if the strip's own names of
+    /// its levels changed, so what follows a strip follows its types. A type that comes or goes does so with the strip that names it.
+    pub fn with_types(doc: &'a Document, ops: &'a [Op]) -> Self {
+        let mut of = Effects::of(ops);
+        for op in ops {
+            if let Op::SetStyle { catalogue: StyleCatalogue::TerminalType, id, before: Some(_), after: Some(_), .. } = op {
+                let key = Key { raw: TYPE_EDITED, area: area_of(TYPE_EDITED) };
+                let on = |object| Effect::Prop { object, key, before: None, after: Some("") };
+                let users: Vec<ObjectRef> = doc.style_users(TERMINAL_TYPE_KEY, &id.text()).collect();
+                of.list.extend(users.into_iter().map(on));
+            }
+        }
+        of
     }
 
     /// The effects, in op order.
