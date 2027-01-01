@@ -464,7 +464,7 @@ installer. The project file is fixed in that same release ([below](#when-the-for
 a while and it has what we want. It has no date, and no other release turns into it by itself.
 
 **In this order:** the plan for the new repository (TOOL-33), as every link and download hangs on it; the licences (TOOL-39), then the installer
-(TOOL-7) and the Linux package (TOOL-40); the move; the GitHub releases (TOOL-74); then the website (TOOL-8).
+(TOOL-7) and the Linux package (TOOL-40); the move; the GitHub releases (TOOL-74); then the website (TOOL-8). The account of how it was made (TOOL-75) comes with the release and does not hold it up.
 
 **What could hold it up**
 
@@ -488,6 +488,7 @@ Signing (TOOL-31) depends on a scheme that may say no, so the release does not w
 | TOOL-39 | **Every licence** of what is in the package, found by a tool, listed in **About** and put in the package, and the build stops on one that is missing | Kept by hand in [ATTRIBUTION.md](../ATTRIBUTION.md) | Review |
 | TOOL-40 | **A package for Linux,** one file that runs on the usual desktops with nothing to build. It adds the launcher entry, without which GNOME shows a plain icon in the taskbar | Built from source only | Reading the roadmap |
 | TOOL-74 | **Each version as a GitHub release:** the installer and the Linux package under file names that never change, so one address always gets the newest, and a checksum for each file. Every test version is marked as a pre-release, so that **latest** is always one meant for everybody; until the first public release all of them are. A public beta is not marked as a pre-release, or **latest** would not find it: that it is a beta stands in its name and its text | Versions are tags alone, with no files | Website |
+| TOOL-75 | **How ECADCraft was made:** a checked account from the first commit to the public release. For each stage: what it set out to do, the questions asked, what was decided and why, what was tried and dropped, and what it came to. Each statement is tied to a commit, a brief or a dated decision, and what cannot be shown is left out or said to be from memory. How AI was used is part of it. Written for people to read, with the figures behind it | The commits, and the briefs, designs, reviews and discussions in `docs/archive/`; most of the later briefs are not in the repository | Owner |
 | TOOL-31 | The installer signed, if a free signing scheme accepts it, and the downloads put on the website | The installer itself is TOOL-7. Windows Defender reads a program it has not seen before it lets it start: 3.8 to 27 s on one PC, and 0.03 s on later starts. The program is not signed; whether signing shortens that is not known | Review |
 
 **What people see**
