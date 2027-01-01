@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::objects::behaviour::{FunctionKind, TimerFunction};
 use ecad_model::objects::devices::{Operator, PoleKind};
 use ecad_model::{DeviceId, DeviceType, Document, Representation, Subject};
 
@@ -14,11 +15,12 @@ use crate::connectors;
 use crate::devices::placing::{join_labels, labels_of};
 use crate::devices::symbol_page::SymbolPage;
 use crate::devices::tags::tag_words;
+use crate::devices::timers::{self, Timer};
 use crate::error::CmdError;
 use crate::plc::channels;
 use crate::references::devices::places::Places;
 use crate::references::devices::{classify, parse, table};
-use crate::symbols::{self, Kind, Side, Starter, StarterKey as K};
+use crate::symbols::{self, Kind, Side, Starter, StarterKey as K, delayed};
 use crate::terminal_strips::strip_model::spare_positions;
 use crate::terminal_strips::terminal_blocks as tt;
 
@@ -68,6 +70,8 @@ pub enum NoneLeft {
     Strip,
     /// A busbar: it is drawn on the terminals it joins.
     Busbar,
+    /// Only delayed contacts are left, and its timer has none: it gives a pulse or flashes, or the device is no timer.
+    NoSymbol,
 }
 
 impl NoneLeft {
@@ -81,6 +85,7 @@ impl NoneLeft {
             NoneLeft::Strip => {
                 format!("Every terminal {tag} offers is drawn: place one more with `symbol` (`terminal_block`), or raise its offer.")
             }
+            NoneLeft::NoSymbol => format!("Only delayed contacts of {tag} are left to draw, and it has no on-delay or off-delay."),
             NoneLeft::Busbar => format!("{tag} is a busbar: it is drawn on the terminals it joins (`busbar`)."),
         }
     }
@@ -247,21 +252,32 @@ fn list(found: Vec<NextSymbol>) -> Next {
 fn contacts(doc: &Document, c: DeviceId, solid_state: bool) -> Next {
     let Some((_, offer)) = parse::offer_of(doc, c) else { return Next::None(NoneLeft::Drawn) };
     let counts = table::counts(&classify::device(doc, c), &offer);
-    let left = |power: bool, kind: PoleKind| counts.get(&(power, kind)).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
+    let left =
+        |power, kind, late| counts.get(&delayed::Sort { power, kind, delayed: late }).map_or(0, |(drawn, offered)| offered.saturating_sub(*drawn));
     let used = labels_of(doc, c);
     let sets: &[K] = if solid_state { &[K::Ssrout] } else { &[K::Power4, K::Power3, K::Power2, K::Power1] };
     let main = sets.iter().copied().find(|k| {
         let poles = symbols::catalogue::starter(*k).poles;
-        poles.iter().all(|&(kind, power)| left(power, kind) >= poles.iter().filter(|p| **p == (kind, power)).count())
+        poles.iter().all(|&(kind, power)| left(power, kind, false) >= poles.iter().filter(|p| **p == (kind, power)).count())
             && table::offer_pole_labels(doc, c, poles, &used).is_some()
     });
     let aux = [(PoleKind::No, K::No), (PoleKind::Nc, K::Nc), (PoleKind::Co, K::Co)];
-    let found: Vec<NextSymbol> = main
-        .into_iter()
-        .chain(aux.into_iter().filter(|(kind, _)| left(false, *kind) > 0).map(|(_, k)| k))
-        .filter_map(|k| joining(doc, c, k))
-        .collect();
-    list(found)
+    let plain = aux.into_iter().filter(|(kind, _)| left(false, *kind, false) > 0).map(|(_, k)| k);
+    let waiting: Vec<PoleKind> = aux.into_iter().map(|(kind, _)| kind).filter(|kind| left(false, *kind, true) > 0).collect();
+    let timer = if waiting.is_empty() { Timer::NotSaid } else { timers::of(doc, c) };
+    let delayed = waiting.iter().flat_map(|kind| delayed_symbols(*kind, timer));
+    let found: Vec<NextSymbol> = main.into_iter().chain(plain).chain(delayed).filter_map(|k| joining(doc, c, k)).collect();
+    if found.is_empty() && !waiting.is_empty() { Next::None(NoneLeft::NoSymbol) } else { list(found) }
+}
+
+/// The symbols that can draw a delayed contact of `kind` on a device of which `timer` is known: the one for what its timer does, or while
+/// nothing says that each there is, for the person to choose.
+fn delayed_symbols(kind: PoleKind, timer: Timer) -> Vec<K> {
+    match timer {
+        Timer::Does(does) => delayed::symbol_of(kind, does).into_iter().collect(),
+        Timer::Unset | Timer::NotSaid => delayed::symbols_of(kind).collect(),
+        Timer::Other(_) => Vec::new(),
+    }
 }
 
 /// Why a contact of a device's list that no page draws cannot be placed.
@@ -271,6 +287,12 @@ pub enum NoSymbol {
     Kind,
     /// Another connection point of the device has this number.
     Taken(String),
+    /// It is delayed, and nothing says what the timer of its device does: one of these draws it, and the one chosen says that too.
+    NoFunction(Vec<K>),
+    /// It is delayed, and its timer gives a pulse or flashes, which plain contacts do.
+    NoDelay(TimerFunction),
+    /// It is delayed, and its device is said to be something else than a timer.
+    NoTimer(FunctionKind),
 }
 
 impl NoSymbol {
@@ -278,6 +300,21 @@ impl NoSymbol {
     fn words(&self, tag: &str, contact: &str) -> String {
         match self {
             NoSymbol::Kind => format!("No symbol draws {tag}'s contact {contact}."),
+            NoSymbol::NoFunction(keys) => {
+                let each: Vec<String> = keys.iter().map(|k| format!("`{k}` ({})", symbols::catalogue::starter(*k).name)).collect();
+                format!(
+                    "Nothing says what the timer of {tag} does, so its delayed contact {contact} could be drawn in more ways than one. Name one with `symbol`, which says it: {}. Or set it with setprop `{}`.",
+                    each.join(", "),
+                    timers::FUNCTION_KEY
+                )
+            }
+            NoSymbol::NoDelay(does) => format!(
+                "The timer of {tag} is {}, and its plain contacts follow it: only an on-delay or off-delay timer has delayed contacts like {contact}.",
+                timers::words(*does)
+            ),
+            NoSymbol::NoTimer(kind) => {
+                format!("{tag} is a {}, not a timer, so no symbol draws its delayed contact {contact}.", kind.name().to_lowercase())
+            }
             NoSymbol::Taken(l) => format!("{tag} already has connection point {l}, so its contact {contact} cannot be placed."),
         }
     }
@@ -307,8 +344,17 @@ pub fn undrawn(doc: &Document, c: DeviceId) -> Vec<Undrawn> {
         labels.iter().find(full).cloned()
     };
     let solid_state = doc.devices().get(&c).is_some_and(|d| solid_state(&d.device_type));
+    let timer = if spare.iter().any(|r| r.delayed) { timers::of(doc, c) } else { Timer::NotSaid };
     let symbol = |row: &table::Row| {
         let (key, labels) = match (row.power, row.kind) {
+            (false, kind) if row.delayed => match (timer, delayed_symbols(kind, timer).as_slice()) {
+                (Timer::Other(is), _) => return Err(NoSymbol::NoTimer(is)),
+                (Timer::Does(_), [key]) => (*key, row.labels.clone()),
+                (Timer::Does(does), _) => return Err(NoSymbol::NoDelay(does)),
+                (Timer::Unset | Timer::NotSaid, keys) => {
+                    return Err(taken(&row.labels).map_or_else(|| NoSymbol::NoFunction(keys.to_vec()), NoSymbol::Taken));
+                }
+            },
             (false, PoleKind::No) => (K::No, row.labels.clone()),
             (false, PoleKind::Nc) => (K::Nc, row.labels.clone()),
             (false, PoleKind::Co) => (K::Co, row.labels.clone()),
@@ -353,6 +399,20 @@ fn by_pin(doc: &Document, c: DeviceId, text: &str) -> Option<NextSymbol> {
         DeviceType::PlcSlot(_) => channel(doc, c, text.parse::<u32>().ok()?.checked_sub(channels::first_number(doc, c))?),
         _ => None,
     }
+}
+
+/// [`contact`], drawn with the symbol `key` where more than one could draw it: a delayed contact while nothing says what its timer does.
+///
+/// # Errors
+/// As [`contact`].
+pub fn contact_as(doc: &Document, c: DeviceId, text: &str, key: K) -> Result<NextSymbol, CmdError> {
+    let name = if by_pin(doc, c, text).is_none() { listed(doc, c, text) } else { None };
+    if let Some(u) = name.and_then(|name| undrawn(doc, c).into_iter().find(|u| u.labels.join("/") == name))
+        && matches!(&u.symbol, Err(NoSymbol::NoFunction(keys)) if keys.contains(&key))
+    {
+        return Ok(NextSymbol { what: What::Starter(key), labels: u.labels, pin: None });
+    }
+    contact(doc, c, text)
 }
 
 /// The symbol that draws what `text` names of device `c`: a contact of its list (`21/22`) with its own numbers, a strip's

@@ -86,7 +86,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("ConnectionPointOwner", "Aid Device"),
     ("Connector", "cross_section_max family ip_rating mating pin_descriptions pin_names pins plug rated_current rated_voltage socket"),
     ("ConnectorFamily", "Custom Listed"),
-    ("ContactEntry", "kind poles power"),
+    ("ContactEntry", "delayed kind poles power"),
     ("ContactPoles", "Changeover Count Labels"),
     ("Contacts", "at spacing worked_by"),
     ("ContactSet", "0"),

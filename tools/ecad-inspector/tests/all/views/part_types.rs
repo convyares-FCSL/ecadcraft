@@ -22,7 +22,7 @@ fn an_accessorys_type_is_shown_raw_and_readable() {
     };
     let mut with_contacts = accessory("AB-1", Some(PartType::ContactBlock));
     with_contacts.line.contacts =
-        ContactSet::new(vec![ContactEntry { poles: ContactPoles::Count(NonZeroU8::MIN), kind: PoleKind::Nc, power: false }]);
+        ContactSet::new(vec![ContactEntry { poles: ContactPoles::Count(NonZeroU8::MIN), kind: PoleKind::Nc, power: false, delayed: false }]);
     let accessories = vec![
         with_contacts,
         accessory("BR-1", Some(PartType::named("Brake").unwrap())),

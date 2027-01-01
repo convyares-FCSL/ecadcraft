@@ -280,6 +280,26 @@ the device: that comes before both.
 
 **Settings.** None of its own.
 
+## Delayed contact that does not fit its timer
+
+**What it means.** The sign on a contact tells the reader when it moves. One with the sign of another timer, or on a device that is no timer, tells it wrong, and the
+wrong relay is ordered or a fault is looked for in the wrong place.
+
+**The rule.** One row for each delayed contact that is drawn for something else than the **Timer function** of its device: an off-delay contact on an on-delay coil, or any
+delayed contact on a plain or latching relay, or on a timer that gives a pulse or flashes: those have plain contacts. One row too for such a device when its list has a
+contact that is `delayed` and not drawn.
+
+**What it leaves out.** Plain contacts on a timer: they move with its coil. And a contact that has the numbers of a delayed one, 17/18, and is drawn plain: numbers say
+nothing of a delay.
+
+**Fine.** -K01 with an on-delay coil and **NO contact, on-delay**. **Not fine.** The same coil with **NO contact, off-delay**:
+`-K01: contact 27/28 is drawn off-delay, and its timer is on-delay`.
+
+**To put it right.** Choose the right **Timer function** in Device properties: the contacts are drawn anew. Or delete the contact and place the right one, or give it to
+the timer it belongs to. For a relay that is a timer, choose its **Timer function**.
+
+**Settings.** None of its own.
+
 ## Outline of a device that is gone
 
 **What it means.** A frame on a page was drawn round one device, and that device is no longer in the project. Its label

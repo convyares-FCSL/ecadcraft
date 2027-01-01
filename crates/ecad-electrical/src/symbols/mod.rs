@@ -27,6 +27,7 @@ pub mod builtin;
 pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
+pub mod delayed;
 pub mod draws;
 pub mod graphics;
 pub mod groups;
@@ -366,7 +367,11 @@ ecad_model::word_enum! {
         NcOnDelay,
         NoOffDelay,
         NcOffDelay,
-        NoPulse,
+        CoOnDelay,
+        CoOffDelay,
+        CoilPulse,
+        CoilLatching,
+        CoilAc,
     }
 }
 
@@ -378,9 +383,9 @@ impl StarterKey {
         matches!(self, K::Continuation | K::ContinuationFilled | K::ContinuationHexagon)
     }
 
-    /// Whether it is the coil of a relay, a contactor or a timer.
+    /// Whether it is the coil of a relay, a contactor or a timer, latching or not.
     pub const fn is_coil(self) -> bool {
-        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay)
+        matches!(self, K::Coil | K::CoilOnDelay | K::CoilOffDelay | K::CoilPulse | K::CoilLatching | K::CoilAc)
     }
 
     /// The group a device this starter begins belongs to: what the starter
@@ -417,7 +422,11 @@ impl StarterKey {
             | K::NcOnDelay
             | K::NoOffDelay
             | K::NcOffDelay
-            | K::NoPulse
+            | K::CoOnDelay
+            | K::CoOffDelay
+            | K::CoilPulse
+            | K::CoilLatching
+            | K::CoilAc
             | K::No
             | K::Nc
             | K::Co
@@ -650,7 +659,11 @@ impl StarterKey {
             | K::NcOnDelay
             | K::NoOffDelay
             | K::NcOffDelay
-            | K::NoPulse
+            | K::CoOnDelay
+            | K::CoOffDelay
+            | K::CoilPulse
+            | K::CoilLatching
+            | K::CoilAc
             | K::Socket2
             | K::Socket3
             | K::Socket4

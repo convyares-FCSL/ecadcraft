@@ -228,11 +228,11 @@ enable goes off and comes on again. Check says so.
 
 ### A timer
 
-The timers of the Symbol library say what they are: **Timer coil, on-delay** and **Timer coil, off-delay**. Only the time is missing, and until you give it
+The timers of the Symbol library say what they are: **Timer coil, on-delay**, **Timer coil, off-delay** and **Timer coil, pulse**. Only the time is missing, and until you give it
 it is 1 s.
 
 1. Place the coil and its contacts, all with one tag, and wire them.
-2. Right-click the coil in Simulation, choose **Change its kind…** and type the time. Press **Use**.
+2. Select the coil and type the time at **Timer time** in Device properties, under **Rating**: `5 s`, `500 ms`, `2 min`. **Change its kind…** on a right-click in Simulation has it too.
 3. Press **Run** and switch the coil on.
 
 | The coil | Its delayed contacts | Its plain NO and NC |
@@ -241,10 +241,15 @@ it is 1 s.
 | **Off-delay** | Move at once. They go back when it has been off for its time | Move with the coil, both ways |
 
 - **The coil says what the timer does,** and the contacts follow it. Draw the contacts of the same kind as the coil: an off-delay contact on an
-  on-delay coil is tried as an on-delay one.
-- **A pulse:** place the plain coil and **NO contact, pulse**. Give the coil the kind **Timer** that gives a pulse, and its time.
-  The contact closes with the coil and opens when the time is over, or before that when the coil goes off.
+  on-delay coil is tried as an on-delay one, and Checks lists it
+  ([Delayed contact that does not fit its timer](checks/devices.md#delayed-contact-that-does-not-fit-its-timer)).
+- **Change it** at **Timer function**, above the time. The delayed contacts of that timer and its coil are drawn anew with it, in one step to undo.
+- **A pulse, or flashing:** it has plain NO, NC and change-over contacts only, and they follow the pulse or the flash, not the coil. Draw **Timer coil, pulse**, or choose
+  **pulse** or **flashing** at **Timer function**, and type its time. A pulse begins with the coil and ends when the time is over, or before that when the coil goes off.
 - **A delayed contact on a plain coil** never moves, and **Check** says so: nothing says yet that it is a timer.
+
+**A latching relay** needs two coils here: one that sets it and one that resets it. **Latching relay coil** is one coil, A1 and A2, the one that sets, so a relay
+drawn with it alone is grey and lets nothing through, and Check says so. To try it, give it both coils with **Change its kind…**, on a symbol that has the points of both.
 
 `examples/two-pumps` has a circuit to try: its second pump starts 5 s after the first.
 

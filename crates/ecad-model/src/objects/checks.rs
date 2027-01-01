@@ -262,6 +262,8 @@ check_kinds! {
     BoxCrosses = "box-crosses", Devices, Warning, "Location box outline crosses itself";
     /// A main part that says another kind than the symbol of its device.
     KindsDiffer = "kinds-differ", Devices, Note, "Part and symbol say different kinds";
+    /// A delayed contact drawn for another timer than its device has, or on a device that is no timer.
+    DelayDiffers = "delay-differs", Devices, Warning, "Delayed contact that does not fit its timer";
     /// A device's outline whose device is no longer in the project.
     OutlineAlone = "outline-alone", Devices, Warning, "Outline of a device that is gone";
     /// Two location boxes overlap without nesting.

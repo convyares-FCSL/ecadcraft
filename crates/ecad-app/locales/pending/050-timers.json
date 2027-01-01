@@ -6,8 +6,7 @@
     "symbols.name.nc_on_delay": "NC contact, on-delay",
     "symbols.name.no_off_delay": "NO contact, off-delay",
     "symbols.name.nc_off_delay": "NC contact, off-delay",
-    "symbols.name.no_pulse": "NO contact, pulse",
-    "simulation.said.nothing_says_that_it_is_a_timer_so": "Nothing says that it is a timer, so its delayed contacts never move. Draw it with a timer coil, or give it the kind Timer"
+    "simulation.said.nothing_says_that_it_is_a_timer_so": "Nothing says that it is a timer, so its delayed contacts never move. Draw it with a timer coil, or choose its Timer function in Device properties"
   },
   "fr": {
     "symbols.name.coil_on_delay": "Bobine de temporisateur, retard à l'appel",
@@ -16,8 +15,7 @@
     "symbols.name.nc_on_delay": "Contact NF, retard à l'appel",
     "symbols.name.no_off_delay": "Contact NO, retard à la retombée",
     "symbols.name.nc_off_delay": "Contact NF, retard à la retombée",
-    "symbols.name.no_pulse": "Contact NO à impulsion",
-    "simulation.said.nothing_says_that_it_is_a_timer_so": "Rien n'indique qu'il s'agit d'un temporisateur, ses contacts temporisés ne changent donc jamais d'état. Dessinez-le avec une bobine de temporisateur, ou donnez-lui le type Temporisateur"
+    "simulation.said.nothing_says_that_it_is_a_timer_so": "Rien n'indique qu'il s'agit d'un temporisateur, ses contacts temporisés ne changent donc jamais d'état. Dessinez-le avec une bobine de temporisateur, ou choisissez sa Fonction du temporisateur dans les propriétés de l'appareil"
   },
   "de": {
     "symbols.name.coil_on_delay": "Zeitrelaisspule, anzugverzögert",
@@ -26,7 +24,6 @@
     "symbols.name.nc_on_delay": "Öffner, anzugverzögert",
     "symbols.name.no_off_delay": "Schließer, abfallverzögert",
     "symbols.name.nc_off_delay": "Öffner, abfallverzögert",
-    "symbols.name.no_pulse": "Schließer, Wischkontakt",
-    "simulation.said.nothing_says_that_it_is_a_timer_so": "Nichts sagt, dass es ein Zeitrelais ist, daher schalten seine verzögerten Kontakte nie. Es mit der Spule eines Zeitrelais zeichnen oder ihm die Art Zeitrelais geben"
+    "simulation.said.nothing_says_that_it_is_a_timer_so": "Nichts sagt, dass es ein Zeitrelais ist, daher schalten seine verzögerten Kontakte nie. Es mit der Spule eines Zeitrelais zeichnen oder die Zeitfunktion in den Geräteeigenschaften wählen"
   }
 }

@@ -1,6 +1,7 @@
 //! Quiet points, change-over and fuse-bank labels, and rating keys.
 
 use super::*;
+use ecad_model::objects::devices::PoleKind;
 
 //
 // Labels, quiet points and anchors are catalogue code; only
@@ -25,7 +26,7 @@ pub fn is_quiet(s: &Starter, point: &str) -> bool {
 /// # Errors
 /// s would be over 9: `<who> already has 9 contacts.`
 pub fn changeover_labels(used: &BTreeSet<String>, who: &str) -> Result<Vec<String>, CmdError> {
-    sequence_labels(used, &BTreeSet::new(), &['1', '2', '4'], who)
+    sequence_labels(used, &BTreeSet::new(), contact_digits(PoleKind::Co, false), who)
 }
 
 /// The labels a contact gets joining a device: `suffixes` after the
@@ -62,8 +63,20 @@ fn numbered_on(
         .ok_or_else(|| CmdError::refused(format!("{who} already has 9 contacts.")))
 }
 
+/// What the numbers of a contact of this kind end with, by IEC 60947: 1 to 4 a plain one, 5 to 8 a delayed one.
+pub(crate) const fn contact_digits(kind: PoleKind, delayed: bool) -> &'static [char] {
+    match (kind, delayed) {
+        (PoleKind::No, false) => &['3', '4'],
+        (PoleKind::Nc, false) => &['1', '2'],
+        (PoleKind::Co, false) => &['1', '2', '4'],
+        (PoleKind::No, true) => &['7', '8'],
+        (PoleKind::Nc, true) => &['5', '6'],
+        (PoleKind::Co, true) => &['5', '6', '8'],
+    }
+}
+
 /// The labels contact `s` gets joining device `c`, whose labels are `used`, those of `extra` given in the same transaction: the next
-/// sequence digit ([`sequence_labels`]), then the digits its own points end with.
+/// sequence digit ([`sequence_labels`]), then the digits of its kind ([`contact_digits`]).
 ///
 /// # Semantics
 /// By IEC 60947 a plain contact ends with 1 to 4 and a delayed one with 5 to 8 (`13`/`14`, `27`/`28`), and no two contacts of a device
@@ -75,11 +88,11 @@ pub(crate) fn contact_labels(
     doc: &Document, c: ecad_model::DeviceId, s: &Starter, used: &BTreeSet<String>, extra: &BTreeSet<String>, who: &str,
 ) -> Result<Vec<String>, CmdError> {
     use ecad_model::objects::behaviour::WayMoves;
-    let ends: Vec<char> = s.labels().iter().filter_map(|l| l.chars().last()).collect();
     let poles = crate::devices::poles::Poles::of(doc, c);
     let points = poles.iter().filter(|p| p.moves == WayMoves::AfterItsTime).flat_map(|p| p.points());
     let delayed = points.map(|t| crate::devices::merge::label_of(doc, t)).chain(extra.iter().cloned()).collect();
-    numbered_on(used, &outputs(doc, c), &delayed, &ends, who)
+    let ends = super::delayed::contact_of(s).map_or(&[][..], |(kind, delayed)| contact_digits(kind, delayed));
+    numbered_on(used, &outputs(doc, c), &delayed, ends, who)
 }
 
 /// The labels of device `c`'s outputs, a fuse bank's ways or an electronic circuit protector's channels, which are not

@@ -528,6 +528,7 @@ pub(crate) fn fixture() -> Fixture {
                             poles: ecad_model::objects::devices::ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()),
                             kind: ecad_model::objects::devices::PoleKind::No,
                             power: true,
+                            delayed: false,
                         }]),
                         supplier: Some("Example Supplies".parse().unwrap()),
                         supplier_part_no: Some("ES-1".parse().unwrap()),
@@ -1234,13 +1235,14 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     let v = |volts: f64, current: Current| Some(RatedVoltage { volts: Volts(volts), current });
     let contacts = || {
         ContactSet::new(vec![
-            ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true },
+            ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true, delayed: false },
             ContactEntry {
                 poles: ContactPoles::Labels([ContactLabel::new("21").unwrap(), ContactLabel::new("22").unwrap()]),
                 kind: PoleKind::Nc,
                 power: false,
+                delayed: false,
             },
-            // A change-over with its three labels (common, NC side, NO side).
+            // A delayed change-over with its three labels (common, NC side, NO side).
             ContactEntry {
                 poles: ContactPoles::Changeover([
                     ContactLabel::new("31").unwrap(),
@@ -1249,6 +1251,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 ]),
                 kind: PoleKind::Co,
                 power: false,
+                delayed: true,
             },
         ])
     };

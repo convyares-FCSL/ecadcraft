@@ -41,6 +41,7 @@ pub(crate) mod symbol_page;
 pub mod tags;
 pub mod text_place;
 pub mod texts;
+pub mod timers;
 pub mod traits;
 pub mod type_letters;
 pub(crate) mod typed_supply;

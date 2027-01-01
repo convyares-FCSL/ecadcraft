@@ -305,6 +305,9 @@ pub struct ContactRow {
     pub kind: String,
     /// `power` or `aux`.
     pub group: PoleGroup,
+    /// It moves after the time of its timer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delayed: bool,
     /// Drawn, spare or over.
     pub state: State,
     /// The contact that draws it.
@@ -366,6 +369,7 @@ pub fn contacts_measured(doc: &Document, c: DeviceId, m: &dyn Look) -> Result<Co
             labels: r.label_pair(),
             kind: r.kind.upper().to_string(),
             group: if r.power { PoleGroup::Power } else { PoleGroup::Aux },
+            delayed: r.delayed,
             state: r.state,
             representation: r.rep,
             place: (r.state != State::Spare).then(|| r.place.clone()),
@@ -527,7 +531,7 @@ pub fn head_lines(doc: &Document, c: DeviceId, rep: RepresentationId) -> Vec<cra
     }
     let mut lines = vec![head];
     for r in rows.iter().take(6) {
-        lines.push(format!("  {} {} {} {}", r.label_pair(), r.kind.upper(), r.group_word(), r.place));
+        lines.push(format!("  {} {} {} {}", r.label_pair(), r.kind_words(), r.group_word(), r.place));
     }
     if rows.len() > 6 {
         lines.push(format!("  +{} more", rows.len() - 6));
@@ -546,13 +550,13 @@ pub fn row_lines(doc: &Document, c: DeviceId, i: usize, m: &dyn Look) -> Option<
     Some(
         vec![
             match (r.state, r.page) {
-                (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind.upper()),
+                (State::Spare, _) | (_, None) => format!("{tag} {} {}, {what}, offered, not drawn", r.label_pair(), r.kind_words()),
                 (s, Some(p)) => {
                     let over = if s == State::Over { " (beyond the part's offer)" } else { "" };
                     format!(
                         "{tag} {} {}, {what}, {} {}{over}",
                         r.label_pair(),
-                        r.kind.upper(),
+                        r.kind_words(),
                         crate::references::cables::page_words(doc, p),
                         r.place
                     )
@@ -581,14 +585,15 @@ pub(crate) fn count_checks(doc: &Document, c: DeviceId) -> Vec<(Sentence, Option
     counts(&dev, &offer)
         .into_iter()
         .filter(|(_, (drawn, offered))| drawn > offered)
-        .map(|((power, kind), (drawn, offered))| {
-            let first = rows.iter().find(|r| r.state == State::Over && r.power == power && r.kind == kind);
+        .map(|(sort, (drawn, offered))| {
+            let is_one = |r: &&super::table::Row| (r.power, r.kind, r.delayed) == (sort.power, sort.kind, sort.delayed);
+            let first = rows.iter().filter(|r| r.state == State::Over).find(is_one);
             (
                 Sentence::new("{tag}: {drawn} {class} {kind} drawn, part offers {offered} ({text})")
                     .with("tag", Fill::own(tag.clone()))
                     .with("drawn", drawn)
-                    .with("class", Fill::Word(if power { "power" } else { "auxiliary" }))
-                    .with("kind", Fill::Word(kind.upper()))
+                    .with("class", Fill::Word(sort.class()))
+                    .with("kind", Fill::Word(sort.kind.upper()))
                     .with("offered", offered)
                     .with("text", text.clone()),
                 first.and_then(|r| r.page),
@@ -612,7 +617,7 @@ pub(crate) fn every_table_key(key: &str) -> bool {
 }
 
 /// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its
-/// table goes or which contacts it lists.
+/// table goes, which contacts it lists or what its timer does.
 pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> bool {
     let of = |d: &StoredDevice| (super::parse::offered(d).map(Cow::into_owned), d.device_type.as_contacts().and_then(|x| x.contact_table()));
     let own_rows = |d: &StoredDevice| -> Option<TableRows> {
@@ -621,7 +626,7 @@ pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> b
             _ => None,
         }
     };
-    of(before) != of(after) || own_rows(before) != own_rows(after)
+    of(before) != of(after) || own_rows(before) != own_rows(after) || crate::devices::timers::said_differs(before, after)
 }
 
 /// The devices that may have a contact table: those a change of every table, or of the sheet, can move onto or off the
