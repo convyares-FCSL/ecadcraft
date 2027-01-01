@@ -14,6 +14,7 @@ use std::sync::Arc;
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey};
 
 use super::trace::{Step, step};
+use crate::devices::poles::Poles;
 
 /// A document and what was read of it so far. It reads as the [`Document`] itself; whoever works out several things from one
 /// document makes it once and hands it to each, so that no net is looked through twice.
@@ -21,6 +22,7 @@ pub struct Paths<'d> {
     doc: &'d Document,
     strips: RefCell<BTreeMap<DeviceId, Arc<Strip>>>,
     connectors: RefCell<BTreeMap<DeviceId, Arc<crate::connectors::Drawn>>>,
+    poles: RefCell<BTreeMap<DeviceId, Arc<Poles>>>,
     nets: RefCell<BTreeMap<NetKey, Arc<Leads>>>,
     not_walked: RefCell<BTreeMap<NetKey, bool>>,
     /// How many times a point was looked at to follow the nets.
@@ -93,6 +95,7 @@ impl<'d> Paths<'d> {
             doc,
             strips: RefCell::default(),
             connectors: RefCell::default(),
+            poles: RefCell::default(),
             nets: RefCell::default(),
             not_walked: RefCell::default(),
             looked_at: Cell::new(0),
@@ -132,6 +135,11 @@ impl<'d> Paths<'d> {
     /// The pins drawn on connector `c`.
     pub(crate) fn connector(&self, c: DeviceId) -> Arc<crate::connectors::Drawn> {
         self.connectors.borrow_mut().entry(c).or_insert_with(|| Arc::new(crate::connectors::drawn(self.doc, c))).clone()
+    }
+
+    /// The poles and contacts of device `c`.
+    pub(crate) fn poles(&self, c: DeviceId) -> Arc<Poles> {
+        self.poles.borrow_mut().entry(c).or_insert_with(|| Arc::new(Poles::of(self.doc, c))).clone()
     }
 
     /// Where the points of net `n` lead.

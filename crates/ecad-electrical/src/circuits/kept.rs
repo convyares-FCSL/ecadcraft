@@ -109,6 +109,11 @@ impl Touch {
                 s.nets.insert(n);
             }
         };
+        if let Some(c) = crate::devices::poles::told_anew(doc, effect) {
+            for (t, _) in doc.connection_points_of(c) {
+                net_of_connection_point(t, self);
+            }
+        }
         match effect {
             Effect::Prop { object: ObjectRef::Wire(c), .. } => {
                 self.retrace.insert(RatedSubject::Wire(*c));

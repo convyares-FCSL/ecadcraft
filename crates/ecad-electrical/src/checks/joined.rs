@@ -23,12 +23,13 @@ use ecad_model::connectivity::wiring::{PotentialDef, PotentialKind};
 use ecad_model::naming::id::PotentialId;
 use ecad_model::{DeviceType, connectivity};
 
-use super::miswired::{net_of, on_twice, poles};
+use super::miswired::{self, net_of, on_twice};
 use super::nets::names_in_order;
 use super::places::connection_point_place;
 use super::*;
 use crate::circuits::load_tree::fed_at;
 use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
+use crate::devices::poles::Poles;
 use crate::terminal_strips::{bridge_of, strip_of_connection_point, terminal_blocks};
 
 /// What joins terminals on a strip.
@@ -284,7 +285,7 @@ fn lines(
         let on = |t: &ConnectionPointId, one: &[ConnectionPointId], other: &[ConnectionPointId], far: &[ConnectionPointId]| {
             one.contains(t) && far.iter().any(|x| other.contains(x))
         };
-        poles(doc, c).iter().any(|p| on(&p.a, a.1, b.1, &p.others) || on(&p.a, b.1, a.1, &p.others))
+        miswired::contacts(&Poles::of(doc, c)).any(|p| on(&p.a, a.1, b.1, &p.others) || on(&p.a, b.1, a.1, &p.others))
     };
     if on_twice(doc, net).into_iter().any(across) {
         return Verdict::Said;
@@ -380,7 +381,7 @@ fn supply_side(doc: &Paths<'_>, t: ConnectionPointId, contacts: &mut BTreeSet<De
             if let Step::Found(c, output) = step(doc, t) { fed_at(doc, t, c, output) } else { Vec::new() }
         }
         d => {
-            let from: Vec<ConnectionPointId> = poles(doc, c).into_iter().filter(|p| p.others.contains(&t)).map(|p| p.a).collect();
+            let from: Vec<ConnectionPointId> = miswired::contacts(&Poles::of(doc, c)).filter(|p| p.others.contains(&t)).map(|p| p.a).collect();
             if !from.is_empty() && matches!(d, Some(DeviceType::Switching(_))) {
                 contacts.insert(c);
             }

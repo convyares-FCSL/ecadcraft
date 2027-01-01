@@ -61,7 +61,7 @@ impl Drawn<'_, '_> {
             return vec![self];
         }
         let functions: Vec<Option<Function>> = self.symbols.iter().map(|s| own(s).filter(|function| *function != first)).collect();
-        let Drawn { source, id, is, symbols, said, .. } = self;
+        let Drawn { source, id, is, symbols, poles, said, .. } = self;
         let typed = is.clone();
         let mut groups: Vec<(Function, DeviceType, Vec<Symbol<'_>>)> = vec![(first, if first == stored { is } else { by_hand() }, Vec::new())];
         for (symbol, function) in symbols.into_iter().zip(functions) {
@@ -88,7 +88,16 @@ impl Drawn<'_, '_> {
             let is_release = first == Function::Protection && function == Function::Coil;
             // What is said is of the device itself.
             let said = if function == first { said.clone() } else { Said::default() };
-            Drawn { source, id, is: if is_release { DeviceType::General } else { is }, symbols, said, has_figures: function == stored, is_release }
+            Drawn {
+                source,
+                id,
+                is: if is_release { DeviceType::General } else { is },
+                symbols,
+                poles: poles.clone(),
+                said,
+                has_figures: function == stored,
+                is_release,
+            }
         };
         groups.into_iter().map(make).collect()
     }

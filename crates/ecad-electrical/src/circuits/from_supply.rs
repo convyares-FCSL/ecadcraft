@@ -31,7 +31,6 @@ use super::circuit::{NoDrop, Rating, RestsOn, fmt_percent};
 use super::graph::Graph;
 use super::links::Links;
 use super::load_tree::{self, LoadTree, SourceKey, SourceType, To, Walk};
-use super::trace::pair;
 use super::wire_loads::{Directions, Node};
 
 /// The most cables named as missing.
@@ -418,7 +417,8 @@ impl FromSupply {
     pub fn of_load(&self, doc: &Document, d: DeviceId, on: &BTreeSet<NetKey>) -> Option<Dropped> {
         let conn = doc.connectivity();
         let here = |t: &ConnectionPointId| conn.net_of(&On::ConnectionPoint(*t)).is_some_and(|n| on.contains(&n));
-        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(|t| here(t) && !super::load_tree::is_contact(doc, *t)))
+        let poles = crate::devices::poles::Poles::of(doc, d);
+        self.worst(doc.connection_points_of(d).map(|(t, _)| t).filter(|t| here(t) && poles.across(*t).is_empty()))
     }
 
     fn worst(&self, points: impl IntoIterator<Item = ConnectionPointId>) -> Option<Dropped> {
@@ -719,11 +719,9 @@ impl Summing<'_, '_> {
     /// points `supply` when that is not told apart.
     fn fed_at(&mut self, supply: &[ConnectionPointId], t: ConnectionPointId) -> Way {
         let doc = self.doc;
-        let label =
-            |t: ConnectionPointId| doc.connection_points().get(&t).and_then(|x| x.label.as_ref()).map(ToString::to_string).unwrap_or_default();
         let wired = |t: &ConnectionPointId| doc.connectivity().net_of(&On::ConnectionPoint(*t)).is_some();
-        let other = pair(&label(t));
-        let own = supply.iter().copied().find(|x| other.as_ref() == Some(&label(*x)));
+        let across = doc.connection_points().get(&t).and_then(|x| x.device()).map(|c| doc.poles(c).across_main(t)).unwrap_or_default();
+        let own = supply.iter().copied().find(|x| across.contains(x));
         let supply = own.map_or_else(|| supply.to_vec(), |x| vec![x]);
         let mut worst: Option<Way> = None;
         for x in supply.into_iter().filter(wired) {

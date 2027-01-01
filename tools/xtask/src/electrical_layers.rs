@@ -114,7 +114,6 @@ const PLACES: &[(Part, &[&str])] = &[
             "checks/check.rs",
             "checks/drawn_at.rs",
             "checks/key.rs",
-            "circuits/pairs.rs",
             "circuits/subject.rs",
             "connectors",
             "continuations/names.rs",

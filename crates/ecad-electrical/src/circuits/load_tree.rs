@@ -40,7 +40,7 @@ use ecad_model::connectivity::wiring;
 use ecad_model::objects::devices::{Operator, Protection, ProtectionKind};
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, NetKey, Node, PointRole};
 
-use super::trace::{contact_points, crossed, overcurrent};
+use super::trace::overcurrent;
 
 /// Most nets one source's walk visits.
 pub const MAX_TREE_NETS: usize = 4096;
@@ -396,7 +396,7 @@ pub(crate) fn fed_at(doc: &Paths<'_>, t: ConnectionPointId, device: DeviceId, ou
         };
         return supply_side(doc, &SourceKey { device, output }, ty);
     }
-    super::trace::across_pole(doc, device, t)
+    doc.poles(device).across_main(t)
 }
 
 /// The nets source `key` feeds, by its walk `walk`, through the poles that are fed at its points `at`: the other point of each
@@ -412,7 +412,7 @@ pub(crate) fn poles(doc: &Paths<'_>, key: &SourceKey, ty: SourceType, walk: &Wal
     }
     let mut own = BTreeSet::new();
     for t in at {
-        let across = super::trace::across_pole(doc, key.device, *t);
+        let across = doc.poles(key.device).across_main(*t);
         let Some((_, n)) = outs.iter().find(|(o, _)| across.contains(o)) else { return walk.starts().collect() };
         own.insert(*n);
     }
@@ -455,13 +455,13 @@ pub(crate) fn lines(doc: &Paths<'_>, key: &SourceKey, ty: SourceType, walk: &Wal
 }
 
 /// Whether point `t` is of a contact that is followed. A relay draws its current at its coil, none at its contacts.
-pub(super) fn is_contact(doc: &Document, t: ConnectionPointId) -> bool {
+pub(super) fn is_contact(doc: &Paths<'_>, t: ConnectionPointId) -> bool {
     let device = doc.connection_points().get(&t).and_then(|x| x.device());
-    device.is_some_and(|c| crossed(doc, c)) && !contact_points(doc, t).is_empty()
+    device.is_some_and(|c| !doc.poles(c).across(t).is_empty())
 }
 
 /// Whether a load draws its current at point `t`.
-pub(super) fn draws_at(doc: &Document, t: ConnectionPointId) -> bool {
+pub(super) fn draws_at(doc: &Paths<'_>, t: ConnectionPointId) -> bool {
     let device = doc.connection_points().get(&t).and_then(|x| x.device());
     device.is_some_and(|c| is_load(doc, c)) && !is_contact(doc, t)
 }
@@ -569,19 +569,18 @@ pub(super) fn reach(doc: &Paths<'_>, t: ConnectionPointId) -> Reach {
             Some(PointRole::Output) => Reach::Stop,
             Some(PointRole::Supply) => Reach::Branch(device_sources(doc, c).into_iter().map(|(k, _)| k).collect()),
             None => {
-                let contact = contact_points(doc, t);
+                let contact = doc.poles(c).across_contact(t);
                 if contact.is_empty() { Reach::Stop } else { Reach::Cross(contact) }
             }
         };
     }
+    // What the protection trace crosses (a contact, an RCD, an overload relay, a switch worked by hand) is crossed here too.
+    let to = doc.poles(c).across(t);
+    if !to.is_empty() {
+        return Reach::Cross(to);
+    }
     if let DeviceType::PowerSupply(_) = &d.device_type {
         return if role(doc, t) == Some(PointRole::Supply) { Reach::Branch(vec![SourceKey::of(c)]) } else { Reach::Stop };
-    }
-    // A device the protection trace crosses (a contact, an RCD, an overload relay, a switch worked by hand) is
-    // crossed to the pole's pair, when the device has it.
-    let to = contact_points(doc, t);
-    if !to.is_empty() && crossed(doc, c) {
-        return Reach::Cross(to);
     }
     // A relay output and its common are a contact, whatever feeds the slot.
     let relays = crate::plc::terminals::relay_contacts(doc, c, t);
@@ -608,17 +607,16 @@ pub(super) fn may_lead_to(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<Connecti
     if let Some(strip) = doc.strip(c) {
         return strip.terminals.get(&t).into_iter().flat_map(|all| all.iter().copied()).filter(|x| *x != t).collect();
     }
+    // Where it is followed it leads to nothing else.
+    let to = doc.poles(c).across(t);
+    if !to.is_empty() {
+        return to;
+    }
     let l = label(doc, t);
     match &d.device_type {
-        DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) | DeviceType::PowerSupply(_) => Vec::new(),
-        DeviceType::Protection(_) => contact_points(doc, t),
-        // Of one contact all but the last figure of its numbers is the same (11, 12 and 14).
+        DeviceType::Motor(_) | DeviceType::Load(_) | DeviceType::Indicator(_) | DeviceType::PowerSupply(_) | DeviceType::Protection(_) => Vec::new(),
+        // What may be one contact where nothing says it: all but the last figure of its numbers is the same (11, 12 and 14).
         DeviceType::Switching(_) => {
-            // Where it is followed it leads to nothing else.
-            let to = contact_points(doc, t);
-            if !to.is_empty() && crossed(doc, c) {
-                return to;
-            }
             let contact = |l: &str| l.char_indices().last().map(|(i, _)| l.get(..i).unwrap_or_default().to_string());
             let own = contact(&l).filter(|x| ecad_model::naming::words::is_digits(x));
             others().filter(|(x, _)| own.is_some() && contact(&label(doc, *x)) == own).map(|(x, _)| x).collect()
@@ -650,8 +648,8 @@ pub(super) fn may_be_past(doc: &Paths<'_>, c: DeviceId, t: ConnectionPointId) ->
     let mut out = if let super::trace::Step::Cross(to) = super::trace::step(doc, t) { to } else { Vec::new() };
     if let Some(strip) = doc.strip(c) {
         out.extend(strip.terminals.get(&t).into_iter().flat_map(|all| all.iter().copied()).filter(|x| *x != t));
-    } else if crossed(doc, c) {
-        out.extend(contact_points(doc, t));
+    } else {
+        out.extend(doc.poles(c).across(t));
     }
     out
 }
@@ -667,11 +665,12 @@ pub(super) fn not_walked(doc: &Document, n: NetKey) -> bool {
 }
 
 /// The poles of source `key` whose outputs are `outs`: the supply point and the output of each.
-pub(super) fn own_poles(doc: &Document, key: &SourceKey, ty: SourceType, outs: &[ConnectionPointId]) -> Vec<(ConnectionPointId, ConnectionPointId)> {
+pub(super) fn own_poles(doc: &Paths<'_>, key: &SourceKey, ty: SourceType, outs: &[ConnectionPointId]) -> Vec<(ConnectionPointId, ConnectionPointId)> {
     if !matches!(ty, SourceType::Fuse | SourceType::Mcb | SourceType::Rcbo | SourceType::MotorBreaker | SourceType::FuseTerminal) {
         return Vec::new();
     }
-    outs.iter().flat_map(|o| super::trace::across_pole(doc, key.device, *o).into_iter().map(move |t| (t, *o))).collect()
+    let poles = doc.poles(key.device);
+    outs.iter().flat_map(|o| poles.across_main(*o).into_iter().map(move |t| (t, *o))).collect()
 }
 
 /// The net each output net of source `key` is fed on, when it is one: `outs` are its outputs, `poles` its poles.

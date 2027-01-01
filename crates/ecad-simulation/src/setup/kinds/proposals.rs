@@ -21,7 +21,7 @@ use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, Polarity, Su
 use super::super::super::kinds::{Says, symbol_name};
 use super::super::super::names::{device_called, held_device};
 use super::{FunctionKind, GivenKind, GivenWay, Of, PointUse, WayMoves};
-use ecad_electrical::circuits::trace::contact_points;
+use ecad_electrical::devices::poles::Poles;
 
 /// The marks of a device's points, but for its earth.
 struct Marks {
@@ -326,7 +326,12 @@ fn loop_back(doc: &Document, c: DeviceId, end: &str) -> Option<String> {
         }
         let back: Vec<ConnectionPointId> = net.connection_points.iter().copied().filter(|t| *t != from && of(*t) == Some(c)).collect();
         if back.is_empty() {
-            open.extend(net.connection_points.iter().filter(|t| of(**t) != Some(c)).flat_map(|t| contact_points(doc, *t)));
+            open.extend(
+                net.connection_points
+                    .iter()
+                    .filter(|t| of(**t) != Some(c))
+                    .flat_map(|t| of(*t).map(|d| Poles::of(doc, d).across(*t)).unwrap_or_default()),
+            );
         } else {
             found.extend(back.into_iter().filter_map(label));
         }

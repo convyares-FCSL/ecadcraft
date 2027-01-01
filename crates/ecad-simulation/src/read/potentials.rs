@@ -73,7 +73,8 @@ use super::super::solve::drawing;
 use super::leads::{Arrival, Drawn, Lead, Leads};
 use super::steps::{Step, count};
 use super::{Doubt, Is, Joins, Place, Source, Supposed, TakenFor, Where};
-use ecad_electrical::circuits::{incoming, trace};
+use ecad_electrical::circuits::incoming;
+use ecad_electrical::devices::poles::Poles;
 use fed_side::{FedSides, Pole};
 use front::Contacts;
 use led::LedTo;
@@ -369,8 +370,9 @@ impl<'s, 'd> Potentials<'s, 'd> {
             }
             // A contact that is not known opens too: it is found as the load tree finds it.
             if d.unknown.contains(&Unknown::Contact) && !gives {
+                let poles = Poles::of(doc, d.id);
                 for (t, _) in doc.connection_points_of(d.id) {
-                    trace::contact_points(doc, t).into_iter().for_each(|x| leads.add_one(net_of(t), net_of(x), Some(part), false));
+                    poles.across(t).into_iter().for_each(|x| leads.add_one(net_of(t), net_of(x), Some(part), false));
                 }
             }
         }

@@ -32,6 +32,7 @@ pub mod placing;
 pub(crate) mod point_headings;
 pub(crate) mod points;
 pub mod polarity;
+pub mod poles;
 pub(crate) mod prefixes;
 pub(crate) mod rated;
 pub mod ratings;

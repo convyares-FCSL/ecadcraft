@@ -42,7 +42,7 @@ pub fn crossed_from(doc: &Paths<'_>, t: ConnectionPointId) -> Vec<ConnectionPoin
 
 /// Whether the drawing ends at point `t` of net `n`, so that the supply can come in there: one wire comes to it, at any of the
 /// clamps `cross` joined to it (`wires_on` counts those at a point of the net), and it leads to no other net.
-pub fn is_end(doc: &Document, n: NetKey, t: ConnectionPointId, cross: &[ConnectionPointId], wires_on: &dyn Fn(ConnectionPointId) -> usize) -> bool {
+pub fn is_end(doc: &Paths<'_>, n: NetKey, t: ConnectionPointId, cross: &[ConnectionPointId], wires_on: &dyn Fn(ConnectionPointId) -> usize) -> bool {
     let conn = doc.connectivity();
     // The other clamp of a terminal, with nothing on it, leads nowhere.
     let leads_on = |y: &ConnectionPointId| {
@@ -53,7 +53,7 @@ pub fn is_end(doc: &Document, n: NetKey, t: ConnectionPointId, cross: &[Connecti
 }
 
 /// Whether the supply can come in at point `t`, where the drawing goes no further: not at a load, nor at what is fed there.
-fn supply_can_come_in(doc: &Document, t: ConnectionPointId) -> bool {
+fn supply_can_come_in(doc: &Paths<'_>, t: ConnectionPointId) -> bool {
     let Some(c) = doc.connection_points().get(&t).and_then(|p| p.device()) else { return true };
     let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
     !(protects || load_tree::draws_at(doc, t) || load_tree::is_supplied(doc, t))

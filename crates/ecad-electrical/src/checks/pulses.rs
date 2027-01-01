@@ -6,7 +6,7 @@
 //!   one, on a net with no such point ([`ecad_model::objects::test_pulse`]). An input **expects** one when it says so. Nothing
 //!   is read from a tag or a label.
 //! - What joins without a break is a [`Region`]: wires, cable cores, arrows, terminals with their jumper bars and fuses, and
-//!   plugs with their mates. A pulse goes on from one to the next through a drawn contact ([`contacts`]), open or closed; not
+//!   plugs with their mates. A pulse goes on from one to the next through a contact ([`contacts`]), open or closed; not
 //!   from one way out of a change-over to the other, nor through a normally open and a normally closed contact of one
 //!   device, which are never closed together.
 //! - Two pulses are other pulses when their names differ, or the devices they come from do. Where a device is not said, or is
@@ -36,7 +36,7 @@ use super::signals::{carried, is_output, kind_of};
 use super::*;
 use crate::circuits::paths::Paths;
 use crate::circuits::trace::{Step, step};
-use crate::references::devices::classify::{Contact, contacts};
+use crate::devices::poles::{Pole, Use};
 use crate::wires::pulses::said;
 
 /// Most nets one pulse is followed through.
@@ -93,6 +93,18 @@ fn known(doc: &Document, p: TestPulse) -> TestPulse {
     TestPulse { from: p.from.filter(|d| doc.devices().contains_key(d)), ..p }
 }
 
+/// The contacts of device `c` that a pulse goes on through: the poles of a breaker, an RCD and an overload relay are none.
+pub(super) fn contacts(doc: &Paths<'_>, c: DeviceId) -> Vec<Pole> {
+    let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(DeviceType::Protection(_)));
+    let is_contact = |p: &&Pole| p.used == Use::Contact || p.used == Use::Main && !protects;
+    // None of those drawn on a page whose type has checks off.
+    let on_a_list = |p: &&Pole| {
+        let page = p.drawn_by.and_then(|r| doc.representations().get(&r)).map(|r| r.page);
+        page.is_none_or(|page| ecad_model::document::sheet::page_checks(doc, page))
+    };
+    doc.poles(c).iter().filter(is_contact).filter(on_a_list).cloned().collect()
+}
+
 /// Whether `a` and `b` are certainly two pulses.
 fn differ(a: &TestPulse, b: &TestPulse) -> bool {
     a.name != b.name || matches!((a.from, b.from), (Some(x), Some(y)) if x != y)
@@ -127,7 +139,7 @@ struct Walk<'a, 'd> {
     nets: BTreeSet<NetKey>,
     /// It stopped at its bound, so something may lie beyond.
     bounded: bool,
-    contacts: BTreeMap<DeviceId, Vec<Contact>>,
+    contacts: BTreeMap<DeviceId, Vec<Pole>>,
     slots: BTreeMap<DeviceId, Vec<(ConnectionPointId, TestPulse)>>,
 }
 
@@ -277,14 +289,13 @@ impl<'a, 'd> Walk<'a, 'd> {
         for t in region.reached.keys() {
             let Some(device) = doc.connection_points().get(t).and_then(|x| x.device()) else { continue };
             let of = self.contacts.entry(device).or_insert_with(|| contacts(doc, device));
-            for (contact, x) in of.iter().enumerate().filter(|(_, x)| x.points.contains(t)) {
+            for (contact, x) in of.iter().enumerate().filter(|(_, x)| x.points().any(|p| p == *t)) {
                 let mut before =
                     std::iter::successors(region.via.as_ref(), |v| self.regions.get(v.region)?.via.as_ref()).filter(|v| v.device == device);
                 if before.any(|v| v.contact == contact || never_together(v.kind, x.kind)) {
                     continue;
                 }
-                let Some((common, others)) = x.points.split_first() else { continue };
-                let past = if t == common { others } else { std::slice::from_ref(common) };
+                let past = if *t == x.a { x.others.as_slice() } else { std::slice::from_ref(&x.a) };
                 out.extend(past.iter().map(|to| (*to, Some(Via { region: i, out: *t, device, contact, kind: x.kind }))));
             }
         }
@@ -303,8 +314,8 @@ impl<'a, 'd> Walk<'a, 'd> {
     fn contact_words(&self, contacts: &[(usize, &Via)]) -> Fill {
         let ends = contacts.iter().filter_map(|(i, v)| {
             let (a, b) = (v.out, self.regions.get(*i)?.entry);
-            let common = self.contacts.get(&v.device)?.get(v.contact)?.points.first();
-            Some(if common == Some(&b) { (b, a) } else { (a, b) })
+            let common = self.contacts.get(&v.device)?.get(v.contact)?.a;
+            Some(if common == b { (b, a) } else { (a, b) })
         });
         let ends: Vec<(ConnectionPointId, ConnectionPointId)> = ends.collect();
         let words = |(a, b): &(ConnectionPointId, ConnectionPointId)| {

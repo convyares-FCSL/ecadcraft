@@ -21,7 +21,8 @@ use ecad_model::{DeviceType, Polarity};
 use super::miswired::{device_shorts, net_of};
 use super::places::connection_point_place;
 use super::*;
-use crate::circuits::trace::{MAX_TRACE_NETS, Step, across_pole, step};
+use crate::circuits::trace::{MAX_TRACE_NETS, Step, step};
+use crate::devices::poles::Poles;
 use crate::devices::traits::Protects;
 
 /// The points on the other side of `t` in what always conducts: a terminal, a plug, a fuse or a breaker.
@@ -43,7 +44,7 @@ fn across(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
                 let way = doc.load_side(t);
                 doc.connection_points_of(c).filter(|(_, y)| way && feeds(y)).map(|(id, _)| id).collect()
             } else {
-                across_pole(doc, c, t)
+                Poles::of(doc, c).across_main(t)
             }
         }
         _ => Vec::new(),
