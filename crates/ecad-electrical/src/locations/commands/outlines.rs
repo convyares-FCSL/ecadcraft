@@ -1,15 +1,17 @@
-//! `deviceoutline`: a frame round what belongs to one device on a page. The rules are [`crate::locations::outlines`]; the
+//! `deviceoutline`: a frame round what belongs to one device on a page. What an outline is and shows is [`crate::locations::outlines`]; the
 //! click-based form is the engine's.
 
-use ecad_model::{AidId, DeviceId, ItemId, PageId, RepresentationId};
+use ecad_model::objects::aid::DeviceOutline;
+use ecad_model::{Aid, AidId, DeviceId, Document, IdAllocator, ItemId, PageId, RepresentationId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::input::{Bounded, Point};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
+use crate::devices::commands::place::project_target;
 use crate::error::CmdError;
-use crate::locations::outlines;
-use crate::reports::commands::boxes::Shape;
+use crate::locations::{Framed, Planned, outlines, plan_frame, plan_frame_of};
+use crate::reports::commands::boxes::{Shape, rectangle};
 
 /// The outline of a device: a frame round what belongs to it on a page (a drive drawn in pieces, a PLC card's channels),
 /// carrying its tag. It adds no device and no symbol. Name the device by `device` or `tag`, and give exactly one of
@@ -66,11 +68,40 @@ impl Generic for Deviceoutline {
 
     fn run(p: DeviceoutlineParams, cx: &mut Cx<'_>) -> Result<Outcome<DeviceoutlineReply>, CmdError> {
         let shape = Shape::given(p.corners, p.points, p.item)?;
-        let device = outlines::device_named(cx.doc, p.device, p.tag.as_deref())?;
+        let device = device_named(cx.doc, p.device, p.tag.as_deref())?;
         let page = p.page.or(cx.page).ok_or(CmdError::refused("no active page"))?;
-        let planned = outlines::plan(cx.doc, cx.ids, page, device, shape)?;
+        let planned = plan(cx.doc, cx.ids, page, device, shape)?;
         let label = format!("Outline of {}", outlines::device_words(cx.doc, device));
         let reply = DeviceoutlineReply { aid: planned.aid, representation: planned.rep, item: planned.item, device, message: format!("{label}.") };
         Ok(Outcome::edit(label, planned.ops, reply))
+    }
+}
+
+/// The device a person named: by its id, or by its tag as typed.
+///
+/// # Errors
+/// Neither or both given, no such device, or a tag that no device has.
+pub fn device_named(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) -> Result<DeviceId, CmdError> {
+    match (device, tag) {
+        (Some(c), None) if doc.devices().contains_key(&c) => Ok(c),
+        (Some(_), None) => Err(CmdError::NotFound(ecad_model::Noun::Device)),
+        (None, Some(t)) => match project_target(doc, None, Some(t))? {
+            (Some(c), _) => Ok(c),
+            (None, _) => Err(CmdError::refused(format!("There is no device {}.", t.trim()))),
+        },
+        _ => Err(CmdError::input("give the device as `device` (its id) or `tag`")),
+    }
+}
+
+/// The ops that draw the outline `shape` of device `device` on `page`.
+///
+/// # Errors
+/// As [`crate::locations::plan_frame`] and [`crate::locations::plan_frame_of`].
+fn plan(doc: &Document, ids: &mut IdAllocator, page: PageId, device: DeviceId, shape: Shape) -> Result<Planned, CmdError> {
+    let framed = Framed { aid: Aid::Outline(DeviceOutline { device, label: None }), role: ecad_model::Role::DeviceOutline, first: Vec::new() };
+    match shape {
+        Shape::Corners(a, b) => plan_frame(doc, ids, page, rectangle(a, b), framed),
+        Shape::Points(v) => plan_frame(doc, ids, page, v, framed),
+        Shape::Item(i) => plan_frame_of(doc, ids, i, framed),
     }
 }

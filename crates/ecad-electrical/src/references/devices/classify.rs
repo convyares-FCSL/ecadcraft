@@ -279,6 +279,11 @@ fn contacts_of_symbol(doc: &Document, c: DeviceId, r: &Representation) -> Vec<Co
     out
 }
 
+/// Whether `r` is a cable reference end.
+pub fn is_reference(r: &Representation) -> bool {
+    r.role == ecad_model::Role::Reference && matches!(r.subject, Subject::Cable(_))
+}
+
 /// Whether the cross-reference drawn at `rep` is a head's contact table, whose parts are one selectable group.
 pub fn shows_contact_table(doc: &Document, rep: RepresentationId) -> bool {
     class_in(doc, rep).is_some_and(|(_, c)| c == Class::Head)
@@ -302,7 +307,7 @@ pub fn class_in(doc: &Document, rid: RepresentationId) -> Option<(Group, Class)>
         return None;
     }
     match r.subject {
-        Subject::Cable(k) if crate::references::cables::is_reference(r) => Some((Group::Cable(k), Class::End)),
+        Subject::Cable(k) if is_reference(r) => Some((Group::Cable(k), Class::End)),
         Subject::Device(c) => match raw_class(doc, r) {
             Class::Head => Some((Group::Device(c), if crate::symbols::reps::head(doc, c) == Some(rid) { Class::Head } else { Class::Other })),
             Class::Child => Some((Group::Device(c), Class::Child)),

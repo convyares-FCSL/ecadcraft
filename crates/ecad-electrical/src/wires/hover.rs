@@ -72,7 +72,7 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
     }
     let Some(w) = w else { return lines };
     // A wire continued on other pages says where.
-    let others: Vec<String> = crate::references::cables::route_pages(doc, w)
+    let others: Vec<String> = crate::wires::routes::route_pages(doc, w)
         .into_iter()
         .filter(|p| *p != page)
         .map(|p| crate::references::cables::page_number_words(doc, p))

@@ -11,14 +11,15 @@
 //!
 //! Excludes: the pickers and the UI (the Cables tab).
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::naming::words::Word;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::{CableId, Document, IdAllocator, Ledger, ObjectRef, Op, PageId, Properties, StyleRef};
 
+use crate::cables::free_cores::{no_cable, said};
 use crate::cables::typed_sizes::Typed;
-use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MAX_WORDS, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
+use crate::cables::{CableField, MAX_LENGTH, MAX_TEXT, MIN_LENGTH, Side, clip, drawn_pages, is_drawn, length_of, plan_words, planned};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,8 @@ use crate::locations::designations::{self, Aspect};
 use crate::styles::{self, cable};
 use ecad_model::objects::styles::cable::{Shield, Supplied};
 
+pub use crate::cables::free_cores::{assign_cores, too_many};
+
 /// Why a value is refused.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum BadReason {
@@ -40,16 +43,6 @@ pub(crate) enum BadReason {
     UnknownEntry,
     BadOffer(String),
     NotAWord,
-}
-
-/// A refusal in `words`, cut at [`MAX_WORDS`] characters.
-fn said(words: String) -> CmdError {
-    if words.chars().nth(MAX_WORDS).is_some() {
-        let cut: String = words.chars().take(MAX_WORDS).collect();
-        CmdError::refused(format!("{cut}\u{2026}"))
-    } else {
-        CmdError::refused(words)
-    }
 }
 
 /// `a, b and c`.
@@ -106,11 +99,6 @@ pub(crate) fn bad_value(field: CableField, value: &str, reason: &BadReason) -> C
         (_, BadReason::UnknownEntry) => format!("{}: no entry {shown:?}.", field.label()),
         (_, _) => format!("{}: {shown:?} is not a value ECAD reads.", field.label()),
     })
-}
-
-/// "No cable "-W9"." for the cable `t` does not name.
-fn no_cable(t: &str) -> CmdError {
-    said(format!("No cable {:?}.", clip(t)))
 }
 
 /// A cable end's plan and gland as given: absent (`None`), null (`Some(None)`) or text.
@@ -728,39 +716,9 @@ pub(crate) fn check_remove(doc: &Document, k: CableId) -> Result<(), CmdError> {
     }
 }
 
-/// The cores `n` new wires of not-drawn cable `k` take, in order: the offer's free cores, else
-/// `1…n` with no offer.
-///
-/// # Errors
-/// No such cable, or the offer has fewer free cores than `n`.
-pub fn assign_cores(doc: &Document, k: CableId, n: usize) -> Result<Vec<Option<String>>, CmdError> {
-    let Some(count) = crate::cables::cores::cable_cores(doc, k) else { return Err(no_cable(&k.hex())) };
-    if count.offer.is_none() {
-        let start = doc.cables().get(&k).map_or(0, |c| c.cores.len());
-        return Ok((0..n).map(|i| Some((start + i + 1).to_string())).collect());
-    }
-    if n > count.free.len() {
-        let free = &count.free;
-        return Err(said(format!(
-            "{} has {} free core{}{}; the slash crosses {n} wires. Slash fewer wires, or add cores first.",
-            crate::cables::cable_title(doc, k),
-            free.len(),
-            if free.len() == 1 { "" } else { "s" },
-            if free.is_empty() { String::new() } else { format!(" ({})", free.join(", ")) }
-        )));
-    }
-    let mut free: VecDeque<String> = count.free.into_iter().collect();
-    Ok((0..n).map(|_| free.pop_front()).collect())
-}
-
 /// The refusal of a slash whose wires are in a cable already (`words`), cut at [`MAX_WORDS`].
 pub(crate) fn already_in_cable(words: String) -> CmdError {
     said(words)
-}
-
-/// The refusal of a slash crossing more than the most members a cable takes.
-pub fn too_many() -> CmdError {
-    said(crate::cables::slash::too_many())
 }
 
 /// The offer **Add a core** sets, as its record ([`crate::cables::cores::offer_record`]): cable `k`'s offer plus

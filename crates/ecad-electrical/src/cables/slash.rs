@@ -29,30 +29,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::{CableId, CorePosition, Document, ItemId, ItemKind, PageId, Primitive, Pt, RepresentationId, RouteId, Subject, WireId};
 
 pub(crate) use crate::cables::cable_name;
+pub use crate::cables::crossing::Crossing;
 pub use crate::cables::{MAX_CABLE_MEMBERS, position_name};
 pub use crate::phrases::{MAX_NAMES, name_list, wires};
 pub use crate::wires::words::{bare_wire_name, wire_name};
-
-/// A line the slash takes: the wire it carries, or the line itself while it has no wire yet (a
-/// loose line).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Crossing {
-    /// The route crossed.
-    pub route: RouteId,
-    /// Where a core on it sits: the wire the route carries, else the route.
-    pub position: CorePosition,
-    /// Its first crossing point on the slash.
-    pub at: Pt,
-    /// The distance from the slash's first point to `at`.
-    pub along: f64,
-}
-
-impl Crossing {
-    /// The wire crossed, when the line carries one.
-    pub fn wire(&self) -> Option<WireId> {
-        self.position.wire()
-    }
-}
 
 /// What a slash crosses on one page.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -479,6 +459,20 @@ pub fn slashes(doc: &Document, k: CableId) -> Vec<SlashCores> {
     }
     let page = |p: PageId| doc.page_order().iter().position(|x| *x == p).unwrap_or(usize::MAX);
     out.sort_by(|a, b| page(a.page).cmp(&page(b.page)).then_with(|| crate::locations::natural_cmp(&a.at, &b.at)));
+    out
+}
+
+/// Where cable `k` is drawn, in book order: each slash with the cores it shows (`2/D1: 1, 2`), and each page it is on
+/// with none.
+pub fn drawn_at(doc: &Document, k: CableId) -> Vec<(PageId, String)> {
+    let slashes = slashes(doc, k);
+    let mut out = Vec::new();
+    for (page, words) in crate::cables::drawn_pages(doc, k) {
+        let here = slashes.iter().filter(|s| s.page == page);
+        let shown: Vec<_> =
+            here.map(|s| (page, if s.cores.is_empty() { s.at.clone() } else { format!("{}: {}", s.at, s.cores.join(", ")) })).collect();
+        if shown.is_empty() { out.push((page, words)) } else { out.extend(shown) }
+    }
     out
 }
 
