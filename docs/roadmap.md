@@ -757,7 +757,7 @@ Needed for the first public release, and before the file is fixed, as they store
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. It is drawn with single-line symbols of its own and holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | A Single-line page is a look only. An ordinary symbol placed on it is a real device of the project, but there are no single-line symbols, and no one line stands for a whole circuit or cable | Owner |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. It is drawn with single-line symbols of its own and holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | A Single-line page is a look only. An ordinary symbol placed on it is a real device of the project, but there are no single-line symbols, and no one line stands for a whole circuit or cable. 30 symbols, ISO and US, are drawn as pictures and their look is agreed. For the design to settle: how a symbol knows the number of poles of its device, and how a line stands for the wires or the cable of the schematic without being a wire itself | Owner |
 
 **Files and format**
 
