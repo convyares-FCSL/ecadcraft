@@ -10,6 +10,8 @@
 //!
 //! Excluded: what a library of a project is ([`ecad_model::objects::library`]), and the values themselves (`library/`).
 
+pub mod commands;
+
 use ecad_library::file::{LibraryError, LibraryFile};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::library::LibraryOrigin;

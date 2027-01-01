@@ -360,9 +360,14 @@ stands beside, and is only picked from.
 | --- | --- | --- |
 | The libraries it uses | ID, name, short name, version when last taken; what each stands on, which one is the standard, and which groups of each are off. A new project has ISO and its base | The same, and those it only picks from |
 | Symbols it uses | A copy with its origin | The same |
-| Types, title blocks, reports it uses | Copies without an origin | Copies with one |
+| Terminal types it uses, and the ready-made reports it changed | Copies with an origin: library, key, and hash as taken. **Edited in the project** is worked out from the hash, never stored | The same |
+| The other types and the title blocks it uses | Copies without an origin, as no library ships one yet | Copies with one |
 | Parts it uses | Typed on each device | One copy of each. What is typed on the device stays, over it (SYM-10, SYM-35) |
 | Default values | A copy of those of its layers, once: 16 kB of the file (about 7 in the first step and 9 in the first snapshot), 48 kB as JSON. The program still reads its own (FIL-8) | The copy is read |
+
+**A terminal type** is copied when a strip first names it, in the same step, and its copy goes with the last strip that does, unless it was edited in
+the project. Its ID is made from the library's and the type's key, so two branches that take one type have one copy. What a strip does with a type
+(its levels and bridges) is still read from the library in the program, by that ID.
 
 **The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
 style is changed in the project, in the company's layer. The values change by
@@ -577,7 +582,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the title block and the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
-| 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on every copy. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
+| 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on the copy of a terminal type and of a report, and what the project has of each library told by `libraries` (built). Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
 | 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |
