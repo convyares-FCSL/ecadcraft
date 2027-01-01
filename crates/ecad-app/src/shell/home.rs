@@ -17,6 +17,7 @@
 //! [`crate::shell::recents`].
 
 mod about;
+mod licences;
 pub(crate) mod list;
 pub(crate) use list::when_words;
 mod new_project;
@@ -128,8 +129,8 @@ pub struct Home {
     pub(crate) reading: crate::shell::help::Reading,
     /// What is open in What's new.
     news: news::News,
-    /// The licences open in About ECAD.
-    about: about::About,
+    /// The licences open in About ECAD, and the list of them once it was read.
+    pub(crate) about: about::About,
 }
 
 /// What Home's body shows.

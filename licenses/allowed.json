@@ -82,5 +82,79 @@
       "owner": "yes",
       "reason": "A crate of the same library (async-opcua 0.20.1), of its server: only the tests of crates/ecad-opcua use it, to have a server on 127.0.0.1. It is in no program."
     }
+  ],
+  "texts": [
+    {
+      "packages": ["accesskit 0.25.2", "accesskit_atspi_common 0.21.1", "accesskit_consumer 0.39.2", "accesskit_unix 0.24.1", "accesskit_windows 0.35.2", "accesskit_winit 0.34.2"],
+      "folder": "accesskit-0.25.2",
+      "source": "https://github.com/AccessKit/accesskit/tree/f3026222559c7f5f46d8f25cb7404de68eb149f0"
+    },
+    {
+      "packages": ["alloc-stdlib 0.3.0"],
+      "folder": "alloc-stdlib-0.3.0",
+      "source": "https://github.com/dropbox/rust-alloc-no-stdlib/tree/0a81fd6928ea3b33c8cd484aa4575d50ffb98012"
+    },
+    {
+      "packages": ["async-opcua 0.20.1", "async-opcua-client 0.20.1", "async-opcua-core 0.20.1", "async-opcua-core-namespace 0.20.1", "async-opcua-crypto 0.20.1", "async-opcua-nodes 0.20.1", "async-opcua-server 0.20.1", "async-opcua-types 0.20.1"],
+      "folder": "async-opcua-0.20.1",
+      "source": "https://github.com/FreeOpcUa/async-opcua"
+    },
+    {
+      "packages": ["clipboard-win 5.4.1"],
+      "folder": "clipboard-win-5.4.1",
+      "source": "https://github.com/DoumanAsh/clipboard-win/tree/3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342"
+    },
+    {
+      "packages": ["epaint_default_fonts 0.37.0"],
+      "folder": "egui-fonts",
+      "source": "https://github.com/storytold/egui/tree/3825167ffcd80f99c1c72993f084d7cd86c50ba9/crates/epaint_default_fonts/fonts"
+    },
+    {
+      "packages": ["jpeg-encoder 0.7.1"],
+      "folder": "jpeg-encoder-0.7.1",
+      "source": "https://crates.io/crates/jpeg-encoder/0.7.1"
+    },
+    {
+      "packages": ["krilla 0.8.2"],
+      "folder": "krilla-0.8.2",
+      "source": "https://github.com/LaurenzV/krilla/tree/3ffdf0588cf98050aad6edba51ca70162e1fb5b5"
+    },
+    {
+      "packages": ["lyon_geom 1.0.19", "lyon_path 1.0.19", "lyon_tessellation 1.0.22"],
+      "folder": "lyon-1.0.19",
+      "source": "https://github.com/nical/lyon/tree/56219c95c658d4f39de7b190d98e57d5773ba241"
+    },
+    {
+      "packages": ["profiling 1.0.18"],
+      "folder": "profiling-1.0.18",
+      "source": "https://github.com/aclysma/profiling/tree/8271551172eb6fa4cba47369aedd93790c623df9"
+    },
+    {
+      "packages": ["spirv 0.4.0+sdk-1.4.341.0"],
+      "folder": "spirv-0.4.0",
+      "source": "https://github.com/gfx-rs/rspirv/tree/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4"
+    },
+    {
+      "packages": ["zune-inflate 0.2.54"],
+      "folder": "zune-inflate-0.2.54",
+      "source": "https://github.com/etemesi254/zune-image/tree/69502ce83fdfecdd0beefd677e2abb3781b29d98"
+    }
+  ],
+  "left_out": [
+    {
+      "package": "petgraph",
+      "file": "assets/images/LICENSE.md",
+      "reason": "The licence of a picture in its documentation, which is not in the programs."
+    },
+    {
+      "package": "self_cell",
+      "file": "LICENSE-GPLv2",
+      "reason": "The package is under Apache-2.0 or GPL-2.0, at the user's choice; it is used under Apache-2.0."
+    },
+    {
+      "package": "zstd-sys",
+      "file": "zstd/COPYING",
+      "reason": "Zstandard is under the BSD licence or GPL-2.0, at the user's choice; it is used under the BSD licence, which is zstd/LICENSE."
+    }
   ]
 }

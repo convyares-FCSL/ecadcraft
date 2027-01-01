@@ -15,7 +15,7 @@
 //!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
-//!   (see [`mod@licences`]).
+//!   (see [`mod@licences`]), with every licence text of what is in the programs (see [`mod@licence_texts`]).
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
 //! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, licences. ECAD is
@@ -62,6 +62,7 @@ mod guide_pictures;
 mod history_guards;
 mod i18n;
 mod layers;
+mod licence_texts;
 mod licences;
 mod pin_guards;
 mod readme;
@@ -300,9 +301,11 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   lint
         every check of ci except the tests: fmt, clippy (all features and default), layers,
         licences (after cargo fetch, for the packages of the other platforms)
-  licences
+  licences [--write]
         the licence of every package in the programs, and of those that only build or test them, on
-        Linux and Windows, against licenses/allowed.json; and the notices ATTRIBUTION.md names
+        Linux and Windows, against licenses/allowed.json; that each in the programs has its text; and
+        the notices ATTRIBUTION.md names; --write puts the texts of the programs for this system in
+        licences.txt in the release folder, as release does
   doc
         the API docs (private items included) with every rustdoc warning an error; run by
         hand before a docs change lands and at the end gate, not part of lint
@@ -323,7 +326,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
-        program still holds one
+        program still holds one; with the samples, our licence and every licence text beside them
   release-plugin
         build the SolidCraft plugin the same way and make its package, in solidcraft-plugin in the
         release folder (needs the wasm32-unknown-unknown target)
