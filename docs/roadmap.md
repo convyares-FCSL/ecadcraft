@@ -802,7 +802,7 @@ Made in the same way as those of 0.6.0, by the same tool (SYM-42).
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. Stores | A Single-line page can be made and drawn on with the ordinary tools; nothing joins it to the schematic | Owner |
+| DRW-24 | Single-line drawings: a page where a device already in the schematic stands as its single-line symbol, one device with two pictures. **From schematic** places it, **Busbar** draws one, **To schematic** and **Its row** go to the device on its page and in Devices. It is drawn with single-line symbols of its own and holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | A Single-line page is a look only. An ordinary symbol placed on it is a real device of the project, but there are no single-line symbols, and no one line stands for a whole circuit or cable | Owner |
 | DRW-16 | A drawn table that stays a table, from a button. Stores | Command only, drawn as plain lines | Owner |
 | REP-30 | A stamp, as a rubber stamp marks a print: **Released for manufacture**, **For review**, **Void** or your own words, with the name and date, on one page or on every page of an issue, chosen in Release ▸ Publish. Stores | Not built. The watermark says only that a page is not released | Owner |
 | REP-27 | An easy way to email or share a project or its PDF; how is agreed first | Not built | Owner |
