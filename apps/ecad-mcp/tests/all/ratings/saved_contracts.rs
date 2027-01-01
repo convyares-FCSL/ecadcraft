@@ -45,7 +45,7 @@ fn rating_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t057 Leitungspr\u{fc}fung mit Leerzeichen");
     let path = dir.file("Ratings (Synth).ecadproj");
     let (w, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let w = build(&mut c);
         let n = c.log().len();
         let t = c.exec("ratingtable", json!({"name": "Synthetic", "source": "made up for tests", "csv": SYNTH}));
@@ -76,7 +76,7 @@ fn rating_writes_by_the_agent_then_refused_with_writes_off() {
         assert_eq!(c.ok("save", json!({}))["saved"], json!(true));
         (w, r)
     };
-    let (sx, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (sx, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(sx);
     let log = r.log();
     assert_eq!(reads(&mut r), before, "ratings reads with writes off, as before the save");
@@ -94,7 +94,7 @@ fn rating_writes_by_the_agent_then_refused_with_writes_off() {
 /// Hostile params: `isError`, never a panic, nothing written.
 #[test]
 fn hostile_rating_params_are_refused_and_record_nothing() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp t057", 0x7057_0001, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp t057", 0x7057_0001, Options { write: true, ..Options::default() }).unwrap());
     let w = build(&mut c);
     let n = c.log().len();
     for (cmd, p) in [

@@ -80,7 +80,7 @@ impl F {
     }
 
     fn same_as_built(&mut self) {
-        let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+        let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
         assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
         self.h.checks_as_built("strips");
         assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
@@ -196,7 +196,7 @@ fn other_rail_parts_are_placed_shown_and_bought() {
     f.same_as_built();
     for style in ["graphic", "table"] {
         let page: PageId = id(&f.h.run("newpage", json!({"generated": "terminal_blocks", "style": style, "strip": strip})).unwrap(), "page");
-        let kept = f.h.cfg(|p| p.reports().clone());
+        let kept = f.h.cfg(|p| p.reports_with_pages().clone());
         let parts = ecad_engine::pages::generated::parts_of(&f.h.doc(), page, Some(&kept));
         let has = |s: &str| parts.iter().any(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == s));
         for name in ["test plug", "shield clamp", "Cable foot"] {
@@ -565,7 +565,7 @@ fn second_strip(h: &mut H) -> (DeviceId, Vec<ConnectionPointId>) {
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert!(kept.strips == built.strips, "strips differ from a rebuild");
     h.checks_as_built("strips");

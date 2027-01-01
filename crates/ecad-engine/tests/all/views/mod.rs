@@ -1,4 +1,6 @@
+mod after_an_edit;
 mod currents;
+mod kept_checks;
 mod names;
 pub(crate) mod pipeline;
 pub(crate) mod power;

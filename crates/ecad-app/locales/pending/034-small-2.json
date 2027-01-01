@@ -29,7 +29,7 @@
     "pages.new_page.whole_unless": "Sans coche : l'armoire entière.",
     "pages.new_page.rails_hint": "Le folio montre tout, du premier rail coché au dernier.",
     "pages.new_page.one_side": "Un folio montre des rails d'un seul côté.",
-    "pages.new_page.area": "Une zone de la platine",
+    "pages.new_page.area": "Une zone de la plaque de montage",
     "pages.new_page.area_from": "De (horizontal, vertical)",
     "pages.new_page.area_to": "À (horizontal, vertical)",
     "pages.new_page.area_no_size": "Une zone a quatre longueurs, par exemple 120.",

@@ -15,7 +15,7 @@ fn laid(h: &mut H) -> (Vec<String>, Vec<TRow>) {
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
         let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
-        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports()));
+        let l = ecad_electrical::pages::generated::Laid::of(d, page, ecad_model::GenKind::Report, Some(p.reports_with_pages()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows)
     })
     .unwrap()

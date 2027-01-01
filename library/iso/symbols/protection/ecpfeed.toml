@@ -1,0 +1,32 @@
+# Electronic circuit protector, feed
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecpfeed"
+number = 0x118
+version = 1
+name = "Electronic circuit protector, feed"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "device"
+needs_wire = ["L+"]
+part = "head"
+device = { protection = { electronic_protector = { channels = 0 } } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [0, 15], polarity = "plus" },
+  { key = "M", at = [0, -15], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 15, 0, 8] },
+  { line = [0, -15, 0, -7] },
+  { line = [-1.5, -7, 1.5, -7] },
+  { shape = [[-5, -10], [7.5, -10], [7.5, 11], [-5, 11]] },
+  { dashed = [0, 8, 9, 8], dash = 1.5, gap = 1 },
+]

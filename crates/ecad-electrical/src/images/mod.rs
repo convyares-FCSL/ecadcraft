@@ -3,6 +3,7 @@
 //! This module excludes reading a picture and its bytes (ecad-engine `images`).
 
 pub mod commands;
+pub(crate) mod lost;
 
 use std::collections::BTreeSet;
 

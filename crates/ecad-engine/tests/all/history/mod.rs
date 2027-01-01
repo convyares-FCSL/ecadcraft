@@ -6,6 +6,6 @@ mod merged_connector;
 mod one_place;
 mod panels;
 mod project_made;
-mod restored_nets;
+pub(crate) mod restored_nets;
 mod strip_items;
 pub(crate) mod typed_revisions;

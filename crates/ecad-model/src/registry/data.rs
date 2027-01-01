@@ -14,6 +14,8 @@
 //! - A data set's files are parsed once, on first use. Each entry, field and built-in style keeps
 //!   its own value in a [`Slot`] that names its data set, filled on its first read, so resolving is
 //!   a field read after that: no hashing by key on the hot path.
+//! - A file whose text has to be made first ([`DataSet::with_later`]) is made and parsed when a value is in none of the others, so that
+//!   nobody waits for it who asks for something else.
 //! - A built-in that still fails to load (not reachable in a tested build: tests check every
 //!   file) takes its kind's safe value ([`safe_value`]) and is listed by [`DataSet::problems`],
 //!   which Checks reports as `defaults-damaged`.
@@ -81,7 +83,11 @@ pub struct DataSet {
     pub catalogues: &'static [&'static Catalogue],
     /// The file a missing style field belongs in, for the message.
     pub fields_file: &'static str,
+    /// Files that are read only when a value is in none of `files`: the name of each, and what gives its text. They hold values of
+    /// entries, and no fields or styles.
+    later: &'static [(&'static str, fn() -> &'static str)],
     loaded: OnceLock<Vec<Loaded<'static>>>,
+    loaded_later: OnceLock<Vec<Loaded<'static>>>,
     problems: OnceLock<Vec<DefaultsError>>,
 }
 
@@ -97,7 +103,29 @@ impl DataSet {
         files: &'static [(&'static str, &'static str)], lists: &'static [&'static [&'static Entry]], unlisted: &'static [&'static Entry],
         catalogues: &'static [&'static Catalogue], fields_file: &'static str,
     ) -> Self {
-        DataSet { files, lists, unlisted, catalogues, fields_file, loaded: OnceLock::new(), problems: OnceLock::new() }
+        DataSet {
+            files,
+            lists,
+            unlisted,
+            catalogues,
+            fields_file,
+            later: &[],
+            loaded: OnceLock::new(),
+            loaded_later: OnceLock::new(),
+            problems: OnceLock::new(),
+        }
+    }
+
+    /// The same set with files that are read only when a value is in none of the others: the name of each, and what gives its text.
+    pub const fn with_later(mut self, later: &'static [(&'static str, fn() -> &'static str)]) -> Self {
+        self.later = later;
+        self
+    }
+
+    /// Every file of this set as its name and its text, the later ones too.
+    pub fn texts(&self) -> impl Iterator<Item = (&'static str, &'static str)> + use<> {
+        let (files, later) = (self.files, self.later);
+        files.iter().copied().chain(later.iter().map(|(name, text)| (*name, text())))
     }
 
     /// The registry entries of this set, in list order.
@@ -122,10 +150,16 @@ impl DataSet {
         self.loaded.get_or_init(|| self.files.iter().map(|(name, text)| load_in(self, name, text)).collect())
     }
 
+    fn loaded_later(&'static self) -> &'static [Loaded<'static>] {
+        self.loaded_later.get_or_init(|| self.later.iter().map(|(name, text)| load_in(self, name, text())).collect())
+    }
+
     /// `entry`'s built-in value from the data (what [`Entry::builtin`] caches): this crate's own for
     /// its keys, else the set's files.
     pub fn builtin_value(&'static self, entry: &Entry) -> Value<'static> {
-        let found = if in_model(entry.key) { model_value(entry) } else { self.loaded().iter().find_map(|f| f.value(entry)) };
+        let in_files = || self.loaded().iter().find_map(|f| f.value(entry));
+        let later = || self.loaded_later().iter().find_map(|f| f.value(entry));
+        let found = if in_model(entry.key) { model_value(entry) } else { in_files().or_else(later) };
         found.unwrap_or_else(|| safe_value(entry.kind))
     }
 
@@ -167,7 +201,7 @@ impl DataSet {
     /// Empty in a tested build; Checks reports any as `defaults-damaged`.
     pub fn problems(&'static self) -> &'static [DefaultsError] {
         self.problems.get_or_init(|| {
-            let files = self.loaded();
+            let files: Vec<&Loaded<'_>> = self.loaded().iter().chain(self.loaded_later()).collect();
             let mut out: Vec<DefaultsError> = files.iter().flat_map(|f| f.problems.iter().cloned()).collect();
             for e in self.valued() {
                 let found = if in_model(e.key) { model_value(e).is_some() } else { files.iter().any(|f| f.has(e.key)) };

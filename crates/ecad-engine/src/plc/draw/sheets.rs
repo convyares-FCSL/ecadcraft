@@ -11,6 +11,7 @@ use ecad_electrical::checks::Sentence;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
 use ecad_electrical::pages::generated::{Goes, LineOf};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::plc::drawn_overview;
 use ecad_electrical::plc::iolist;
 use ecad_electrical::plc::kept::Plc;
@@ -47,12 +48,15 @@ fn ruled(d: &mut Draw, l: f64, top: f64, y: f64, widths: impl Iterator<Item = f6
 
 /// Sheet `i` of the I/O test sheet page.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn test_sheet(doc: &Document, page: PageId, plc: Option<&Plc>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize) {
+pub(crate) fn test_sheet(
+    doc: &Document, page: PageId, reports: Option<&ReportPages>, d: &mut Draw, draws: &DrawStyles, unit: LengthUnit, a: Area, i: usize,
+) {
     let draw = |k| ecad_drawing_style::text::fonts::text_draw_of(draws, k, unit);
     let lang = Language::of(doc);
     let (heading, header, cell) = (draw(TextKind::TableHeading), draw(TextKind::TableHeader), draw(TextKind::Table));
     let line = row_mm(doc);
-    let made = plc.map(|p| p.test_groups(doc, narrow(doc, page))).unwrap_or_default();
+    let made = reports.map(|o| o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page))).unwrap_or_default();
+    let plc = reports.map(|o| &o.rows.plc);
     let groups = made.as_slice();
     let Some(plc) = plc.filter(|_| !groups.is_empty()) else {
         let words = if plc.is_none_or(|p| iolist::slots_in_order(p).is_empty()) { iolist::NO_SLOTS } else { testsheet::NO_CHANNELS };

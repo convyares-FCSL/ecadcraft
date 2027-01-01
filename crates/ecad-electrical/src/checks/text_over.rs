@@ -14,9 +14,11 @@
 //!
 //! This module reads the document; it changes nothing.
 
+use ecad_model::geometry::geom::crosses_box;
+
 use super::places::{NetNames, conductor_sentence};
 use super::*;
-use crate::pages::printed_texts::{self, Of, Printed};
+use crate::pages::printed_texts::{self, Of, TextBox};
 use crate::wires::label_grid::{Bbox, Grid, grown};
 
 /// How far a text reaches into another, or over a line, before it is a row, millimetres.
@@ -98,7 +100,7 @@ fn one_block(a: Of, b: Of) -> bool {
 }
 
 /// Every text and what it is over, with where they meet; two texts once.
-fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt)> {
+fn pairs(texts: &[TextBox], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt)> {
     let mut boxes: Grid<usize> = Grid::default();
     texts.iter().enumerate().for_each(|(i, t)| boxes.insert(t.bx, i));
     let mut near: Grid<usize> = Grid::default();
@@ -118,7 +120,7 @@ fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt
         let mut over = BTreeSet::new();
         for l in near.near(&t.bx).into_iter().filter_map(|k| lines.get(*k)) {
             let own = matches!(t.of, Of::Wire(rep, ..) if rep == l.rep);
-            if !own && crate::devices::text_place::runs_through(inner, l.ends.0, l.ends.1) && over.insert(l.of) {
+            if !own && crosses_box(l.ends.0, l.ends.1, inner.0, inner.1) && over.insert(l.of) {
                 out.push((i, l.of, Pt::new((t.bx.0.x + t.bx.1.x) / 2.0, (t.bx.0.y + t.bx.1.y) / 2.0)));
             }
         }
@@ -127,7 +129,7 @@ fn pairs(texts: &[Printed], lines: &[Line], touch: f64) -> Vec<(usize, Under, Pt
 }
 
 /// The texts over a symbol that is not their own device's, and those past the frame.
-fn on_symbols_or_past_the_frame(doc: &Document, page: PageId, texts: &[Printed], touch: f64) -> Vec<(usize, Under, Pt)> {
+fn on_symbols_or_past_the_frame(doc: &Document, page: PageId, texts: &[TextBox], touch: f64) -> Vec<(usize, Under, Pt)> {
     let device = |rep: ecad_model::RepresentationId| match doc.representations().get(&rep).map(|r| r.subject) {
         Some(Subject::Device(c)) => Some(c),
         _ => None,
@@ -221,7 +223,7 @@ fn object_of(doc: &Document, of: Of) -> (Object, String) {
 }
 
 /// The row of text `i`, over `under`.
-fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[Printed], i: usize, under: &[(Under, Pt)]) -> Option<Check> {
+fn row(doc: &Document, page: PageId, names: &NetNames, texts: &[TextBox], i: usize, under: &[(Under, Pt)]) -> Option<Check> {
     let t = texts.get(i)?;
     let (object, which) = object_of(doc, t.of);
     let name = |u: &Under| match u {

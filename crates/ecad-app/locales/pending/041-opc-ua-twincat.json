@@ -1,0 +1,17 @@
+{
+  "en": {
+    "simulation.plc.trouble.wants_login": "The server wants a login. Pick User name, type the name and its password, then connect again.",
+    "simulation.plc.opcua.found_here": "An OPC UA server answers on this computer: {address}",
+    "simulation.plc.opcua.use_found": "Use it"
+  },
+  "fr": {
+    "simulation.plc.trouble.wants_login": "Le serveur demande une identification. Choisissez Nom d'utilisateur, tapez le nom et son mot de passe, puis reconnectez.",
+    "simulation.plc.opcua.found_here": "Un serveur OPC UA répond sur cet ordinateur : {address}",
+    "simulation.plc.opcua.use_found": "L'utiliser"
+  },
+  "de": {
+    "simulation.plc.trouble.wants_login": "Der Server verlangt eine Anmeldung. Wählen Sie Benutzername, geben Sie Name und Passwort ein, und verbinden Sie dann erneut.",
+    "simulation.plc.opcua.found_here": "Auf diesem Computer antwortet ein OPC-UA-Server: {address}",
+    "simulation.plc.opcua.use_found": "Verwenden"
+  }
+}

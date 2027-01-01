@@ -25,12 +25,7 @@ use crate::CmdError;
 use crate::commands::run::{Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::locations::designations::{self, Aspect};
 
-/// The reports there are: the ready-made ones, then the project's own by name.
-pub fn in_order(doc: &Document) -> Vec<(ReportId, Cow<'_, Report>)> {
-    let mut own: Vec<_> = doc.reports().iter().filter(|(id, _)| !READY_MADE.contains(id)).map(|(id, r)| (*id, Cow::Borrowed(r))).collect();
-    own.sort_by_cached_key(|(id, r)| (r.name.to_string().to_lowercase(), *id));
-    READY_MADE.into_iter().filter_map(|id| Some((id, report::report(doc, id)?))).chain(own).collect()
-}
+pub use crate::reports::kept::in_order;
 
 fn named<'a>(doc: &'a Document, name: &str) -> Option<(ReportId, Cow<'a, Report>)> {
     in_order(doc).into_iter().find(|(_, r)| r.name.as_str().eq_ignore_ascii_case(name))

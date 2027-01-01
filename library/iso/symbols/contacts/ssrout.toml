@@ -1,0 +1,34 @@
+# SSR output
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ssrout"
+number = 0x108
+version = 1
+name = "SSR output"
+search = ["ssr", "solid state relay", "contact", "solid-state relay", "ssr contact", "heater relay"]
+group = "contacts"
+letter = "K"
+joins = "part"
+poles = ["no power"]
+part = "contact"
+device = { switching = { operator = { solid_state = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { shape = [[1, -0.75], [2.5, -0.75], [1.75, 0.75]] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["1", "2"], pole = "no", power = true }]

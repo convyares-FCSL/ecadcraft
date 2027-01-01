@@ -30,7 +30,7 @@ pub struct Row {
 
 /// What two addresses that are one have in common however they are written: `%IX2.3`, `%I2.3` and `I2.3`.
 pub fn same_address(a: &str) -> String {
-    super::tagtable::key_of(a).unwrap_or_else(|| a.trim().to_uppercase())
+    address::key_of(a).unwrap_or_else(|| a.trim().to_uppercase())
 }
 
 /// Every address of the channels of node `node`'s CPU: node after node, each in slot order.

@@ -35,7 +35,7 @@ fn a_rating_is_blank_where_one_is_missing_and_said_not_to_apply_where_there_is_n
     let page: PageId = id(&h.run("newpage", json!({"report": "Device list"})).unwrap(), "page");
     h.run("report", json!({"page": page.hex(), "columns": columns})).unwrap();
     let doc = h.doc();
-    let file = h.cfg(|p| page_table(&doc, page, p.reports())).unwrap().1;
+    let file = h.cfg(|p| page_table(&doc, page, p.reports_with_pages())).unwrap().1;
     let ratings = column(&file, "Rating");
     assert_eq!(ratings.iter().map(|c| (c.text.as_str(), c.not_applicable)).collect::<Vec<_>>(), [("", false), (NOT_APPLICABLE, true)]);
     // As it is shown, in either file: a `.csv` has a `'` before it, as before every cell a spreadsheet could take for a formula.
@@ -47,7 +47,7 @@ fn a_rating_is_blank_where_one_is_missing_and_said_not_to_apply_where_there_is_n
     // Neither has a value for a filter to find.
     h.run("report", json!({"page": page.hex(), "filter": [{"field": "rating", "test": "is_blank"}]})).unwrap();
     let doc = h.doc();
-    assert_eq!(h.cfg(|p| page_table(&doc, page, p.reports())).unwrap().1.rows.len(), 2);
+    assert_eq!(h.cfg(|p| page_table(&doc, page, p.reports_with_pages())).unwrap().1.rows.len(), 2);
 }
 
 /// A list saved from ECAD and read back changes nothing where a column does not apply.

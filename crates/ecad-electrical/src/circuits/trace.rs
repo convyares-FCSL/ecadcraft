@@ -7,10 +7,10 @@
 //!   through the connectivity graph. A net reaching a protective device's **load-side** pin
 //!   ([`Document::load_side`]) stops there: that device protects it. A line-side pin stops that branch. A
 //!   pass-through device is crossed from pin to paired pin: strip positions (the other terminals
-//!   of the same level), connector pins (the same pin on the other half), contacts by IEC 60947 pin
-//!   pairs (1–2, 3–4, 13–14, 21–22, `L1`–`T1`, …), a change-over between its common and either way out (11 and 12, 11
-//!   and 14) but never from one way out to the other, a protective device's auxiliary contact among them, and RCDs, overload relays and hand-worked switches (a main
-//!   isolator) by pole. Any other device stops.
+//!   of the same level), connector pins (the same pin on the other half), and the contacts and poles of any other device as
+//!   [`crate::devices::poles`] tells them: a protective device's auxiliary contact among them, a safety relay's outputs and a power
+//!   supply's healthy contact, RCDs, overload relays and hand-worked switches (a main isolator). A change-over is crossed between
+//!   its common and either way out, never from one way out to the other. Any other point stops.
 //! - **A power supply** protects by its own output current what its + feeds with no protective device between: a net
 //!   reaching the + of its output stops there too, and a protective device found at that depth comes before it. Its -
 //!   does not: what comes back to it is fed through a device on the + side.
@@ -27,11 +27,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::paths::Paths;
-use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node, Subject};
+use ecad_model::{ConnectionPointId, DeviceId, Document, NetKey, Node};
 
 use super::upstream::Upstream;
 use crate::circuits::RatedSubject;
-use ecad_model::objects::devices::{Phases, PowerSupply, Protection, ProtectionKind};
+use ecad_model::objects::devices::{Phases, PowerSupply, Protection};
 use ecad_model::objects::wire::FuseOf;
 
 /// Most nets one subject's trace visits.
@@ -126,109 +126,6 @@ fn phases_of(doc: &Document, c: DeviceId) -> Option<Phases> {
     (secondary.count() <= 2).then_some(Phases::Single)
 }
 
-/// The paired pin of a contact or RCD pole (IEC 60947): 1–2, 3–4, 5–6, 7–8 and their two-digit
-/// forms (13–14, 21–22, …), `L1`–`T1`, `N1`–`N2`.
-pub fn pair(label: &str) -> Option<String> {
-    let t = label.trim();
-    if let Ok(n) = t.parse::<u32>() {
-        let unit = n % 10;
-        let other = match unit {
-            1 | 3 | 5 | 7 => n + 1,
-            2 | 4 | 6 | 8 => n - 1,
-            _ => return None,
-        };
-        return (n < 100).then(|| other.to_string());
-    }
-    let up = t.to_ascii_uppercase();
-    for (a, b) in [("L", "T"), ("T", "L")] {
-        if let Some(d) = up.strip_prefix(a).filter(|d| d.len() == 1 && ecad_model::naming::words::is_digits(d)) {
-            return Some(format!("{b}{d}"));
-        }
-    }
-    match up.as_str() {
-        "N1" => Some("N2".into()),
-        "N2" => Some("N1".into()),
-        _ => None,
-    }
-}
-
-/// The points on the other side of the pole of protective device `c` at point `t`: its pair's ([`pair`]). Points with no
-/// pair there are taken in the order of their labels, the first on the line side with the first on the load side,
-/// when there are as many on each. None for an auxiliary contact.
-pub fn across_pole(doc: &Document, c: DeviceId, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    let Some(side) = doc.point_role(t) else { return Vec::new() };
-    let mut sides: [Vec<(ConnectionPointId, String)>; 2] = Default::default();
-    for (id, x) in doc.connection_points_of(c) {
-        if let Some(r) = doc.point_role(id) {
-            sides[usize::from(r != side)].push((id, x.label.as_ref().map(ToString::to_string).unwrap_or_default()));
-        }
-    }
-    let [mut own, mut other] = sides;
-    let label = own.iter().find(|(id, _)| *id == t).map(|(_, l)| l.clone()).unwrap_or_default();
-    let labels = |v: &[(ConnectionPointId, String)]| v.iter().map(|(_, l)| l.clone()).collect::<BTreeSet<_>>();
-    let (here, there) = (labels(&own), labels(&other));
-    if let Some(to) = pair(&label).filter(|to| there.contains(to)) {
-        return other.into_iter().filter(|(_, l)| *l == to).map(|(id, _)| id).collect();
-    }
-    for (v, facing) in [(&mut own, &there), (&mut other, &here)] {
-        v.retain(|(_, l)| pair(l).is_none_or(|to| !facing.contains(&to)));
-        v.sort_by_cached_key(|(_, l)| crate::locations::natural_key(l));
-        v.dedup_by(|a, b| a.1 == b.1);
-    }
-    let at = own.iter().position(|(_, l)| *l == label).filter(|_| own.len() == other.len());
-    at.and_then(|i| other.get(i)).map(|(id, _)| *id).into_iter().collect()
-}
-
-/// The points of its device that the contact or pole at point `t` leads to, of a change-over the common for either way out and
-/// both ways out for the common. A contact of a built-in symbol is read from the symbol, so two blocks may be marked alike. For any
-/// other point the numbers tell: its pair's ([`pair`]), and a change-over's `11`, `12` and `14`, with no `13` there. A protective
-/// device's pole is always read by its numbers, and never leads to its auxiliary contact.
-pub fn contact_points(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    let Some((x, c)) = doc.connection_points().get(&t).and_then(|x| Some((x, x.device()?))) else { return Vec::new() };
-    let label = x.label.as_deref().unwrap_or_default();
-    let protects = matches!(doc.devices().get(&c).map(|d| &d.device_type), Some(ecad_model::DeviceType::Protection(_)));
-    let side = protects && doc.point_role(t).is_some();
-    let same_side = |y: ConnectionPointId| !protects || doc.point_role(y).is_some() == side;
-    use crate::references::devices::classify::contact_at;
-    if !side && let Some(contact) = contact_at(doc, t) {
-        let to = match contact.points.split_first() {
-            Some((common, out)) if *common == t => out,
-            _ => contact.points.get(..1).unwrap_or_default(),
-        };
-        return to.iter().copied().filter(|y| same_side(*y)).collect();
-    }
-    let alike = |y: ConnectionPointId| same_side(y) && (side || contact_at(doc, y).is_none());
-    let labelled =
-        |l: &str| doc.connection_points_of(c).filter(|(id, y)| y.label.as_deref() == Some(l) && alike(*id)).map(|(id, _)| id).collect::<Vec<_>>();
-    let mut to = pair(label).map(|other| labelled(&other)).unwrap_or_default();
-    if let Ok(n) = label.trim().parse::<u32>()
-        && (!protects || n > 10)
-        && n < 100
-    {
-        match n % 10 {
-            1 | 5 if labelled(&(n + 2).to_string()).is_empty() => to.extend(labelled(&(n + 3).to_string())),
-            4 | 8 if to.is_empty() => to.extend(labelled(&(n - 3).to_string())),
-            _ => {}
-        }
-    }
-    to
-}
-
-/// Whether device `c` is crossed by pin pairs (its stored parts and its type,
-/// never its starters): a device with a contact (contacts, change-overs, power contacts), a
-/// solid-state relay with its output, an RCD, an overload relay and a switch worked by hand (a switch-disconnector).
-pub(crate) fn crossed(doc: &Document, c: DeviceId) -> bool {
-    use ecad_model::objects::devices::Operator;
-    use ecad_model::{DeviceType, PartRole, Role};
-    let has = |p: PartRole| doc.representations_of(Subject::Device(c)).any(|(_, r)| r.role == Role::Part(p));
-    match doc.devices().get(&c).map(|d| &d.device_type) {
-        Some(DeviceType::Protection(p)) if matches!(p.kind(), ProtectionKind::Rcd | ProtectionKind::Overload) => true,
-        Some(DeviceType::Switching(s)) if s.operator == Operator::Manual => true,
-        Some(DeviceType::Switching(s)) if matches!(s.operator, Operator::SolidState(_)) && has(PartRole::Pole) => true,
-        _ => has(PartRole::Contact),
-    }
-}
-
 /// What reaching terminal `t` means.
 pub(crate) enum Step {
     /// A protective device's load side (with a bank's fuse, a protector's channel or a strip's position).
@@ -265,16 +162,12 @@ pub(crate) fn step(doc: &Paths<'_>, t: ConnectionPointId) -> Step {
             let fuse = p.kind().by_output().then(|| label.clone());
             return Step::Found(c, fuse);
         }
-        let contact = if doc.point_role(t).is_none() { contact_points(doc, t) } else { Vec::new() };
+        let contact = doc.poles(c).across_contact(t);
         return if contact.is_empty() { Step::Stop } else { Step::Cross(contact) };
     }
-    if crossed(doc, c) {
-        let to = contact_points(doc, t);
-        if !to.is_empty() || pair(&label).is_some() {
-            return Step::Cross(to);
-        }
-    }
-    Step::Stop
+    let poles = doc.poles(c);
+    let to = poles.across(t);
+    if to.is_empty() && !poles.is_half(t) { Step::Stop } else { Step::Cross(to) }
 }
 
 /// Trace from `start` nets.

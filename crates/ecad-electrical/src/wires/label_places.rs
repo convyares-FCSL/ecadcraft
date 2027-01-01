@@ -11,19 +11,15 @@
 //! - A reference arrow's texts stand in the same line as the number of its wire, so a number keeps further from their ends than from
 //!   another text.
 
-use std::collections::BTreeMap;
-
-use ecad_model::look::{Look, TextStyle};
-use ecad_model::{CableId, Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
+use ecad_model::geometry::geom::{crosses_box, part_in_box};
+use ecad_model::look::Look;
+use ecad_model::{Document, ItemKind, PageId, Primitive, Pt, RepresentationId, Subject, WireId};
 
 use super::LABEL_CLEARANCE;
+use super::beside_labels::{Drawn, Of, but_wire_labels};
 use super::label_grid::{Bbox, Grid, grown, total};
 use super::labels::{Inline, LabelShape, reading_angle, text_box};
 use super::routes::LineWires;
-use crate::cables::layout::CableDrawing;
-use crate::devices::texts::PageText;
-use crate::pages::printed_texts::Of;
-use crate::references::devices::table::{self, Part};
 
 /// How far, in millimetres, a wire label keeps from another text of the page (a measured text box is a little narrower than its
 /// printed letters).
@@ -256,27 +252,18 @@ fn box_of(p: Pt, q: Pt) -> Bbox {
     (Pt::new(p.x.min(q.x), p.y.min(q.y)), Pt::new(p.x.max(q.x), p.y.max(q.y)))
 }
 
-/// Whether segment `p`-`q` comes within `clearance` of box `b` (its own box test, then the
-/// segment sampled: labels are short, so a few samples are enough).
-fn segment_meets(b: &Bbox, p: Pt, q: Pt, clearance: f64) -> bool {
-    let grown = grown(b, clearance);
-    if !boxes_meet(&grown, &box_of(p, q), 0.0) {
-        return false;
-    }
-    let len = p.dist(q);
-    let steps = ((len / 0.5).ceil() as usize).clamp(1, 2_000);
-    (0..=steps).any(|i| {
-        let t = i as f64 / steps as f64;
-        let x = Pt::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
-        x.x >= grown.0.x && x.x <= grown.1.x && x.y >= grown.0.y && x.y <= grown.1.y
-    })
+/// Whether segment `p`-`q` comes nearer to box `b` than `clearance`.
+fn comes_near(b: &Bbox, p: Pt, q: Pt, clearance: f64) -> bool {
+    count();
+    let (lo, hi) = grown(b, clearance);
+    crosses_box(p, q, lo, hi)
 }
 
 /// The box round the part of segment `p`-`q` within `clearance` of `strip`, grown by it.
 fn part_near(strip: &Bbox, p: Pt, q: Pt, clearance: f64) -> Option<Bbox> {
     count();
     let (lo, hi) = grown(strip, clearance + PAST_EDGE);
-    let (from, to) = crate::cables::layout::inside_interval(p, q, lo, hi)?;
+    let (from, to) = part_in_box(p, q, lo, hi)?;
     let on = |t: f64| Pt::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
     Some(grown(&box_of(on(from), on(to)), clearance))
 }
@@ -307,20 +294,6 @@ pub(super) struct Near<'a> {
     outlines: Grid<(Pt, Pt)>,
 }
 
-/// What a caller that draws a page has worked out of it already, which its wire labels keep clear of; what is `None` is worked out
-/// again.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct Drawn<'a> {
-    /// The symbols' tags and point labels ([`crate::devices::texts::all_texts_measured`]).
-    pub texts: Option<&'a [PageText]>,
-    /// The references and contact tables ([`crate::references::devices::table::parts_on_page_measured`]).
-    pub references: Option<&'a [Part]>,
-    /// The headings over points ([`crate::devices::commands::point_heading::headings_on_page`]).
-    pub headings: Option<&'a [Part]>,
-    /// The cables as the page shows them ([`crate::cables::layout::cables_drawn`]).
-    pub cables: Option<&'a BTreeMap<CableId, CableDrawing>>,
-}
-
 // The tests need the boxes to meet within the clearance, so looking only at what is filed near the box grown by it finds
 // everything that could touch.
 impl<'a> Near<'a> {
@@ -349,7 +322,7 @@ impl<'a> Near<'a> {
             }
         }
         // The page's other texts, all placed without looking at wire labels, so this never goes round in a circle.
-        let texts = crate::pages::printed_texts::but_wire_labels(doc, lines, page, drawn, m);
+        let texts = but_wire_labels(doc, lines, page, drawn, m);
         for t in texts.into_iter().filter(|t| t.bx.0.is_finite() && t.bx.1.is_finite()) {
             let bx = if is_of_arrow(doc, t.of) { lengthened(&t.bx, ARROW_TEXT_ROOM - TEXT_ROOM) } else { t.bx };
             near.texts.insert(bx, bx);
@@ -382,20 +355,20 @@ impl<'a> Near<'a> {
     /// Clear of every line but that of `rep`.
     fn is_clear_of_wires(&self, bx: &Bbox, rep: RepresentationId) -> bool {
         let room = LABEL_CLEARANCE / 2.0;
-        !self.segments.any_near(&grown(bx, room), |(k, p, q)| !self.is_line_of(*k, rep) && segment_meets(bx, *p, *q, room))
+        !self.segments.any_near(&grown(bx, room), |(k, p, q)| !self.is_line_of(*k, rep) && comes_near(bx, *p, *q, room))
     }
 
     /// Off the line of `rep` itself, which a text beside one straight of it can reach at a corner.
     fn is_off_own_line(&self, bx: &Bbox, rep: RepresentationId) -> bool {
-        !self.segments.any_near(bx, |(k, p, q)| self.is_line_of(*k, rep) && segment_meets(bx, *p, *q, 0.0))
+        !self.segments.any_near(bx, |(k, p, q)| self.is_line_of(*k, rep) && comes_near(bx, *p, *q, 0.0))
     }
 
     fn is_clear_of_slashes(&self, bx: &Bbox) -> bool {
-        !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| segment_meets(bx, *p, *q, SLASH_ROOM))
+        !self.slashes.any_near(&grown(bx, SLASH_ROOM), |(p, q)| comes_near(bx, *p, *q, SLASH_ROOM))
     }
 
     fn is_clear_of_outlines(&self, bx: &Bbox) -> bool {
-        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| segment_meets(bx, *p, *q, OUTLINE_ROOM))
+        !self.outlines.any_near(&grown(bx, OUTLINE_ROOM), |(p, q)| comes_near(bx, *p, *q, OUTLINE_ROOM))
     }
 
     fn is_clear_of_symbols(&self, bx: &Bbox) -> bool {
@@ -427,31 +400,6 @@ impl<'a> Near<'a> {
         out.retain(|q| boxes_meet(strip, q, 0.0));
         out
     }
-}
-
-/// The box round `part` when it is a text.
-pub(crate) fn part_box(doc: &Document, part: &Part, m: &dyn Look) -> Option<Bbox> {
-    let table::Shape::Text { kind, at, value, height, halign, valign, rotation } = &part.shape else { return None };
-    let w = m.width(doc, *kind, TextStyle { height: *height, ..m.text_style(doc, *kind) }, value);
-    let x = match halign {
-        table::HAlign::Left => 0.0,
-        table::HAlign::Center => -w / 2.0,
-        table::HAlign::Right => -w,
-    };
-    let y = match valign {
-        table::VAlign::Baseline | table::VAlign::Bottom => 0.0,
-        table::VAlign::Middle => -height / 2.0,
-        table::VAlign::Top => -height,
-    };
-    Some(turned(*at, *rotation, (x, y), w, *height))
-}
-
-/// The box round a text `w` long and `h` high whose lower left corner is `from` its point `at`, turned `rotation` about it.
-pub(crate) fn turned(at: Pt, rotation: f64, from: (f64, f64), w: f64, h: f64) -> Bbox {
-    let (s, c) = rotation.sin_cos();
-    let corner = |x: f64, y: f64| Pt::new(at.x + x * c - y * s, at.y + x * s + y * c);
-    let (x, y) = from;
-    crate::panel::labels::around(&[corner(x, y), corner(x + w, y), corner(x, y + h), corner(x + w, y + h)])
 }
 
 /// A label to place.

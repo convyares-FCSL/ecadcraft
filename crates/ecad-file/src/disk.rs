@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use ecad_model::{Ledger, ProjectId, RecordedTx};
 use ecad_store::FileIdentity;
+use ecad_store::db::Database;
 use ecad_store::disk::{self, LockAttempt, WriterLock};
 
 use super::chain::Hash;
@@ -697,10 +698,9 @@ impl DiskProject {
         if !replace && disk::exists(path) {
             return Err(DiskError::NameTaken(show(path)));
         }
-        let temp = disk::temp_path(path);
         let every = from.map_or(DEFAULT_SNAPSHOT_EVERY, Project::snapshot_every);
-        let written = (|| -> Result<(), DiskError> {
-            let store = Store::create_unflushed(&temp).map_err(|e| before("creating the temporary file", e.to_string()))?;
+        let fill = |temp: &Path| -> Result<(), DiskError> {
+            let store = Store::create_unflushed(temp).map_err(|e| before("creating the temporary file", e.to_string()))?;
             match from {
                 Some(src) => {
                     let r = src.store().reader().map_err(|e| before("reading the current file", e.to_string()))?;
@@ -731,12 +731,12 @@ impl DiskProject {
                     drop(p);
                 }
             }
-            let mut store = Store::open_unflushed(&temp).map_err(|e| before("reopening the temporary file", e.to_string()))?;
-            store.compact().map_err(|e| before("compacting the temporary file", e.to_string()))?;
-            drop(store);
+            Ok(())
+        };
+        let check = |temp: &Path| {
             if from.is_some_and(Project::salvaged) {
                 // Copied from a damaged file: it is sound only if every step and snapshot in it is, and it opens whole.
-                let copy = Store::open(&temp, false).map_err(|e| before("checking the copy", e.to_string()))?;
+                let copy = Store::open(temp, false).map_err(|e| before("checking the copy", e.to_string()))?;
                 let found = super::verify::verify(&copy);
                 if !found.ok {
                     return Err(before("checking the copy", found.lines.join("; ")));
@@ -746,20 +746,12 @@ impl DiskProject {
                     return Err(before("checking the copy", d.detail));
                 }
             }
-            // The one wait for the disk: from here on the file is whole, whatever happens.
-            disk::flush_file(&temp).map_err(|e| before("flushing the temporary file", e.to_string()))?;
-            if !replace {
-                return disk::put_new(&temp, path).map_err(|e| match e.kind() {
-                    std::io::ErrorKind::AlreadyExists => DiskError::NameTaken(show(path)),
-                    _ => before("naming the file", e.to_string()),
-                });
-            }
-            disk::replace(&temp, path).map_err(|e| before("replacing the file", e.to_string()))
-        })();
-        if let Err(e) = written {
-            let _ = disk::remove_file(&temp);
-            return Err(e);
-        }
+            Ok(())
+        };
+        Database::write_whole(path, replace, fill, check, |e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists if !replace => DiskError::NameTaken(show(path)),
+            _ => before("putting the file in its place", e.to_string()),
+        })?;
         let synced = disk::settle_entry(path);
         let store = Store::open(path, true).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;
         let Opened { project: opened, .. } = Project::open(store, 0, writer).map_err(|e| DiskError::Unconfirmed(e.to_string()))?;

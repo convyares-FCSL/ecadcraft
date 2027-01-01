@@ -1,0 +1,23 @@
+[package]
+name = "ecad-library"
+description = "Libraries: the reader and checker of a source folder, and the library file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-model = { workspace = true }
+# A library file: the database, and what it shares with a project file.
+ecad-store = { workspace = true }
+ecad-file = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { version = "1.1.8", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

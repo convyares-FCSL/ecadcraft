@@ -79,7 +79,7 @@ fn stretch(r: RouteId, tees: &[Tee], old: &[Pt], a: (bool, Option<(Pt, Pt)>), b:
     let mut o: Obstacles = field.near(r, tees, Pt::new(lo.x - reach, lo.y - reach), Pt::new(hi.x + reach, hi.y + reach));
     // A point inside its own symbol's box is reached through the box.
     for own in [a.1, b.1].into_iter().flatten() {
-        if old.windows(2).any(|w| router::through(w[0], w[1], own, router::BODY_MARGIN)) {
+        if old.windows(2).any(|w| router::through_body(w[0], w[1], own)) {
             o.bodies.retain(|x| *x != own);
         }
     }

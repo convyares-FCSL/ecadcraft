@@ -27,6 +27,7 @@
 //! This module excludes reading the file ([`super::drawing_file`]), committing the step and keeping its views (the engine).
 
 pub mod link;
+pub(crate) mod pictures;
 pub(crate) mod rows;
 mod step;
 mod words;
@@ -37,12 +38,14 @@ use ecad_model::geometry::units::Mm;
 use ecad_model::objects::devices::{DeviceType, PartText};
 use ecad_model::objects::panel::in_3d::{DeviceIn3d, DrawingFingerprint, ItemIn3d, LeftOut, LinkTo3d, NameIn3d, ShapeIn3d, WhyLeftOut};
 use ecad_model::objects::panel::{CutOutShape, DeviceSize, Face, FacePt, PanelItemKind, PanelPlacement, PlateUse, Size2, TrunkingType};
+use ecad_model::objects::parts::PartLine;
 use ecad_model::objects::underlay::AssetHash;
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId, PanelItem, PanelItemId, ProjectId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-pub use rows::{picture_fits, reason, views};
+pub use pictures::{picture_fits, views};
+pub use rows::reason;
 pub use step::{Answers, Step, step};
 
 use super::checks::{RunName, code, face_word, run_names};
@@ -52,7 +55,7 @@ use super::drawing_file::{
     RunPlace, Stands,
 };
 use super::exchange::busbar_of;
-use super::geometry::{SAME_MM, item_rect};
+use super::geometry::{SAME_MM, item_rect, same, same_front};
 use crate::checks::{Fill, Sentence};
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
@@ -200,18 +203,8 @@ struct Found {
     twins: BTreeMap<PanelItemId, PanelItemId>,
 }
 
-/// Whether 3D's and ECAD's lengths are the same.
-fn same(a: Mm, b: Mm) -> bool {
-    (a.0 - b.0).abs() <= SAME_MM
-}
-
 fn same_pt(a: &FacePt, b: &FacePt) -> bool {
     same(a.x, b.x) && same(a.y, b.y)
-}
-
-/// Whether two widths and heights are the same to an update from 3D, and so to a picture that belongs to one of them.
-pub fn same_front(a: &Size2, b: &Size2) -> bool {
-    same(a.width, b.width) && same(a.height, b.height)
 }
 
 fn same_size(a: &DeviceSize, b: &DeviceSize) -> bool {
@@ -306,6 +299,23 @@ fn run_in_3d(i: &ItemIn3d) -> Option<(RunPlace, Mm, Option<&PartText>)> {
 /// A text of the file as a record keeps a part's; `None` for one longer than a record holds.
 fn part_text(t: &Option<DrawingText>) -> Option<PartText> {
     t.as_ref().and_then(|t| t.as_str().parse().ok())
+}
+
+/// Run `r` as a panel item of its own; `None` for a profile ECAD does not have.
+fn run_kind(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<PanelItemKind> {
+    let part = PartLine {
+        manufacturer: part_text(&r.part.manufacturer),
+        manufacturer_part_no: part_text(&r.part.manufacturer_part_no),
+        ..PartLine::default()
+    };
+    let (from, axis, length) = (r.place.from, r.place.axis, r.length);
+    Some(match &r.kind {
+        DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: (*profile)?, part },
+        DrawnRunKind::Trunking(s) => {
+            let trunking_type = s.clone().unwrap_or_else(|| trunking_type.clone());
+            PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, trunking_type, part }
+        }
+    })
 }
 
 /// The run of the file as an item's record of what 3D last said. `trunking_type` is ECAD's own, kept where 3D does not know it. `None` for a
@@ -592,7 +602,7 @@ impl Comparison<'_> {
     /// own, and covering at least half of the shorter of the two.
     fn twin(&self, r: &DrawnRun) -> Option<PanelItemId> {
         let known = |id: &PanelItemId| self.file.runs.contains_key(id) || self.plan.found.twins.values().any(|t| t == id);
-        let there = item_rect(&step::run_kind(r, &TrunkingType::Slotted)?)?;
+        let there = item_rect(&run_kind(r, &TrunkingType::Slotted)?)?;
         let area = |r: &super::geometry::Rect| r.width() * r.height();
         self.doc.panel_items().iter().find_map(|(id, it)| {
             let alike = matches!(

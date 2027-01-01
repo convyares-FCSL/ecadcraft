@@ -100,7 +100,7 @@ fn every_family_places_by_the_agent_then_refused_with_writes_off() {
     let table = table();
     assert_eq!(table.len(), 66);
     let (fb, rcbo, k1) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let mut next: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
         let mut fb = None;
         let mut rcbo = None;

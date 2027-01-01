@@ -28,7 +28,7 @@ use ecad_model::objects::parts::{OnBom, PartField, PartLine};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{Checkbox, author_id};
-use ecad_widgets::tokens::{size, space};
+use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui;
 
 use crate::settings::page::group_row;
@@ -315,7 +315,10 @@ impl Columns {
         let heading = |text: &str| small(ui, text).size().x;
         let names = || snap.rows.iter().map(|(slot, _)| slot_name(slot));
         let longest = names().map(|n| item_name(ui, &n, f32::INFINITY).size().x).fold(0.0, f32::max).ceil();
-        let item_w = if ui.available_width() < WIDE { ITEM_W } else { longest.clamp(ITEM_W, ITEM_MOST_W) };
+        // A name takes more lines in a narrow page, and is never broken inside a word.
+        let word = |n: &str| n.split_whitespace().map(|w| item_name(ui, w, f32::INFINITY).size().x).fold(0.0, f32::max);
+        let narrow = (names().map(|n| word(&n)).fold(0.0, f32::max) + space::XS).ceil().max(ITEM_W);
+        let item_w = if ui.available_width() < WIDE { narrow } else { longest.clamp(ITEM_W, ITEM_MOST_W) };
         let tallest = names().map(|n| item_name(ui, &n, item_w).size().y).fold(size::CONTROL, f32::max);
         let mut fields = FIELDS.map(|(f, w)| (f, w, field_name(&snap.names, f)));
         let taken = item_w + heading(tr!("workspace.detail.consumable")) + MARK_W;
@@ -503,7 +506,9 @@ pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
             group_row(ui, label, |ui| {
                 let id = format!("{SIZE}.{}", size.word());
                 let current = now.map(|n| n.to_string()).unwrap_or_default();
-                if let Some(v) = entry(view, ui, &id, &current, label, hint, SIZE_W, on).0 {
+                // The hint is read whole, however long it is in the language shown.
+                let wide = SIZE_W.max(crate::shell::bar::text_width(ui, hint, ui_type::BODY) + 2.0 * space::L);
+                if let Some(v) = entry(view, ui, &id, &current, label, hint, wide, on).0 {
                     todo = Some((id, Do::Size(size, v)));
                 }
                 if !unit.is_empty() {

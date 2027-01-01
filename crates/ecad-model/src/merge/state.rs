@@ -472,7 +472,7 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
             ),
             None => t.short(),
         },
-        Obj::Wire(c) => match docs.iter().find_map(|d| d.wires.get(&c)).and_then(|w| w.number_text().map(str::to_string)) {
+        Obj::Wire(c) => match docs.iter().find(|d| d.wires.contains_key(&c)).and_then(|d| crate::connectivity::wiring::number_known(d, c)) {
             Some(n) => format!("Wire {n}"),
             // One with no number by where it runs.
             None => match docs.iter().find_map(|d| d.wires.get(&c)) {

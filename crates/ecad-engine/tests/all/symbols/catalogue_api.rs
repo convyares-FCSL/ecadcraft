@@ -45,7 +45,7 @@ fn groups() {
             assert_eq!(s(k).group, group, "{k}");
         }
     }
-    for e in symbols::catalogue::STARTERS {
+    for e in symbols::catalogue::STARTERS.iter() {
         assert_ne!(e.group, SymbolFamily::Other, "{} says what it is", e.key);
         assert_eq!(family_of(e.definition().unwrap()), e.group, "{}: a placed copy is in the same group", e.key);
     }
@@ -223,7 +223,7 @@ fn changeover_rule() {
 /// families.
 #[test]
 fn anchors() {
-    for st in STARTERS {
+    for st in STARTERS.iter() {
         let v = symbols::anchors::anchors(st);
         // The continuations and the cable marks carry no text.
         if st.key.word().starts_with("continuation") || matches!(st.key.word(), "twist" | "screen") {

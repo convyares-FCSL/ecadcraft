@@ -57,6 +57,37 @@ fn the_page_takes_no_keys_while_it_is_hidden() {
     }
 }
 
+/// The page takes keys only where the person works on it: in no tab of any workspace that has no page, and behind no dialog.
+#[test]
+fn keys_reach_the_page_only_where_it_is_worked_on() {
+    let (_tmp, mut h, _) = demo("keys-everywhere");
+    let keys = |h: &mut H, whereabouts: &str| {
+        for event in [egui::Event::Copy, egui::Event::Cut, egui::Event::Paste("x".into())] {
+            h.event(event.clone());
+            h.run_steps(3);
+            assert_eq!(running(h), None, "{event:?} in {whereabouts}");
+        }
+        h.key_press_modifiers(Modifiers::NONE, Key::W);
+        h.run_steps(3);
+        assert_eq!(running(h), None, "W in {whereabouts}");
+    };
+    let mut seen = 0;
+    for w in Workspace::ALL {
+        for tab in w.tabs().iter().copied().filter(|tab| !w.shows_page(*tab)) {
+            go(&mut h, w, tab);
+            keys(&mut h, &format!("{w:?} {tab:?}"));
+            seen += 1;
+        }
+    }
+    assert!(seen > 20, "{seen} tabs without a page");
+    // A dialog over the page.
+    go(&mut h, Workspace::Draw, Tab::Page);
+    h.state_mut().request_open();
+    h.run_steps(3);
+    assert!(h.ctx.memory(|m| m.top_modal_layer().is_some()), "a dialog is open");
+    keys(&mut h, "a dialog over Draw");
+}
+
 /// A command left running ends with the page: going to another workspace, back, or to a tab without the page.
 #[test]
 fn leaving_the_page_ends_the_command_that_runs() {

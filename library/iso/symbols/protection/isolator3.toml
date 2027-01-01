@@ -1,0 +1,49 @@
+# Switch-disconnector, 3-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "isolator3"
+number = 0x10f
+version = 1
+name = "Switch-disconnector, 3-pole"
+search = ["isolator", "main isolator", "main switch", "switch-disconnector", "switch disconnector", "disconnector", "rotary isolator", "load break switch", "3-pole"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { switching = { operator = "manual" } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5] },
+  { key = "2", at = [-5, -5] },
+  { key = "3", at = [0, 5] },
+  { key = "4", at = [0, -5] },
+  { key = "5", at = [5, 5] },
+  { key = "6", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 5, -5, 2] },
+  { line = [-5, -5, -5, -2] },
+  { line = [-5, -2, -7, 2.5] },
+  { line = [-5.75, 2, -4.25, 2] },
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { line = [-0.75, 2, 0.75, 2] },
+  { line = [5, 5, 5, 2] },
+  { line = [5, -5, 5, -2] },
+  { line = [5, -2, 3, 2.5] },
+  { line = [4.25, 2, 5.75, 2] },
+  { dashed = [-6, 0.25, 3.5, 0.25] },
+  { line = [-6, 0.25, -7.5, 0.25] },
+  { line = [-7.5, -1, -7.5, 1.5] },
+]
+
+# How it works in the simulation
+[works]
+kind = "disconnect"
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["3", "4"], pole = "no", power = true }, { points = ["5", "6"], pole = "no", power = true }]

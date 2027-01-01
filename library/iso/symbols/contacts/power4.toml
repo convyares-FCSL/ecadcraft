@@ -1,0 +1,49 @@
+# Power contacts, 4-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "power4"
+number = 0x103
+version = 1
+name = "Power contacts, 4-pole"
+search = ["main contacts", "contactor", "4-pole", "contactor contacts", "four pole", "switched neutral"]
+group = "contacts"
+letter = "K"
+joins = "part"
+poles = ["no power", "no power", "no power", "no power"]
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5] },
+  { key = "2", at = [-5, -5] },
+  { key = "3", at = [0, 5] },
+  { key = "4", at = [0, -5] },
+  { key = "5", at = [5, 5] },
+  { key = "6", at = [5, -5] },
+  { key = "7", at = [10, 5] },
+  { key = "8", at = [10, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 5, -5, 2] },
+  { line = [-5, -5, -5, -2] },
+  { line = [-5, -2, -7, 2.5] },
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { line = [5, 5, 5, 2] },
+  { line = [5, -5, 5, -2] },
+  { line = [5, -2, 3, 2.5] },
+  { line = [10, 5, 10, 2] },
+  { line = [10, -5, 10, -2] },
+  { line = [10, -2, 8, 2.5] },
+  { dashed = [-6, 0.25, 8.5, 0.25] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["3", "4"], pole = "no", power = true }, { points = ["5", "6"], pole = "no", power = true }, { points = ["7", "8"], pole = "no", power = true }]

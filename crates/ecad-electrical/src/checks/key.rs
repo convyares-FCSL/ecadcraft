@@ -1,6 +1,8 @@
 //! What a check of the list belongs to. It names and no more: what is read for it, and whether its rows stay on a page with checks
 //! off, is the list's to say ([`super::kept`]).
 
+use super::about::Object;
+use crate::reports::Owner;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, EnclosureId, LoosePartId, NetKey, PageId, RouteId, WireId};
 
 /// What a check belongs to.
@@ -53,8 +55,10 @@ pub enum Key {
     RatingSummary,
     /// The title block rows (cut values, unknown fields, sheets that differ).
     TitleBlocks,
-    /// The panel layout rows (rails, trunking, footprints, devices still to place).
+    /// The panel layout rows about more than one enclosure: loose parts drawn too, notes with no room.
     Panel,
+    /// The panel layout rows of an enclosure (rails, trunking, footprints, devices still to place).
+    OnPanel(ecad_model::EnclosureId),
     /// What meets inside an enclosure with its door shut.
     InDepth(ecad_model::EnclosureId),
     /// The comb busbars laid in an enclosure that also join devices on another rail ([`crate::panel::busbar_rails`]).
@@ -107,4 +111,15 @@ pub enum Holder {
     Cable(CableId),
     Enclosure(EnclosureId),
     LoosePart(LoosePartId),
+}
+
+pub(crate) fn object_of(o: Owner) -> Object {
+    match o {
+        Owner::Device(c) => Object::Device(c),
+        Owner::PanelItem(i) => Object::PanelItem(i),
+        Owner::Enclosure(e) => Object::Enclosure(e),
+        Owner::Gland(k, _) => Object::Cable(k),
+        Owner::Ferrules(w) => Object::Wire(w),
+        Owner::Loose(_) => Object::None,
+    }
 }

@@ -19,7 +19,6 @@
 
 use crate::CmdError;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use crate::devices::traits::DeviceKind;
 use crate::references::devices::parse::CONTACTS_KEY;
@@ -30,13 +29,15 @@ use ecad_model::objects::devices::ContactSet;
 use ecad_model::objects::loose_part::LoosePart;
 use ecad_model::objects::parts::{DATASHEET, Half, LINK, OnBom, PartType};
 use ecad_model::{DeviceId, Document, LoosePartId, ObjectRef, Op, Properties};
-use serde_json::{Value, json};
 
 use crate::defaults::{self};
 use ecad_model::registry::Scope;
 
 pub use crate::reports::typed::parse_packs;
 pub(crate) use crate::reports::typed::{pack_words, parse_on_bom};
+
+pub use crate::reports::quantity::Qty;
+pub(crate) use crate::reports::typed::{main_on_bom, main_unset};
 
 /// The prefix of a part line's keys.
 pub(crate) const PART_PREFIX: &str = "part.";
@@ -217,51 +218,6 @@ pub(crate) const STOCK_NEEDS_METRES: &str = "A stock length is for a part counte
 pub(crate) fn saw_cut(doc: &Document) -> u32 {
     let mm = ecad_model::registry::resolve(doc, &defaults::bom::SAW_CUT, Scope::project()).number();
     (mm.max(0.0) * 1000.0).round() as u32
-}
-
-/// A quantity in thousandths: a count of pieces, or metres.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct Qty(pub u64);
-
-impl Qty {
-    pub const ONE: Qty = Qty(1000);
-
-    /// A whole count.
-    pub fn count(n: usize) -> Qty {
-        Qty(u64::try_from(n).unwrap_or(u64::MAX / 1000).saturating_mul(1000))
-    }
-
-    /// Whether it is a whole number.
-    pub fn whole(self) -> bool {
-        self.0.is_multiple_of(1000)
-    }
-
-    /// The sum, or `None` on overflow (never a panic).
-    pub fn checked_add(self, o: Qty) -> Option<Qty> {
-        self.0.checked_add(o.0).map(Qty)
-    }
-
-    /// The product with a count, or `None` on overflow.
-    pub fn checked_mul(self, n: usize) -> Option<Qty> {
-        u64::try_from(n).ok().and_then(|n| self.0.checked_mul(n)).map(Qty)
-    }
-
-    /// As a JSON number: whole numbers as integers, others with their decimals.
-    pub fn json(self) -> Value {
-        if self.whole() { json!(self.0 / 1000) } else { json!(self.0 as f64 / 1000.0) }
-    }
-}
-
-impl fmt::Display for Qty {
-    /// `4`, `5.6`, `0.75`: at most three decimals, trailing zeros trimmed.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (w, r) = (self.0 / 1000, self.0 % 1000);
-        if r == 0 {
-            return write!(f, "{w}");
-        }
-        let frac = format!("{r:03}");
-        write!(f, "{w}.{}", frac.trim_end_matches('0'))
-    }
 }
 
 /// A quantity as typed: a number greater than 0 and at most 9 999, with at most three decimals,
@@ -729,16 +685,6 @@ fn first_half(doc: &Document, c: DeviceId) -> Option<HalfOf> {
     let first = crate::connectors::bom_halves(doc, c, &mut Default::default()).first().map(|h| h.side);
     let now = if first == Some(Side::Plug) { Half::Plug } else { Half::Socket };
     Some(HalfOf { now, tags: [Side::Socket, Side::Plug].map(|s| crate::connectors::half_tag(doc, c, s)) })
-}
-
-/// Where the BOM lists device `d`'s main part with nothing chosen: a busbar with the Consumables.
-fn main_unset(d: &ecad_model::Device) -> OnBom {
-    if matches!(d.device_type, ecad_model::objects::devices::DeviceType::Busbar(_)) { OnBom::Consumables } else { OnBom::Listed }
-}
-
-/// Where the BOM lists device `d`'s main part: as chosen, else as what it is.
-pub(crate) fn main_on_bom(d: &ecad_model::Device) -> OnBom {
-    d.main.as_deref().and_then(|m| m.on_bom).unwrap_or_else(|| main_unset(d))
 }
 
 /// Whether something to buy is typed on device `d`: its own part, a further line or a connector half's part, or it is a

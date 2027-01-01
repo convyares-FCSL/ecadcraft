@@ -642,9 +642,9 @@ fn every_front_kind_shows_its_trigger_when_looked_at() {
     };
     let mut before = texts(&mut h);
     let mut changed = |h: &mut crate::common::H, cmd: &str, v: serde_json::Value| {
-        let builds = h.p(|p| p.last_reports().map(|o| o.build_id));
+        let builds = h.p(|p| p.last_reports().map(|o| o.rows.build_id));
         h.run(cmd, v).unwrap();
-        assert_eq!(h.p(|p| p.last_reports().map(|o| o.build_id)), builds, "{cmd} works no report out");
+        assert_eq!(h.p(|p| p.last_reports().map(|o| o.rows.build_id)), builds, "{cmd} works no report out");
         let now = texts(h);
         let changed = [0, 1, 2].map(|i| before[i] != now[i]);
         before = now;

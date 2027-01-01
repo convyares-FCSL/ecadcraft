@@ -19,48 +19,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::run::{Access, Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
-use crate::symbols::STARTER_LIBRARY;
 use crate::symbols::catalogue;
 use crate::symbols::commands::{Row, impact};
 
-/// One embedded built-in that is not the library's current version.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
-pub struct Stale {
-    /// The built-in symbol's key (`terminal_block`).
-    pub key: String,
-    /// The embedded version's content hash.
-    pub from: String,
-    /// The library's current content hash.
-    pub to: String,
-    /// How many placed copies show the embedded version.
-    pub copies: usize,
-    /// The embedded version (its definition ID).
-    pub definition: DefinitionId,
-}
-
-/// The embedded built-ins that differ from the library, in key order.
-pub fn stale(doc: &Document) -> Vec<Stale> {
-    let mut out: Vec<Stale> = doc
-        .definitions()
-        .iter()
-        .filter_map(|(id, d)| {
-            let o = d.origin.as_ref().filter(|o| o.library == STARTER_LIBRARY)?;
-            let s = catalogue::of_definition(d)?;
-            let now = s.definition().ok()?.origin.as_ref()?.content_hash;
-            let copies = doc.items_using(*id).len();
-            let used = copies > 0 || !doc.components_using(*id).is_empty();
-            (used && o.content_hash != now).then(|| Stale {
-                key: s.key.to_string(),
-                from: o.content_hash.hex(),
-                to: now.hex(),
-                copies,
-                definition: *id,
-            })
-        })
-        .collect();
-    out.sort_by(|a, b| a.key.cmp(&b.key).then(a.from.cmp(&b.from)));
-    out
-}
+pub use crate::symbols::out_of_date::{Stale, stale};
 
 /// The ops moving every copy of the stale built-ins (of `keys` when given) to the library's current versions, and how
 /// many copies move.
@@ -85,7 +47,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, keys: Option<&[String]>) -> R
     for (key, olds) in by_key {
         let s = catalogue::by_key(key).ok_or(CmdError::refused("A built-in symbol is no longer in the library."))?;
         let new = s.definition()?;
-        let target = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, &mut ops)?;
+        let target = crate::symbols::catalogue::definition_for(doc, ids, s, &mut ops)?;
         let rows = impact(doc, &olds, new);
         let refs: Vec<&Row> = rows.iter().collect();
         ops.extend(crate::symbols::commands::update_ops(doc, ids, &refs, target, new)?);

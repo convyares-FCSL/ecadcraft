@@ -11,15 +11,17 @@
 //! - Which views are lost is what the engine found ([`crate::checks::images::LostImages`]).
 
 use ecad_model::objects::panel::in_3d::{ItemIn3d, LinkTo3d, WhyLeftOut};
-use ecad_model::objects::panel::{PanelItemKind, PanelPlacement, Size2};
+use ecad_model::objects::panel::{PanelItemKind, Size2};
 use ecad_model::{DeviceId, Document, Enclosure, EnclosureId};
 
-use super::{Placed as _, device_place, ecad_run, place_in_3d, run_in_3d, same, same_front, same_pt, same_shape, same_size, shape_to_take};
+use super::{
+    Placed as _, device_place, ecad_run, picture_fits, place_in_3d, run_in_3d, same, same_front, same_pt, same_shape, same_size, shape_to_take,
+};
 use crate::checks::images::LostImages;
 use crate::checks::{About, Check, CheckSource, Fill, Fix, Key, Kind, Object, Scope, Sentence};
 use crate::devices::tags::tag_words;
 use crate::panel::checks::{code, run_names};
-use crate::panel::{Footprint, footprint_size, footprints, page_of};
+use crate::panel::{Footprint, footprints, page_of};
 
 /// The most things a row names; the rest are counted.
 const NAMED: usize = 10;
@@ -57,24 +59,6 @@ pub fn reason(why: WhyLeftOut) -> Fill {
         WhyLeftOut::TooHeavy => "too heavy to draw in detail",
         WhyLeftOut::UnknownProfile => "unknown rail profile",
     })
-}
-
-/// Whether footprint `f`'s picture from 3D is of the size its device has; `None` for one with no picture. One of another size is drawn as
-/// a plain rectangle.
-pub fn picture_fits(doc: &Document, f: &Footprint) -> Option<bool> {
-    let picture = f.place.in_3d.as_ref()?.shape?.picture;
-    Some(same_front(&picture.fits, &footprint_size(doc, f.device).size))
-}
-
-/// Whether two footprints that both came from 3D stand one before the other, so that they do not meet though one covers the other.
-pub(crate) fn clear_in_depth(a: &PanelPlacement, b: &PanelPlacement) -> bool {
-    let reach = |p: &PanelPlacement| {
-        let d = p.in_3d.as_ref().filter(|d| d.face == p.face)?;
-        let s = d.shape?;
-        Some((s.front.0 - s.size.depth?.0, s.front.0))
-    };
-    // Parts that touch are clear of each other.
-    reach(a).zip(reach(b)).is_some_and(|(a, b)| a.1.min(b.1) - a.0.max(b.0) <= super::SAME_MM)
 }
 
 /// `names`, the first [`NAMED`] of them and how many more; all of them are part of the finding.
@@ -242,10 +226,4 @@ pub(crate) fn lost_views(doc: &Document, lost: &LostImages) -> Vec<Check> {
         Some(row(doc, *e, Kind::ViewLost, said.with("code", Fill::own(code(doc, enc))).with("list", listed(names))))
     };
     doc.enclosures().iter().filter_map(of).collect()
-}
-
-/// Every part view the project names.
-pub fn views(doc: &Document) -> std::collections::BTreeSet<ecad_model::objects::underlay::AssetHash> {
-    let of_enclosures = doc.enclosures().values().filter_map(|e| e.in_3d.as_ref()).flat_map(|s| s.views());
-    of_enclosures.chain(doc.representations().values().flat_map(|r| r.form.views())).collect()
 }

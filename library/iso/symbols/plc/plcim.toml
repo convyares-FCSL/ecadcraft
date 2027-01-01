@@ -1,0 +1,29 @@
+# PLC bus coupler
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "plcim"
+number = 0x409
+version = 1
+name = "PLC bus coupler"
+search = ["plc", "im", "interface", "head", "remote", "station", "card", "interface module", "remote io head"]
+group = "plc"
+letter = "A"
+joins = "device"
+part = "head"
+device = { plc_slot = { plc_type = "coupler" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L+", at = [-10, 25], polarity = "plus" },
+  { key = "M", at = [10, 25], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-20, 25, 20, 25] },
+  { line = [-20, 25, -20, 15] },
+  { line = [20, 25, 20, 15] },
+]

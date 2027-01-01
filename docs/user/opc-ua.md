@@ -7,14 +7,14 @@ The simulated drawing can play the machine for the program of a PLC that has an 
 [Build ECADCraft](../developer/build.md#with-opc-ua). The library that it uses has two security fixes that are done and not released yet: use it in a network you
 trust, and not for a plant that runs.
 
-> **No PLC of a maker has been tried yet.** All of this was tried against a server made for tests, on the same computer.
+> **Tried with TwinCAT's own OPC UA server** (TF6100 5.4, TwinCAT 3.1.4026) on the same computer: [what to do there](#twincat). Siemens, CODESYS and others have not
+> been tried yet.
 
 > **The program really runs.** Switch its real I/O off first. A slot that is still on switches real things, and its inputs overwrite those of the drawing.
 
 ## At the PLC
 
-What these are called and where they are is in the manual of your PLC, under OPC UA server. ECADCraft's own steps for Siemens, CODESYS and Beckhoff are not written
-yet, as none of them has been tried.
+What these are called and where they are is in the manual of your PLC, under OPC UA server. For TwinCAT they are [below](#twincat).
 
 1. **Switch its OPC UA server on,** and load that into the PLC.
 2. **Have it offer your variables:** the inputs and the outputs of your program, best in one list or data block of their own. An input has to be readable and writable,
@@ -26,11 +26,13 @@ yet, as none of them has been tried.
 ## Connect
 
 1. Press **Setup** in the group **PLC link**, and pick **OPC UA** under **How is it reached?**
-2. Type the address of the server, such as `opc.tcp://192.168.0.10:4840`. 4840 is the usual port.
+2. Type the address of the server. The IP address or the name of the PLC is enough: `192.168.0.10` is `opc.tcp://192.168.0.10:4840`, as 4840 is the usual port. When a server answers on
+   this computer, **Use it** fills its address in. Servers elsewhere are not looked for.
 3. Pick the **Connection**. Take **Signed and encrypted** where the server has it. With **Not protected** anybody in the network can read and change what goes over,
    and nobody checks which PLC answers.
-4. **Log in:** **No login**, or **User name** with the password. It takes a signed and encrypted connection.
-5. Press **Connect**.
+4. **Log in:** **No login**, or **User name** with the password, which takes a signed and encrypted connection. A certificate in place of a user name can't be used. *The
+   server wants a login* is said when it lets nobody in without one.
+5. Press **Connect**, under the login.
 
 **Do you know this server?** is asked the first time. Compare the fingerprint with the one that the software of the PLC shows for the certificate of its server. If it is
 the same, press **Trust this server**. If it is not, press **No**: something else answers at this address. The question comes again when the server has another certificate.
@@ -42,12 +44,37 @@ the PLC as a trusted client.
 Then it says that it is connected, and how many variables there are. From here on it is as with TwinCAT: [the names](simulation.md#names-and-switches), your yes to write to
 the PLC, and [Go live](simulation.md#go-live).
 
+## TwinCAT
+
+For a program in TwinCAT the [way over ADS](simulation.md#your-own-plc-program) is simpler: nothing has to be set up. These are the steps for its OPC UA server (TF6100).
+
+1. **Mark the variables.** Put `{attribute 'OPC.UA.DA' := '1'}` on the line before each one. The server shows only those.
+2. **Have the list of variables go to the PLC.** Open the PLC project by a double-click, and under **Settings ▸ Target Files** tick **TMC File**.
+3. **Add the licence.** **SYSTEM ▸ License ▸ Manage Licenses**: tick **TF6100**. Then **Order Information ▸ 7 Days Trial License…**, or your own licence.
+4. **Activate Configuration,** and restart in Run mode. That starts the server too.
+5. **Set the server up, once.** A new server lets anybody in and shows no variables until it has a first user. Beckhoff's **TwinCAT OPC UA Configurator** asks for the name and the
+   password when it connects to it. With a user-mode runtime the user has to be in Windows already. After that nobody gets in without a login.
+6. In ECADCraft take **Signed and encrypted** and **User name**. The fingerprint to compare is that of the server's certificate, in
+   `C:\ProgramData\Beckhoff\TF6100-OPC-UA\TcOpcUaServer\PKI\CA\own\certs`.
+
+The names begin with that of the PLC in the server: `PLC1.GVL_IO.diPumpRuns`.
+
+**None of your variables are there?** The server says why in `PLC1 ▸ DeviceState`, which an OPC UA client such as Beckhoff's Sample Client shows:
+
+- **Nothing but `Initialization`:** it has not been set up (step 5).
+- **`Failed to import tmc file`:** it did not find the list of variables. Look whether `Port_851.tmc` is in the folder `Boot\Plc` of the runtime (step 2). If it is there, give the server
+  its full path, in place of `[BootDir]/Plc/Port_851.tmc`, in `TcUaDaConfig.xml` beside its certificates, and restart TwinCAT. A user-mode runtime needed that.
+
+**Not protected,** and **No login** after the first setup, are switched off in this server. Beckhoff advises to leave them so.
+
 ## Does the program run?
 
 OPC UA tells whether the server runs, not whether the program does. While a program stands still the server gives its last values, and the drawing takes them.
 
 Pick a variable under **Does the program run?** that your program keeps changing at least once a second, such as a counter that goes up by one in each cycle. When it
 stands still for 3 seconds the program is taken as stopped: the outputs in the drawing go off, and come back when it runs again. You can leave it out.
+
+In TwinCAT, a variable `nAlive : UINT;` with the mark for OPC UA, and the line `GVL_IO.nAlive := GVL_IO.nAlive + 1;` in the program, is enough.
 
 ## What is different from TwinCAT
 

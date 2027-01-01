@@ -2,6 +2,8 @@
 
 pub mod checks;
 pub mod debug;
+#[cfg(feature = "test-ops")]
+pub(crate) mod held_checks;
 pub mod objects;
 #[cfg(feature = "test-support")]
 pub mod page_faults;

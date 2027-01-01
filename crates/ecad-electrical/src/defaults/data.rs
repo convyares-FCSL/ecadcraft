@@ -53,5 +53,5 @@ pub static LISTS: &[&[&Entry]] = &[
     panel::ENTRIES,
 ];
 
-/// The electrical rules' data set: [`FILES`] for the entries of [`LISTS`] and the style catalogues.
-pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[], crate::styles::CATALOGUES, "styles.toml");
+/// The electrical rules' data set: [`FILES`] and the tag letters, for the entries of [`LISTS`] and the style catalogues.
+pub static DATA: DataSet = DataSet::new(FILES, LISTS, &[], crate::styles::CATALOGUES, "styles.toml").with_later(&[("library/iso", symbols::letters)]);

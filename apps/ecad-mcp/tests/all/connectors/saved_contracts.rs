@@ -58,7 +58,7 @@ fn connector_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t044 Steckverbinder mit Leerzeichen \u{e4}");
     let path = dir.file("Stecker -X01 (S P).ecadproj");
     let (x1, x2, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         for x in [100, 110, 120] {
             c.wire_pp(json!({"points": [[x, 250], [x, 150]]}));
         }

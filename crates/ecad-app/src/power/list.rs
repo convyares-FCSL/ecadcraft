@@ -249,12 +249,12 @@ impl HeatTable {
             v.push(Column::read(ENCLOSURE.0, en!("inspector.panel_page.enclosure"), Width::Initial(90.0)).groupable());
         }
         v.extend([
-            Column::read(PLACED.0, en!("power.list.placed"), Width::Initial(100.0)),
+            Column::read(PLACED.0, en!("power.list.placed"), Width::Initial(100.0)).words(PLACES),
             Column::read(RATED_HEAT_LOSS.0, en!("power.list.rated_heat_loss"), Width::Initial(150.0)).align(Align::Right),
             Column::read(LOAD.0, en!("power.load_percent"), Width::Initial(110.0)).align(Align::Right),
             Column::read(SCALING.0, en!("power.list.scaling"), Width::Initial(90.0)),
             Column::read(HEAT_LOSS.0, en!("power.heat_loss"), Width::Initial(120.0)).align(Align::Right),
-            Column::read(HEAT_CHECK.0, en!("checks.list.note"), Width::Remainder),
+            Column::read(HEAT_CHECK.0, en!("checks.list.note"), Width::Remainder).words(&[en!("power.list.no_heat_loss_typed")]),
             crate::checks::column::column(),
         ]);
         v
@@ -360,6 +360,9 @@ impl Default for PowerView {
         }
     }
 }
+
+/// The longest words of [`placed_words`], in English.
+const PLACES: &[&str] = &[en!("power.list.plate"), en!("power.list.not_placed")];
 
 /// Where a heat source is placed, in words.
 fn placed_words(f: Option<ecad_model::objects::panel::Face>) -> &'static str {

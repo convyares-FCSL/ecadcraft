@@ -1,30 +1,38 @@
 //! Where a check's subject is on the drawing, and how it is named in a row.
 
+use super::drawn_at::first_page;
 use super::*;
-/// The words of each net, worked out once in a pass over the wires or the lines: to name a net with no number goes
+
+pub(crate) use super::drawn_at::connection_point_place;
+
+/// The words of each net's wires, worked out once in a pass over the wires or the lines: to name a wire of a net with no number goes
 /// through every point of it, so a rail would be gone through once for each of its wires. Made for one pass over one
 /// document, and not kept.
 #[derive(Debug, Default)]
 pub(crate) struct NetNames {
-    of: std::cell::RefCell<BTreeMap<NetKey, String>>,
+    of: std::cell::RefCell<BTreeMap<NetKey, Named>>,
+}
+
+/// What the wires of one net are called.
+#[derive(Debug)]
+struct Named {
+    /// The number each of them shows.
+    numbers: BTreeMap<WireId, String>,
+    /// The first device point of the net, which names a wire with no number; worked out for the first such wire.
+    point: std::cell::OnceCell<String>,
 }
 
 impl NetNames {
-    /// The net's number, or its first device point.
-    fn words(&self, doc: &Document, id: NetKey, net: &NetData) -> String {
-        let name = || wiring::number_seen(doc, net).unwrap_or_else(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default());
-        self.of.borrow_mut().entry(id).or_insert_with(name).clone()
+    /// The number that wire `w` of net `id` shows, or the net's first device point.
+    fn words(&self, doc: &Document, id: NetKey, net: &NetData, w: WireId) -> String {
+        if let Some(number) = wiring::number_at_once(doc, net, w) {
+            return number.to_string();
+        }
+        let mut of = self.of.borrow_mut();
+        let named = of.entry(id).or_insert_with(|| Named { numbers: wiring::shown_on(doc, net).into_iter().collect(), point: Default::default() });
+        let point = || named.point.get_or_init(|| wires::words::net_points(doc, net).first().cloned().unwrap_or_default());
+        named.numbers.get(&w).unwrap_or_else(point).clone()
     }
-}
-
-/// The first of `pages` in book order. The project's pages are gone through only when there are several to choose from:
-/// this is asked for every wire and connection point.
-fn first_page(doc: &Document, pages: impl Iterator<Item = PageId>) -> Option<PageId> {
-    let pages: BTreeSet<PageId> = pages.collect();
-    if pages.len() < 2 {
-        return pages.first().copied();
-    }
-    doc.page_order().iter().find(|p| pages.contains(p)).copied()
 }
 
 /// Where a conductor is: the first page in book order of the routes drawing it
@@ -60,21 +68,7 @@ pub(super) fn route_sentence(doc: &Document, names: &NetNames, r: RouteId) -> Se
     wires::routes::wire_of_route(doc, r).map_or_else(|| Sentence::new("a wire with no connection point"), |w| conductor_sentence(doc, names, w))
 }
 
-/// Where a connection point is shown first (book order).
-pub(crate) fn connection_point_place(doc: &Document, t: ConnectionPointId) -> (Option<PageId>, Option<Pt>) {
-    // A device's point or a drawing aid's (a continuation's).
-    let Some(owner) = doc.connection_points().get(&t).map(|x| x.owner.subject()) else { return (None, None) };
-    let mut shown: BTreeMap<PageId, Pt> = BTreeMap::new();
-    for page in doc.representations_of(owner).map(|(_, r)| r.page).collect::<BTreeSet<_>>() {
-        if let Some(at) = ecad_model::connectivity::derive::connection_point_position(doc, page, t) {
-            shown.insert(page, at);
-        }
-    }
-    let page = first_page(doc, shown.keys().copied());
-    (page, page.and_then(|p| shown.get(&p)).copied())
-}
-
-/// A conductor's sentence: its cable and core, or its net's number.
+/// A conductor's sentence: its cable and core, or the number it shows.
 pub(super) fn conductor_sentence(doc: &Document, names: &NetNames, c: WireId) -> Sentence {
     if let Some(k) = doc.cables_of(c).first() {
         let core = doc.cables().get(k).and_then(|x| x.cores.iter().find(|m| m.wire() == Some(c))).and_then(|m| m.label_str().map(str::to_string));
@@ -85,7 +79,7 @@ pub(super) fn conductor_sentence(doc: &Document, names: &NetNames, c: WireId) ->
         };
     }
     let conn = doc.connectivity();
-    Sentence::subject(Fill::own(conn.net_of_conductor(c).and_then(|id| Some(names.words(doc, id, conn.net(id)?))).unwrap_or_default()))
+    Sentence::subject(Fill::own(conn.net_of_conductor(c).and_then(|id| Some(names.words(doc, id, conn.net(id)?, c))).unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -131,5 +125,19 @@ mod tests {
         // The same net of another document has another first point: what was worked out is used, and the net is not read again.
         assert!((2..=20).all(|w| said(&names, &other, w).ends_with(":A1")));
         assert!(said(&NetNames::default(), &other, 2).ends_with(":A2"));
+    }
+
+    /// Numbered one per wire, a wire is never called by the number of another one on its net.
+    #[test]
+    fn a_wire_with_no_number_is_not_called_by_its_neighbours() {
+        let mut doc = rail("A1", 2);
+        doc.edit_parts(|p| {
+            p.settings.wiring.number_by = wiring::NumberBy::Conductor;
+            let wire = p.wires.get_mut(&WireId(1)).unwrap();
+            wire.number = Some(ecad_model::objects::wire::WireNumber { text: "N7".parse().unwrap(), kind: Default::default() });
+        });
+        let said = |w| conductor_sentence(&doc, &NetNames::default(), WireId(w)).to_string();
+        assert_eq!(said(1), "N7");
+        assert!(said(2).ends_with(":A1"), "{}", said(2));
     }
 }

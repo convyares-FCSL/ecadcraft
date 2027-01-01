@@ -36,8 +36,8 @@ command ids use the same words.
 - What a project draws and starts with (symbols, style catalogues, defaults, the types of terminals, connectors and PLC slots, the
   languages) and the words findings are said in are to be a crate of their own, `ecad-library`, between `ecad-file` and
   `ecad-electrical`: a library file has to be read, checked and shown without knowing what a wire or a report is. It is not there yet.
-  Until it is, those files are the first two of the six layers inside `ecad-electrical`
-  ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later layer.
+  Until it is, those files are the first two of the ten parts of `ecad-electrical`
+  ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later part.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
   page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
@@ -338,6 +338,11 @@ As in [`layout.md`](layout.md), and:
 - "Not set" is stored as not set, so a project follows a changed built-in.
 - A company standard reaches a project only as the project's own copy.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.
+- A built-in symbol is one text file in `library/iso` ([how it is written](../../library/README.md)); no symbol is drawn in code. What a file
+  says stands nowhere else: its tag letter reaches the defaults registry from there.
+- What a built-in symbol holds is recorded by its content hash in a test. A symbol that changes gets a new version with its new hash.
+- The program reads its symbols from a library file inside it, which `ecad-iso` has made of the folder while the program is built. It is opened by the
+  code that opens any library (`ecad-library`), and there is no second way. The rules for symbols stay in `ecad-electrical`.
 
 ## 21. Fonts
 

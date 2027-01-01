@@ -17,6 +17,8 @@ use crate::devices::tags::TagHigh;
 use crate::devices::{self};
 use crate::error::CmdError;
 
+use crate::phrases::plural;
+
 /// What a `renumber` call renumbers, as it names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenumberKind {
@@ -281,10 +283,6 @@ pub(crate) fn kind_label(kinds: &BTreeSet<Kind>) -> &'static str {
         [Kind::TerminalBlocks] => "Renumber terminal blocks",
         _ => "Renumber",
     }
-}
-
-pub fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// The echo after Apply: `Renumbered 42 devices (3 fixed kept). U undoes it.`

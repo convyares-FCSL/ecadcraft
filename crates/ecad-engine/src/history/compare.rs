@@ -13,9 +13,9 @@ use std::sync::Arc;
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::releases::compare::{Kind, Row, rows};
 use ecad_electrical::releases::revisions;
-use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::{Document, PageId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -80,7 +80,7 @@ impl Project {
         let mut changed: BTreeSet<PageId> = rows(&from.doc, doc).into_iter().filter_map(|r| r.page).collect();
         let was = self.derived().report_models(&from.doc);
         let now = self.derived().page_reports(doc);
-        let content = |doc: &Document, page: PageId, reports: Option<&ReportModels>| -> Vec<_> {
+        let content = |doc: &Document, page: PageId, reports: Option<&ReportPages>| -> Vec<_> {
             let parts = crate::pages::generated::parts_of(doc, page, reports);
             parts.into_iter().filter(|p| p.layer == LAYER).map(|p| p.kind).collect()
         };

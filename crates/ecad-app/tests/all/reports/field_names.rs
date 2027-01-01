@@ -37,9 +37,9 @@ fn printed(h: &mut H, form: &str) -> (Vec<String>, String, Vec<String>) {
     p.configure(&mut t.cad.session, |p| {
         p.reports();
         let d = p.ledger.document().clone();
-        let o = p.reports();
+        let o = p.reports_with_pages();
         let csv = ecad_electrical::reports::csv(
-            &o.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
+            &o.rows.bom_table_with(ecad_electrical::reports::Group::Location, ecad_electrical::reports::BomView::of(&d), true),
             true,
         );
         let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
@@ -111,7 +111,6 @@ fn a_parts_fields_have_the_same_names_wherever_they_show() {
 #[test]
 fn every_csv_and_printed_list_is_headed_by_shown_names() {
     use ecad_electrical::pages::generated::Laid;
-    use ecad_electrical::reports::kept::ReportModels;
     use ecad_electrical::reports::{BomView, Group, ReportColumn, Table};
     use ecad_model::objects::report::{CableColumn, CableTypeColumn, FuseColumn, PartColumn, WireColumn, WireTypeColumn};
     use ecad_model::{GenKind, Word};
@@ -122,18 +121,18 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
     for form in ["list", "ruled"] {
         run(&mut h, "report", json!({"report": "Parts list", "form": form}));
         let d = doc(&mut h);
-        let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let o = ecad_electrical::pages::laid_out::ReportPages::build(&d);
         let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
         for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-nodes", "io-list", "io-test"].contains(&s.id)) {
-            heads.push((slot.id.into(), of(&slot.table(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
+            heads.push((slot.id.into(), of(&slot.table(&d, &o.rows).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
         }
         for group in [Group::Location, Group::Part] {
             for csv in [false, true] {
-                heads.push((format!("BOM {group:?}"), of(&o.bom_table_with(group, BomView { nested: true, ..BomView::of(&d) }, csv))));
+                heads.push((format!("BOM {group:?}"), of(&o.rows.bom_table_with(group, BomView { nested: true, ..BomView::of(&d) }, csv))));
             }
         }
-        heads.push(("terminal plan".into(), of(&o.terminal_block_table(None).0)));
-        heads.push(("cores".into(), of(&o.core_table(*d.cables().keys().next().unwrap()))));
+        heads.push(("terminal plan".into(), of(&o.rows.terminal_block_table(None).0)));
+        heads.push(("cores".into(), of(&o.rows.core_table(*d.cables().keys().next().unwrap()))));
         heads.push(("checks".into(), of(&ecad_electrical::releases::release::checks_table(&d, &Default::default(), &Default::default(), false))));
         // A user field heads a column only with a name of its own, so a list leaves out those without one.
         fn headed<C: ReportColumn + Word>() -> Vec<String> {
@@ -173,7 +172,7 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     let release = |h: &mut H, what: &str| {
         let d = doc(h);
         let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "bom").unwrap();
-        let t = slot.table(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)).unwrap();
+        let t = slot.table(&d, &ReportModels::build(&d)).unwrap();
         let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
         let r = t.rows.iter().find(|r| r[at("Description")].text == what).unwrap_or_else(|| panic!("{what}"));
         ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())

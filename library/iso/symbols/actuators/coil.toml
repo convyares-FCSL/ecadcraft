@@ -1,0 +1,32 @@
+# Contactor / relay coil
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "coil"
+number = 0x1
+version = 1
+name = "Contactor / relay coil"
+search = ["coil", "relay", "contactor"]
+group = "actuators"
+letter = "K"
+joins = "device"
+part = "head"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 5], polarity = "plus" },
+  { key = "A2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]] },
+  { line = [0, 1.25, 0, 5] },
+  { line = [0, -1.25, 0, -5] },
+]
+
+# How it works in the simulation
+[works]
+points = { coil = ["A1", "A2"] }

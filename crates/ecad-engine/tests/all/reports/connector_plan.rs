@@ -100,10 +100,10 @@ fn its_page_and_its_file_have_the_same_rows() {
     let doc = h.doc();
     let page = id(&made, "page");
     let l = listed(&mut h, CONNECTOR_PLAN);
-    let (name, file) = h.cfg(|p| ecad_electrical::releases::release::page_table(&doc, page, p.reports())).unwrap();
+    let (name, file) = h.cfg(|p| ecad_electrical::releases::release::page_table(&doc, page, p.reports_with_pages())).unwrap();
     assert_eq!((name.as_ref(), file.rows.len()), ("Connector plan", 4));
     assert_eq!(file.headers[0], "Connector", "a file has no headings, so the connector is a column");
-    let laid = h.cfg(|p| ecad_electrical::pages::generated::Laid::of(&doc, page, ecad_model::GenKind::Report, Some(p.reports())));
+    let laid = h.cfg(|p| ecad_electrical::pages::generated::Laid::of(&doc, page, ecad_model::GenKind::Report, Some(p.reports_with_pages())));
     let from = cells(&l, &["Socket: from"])[0][0].clone();
     assert!(!from.is_empty() && laid.rows.iter().any(|r| r.cells.contains(&from)), "{from}");
 }

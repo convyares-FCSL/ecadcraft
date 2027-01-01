@@ -12,7 +12,7 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
 use ecad_widgets::prim::{author_id, icon_button};
 use ecad_widgets::table::read;
-use ecad_widgets::tokens::{Icon, size};
+use ecad_widgets::tokens::{Icon, size, ui_type};
 use eframe::egui::{self, Rect, vec2};
 
 use crate::settings::page::PageView;
@@ -90,15 +90,6 @@ impl PageView {
         let on = t.writable();
         let s = ecad_widgets::SHELL;
         let wide = ui.available_width();
-        // What the page is wider than the columns goes to the words.
-        let mut widths = COLUMNS;
-        widths[1] = (wide - (COLUMNS.iter().sum::<f32>() - COLUMNS[1])).clamp(160.0, COLUMNS[1]);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let row_at = |ui: &mut egui::Ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(wide, size::ROW_TABLE), egui::Sense::hover());
-            (rect, read::cells_of(rect, &widths).map(|c| c.shrink2(vec2(read::PAD.x, 0.0))).collect::<Vec<Rect>>())
-        };
-        let (head, _) = row_at(ui);
         let titles = [
             tr!("settings.letters.letter"),
             tr!("cables.editor.description"),
@@ -107,6 +98,18 @@ impl PageView {
             tr!("settings.letters.used"),
             "",
         ];
+        // A column is at least as wide as its heading; what the page is wider than the columns goes to the words.
+        let mut widths = COLUMNS;
+        for (width, title) in widths.iter_mut().zip(titles) {
+            *width = width.max(crate::shell::bar::text_width(ui, title, ui_type::CAPTION).ceil() + 2.0 * read::PAD.x);
+        }
+        widths[1] = (wide - (widths.iter().sum::<f32>() - widths[1])).clamp(160.0, COLUMNS[1]);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let row_at = |ui: &mut egui::Ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(wide, size::ROW_TABLE), egui::Sense::hover());
+            (rect, read::cells_of(rect, &widths).map(|c| c.shrink2(vec2(read::PAD.x, 0.0))).collect::<Vec<Rect>>())
+        };
+        let (head, _) = row_at(ui);
         read::head(ui, head, &widths, &titles);
         let mut off = None;
         // The row that adds a letter stands under the pages.

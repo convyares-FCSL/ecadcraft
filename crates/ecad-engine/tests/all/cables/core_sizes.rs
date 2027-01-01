@@ -34,7 +34,7 @@ fn sizes(h: &mut H, k: CableId) -> Vec<String> {
 fn lists(h: &mut H, k: CableId) -> (Option<String>, String, Vec<Option<String>>) {
     h.cfg(|p| {
         let doc: Document = p.ledger.document().clone();
-        let built = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+        let built = ecad_electrical::reports::kept::ReportModels::build(&doc);
         let kept = p.reports();
         let csv = format!("{:?}", kept.cable_schedule_csv());
         assert_eq!(csv, format!("{:?}", built.cable_schedule_csv()));

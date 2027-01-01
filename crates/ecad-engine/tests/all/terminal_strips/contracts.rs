@@ -12,6 +12,7 @@ use crate::common::place;
 use crate::common::reopen;
 use crate::common::tmp_dir;
 use crate::common::{H, ends_by_terminal, id, pts, sides_of, terminal_of};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::terminal_strips::strip_model::Strips;
 use ecad_engine::Persistence;
 use ecad_model::Document;
@@ -71,7 +72,7 @@ fn fixture(seed: u64) -> T {
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
     h.checks_as_built("strips");
@@ -393,7 +394,7 @@ fn terminal_block_plan_and_cable_schedule_pages() {
     let doc = t.h.doc();
     assert_eq!(ecad_electrical::pages::generated::kind_of(&doc, plan_page), Some(ecad_model::GenKind::TerminalBlocks));
     assert_eq!(ecad_electrical::pages::generated::strip_of(&doc, plan_page), Some(x1));
-    let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let o = ReportPages::build(&doc);
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, plan_page, Some(&o)), 1);
     let parts = ecad_engine::pages::generated::parts_of(&doc, plan_page, Some(&o));
     assert!(parts.len() > 20, "the plan draws its table");
@@ -468,7 +469,7 @@ fn relabelling_wired_connection_points_by_remove_and_add_needs_no_new_op() {
     let d = t.h.doc();
     assert_eq!(d.connection_points()[&t3].label.as_deref(), Some("9"));
     assert_eq!(d.ends_at(t3), doc.ends_at(t3));
-    let built = Strips::build(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK), &ecad_electrical::reports::PageCx::of(&d));
+    let built = Strips::build(&d, &ReportModels::build(&d), &ecad_electrical::reports::PageCx::of(&d));
     assert!(built.get(id(&v, "strip")).is_some());
 }
 
@@ -657,7 +658,7 @@ fn fixture_strips(seed: u64) -> TStrips {
 fn same_as_built_strips(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert!(kept.strips == built.strips, "strips differ from a rebuild");
     h.checks_as_built("strips");

@@ -25,8 +25,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ecad_model::naming::order::{self, Rank, RowRank};
 use ecad_model::objects::report::{
-    self, CableColumn, ChannelColumn, Choices, ConnectorColumn, DeviceColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, Report, RollUp,
-    TerminalColumn, Test, WireColumn, WireTypeColumn,
+    self, CableColumn, ChannelColumn, Choices, ConnectorColumn, DeviceColumn, FilterLine, Form, ListColumn, Lists, PartColumn, Place, READY_MADE,
+    Report, RollUp, TerminalColumn, Test, WireColumn, WireTypeColumn,
 };
 use ecad_model::{DeviceId, EnclosureId, ReportId};
 
@@ -298,16 +298,15 @@ pub(crate) fn own_widths(doc: &Document, report: &Report) -> (Vec<(usize, Option
     }
 }
 
-/// The reports worked out so far, and the pages laid out from them.
+/// The reports worked out so far.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     listed: Mutex<HashMap<ReportId, Option<Arc<Listed>>>>,
-    laid: Mutex<HashMap<PageId, Arc<crate::pages::generated::Laid>>>,
     own_rows: Mutex<HashMap<(), Arc<Vec<BomRow>>>>,
 }
 
 /// `kept`'s value of `key`, worked out by `make` the first time.
-fn once<K: std::hash::Hash + Eq, V: Clone>(kept: &Mutex<HashMap<K, V>>, key: K, make: impl FnOnce() -> V) -> V {
+pub(crate) fn once<K: std::hash::Hash + Eq, V: Clone>(kept: &Mutex<HashMap<K, V>>, key: K, make: impl FnOnce() -> V) -> V {
     let read = |kept: &HashMap<K, V>| kept.get(&key).cloned();
     if let Some(v) = read(&kept.lock().unwrap_or_else(PoisonError::into_inner)) {
         return v;
@@ -532,6 +531,13 @@ impl<'d> Judge<'d> {
     }
 }
 
+/// The reports there are: the ready-made ones, then the project's own by name.
+pub fn in_order(doc: &Document) -> Vec<(ReportId, Cow<'_, Report>)> {
+    let mut own: Vec<_> = doc.reports().iter().filter(|(id, _)| !READY_MADE.contains(id)).map(|(id, r)| (*id, Cow::Borrowed(r))).collect();
+    own.sort_by_cached_key(|(id, r)| (r.name.to_string().to_lowercase(), *id));
+    READY_MADE.into_iter().filter_map(|id| Some((id, report::report(doc, id)?))).chain(own).collect()
+}
+
 impl ReportModels {
     /// Report `id` of `doc`, the document these models are of: `None` when there is no such report.
     pub fn listed(&self, doc: &Document, id: ReportId) -> Option<Arc<Listed>> {
@@ -597,15 +603,10 @@ impl ReportModels {
         c.columns.retain(|c| offered.contains(&c.field));
     }
 
-    /// Page `page` as laid out, worked out by `make` the first time.
-    pub(crate) fn laid_page(&self, page: PageId, make: impl FnOnce() -> crate::pages::generated::Laid) -> Arc<crate::pages::generated::Laid> {
-        once(&self.kept_reports.laid, page, || Arc::new(make()))
-    }
-
     /// The reports to choose from: every one there is, but the wires between cabinets only while there are any.
     pub fn offered(&self, doc: &Document) -> Vec<(ReportId, String)> {
         let has_rows = |id| self.listed(doc, id).is_some_and(|l| !l.table.rows.is_empty());
-        let all = crate::reports::commands::report::in_order(doc).into_iter();
+        let all = in_order(doc).into_iter();
         all.filter(|(id, _)| *id != report::BETWEEN_CABINETS || has_rows(*id)).map(|(id, r)| (id, r.name.to_string())).collect()
     }
 

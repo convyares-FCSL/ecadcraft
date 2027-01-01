@@ -21,6 +21,7 @@
 //!   a note say so in their result ([`not_shown_words`]) and Checks lists it, page by page ([`not_shown`]).
 //! - Lines wrap at spaces to the column's width, a character counted as [`CHAR_WIDTH`] of the text's height.
 
+use ecad_model::geometry::geom::crosses_box;
 use ecad_model::look::{Look, TextKind};
 use ecad_model::objects::panel::{Axis, PanelView, View};
 use ecad_model::{Document, Enclosure, EnclosureId, Face, PageId, PageKind, PanelItemId, PanelItemKind, Pt};
@@ -174,29 +175,7 @@ pub fn targets(doc: &Document, e: EnclosureId, view: &PanelView, shown: Option<W
 pub(crate) fn crosses(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
     #[cfg(feature = "test-counts")]
     crate::dev::count_box();
-    // Liang–Barsky against the rectangle shrunk a hair, so a leader ending on an edge does not count.
-    let eps = 1e-6;
-    let (lo, hi) = (Pt::new(lo.x + eps, lo.y + eps), Pt::new(hi.x - eps, hi.y - eps));
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q < 0.0 {
-                return false;
-            }
-            continue;
-        }
-        let t = q / p;
-        if p < 0.0 {
-            t0 = t0.max(t);
-        } else {
-            t1 = t1.min(t);
-        }
-        if t0 >= t1 {
-            return false;
-        }
-    }
-    true
+    crosses_box(a, b, lo, hi)
 }
 
 /// The notes of enclosure `e` on `page`, laid out as `l`, with text `height` high (page units).

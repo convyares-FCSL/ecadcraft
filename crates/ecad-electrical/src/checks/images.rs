@@ -4,24 +4,11 @@
 //! ([`crate::views::Views::set_lost_images`]): missing ones when the project is opened, damaged ones when a picture is
 //! first read.
 
-use std::collections::BTreeMap;
-
 use ecad_model::Document;
-use ecad_model::objects::image::AssetHash;
 
 use super::{Check, Fill, Kind, Object, Sentence};
 
-/// What is wrong with a kept picture's bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lost {
-    /// The file does not hold them.
-    Missing,
-    /// They are not what was kept.
-    Damaged,
-}
-
-/// The lost pictures known of, by the hash of their bytes: those of images, and the part views of panels from 3D.
-pub type LostImages = BTreeMap<AssetHash, Lost>;
+pub use crate::images::lost::{Lost, LostImages};
 
 /// One row for each image of `doc` whose picture is lost, at the first page it is on.
 pub fn rows(doc: &Document, lost: &LostImages) -> Vec<Check> {

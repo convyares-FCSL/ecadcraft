@@ -507,8 +507,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, Some(p.reports()));
-                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, Some(p.reports()), total));
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, plan_page, Some(p.reports_with_pages()));
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, plan_page, &input, Some(p.reports_with_pages()), total));
                         ms(t)
                     })
                     .map_err(|e| e.to_string())?,
@@ -526,8 +526,8 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                         p.reports();
                         let doc = p.ledger.document();
                         let t = Instant::now();
-                        let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, Some(p.reports()));
-                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, Some(p.reports()), total));
+                        let (input, total) = ecad_engine::pages::generated::input_of(doc, sp_page, Some(p.reports_with_pages()));
+                        std::hint::black_box(ecad_engine::pages::generated::page_parts(doc, sp_page, &input, Some(p.reports_with_pages()), total));
                         ms(t)
                     })
                     .map_err(|e| e.to_string())?,
@@ -584,8 +584,9 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
         let all = run(&mut s, "newpage", json!({"generated": "terminal_blocks", "style": "graphic"}))?;
         let all_page: PageId = hex(&all, "page")?;
         run(&mut s, "openpage", json!({"page": all_page.hex()}))?;
-        out.spageall_sheets =
-            project.read(&mut s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), all_page, Some(p.reports()))).unwrap_or(0);
+        out.spageall_sheets = project
+            .read(&mut s, |p, _| ecad_electrical::pages::generated::sheets_of(p.ledger.document(), all_page, Some(p.reports_with_pages())))
+            .unwrap_or(0);
         if let Some(w) = mine {
             let mut v = Vec::new();
             for i in 0..runs {

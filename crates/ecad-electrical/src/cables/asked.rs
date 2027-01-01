@@ -10,14 +10,14 @@ use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::objects::wire::Colours;
 use ecad_model::{Cable, Core, CoreId, CoreLabel, CorePosition, Document, Pt, StyleRef};
 
-use crate::cables::CableField;
-use crate::cables::commands::cables::{BadReason, bad_value, refuse_taken};
 use crate::cables::cores::OfferSource;
 use crate::cables::layout::Part;
 use crate::cables::slash::{Crossing, Crossings};
 use crate::error::CmdError;
-use crate::numbering::commands::plural;
+use crate::phrases::plural;
 use crate::styles::cable;
+
+pub use crate::cables::commands::asked::{Wrong, wrong};
 
 /// What is said of a new cable; what is `None` is as ECAD gives it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -70,54 +70,15 @@ pub fn offered(doc: &Document, cable_type: Option<&str>) -> Vec<Offered> {
     labels.into_iter().enumerate().map(colour).collect()
 }
 
-/// What of a [`Said`] cannot be so, each in words.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Wrong {
-    pub tag: Option<String>,
-    pub cable_type: Option<String>,
-    pub length: Option<String>,
-}
-
-impl Wrong {
-    /// The first of them.
-    pub fn first(&self) -> Option<&str> {
-        [&self.tag, &self.cable_type, &self.length].into_iter().find_map(|w| w.as_deref())
-    }
-}
-
-/// What of `said` cannot be so for a new cable across `wires` wires.
-pub fn wrong(doc: &Document, said: &Said, wires: usize) -> Wrong {
-    let blank = |t: &str| t.trim().is_empty();
-    let words = |r: Result<(), CmdError>| r.err().map(|e| e.to_string());
-    let tag = said.tag.as_deref().map(|t| match blank(t) {
-        true => Err(bad_value(CableField::Tag, t, &BadReason::Empty)),
-        false => {
-            ecad_model::naming::tag::enter(t, crate::defaults::print::tag_style(doc)).map_err(CmdError::from).and_then(|_| refuse_taken(doc, t, None))
-        }
-    });
-    let cable_type = said.cable_type.as_deref().map(|t| match blank(t) {
-        true => Err(CmdError::input("Type the name of the new cable type, such as H07RN-F 4G1.5.")),
-        false => match offered(doc, Some(t)).len() {
-            n if n > 0 && n < wires => Err(too_few(&type_name(doc, t), n, wires)),
-            _ => Ok(()),
-        },
-    });
-    let length = said.length.as_deref().filter(|t| !blank(t)).map(|t| match crate::cables::length_of(t) {
-        Some(_) => Ok(()),
-        None => Err(bad_value(CableField::Length, t, &BadReason::NotANumber)),
-    });
-    Wrong { tag: tag.and_then(words), cable_type: cable_type.and_then(words), length: length.and_then(words) }
-}
-
 /// The name of the cable type `text` names, else `text` itself.
-fn type_name(doc: &Document, text: &str) -> String {
+pub(super) fn type_name(doc: &Document, text: &str) -> String {
     match cable::named(doc, text) {
         Ok(id) => ecad_model::registry::styles::name(doc, &cable::CATALOGUE, &id),
         Err(_) => text.trim().to_string(),
     }
 }
 
-fn too_few(name: &str, cores: usize, wires: usize) -> CmdError {
+pub(super) fn too_few(name: &str, cores: usize, wires: usize) -> CmdError {
     let (cores, crossed) = (plural(cores, "core", "cores"), plural(wires, "wire", "wires"));
     CmdError::refused(format!("{name} has {cores}; the line crosses {crossed}. Choose a cable type with at least {wires} cores."))
 }

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::document::effect::Effect;
 use ecad_model::naming::numbering::Places;
 use ecad_model::objects::fields::FieldId;
-use ecad_model::{CableId, DeviceId, Document, EnclosureId, LoosePartId, NetKey, ObjectRef, PageId, Pt, Subject, WireId};
+use ecad_model::{CableId, DefinitionId, DeviceId, Document, EnclosureId, LoosePartId, NetKey, ObjectRef, PageId, Pt, Subject, WireId};
 
 use super::counted::Counted;
 use super::{About, Check, Fill, Fix, Key, Kind, Object, Sentence};
@@ -27,6 +27,8 @@ use crate::reports::{Entry, EntrySort, Owner, PageCx, PartKey, cuts};
 use crate::required_fields::blanks::{self, Blank, Blanks};
 use crate::terminal_strips::checks::accessory_checks;
 use crate::terminal_strips::strip_model::StripData;
+
+pub(crate) use super::key::object_of;
 
 /// A row per box of `page` drawn inside a box whose location is in another branch of the project's locations: neither
 /// above nor under its own. Locations with none above or under them are a list, not branches: boxes of two of those say
@@ -377,17 +379,6 @@ pub(super) fn panel_rows(doc: &Document, e: EnclosureId, items: &[ecad_model::Pa
     out
 }
 
-pub(crate) fn object_of(o: Owner) -> Object {
-    match o {
-        Owner::Device(c) => Object::Device(c),
-        Owner::PanelItem(i) => Object::PanelItem(i),
-        Owner::Enclosure(e) => Object::Enclosure(e),
-        Owner::Gland(k, _) => Object::Cable(k),
-        Owner::Ferrules(w) => Object::Wire(w),
-        Owner::Loose(_) => Object::None,
-    }
-}
-
 /// Every part bought, by what makes it one part, with its supplier part number: one part number bought under two of them
 /// is a row, found from the parts of the object that changed alone.
 #[derive(Debug, Clone, Default)]
@@ -487,8 +478,9 @@ pub(super) struct Scope {
     pub(super) designations: bool,
     /// The cable types' own values.
     pub(super) cable_types: bool,
-    /// A symbol definition: how many built-in ones are older than the library's.
-    pub(super) definitions: bool,
+    /// The symbol definitions embedded, or used by one object more or fewer: a built-in one that is older than the library's
+    /// counts while something uses it.
+    pub(super) definitions: BTreeSet<DefinitionId>,
     /// Which fields are required, and what they are called.
     pub(super) rules: bool,
     /// The nodes and slots ([`crate::plc::kept::touched`]).
@@ -517,6 +509,10 @@ impl Scope {
         match effect {
             Effect::Device { id, before, after } => {
                 self.devices.insert(*id);
+                let uses = [before, after].map(|d| d.and_then(|d| d.definition));
+                if uses[0] != uses[1] {
+                    self.definitions.extend(uses.into_iter().flatten());
+                }
                 // A sub-part and a slot in a node print their device's tag, and a sub-part with no function or location of
                 // its own has its device's.
                 if before.map(crate::locations::sub_parts_read) != after.map(crate::locations::sub_parts_read) {
@@ -526,7 +522,11 @@ impl Scope {
                     }
                 }
             }
-            Effect::DeviceDefinition { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => {
+            Effect::DeviceDefinition { id, before, after } => {
+                self.devices.insert(*id);
+                self.definitions.extend(before.iter().chain(after.iter()));
+            }
+            Effect::Prop { object: ObjectRef::Device(id), .. } => {
                 self.devices.insert(*id);
             }
             Effect::ConnectionPoint { before, after, .. } => {
@@ -537,7 +537,14 @@ impl Scope {
                     self.subject(doc, r.subject, r.page);
                 }
             }
-            Effect::Item { id, .. } => {
+            Effect::Item { id, before, after } => {
+                let uses = [before, after].map(|i| match i.map(|i| &i.kind) {
+                    Some(ecad_model::ItemKind::Symbol(s)) => Some(s.definition),
+                    _ => None,
+                });
+                if uses[0] != uses[1] {
+                    self.definitions.extend(uses.into_iter().flatten());
+                }
                 if let Some((_, r)) = doc.representation_of_item(*id) {
                     self.subject(doc, r.subject, r.page);
                 }
@@ -574,9 +581,11 @@ impl Scope {
                     self.boxes.extend(doc.representations_of(Subject::Aid(*id)).map(|(_, r)| r.page));
                 }
             }
-            Effect::Page { id, index_before, index_after, .. } => {
+            Effect::Page { id, before, after, index_before, index_after } => {
                 self.pages.insert(*id);
                 self.boxes.insert(*id);
+                // The rows of an enclosure and its runs are on its layout page.
+                self.enclosures.extend(before.iter().chain(after.iter()).filter_map(|p| p.kind.enclosure()));
                 // Another place in the book: which of a device's symbols, a wire's lines and a strip's terminals comes first.
                 if index_before.is_some() || index_after.is_some() {
                     for (_, r) in doc.representations_on(*id) {
@@ -631,7 +640,7 @@ impl Scope {
                 self.all_wires |= before.wiring != after.wiring && before.rewired(after).is_none();
             }
             Effect::Definition { id, .. } => {
-                self.definitions = true;
+                self.definitions.insert(*id);
                 self.devices.extend(doc.components_using(*id));
             }
             Effect::Prop { .. }
@@ -660,13 +669,13 @@ impl Scope {
         self.wires.extend(other.wires);
         self.boxes.extend(other.boxes);
         self.pages.extend(other.pages);
+        self.definitions.extend(other.definitions);
         for (mine, theirs) in [
             (&mut self.all_devices, other.all_devices),
             (&mut self.all_strips, other.all_strips),
             (&mut self.all_wires, other.all_wires),
             (&mut self.designations, other.designations),
             (&mut self.cable_types, other.cable_types),
-            (&mut self.definitions, other.definitions),
             (&mut self.rules, other.rules),
             (&mut self.plc, other.plc),
         ] {
@@ -694,7 +703,7 @@ impl Scope {
             all_wires: true,
             designations: true,
             cable_types: true,
-            definitions: true,
+            definitions: doc.definitions().keys().copied().collect(),
             plc: true,
             ..Scope::default()
         }
@@ -713,7 +722,7 @@ pub(super) struct State {
     /// Each strip's fuse positions with no rating.
     unrated: BTreeMap<DeviceId, usize>,
     /// The built-in symbols older than the library's.
-    stale: usize,
+    stale: BTreeSet<DefinitionId>,
     /// The potential of its net each wire's type was read at: its type, size and colours are read again when the wire
     /// changes or this does.
     read_at: BTreeMap<WireId, Option<ecad_model::PotentialId>>,
@@ -755,7 +764,7 @@ impl State {
         );
         count(
             Kind::StarterOutOfDate,
-            self.stale,
+            self.stale.len(),
             Counted::default(),
             "1 built-in symbol is older than the library's",
             "{n} built-in symbols are older than the library's",
@@ -786,8 +795,11 @@ impl State {
 }
 
 impl super::kept::Checks {
-    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows from `plc`.
-    pub(super) fn read_bought(&mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc) {
+    /// Read the objects in `scope` again, and the wires on `nets`; the PLC rows made from `plc`, with
+    /// text measured in `m`.
+    pub(super) fn read_bought(
+        &mut self, doc: &Document, scope: Scope, nets: &BTreeSet<NetKey>, plc: &crate::plc::kept::Plc, m: &dyn ecad_model::look::Look,
+    ) {
         use ecad_model::objects::fields::Object as O;
         let mut s = scope;
         let mut state = std::mem::take(&mut self.bought);
@@ -899,17 +911,22 @@ impl super::kept::Checks {
         if s.designations && state.blanks.wants(&[O::Designation, O::Project]) {
             state.blanks.set_together(Key::Project, blanks::of_project(doc));
         }
-        if s.definitions {
-            state.stale = crate::symbols::starter_update::stale(doc).len();
+        for id in &s.definitions {
+            if crate::symbols::out_of_date::stale_one(doc, *id).is_some() {
+                state.stale.insert(*id);
+            } else {
+                state.stale.remove(id);
+            }
         }
         if s.plc {
             state.blanks.set_together(Key::PlcProject, blanks::of_plc(plc));
+            let rows = plc.group_rows(doc, m);
             let had: Vec<Key> = self.keys_in(Key::Plc(DeviceId(0))..=Key::Plc(DeviceId(u128::MAX))).collect();
-            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if plc.group_rows().contains_key(g))) {
+            for k in had.into_iter().filter(|k| !matches!(k, Key::Plc(g) if rows.contains_key(g))) {
                 self.set(k, Vec::new());
             }
-            for (g, rows) in plc.group_rows() {
-                self.set(Key::Plc(*g), rows.clone());
+            for (g, rows) in rows {
+                self.set(Key::Plc(g), rows);
             }
             self.set(Key::PlcProject, plc.project_rows());
         }

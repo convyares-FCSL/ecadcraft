@@ -432,7 +432,7 @@ impl PlaceConnector {
             if n > cn::MAX_PINS {
                 return Ok(Some((format!("-> refused: {n} wires, at most {}", cn::MAX_PINS), true)));
             }
-            let number = |m: &ecad_electrical::cables::slash::Crossing| doc.wires().get(&m.position.wire()?)?.number_text().map(str::to_string);
+            let number = |m: &ecad_electrical::cables::slash::Crossing| ecad_electrical::wires::words::number_known(doc, m.position.wire()?);
             let names: Vec<String> = found.members.iter().filter_map(number).take(6).collect();
             let named = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
             let who = if new { tag.clone() } else { format!("{tag} (next free pins)") };

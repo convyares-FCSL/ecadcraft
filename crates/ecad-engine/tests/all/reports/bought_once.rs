@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_electrical::checks::{Check, Kind, Object};
 use ecad_electrical::defaults::bom::WiresOnBom;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::reports::kept::{ReportModels, Split};
 use ecad_electrical::reports::supply::Supply;
 use ecad_electrical::reports::{Agreed, BomRow, BomView, Group};
@@ -479,7 +480,8 @@ fn compare(what: &str, rows: &[BomRow], c: &Count, by_location: bool) -> Result<
 }
 
 /// The BOM as printed and written: a Qty cell reads back as its row's quantity, and no row is dropped on the way.
-fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
+fn written(doc: &Document, pages: &ReportPages) -> Result<(), String> {
+    let o = &pages.rows;
     for g in [Group::Location, Group::Part] {
         let rows = o.bom_with(g, false);
         for csv in [false, true] {
@@ -495,7 +497,7 @@ fn written(doc: &Document, o: &ReportModels) -> Result<(), String> {
     let Some(page) = doc.page_order().iter().find(|p| doc.pages()[*p].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)) else {
         return Ok(());
     };
-    let laid = ecad_electrical::pages::generated::Laid::of(doc, *page, ecad_model::GenKind::Report, Some(o));
+    let laid = ecad_electrical::pages::generated::Laid::of(doc, *page, ecad_model::GenKind::Report, Some(pages));
     let at = laid.cols.iter().position(|(n, _)| n == "Qty").ok_or("no Qty column on the page")?;
     let mut printed: Vec<String> =
         laid.rows.iter().filter(|r| !r.heading && !r.marks.header).filter_map(|r| r.cells.get(at)).filter(|t| !t.is_empty()).cloned().collect();
@@ -524,14 +526,15 @@ fn as_built(o: &ReportModels, built: &ReportModels) -> Result<(), String> {
 
 /// Everything the review asks of one state of the project.
 fn judge(h: &mut H) -> Result<(), String> {
-    let (doc, kept, built, checks) = h.cfg(|p| {
-        let kept = p.reports().clone();
+    let (doc, kept_pages, built, checks) = h.cfg(|p| {
+        let kept = p.reports_with_pages().clone();
         let checks: Vec<Check> = p.checks().rows().cloned().collect();
         let doc = p.ledger.document().clone();
-        let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+        let built = ReportModels::build(&doc);
         (doc, kept, built, checks)
     });
-    as_built(&kept, &built)?;
+    let kept = &kept_pages.rows;
+    as_built(kept, &built)?;
     h.checks_as_built("bought once");
     let c = count(&doc, &built.strips);
     let parts = |v: Vec<BomRow>| -> Vec<BomRow> { v.into_iter().filter(|r| r.section != Section::WiresAndCables).collect() };
@@ -541,8 +544,8 @@ fn judge(h: &mut H) -> Result<(), String> {
     for by in [Split::Function, Split::DeviceType, Split::Supplier] {
         compare("on the page", &parts(kept.parts_by(&doc, by).into_iter().map(|(_, r)| r).collect()), &c, false)?;
     }
-    written(&doc, &kept)?;
-    wire_metres(&doc, &kept)?;
+    written(&doc, &kept_pages)?;
+    wire_metres(&doc, kept)?;
     for strip in &c.over_offer {
         if !checks.iter().any(|x| x.kind == Kind::TooManyTerminalBlocks && x.said.english().contains(strip)) {
             return Err(format!("{strip} has more of a type than it offers and no Checks row says so"));

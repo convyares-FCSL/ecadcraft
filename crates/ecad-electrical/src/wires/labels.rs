@@ -1,7 +1,7 @@
 //! Wire labels.
 
+pub use super::beside_labels::Drawn;
 use super::label_grid::Bbox;
-pub use super::label_places::Drawn;
 use super::label_places::{Near, Placed, ROW_FROM, Size, Spot, Wanted};
 use super::*;
 

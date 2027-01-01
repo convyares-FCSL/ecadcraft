@@ -8,16 +8,14 @@
 //! - Its label is the device's tag as a symbol at the frame's first corner would show it ([`super::shown_tag`]); `?` once
 //!   the device is gone.
 //!
-//! This module only plans ops; the command is [`super::commands::outlines`].
+//! This module reads the document; the command, and the ops that draw an outline, are [`super::commands::outlines`].
 
 use ecad_model::objects::aid::DeviceOutline;
-use ecad_model::{
-    Aid, AidId, DeviceId, Document, Form, IdAllocator, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RepresentationId, Subject,
-};
+use ecad_model::{Aid, AidId, DeviceId, Document, Form, ItemId, ItemKind, Op, PageId, Primitive, Pt, Representation, RepresentationId, Subject};
 
-use super::{BoxCache, BoxLabelText, Framed, Planned, UNSAID, placed_label, plan_frame, plan_frame_of};
-use crate::CmdError;
-use crate::reports::commands::boxes::{Shape, rectangle};
+use super::{BoxCache, BoxLabelText, UNSAID, placed_label};
+
+pub use crate::locations::commands::outlines::device_named;
 
 /// The key of the device an outline goes round (`setprop {aids}`).
 pub(crate) const DEVICE_KEY: &str = "device";
@@ -77,35 +75,6 @@ pub fn drawn_label(doc: &Document, o: &Outline) -> BoxLabelText {
         (None, _) => UNSAID.into(),
     };
     placed_label(o.rep, text, &o.vertices, o.label)
-}
-
-/// The device a person named: by its id, or by its tag as typed.
-///
-/// # Errors
-/// Neither or both given, no such device, or a tag that no device has.
-pub fn device_named(doc: &Document, device: Option<DeviceId>, tag: Option<&str>) -> Result<DeviceId, CmdError> {
-    match (device, tag) {
-        (Some(c), None) if doc.devices().contains_key(&c) => Ok(c),
-        (Some(_), None) => Err(CmdError::NotFound(ecad_model::Noun::Device)),
-        (None, Some(t)) => match crate::devices::commands::place::project_target(doc, None, Some(t))? {
-            (Some(c), _) => Ok(c),
-            (None, _) => Err(CmdError::refused(format!("There is no device {}.", t.trim()))),
-        },
-        _ => Err(CmdError::input("give the device as `device` (its id) or `tag`")),
-    }
-}
-
-/// The ops that draw the outline `shape` of device `device` on `page`.
-///
-/// # Errors
-/// As [`super::plan_frame`] and [`super::plan_frame_of`].
-pub(crate) fn plan(doc: &Document, ids: &mut IdAllocator, page: PageId, device: DeviceId, shape: Shape) -> Result<Planned, CmdError> {
-    let framed = Framed { aid: Aid::Outline(DeviceOutline { device, label: None }), role: ecad_model::Role::DeviceOutline, first: Vec::new() };
-    match shape {
-        Shape::Corners(a, b) => plan_frame(doc, ids, page, rectangle(a, b), framed),
-        Shape::Points(v) => plan_frame(doc, ids, page, v, framed),
-        Shape::Item(i) => plan_frame_of(doc, ids, i, framed),
-    }
 }
 
 /// The op that makes outline `a` go round `device`; `None` when it does already or is no outline.

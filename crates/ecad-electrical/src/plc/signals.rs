@@ -20,13 +20,12 @@
 use crate::CmdError;
 use std::collections::BTreeSet;
 
-use ecad_model::{DeviceId, Document, Op};
+use ecad_model::{DeviceId, Document, Op, PageId, Pt};
 
 use crate::checks::Sentence;
 use crate::defaults::plc::SafeState;
 use crate::defaults::{self};
 use crate::language::{Language, Prints};
-use crate::plc::iolist::Target;
 use crate::plc::node::{self, NodeRef};
 use ecad_model::objects::plc::{Channel, ChannelKind, ChannelSafety, PlcSlot, Signal};
 use ecad_model::objects::signal_range::{CUSTOM_UNIT, EngineeringUnit, RangeEnd, RangeError, SignalRange};
@@ -566,4 +565,17 @@ pub(crate) fn make_variables_ops(doc: &Document, slots: &[DeviceId]) -> (Vec<Op>
         counts.push((*c, n));
     }
     (ops, counts)
+}
+
+/// What a channel is wired to: another connection point on its nets.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    pub device: String,
+    pub point: String,
+    pub place: String,
+    /// A terminal or connector half, which the channel passes through.
+    pub through: bool,
+    /// Where it is drawn (a go-to).
+    pub page: Option<PageId>,
+    pub at: Option<Pt>,
 }

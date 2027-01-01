@@ -17,7 +17,7 @@ use crate::cables::commands::cables::{CableInput, NewCable, plan_new};
 use crate::cables::slash::{self, Crossings, MAX_CABLE_MEMBERS};
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
-use crate::numbering::commands::plural;
+use crate::phrases::plural;
 
 /// How near a slash already drawn must pass a wire to cross it, in drawing units.
 const ON_LINE: f64 = 1e-6;
@@ -228,7 +228,7 @@ pub fn add_to_cable(
     // Each wire once per call, and the cap holds for the whole cable, not only for one call.
     let mut seen = BTreeSet::new();
     if let Some(w) = conductors.iter().find(|w| !seen.insert(**w)) {
-        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", slash::bare_wire_name(doc, *w))));
+        return Err(CmdError::refused(format!("`wires` lists wire {} twice; nothing was changed", slash::wire_words(doc, *w))));
     }
     let had = match existing {
         Some(c) => doc
@@ -392,7 +392,7 @@ pub fn core(doc: &Document, conductor: WireId, core: Option<&str>) -> Result<Cor
         return Err(CmdError::NotFound(ecad_model::Noun::Wire));
     }
     let Some(cable) = doc.cables_of(conductor).first().copied() else {
-        return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::bare_wire_name(doc, conductor))));
+        return Err(CmdError::refused(format!("Wire {} is not in a cable.", slash::wire_words(doc, conductor))));
     };
     let cab = doc.cables().get(&cable).ok_or(CmdError::NotFound(ecad_model::Noun::Cable))?;
     let members = cab.cores.as_slice();

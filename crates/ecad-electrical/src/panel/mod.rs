@@ -39,6 +39,7 @@ pub mod depth;
 pub mod drawing_file;
 pub mod exchange;
 pub mod exchange_names;
+mod fix;
 pub mod from_3d;
 pub mod geometry;
 pub mod heat;
@@ -55,6 +56,8 @@ pub mod shape;
 pub mod terminals;
 pub mod underlay;
 
+use std::collections::BTreeMap;
+
 use ecad_model::geometry::units::number_text;
 use ecad_model::objects::devices::DeviceType;
 use ecad_model::objects::panel::{
@@ -66,8 +69,10 @@ use ecad_model::{
 
 use crate::checks::{Fill, Sentence};
 use crate::language::{Language, Prints};
-use crate::panel::geometry::{Rect, footprint_rect, item_rect};
+use crate::panel::geometry::{Rect, footprint_rect, item_rect, same_front};
 use crate::panel::labels::Box2;
+
+pub use layout::detail_page_of;
 
 /// A rail profile as people write it: `TS35 × 7.5`.
 pub fn profile_text(p: RailProfile) -> &'static str {
@@ -257,11 +262,16 @@ pub fn enclosure_at(doc: &Document, location: LocationId) -> Option<EnclosureId>
 /// The locations from `l` up to the one whose enclosure holds what is there: `l` alone when it has an enclosure of its
 /// own. Empty when neither it nor any location above it has one.
 pub(crate) fn way_to_enclosure(doc: &Document, l: LocationId) -> Vec<LocationId> {
+    way_up(doc, l, |x| enclosure_at(doc, x).is_some())
+}
+
+/// [`way_to_enclosure`], where `has` knows which locations have an enclosure of their own.
+fn way_up(doc: &Document, l: LocationId, has: impl Fn(LocationId) -> bool) -> Vec<LocationId> {
     let mut way = Vec::new();
     let mut at = Some(l);
     while let Some(x) = at.filter(|_| way.len() < ecad_model::document::project::MAX_LEVELS) {
         way.push(x);
-        if enclosure_at(doc, x).is_some() {
+        if has(x) {
             return way;
         }
         at = doc.project().location(x).and_then(|e| e.parent);
@@ -285,19 +295,32 @@ pub fn enclosure_of(doc: &Document, d: DeviceId) -> Option<EnclosureId> {
 
 /// The devices in enclosure `e`, placed or not, in ID order.
 pub fn devices_of(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    if !doc.enclosures().contains_key(&e) {
-        return Vec::new();
+    devices_by_enclosure(doc).remove(&e).unwrap_or_default()
+}
+
+/// The devices in each enclosure that has any, as [`devices_of`] gives those of one: one pass over the devices, for a reader of
+/// many enclosures.
+pub fn devices_by_enclosure(doc: &Document) -> BTreeMap<EnclosureId, Vec<DeviceId>> {
+    let mut out: BTreeMap<EnclosureId, Vec<DeviceId>> = BTreeMap::new();
+    let mut at: BTreeMap<LocationId, EnclosureId> = BTreeMap::new();
+    for (id, e) in enclosures(doc) {
+        at.entry(e.location).or_insert(id);
+    }
+    if at.is_empty() {
+        return out;
     }
     // Read once per location: a panel has many more devices than locations.
-    let mut held: std::collections::BTreeMap<LocationId, bool> = std::collections::BTreeMap::new();
-    let mut is_held =
-        |l: LocationId| *held.entry(l).or_insert_with(|| way_to_enclosure(doc, l).last().and_then(|l| enclosure_at(doc, *l)) == Some(e));
-    doc.devices()
-        .iter()
-        .filter(|(_, x)| !x.device_type.is_collection())
-        .map(|(d, _)| *d)
-        .filter(|d| crate::locations::location_id(doc, *d).is_some_and(&mut is_held))
-        .collect()
+    let mut held: BTreeMap<LocationId, Option<EnclosureId>> = BTreeMap::new();
+    for (d, _) in doc.devices().iter().filter(|(_, x)| !x.device_type.is_collection()) {
+        #[cfg(feature = "test-counts")]
+        crate::dev::count(crate::dev::Counted::Housed);
+        let Some(l) = crate::locations::location_id(doc, *d) else { continue };
+        let holder = || way_up(doc, l, |x| at.contains_key(&x)).last().and_then(|x| at.get(x)).copied();
+        if let Some(e) = *held.entry(l).or_insert_with(holder) {
+            out.entry(e).or_default().push(*d);
+        }
+    }
+    out
 }
 
 /// The panel layout overview page of enclosure `e` (it holds the footprints of every face), if it has one.
@@ -314,33 +337,6 @@ pub fn pages_of(doc: &Document, e: EnclosureId) -> impl Iterator<Item = PageId> 
 pub fn drilling_page_of(doc: &Document, plate: PanelItemId) -> Option<PageId> {
     let e = doc.panel_items().get(&plate)?.enclosure;
     pages_of(doc, e).find(|p| doc.pages().get(p).is_some_and(|x| x.kind.plate() == Some(plate)))
-}
-
-/// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
-/// names it or holds it, or of a rectangle of its face that holds the whole rail.
-pub fn detail_page_of(doc: &Document, rail: PanelItemId) -> Option<PageId> {
-    use ecad_model::objects::panel::Crop;
-    let it = doc.panel_items().get(&rail)?;
-    let view_of = |p: &PageId| match doc.pages().get(p).map(|x| x.kind) {
-        Some(PageKind::PanelLayout { view, .. }) => Some(view),
-        _ => None,
-    };
-    let own = pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop() == Some(Crop::Rail(rail))));
-    own.or_else(|| {
-        let r = geometry::item_rect(&it.kind)?;
-        pages_of(doc, it.enclosure).find(|p| {
-            view_of(p).is_some_and(|v| match v.crop() {
-                Some(Crop::Rails { first, last }) if first == rail || last == rail => true,
-                Some(Crop::Rails { first, last }) => doc
-                    .enclosures()
-                    .get(&it.enclosure)
-                    .and_then(|enc| layout::rails_window(doc, enc, first, last))
-                    .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
-                Some(Crop::Rect { lo, hi }) => v.shows_face(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
-                _ => false,
-            })
-        })
-    })
 }
 
 /// A device placed on a panel layout page.
@@ -394,10 +390,7 @@ pub fn unplaced(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
 /// Whether device `d` still has a place to be given in its enclosure: it is in one, is not on the panel and is not mounted
 /// elsewhere.
 pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
-    doc.devices().get(&d).is_some_and(|x| !x.device_type.is_collection())
-        && !is_placed(doc, d)
-        && !mounts_elsewhere(doc, d)
-        && enclosure_of(doc, d).is_some()
+    doc.devices().get(&d).is_some_and(|x| !x.device_type.is_collection()) && waits_for_place(doc, d) && enclosure_of(doc, d).is_some()
 }
 
 fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {
@@ -406,7 +399,12 @@ fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {
 
 /// The devices still to place in enclosure `e`: [`unplaced`] less those mounted elsewhere.
 pub fn to_place(doc: &Document, e: EnclosureId) -> Vec<DeviceId> {
-    unplaced(doc, e).into_iter().filter(|id| !mounts_elsewhere(doc, *id)).collect()
+    devices_of(doc, e).into_iter().filter(|id| waits_for_place(doc, *id)).collect()
+}
+
+/// Whether device `d` of some enclosure has still to be placed there: it is not on the panel and is not mounted elsewhere.
+pub fn waits_for_place(doc: &Document, d: DeviceId) -> bool {
+    !is_placed(doc, d) && !mounts_elsewhere(doc, d)
 }
 
 /// What Place from list says when enclosure `e` has nothing left to place: every device in it is on
@@ -451,7 +449,7 @@ pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
 pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
     let own = footprint_size(doc, d).size;
     let is_strip = doc.devices().get(&d).is_some_and(|x| matches!(x.device_type, DeviceType::TerminalStrip(_)));
-    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && from_3d::same_front(&s.picture.fits, &own));
+    let in_3d = place.in_3d.as_ref().and_then(|s| s.shape).filter(|s| is_strip && same_front(&s.picture.fits, &own));
     in_3d.map_or(own, |s| Size2 { width: s.size.width, ..own })
 }
 

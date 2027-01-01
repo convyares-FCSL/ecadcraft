@@ -2,7 +2,6 @@
 
 use ecad_bench::generate::{Tier, Variant, generate};
 use ecad_model::Document;
-use ecad_model::look::FixedWidth;
 
 /// Ten pages: the bench parts' populations spread over several pages.
 const SMALL: Tier = Tier { name: "rich-test", pages: 10, devices: 100, wires: 500, cables: 50 };
@@ -28,11 +27,11 @@ fn rich_has_every_object_kind() {
     assert!(connectors.iter().any(|(c, _)| doc.connection_points_of(*c).count() >= 4), "a connector with pins");
 
     // The reports' models: terminal strips with terminal blocks, and the PLC.
-    let models = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_drawing_style::text::fonts::FontLook(FixedWidth));
+    let models = ecad_electrical::reports::kept::ReportModels::build(&doc);
     let strips = &models.strips;
     assert!(!strips.is_empty(), "terminal strips");
     assert!(strips.strips.values().any(|s| s.drawn > 0), "terminal blocks on a strip");
-    let plc = ecad_electrical::plc::kept::Plc::build_with(&doc, &ecad_drawing_style::text::fonts::FontLook(FixedWidth));
+    let plc = ecad_electrical::plc::kept::Plc::build(&doc);
     assert!(!plc.nodes.is_empty(), "PLC nodes");
     assert!(!plc.slots.is_empty(), "PLC slots");
     assert!(plc.naming.values().any(|slots| !slots.is_empty()), "slots in nodes");

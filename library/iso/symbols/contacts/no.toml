@@ -1,0 +1,32 @@
+# NO contact
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "no"
+number = 0x2
+version = 1
+name = "NO contact"
+search = ["make", "normally open", "contact", "n/o", "make contact", "form a", "auxiliary contact", "aux contact", "relay contact"]
+group = "contacts"
+letter = "K"
+joins = "contact that closes"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["13", "14"], pole = "no" }]

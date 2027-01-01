@@ -500,7 +500,7 @@ pub fn summary(t: &App, tab: LeftTab) -> String {
         // The project's devices, counted while the card is closed too.
         LeftTab::Devices => t.shell.well.devices.map(|n| n.to_string()).unwrap_or_default(),
         // How many symbols there are to place: the built-in ones and the project's own.
-        LeftTab::SymbolLibrary => (ecad_electrical::symbols::catalogue::STARTERS.len() + t.shell.well.symbols).to_string(),
+        LeftTab::SymbolLibrary => (<ecad_electrical::symbols::StarterKey as ecad_model::Word>::ALL.len() + t.shell.well.symbols).to_string(),
         // The revision, as the bottom bar's revision pill writes it.
         LeftTab::History => t
             .shell

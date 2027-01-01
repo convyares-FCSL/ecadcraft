@@ -149,7 +149,7 @@ fn a_dry_run_runs_with_writes_off_and_records_nothing() {
     let dir = TempDir::new("dryrun");
     let path = dir.file("dry.ecadproj");
     let (from, to) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let (k1, k2) = (coil(&mut c, [30, 65]), coil(&mut c, [90, 65]));
         c.ok("save", json!({}));
         (k1.points[0].0.clone(), k2.points[0].0.clone())

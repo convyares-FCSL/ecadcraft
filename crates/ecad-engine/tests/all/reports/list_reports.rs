@@ -28,8 +28,8 @@ fn cells(t: &Table, columns: &[&str]) -> Vec<Vec<String>> {
 fn page_of(h: &mut H, name: &str) -> (PageId, Table, Laid) {
     let page: PageId = id(&h.run("newpage", json!({"report": name})).unwrap(), "page");
     let doc = h.doc();
-    let file = h.cfg(|p| page_table(&doc, page, p.reports())).unwrap().1;
-    let laid = h.cfg(|p| Laid::of(&doc, page, GenKind::Report, Some(p.reports())));
+    let file = h.cfg(|p| page_table(&doc, page, p.reports_with_pages())).unwrap().1;
+    let laid = h.cfg(|p| Laid::of(&doc, page, GenKind::Report, Some(p.reports_with_pages())));
     (page, file, laid)
 }
 
@@ -108,7 +108,7 @@ fn the_io_list_is_the_same_on_its_page_in_its_file_and_in_a_release() {
     // The page is a report like any other: its columns and its filter are its own.
     h.run("report", json!({"page": page.hex(), "filter": [{"field": "plc_type", "test": {"contains": "DQ"}}]})).unwrap();
     let doc = h.doc();
-    let kept = h.cfg(|p| page_table(&doc, page, p.reports())).unwrap().1;
+    let kept = h.cfg(|p| page_table(&doc, page, p.reports_with_pages())).unwrap().1;
     assert_eq!(kept.rows.len(), 16);
     assert_eq!(released(&mut h, "io-list"), Some(file), "the release's stays whole");
 }
@@ -146,7 +146,7 @@ fn a_page_with_more_columns_than_fit_says_which_to_untick_and_cuts_no_text() {
     assert_eq!(off.last().copied(), link, "a user field with no name is not on the page");
     // Nothing on it is cut, and its text is as high as on any other page.
     let doc = h.doc();
-    let parts = h.cfg(|p| ecad_engine::pages::generated::parts_of(&doc, page, Some(p.reports())));
+    let parts = h.cfg(|p| ecad_engine::pages::generated::parts_of(&doc, page, Some(p.reports_with_pages())));
     let texts: Vec<&str> =
         parts.iter().filter_map(|p| if let ecad_canvas::doc::EntityKind::Text(t) = &p.kind { Some(&*t.value) } else { None }).collect();
     assert!(!texts.iter().any(|t| t.ends_with('\u{2026}')), "{texts:?}");

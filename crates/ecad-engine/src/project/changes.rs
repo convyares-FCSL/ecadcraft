@@ -555,6 +555,8 @@ impl Project {
     pub(super) fn finish_derived(&mut self, pending: ecad_electrical::views::Pending, renewed: u32) -> Changes {
         let start = std::time::Instant::now();
         let ops = self.ledger.log().last().map(|t| t.ops.as_slice()).unwrap_or_default();
+        #[cfg(feature = "test-ops")]
+        crate::dev::held_checks::finish(self, ops, self.ledger.nets_renewed() != renewed);
         let changes = self.derived.finish(self.ledger.document(), ops, pending);
         if self.ledger.nets_renewed() != renewed {
             self.derived.rebuild(self.ledger.document());
@@ -565,6 +567,8 @@ impl Project {
 
     /// The Before phase: what `ops` reach is noted by the kept views, on the document before them.
     pub(super) fn note_views(&mut self, ops: &[Op]) -> ecad_electrical::views::Pending {
+        #[cfg(feature = "test-ops")]
+        crate::dev::held_checks::begin(self, ops);
         let start = std::time::Instant::now();
         let pending = self.derived.begin(self.ledger.document(), ops);
         self.counts.spent.views += start.elapsed();

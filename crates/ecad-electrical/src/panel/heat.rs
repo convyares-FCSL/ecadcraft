@@ -483,16 +483,7 @@ impl Temperatures {
 
     /// The locations from `l` up to the one whose enclosure holds what is there, as [`super::way_to_enclosure`] has them.
     fn way(&self, doc: &Document, l: LocationId) -> Vec<LocationId> {
-        let mut way = Vec::new();
-        let mut at = Some(l);
-        while let Some(x) = at.filter(|_| way.len() < ecad_model::document::project::MAX_LEVELS) {
-            way.push(x);
-            if self.at.contains_key(&x) {
-                return way;
-            }
-            at = doc.project().location(x).and_then(|e| e.parent);
-        }
-        Vec::new()
+        super::way_up(doc, l, |x| self.at.contains_key(&x))
     }
 
     /// Put device `c` in the enclosure it is in: its location's, else the nearest one's above ([`super::enclosure_of`]).
@@ -548,6 +539,16 @@ impl Temperatures {
         let typed = std::iter::once(&l).chain(&way).find_map(|l| self.typed.get(&l.hex()));
         let worked_out = || self.at.get(way.last()?)?.iter().rev().find_map(|e| self.worked_out.get(e)).copied();
         typed.map(|t| budget::Inside { celsius: *t, at_least: false }).or_else(worked_out)
+    }
+
+    /// The enclosure device `c` is in.
+    pub(crate) fn enclosure_of(&self, c: DeviceId) -> Option<EnclosureId> {
+        self.enclosure_of.get(&c).copied()
+    }
+
+    /// The devices in enclosure `e`, on its panel or not, as [`super::devices_of`] finds them; none for one with no device.
+    pub(crate) fn devices_in(&self, e: EnclosureId) -> Option<&BTreeSet<DeviceId>> {
+        self.devices.get(&e)
     }
 
     /// The devices in enclosure `e` whose datasheet has a derating.

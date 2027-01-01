@@ -1,0 +1,32 @@
+# Motor, single-phase
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "motor1"
+number = 0xe
+version = 1
+name = "Motor, single-phase"
+search = ["motor", "single phase motor", "ac motor", "fan motor"]
+group = "actuators"
+letter = "M"
+joins = "device"
+part = "head"
+device = { motor = { kind = "single_phase" } }
+
+# Where wires join
+terminals = [
+  { key = "U1", at = [0, 10] },
+  { key = "U2", at = [5, 10] },
+  { key = "PE", at = [10, 10] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 6] },
+  { text = "M", at = [-1.2, -0.3], height = 3 },
+  { text = "1~", at = [-1.5, -3.6], height = 1.8 },
+  { line = [0, 10, 0, 6] },
+  { line = [5, 10, 3, 5.196152422706632] },
+  { path = [[10, 10], [10, 0], [6, 0]] },
+]

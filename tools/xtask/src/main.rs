@@ -67,6 +67,7 @@ mod pin_guards;
 mod readme;
 mod readme_shots;
 mod release;
+mod settings_guards;
 mod starter_guards;
 mod test_paths;
 mod types_guards;
@@ -74,6 +75,7 @@ mod ui_style;
 mod ui_text;
 mod unsafe_guards;
 mod views_guards;
+mod wire_name_guards;
 
 /// The checkout a command works on: the one cargo runs this program from, else the one around the current folder. Never
 /// the folder it was compiled in, which is another checkout when two share a build folder.
@@ -232,9 +234,11 @@ fn layers() -> Result<(), String> {
     v.extend(drawn_text_violations(&meta)?);
     v.extend(types_guards::violations(&meta)?);
     v.extend(views_guards::violations(&meta)?);
+    v.extend(wire_name_guards::violations(&meta)?);
     v.extend(engine_guards::violations(&meta)?);
     v.extend(electrical_layers::violations(&meta)?);
     v.extend(starter_guards::violations(&meta)?);
+    v.extend(settings_guards::violations(&meta)?);
     v.extend(defaults_guards::violations(&meta)?);
     v.extend(history_guards::violations(&meta)?);
     v.extend(test_paths::violations(&meta)?);
@@ -357,6 +361,8 @@ fn affects_everything(path: &str, workspace: &str) -> bool {
 /// Folders of the workspace that belong to no package but are read into one at build time
 /// (`include_str!`), with the package that reads them: a change there selects that package.
 const READ_BY: &[(&str, &str)] = &[
+    // The built-in symbols.
+    ("library/iso/", "ecad-iso"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
@@ -868,6 +874,8 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-iso",
+                "ecad-library",
                 "ecad-mcp",
                 "ecad-model",
                 "ecad-simulation",
@@ -886,6 +894,8 @@ mod tests {
                 "ecad-engine",
                 "ecad-file",
                 "ecad-inspector",
+                "ecad-iso",
+                "ecad-library",
                 "ecad-mcp",
                 "ecad-simulation",
                 "ecad-store"
@@ -893,6 +903,9 @@ mod tests {
         );
         assert_eq!(pick("crates/ecad-canvas/src/lib.rs"), ["ecad-app", "ecad-bench", "ecad-canvas", "ecad-desktop", "ecad-engine", "ecad-mcp"]);
         assert!(pick("docs/developer/build.md").is_empty());
+        // The built-in symbols are made a library file of while ecad-iso is built.
+        assert_eq!(pick("library/iso/symbols/contacts/no.toml"), pick("crates/ecad-iso/src/lib.rs"));
+        assert!(pick("library/iso/symbols/contacts/no.toml").iter().any(|c| c == "ecad-electrical"));
         // The guides and their pictures are embedded by ecad-app.
         for guide in ["docs/user/quick-start.md", "docs/images/guides/quick-start-circuit.png"] {
             assert_eq!(pick(guide), pick("crates/ecad-app/src/lib.rs"), "{guide}");

@@ -36,6 +36,7 @@
 //!
 //! This module reads the document and plans ops; it commits nothing itself.
 
+pub(crate) mod beside_labels;
 pub mod by_hand;
 pub mod commands;
 pub mod cut_words;
@@ -52,11 +53,12 @@ pub mod incoming;
 pub mod joining;
 pub mod kept_number;
 pub mod label_grid;
-pub(crate) mod label_places;
+mod label_places;
 pub mod label_rule;
 pub mod labels;
 pub mod minimum;
 pub mod multi;
+pub(crate) mod new_potential;
 pub mod order_numbers;
 pub mod parted;
 pub mod placing;
@@ -68,7 +70,7 @@ pub mod supplies;
 pub mod tee_marks;
 pub mod tidy;
 pub mod words;
-use self::{joining::*, label_rule::*, placing::*, routes::*};
+use self::{label_rule::*, placing::*, routes::*};
 use crate::CmdError;
 use ecad_model::Noun;
 use std::collections::BTreeMap;
@@ -102,6 +104,8 @@ pub fn gap(h: f64) -> f64 {
 pub const LABEL_ACI: u8 = 7;
 /// How near a wire a point must be to lie on it (model units, mm).
 pub const ON_WIRE: f64 = 0.5;
+/// `ecad.wire-weight`: bends, tails, label box frame, reference flag (wire section).
+pub const WIRE_WEIGHT: u16 = 25;
 /// Most characters of a continuation name.
 pub const MAX_NAME_CHARS: usize = 16;
 

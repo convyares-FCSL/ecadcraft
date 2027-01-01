@@ -54,6 +54,12 @@ pub enum Counted {
     Enclosed,
     /// A device or an enclosure whose Power and Heat rows are made.
     PowerRows,
+    /// A device of the project, to find those of each enclosure.
+    Housed,
+    /// An enclosure whose panel rows are made.
+    PanelRows,
+    /// A wire, for the wire colours on the cover.
+    CoverWire,
     /// A device on a panel layout: listed with the others of its enclosure, or its area worked out.
     Footprint,
 }

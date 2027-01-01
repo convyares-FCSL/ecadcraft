@@ -95,12 +95,13 @@ pub(crate) struct Recents {
     wakes: Wakes,
     found: BTreeMap<String, Found>,
     asked: BTreeMap<String, Instant>,
-    /// The projects that never had a file ECAD keeps the work of, the newest first.
-    pub(crate) without_file: Vec<Unfiled>,
+    /// The journals of projects that never had a file, by name only, and when each was written, the newest first.
+    pub(crate) unfiled: Vec<(PathBuf, u64)>,
+    /// The projects in them, read once Recover is opened, and the journals another session has open.
+    without_file: Option<Vec<Unfiled>>,
+    in_use: Vec<PathBuf>,
     /// They were looked for since Home is shown.
-    looked: bool,
-    /// Their notice was closed: it is not shown again before the next start.
-    pub(crate) without_file_closed: bool,
+    pub(crate) looked: bool,
     /// What the project being opened opens at, when that is not its page.
     pub(crate) opens_at: Option<OpensAt>,
     /// **Tidy the list**: the files whose look it waits for, and since when.
@@ -111,6 +112,43 @@ pub(crate) struct Recents {
     comparing: Jobs<Result<ProjectId, ProjectFileError>>,
     compared: Option<(String, String)>,
     comparison: u64,
+}
+
+/// Work ECAD keeps that is not in a file.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Left {
+    pub(crate) name: String,
+    pub(crate) at: LeftIn,
+    /// When it was last changed, milliseconds since 1970; 0 when that is not known.
+    pub(crate) worked_ms: u64,
+    pub(crate) pages: Option<usize>,
+}
+
+/// Where the work is from.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum LeftIn {
+    /// A project on the list whose file did not get all of it.
+    File { path: String, work: Work },
+    /// A project that never had a file, by its journal.
+    NoFile { journal: PathBuf, in_use: bool },
+}
+
+impl Left {
+    /// The path of its file.
+    pub(crate) fn path(&self) -> Option<&str> {
+        match &self.at {
+            LeftIn::File { path, .. } => Some(path),
+            LeftIn::NoFile { .. } => None,
+        }
+    }
+
+    /// What tells it from the others.
+    pub(crate) fn key(&self) -> std::borrow::Cow<'_, str> {
+        match &self.at {
+            LeftIn::File { path, .. } => path.as_str().into(),
+            LeftIn::NoFile { journal, .. } => journal.to_string_lossy(),
+        }
+    }
 }
 
 /// Why the project to be called `name` keeps its name.
@@ -312,14 +350,78 @@ impl App {
             return;
         }
         if let Some(dir) = crate::shell::host::host().settings.dir() {
-            self.recents.looks.find_without_file(dir.to_path_buf(), self.recents.wakes.wake(ctx));
+            self.recents.looks.find_names(dir.to_path_buf(), self.recents.wakes.wake(ctx));
+            if self.shell.home.view == crate::shell::home::View::Recover {
+                self.recents.looks.find_without_file(dir.to_path_buf(), self.recents.wakes.wake(ctx));
+            }
         }
+    }
+
+    /// The work ECAD keeps that is not in a file, the one changed last first: of the projects on the list, as far as their files
+    /// were looked at, and of those that never had a file, by name only until Recover is opened.
+    pub(crate) fn left(&self) -> Vec<Left> {
+        let open = self.files_open_path();
+        let kept = self.shell.views.recent.iter().filter_map(|r| {
+            let work = self.found_at(&r.path, open.as_deref()).work?;
+            Some(Left { name: r.name.clone(), at: LeftIn::File { path: r.path.clone(), work }, worked_ms: r.worked_ms, pages: Some(r.pages) })
+        });
+        let read = self.recents.without_file.as_ref();
+        let no_file = self.recents.unfiled.iter().filter_map(|(journal, ms)| {
+            let known = read.and_then(|all| all.iter().find(|u| u.journal == *journal));
+            let in_use = self.recents.in_use.contains(journal);
+            if read.is_some() && known.is_none() && !in_use {
+                return None;
+            }
+            let title = known.map(|u| u.title.as_str()).filter(|t| !t.is_empty());
+            Some(Left {
+                name: title.unwrap_or_else(|| crate::text::label(crate::shell::app::PROJECT_NAME)).to_string(),
+                at: LeftIn::NoFile { journal: journal.clone(), in_use },
+                worked_ms: known.map_or(*ms, |u| u.worked_ms),
+                pages: known.map(|u| u.pages),
+            })
+        });
+        let mut all: Vec<Left> = kept.chain(no_file).collect();
+        all.sort_by_key(|l| std::cmp::Reverse(l.worked_ms));
+        all
+    }
+
+    /// How many there are.
+    pub(crate) fn left_count(&self) -> usize {
+        self.left().len()
+    }
+
+    /// The open project's file.
+    fn files_open_path(&self) -> Option<String> {
+        self.recents.seen.as_ref().filter(|_| self.project_open()).map(|s| s.path.clone())
+    }
+
+    /// Have the file of every project on the list looked at, for Recover.
+    pub(crate) fn look_at_all(&mut self, ctx: &egui::Context) {
+        let open = self.files_open_path();
+        let all: Vec<String> = self.shell.views.recent.iter().map(|r| r.path.clone()).filter(|p| open.as_ref() != Some(p)).collect();
+        all.iter().for_each(|p| self.look_at(ctx, p));
+    }
+
+    /// The journal the open project keeps while it has no file: that is no work left behind.
+    fn own_journal(&mut self) -> Option<PathBuf> {
+        let dir = crate::shell::host::host().settings.dir()?.to_path_buf();
+        let p = self.project.clone()?;
+        p.read(&mut self.cad.session, |p, _| ecad_file::journal::untitled(&dir, p.id)).ok()
     }
 
     fn take_found(&mut self, ctx: &egui::Context, news: News) {
         self.recents.found.extend(news.files.into_iter().map(|(p, f)| (p.to_string_lossy().into_owned(), f)));
+        if let Some(mut all) = news.names {
+            let own = self.own_journal();
+            all.retain(|(j, _)| own.as_ref() != Some(j));
+            self.recents.unfiled = all;
+        }
         if let Some(all) = news.without_file {
-            self.recents.without_file = all;
+            self.recents.without_file = Some(all);
+            self.recents.in_use = news.in_use;
+        }
+        for line in news.said {
+            self.cad.session.echo(line);
         }
         self.take_pictures(ctx);
     }
@@ -341,13 +443,6 @@ impl App {
     pub(crate) fn found_at(&self, path: &str, open: Option<&str>) -> Found {
         let is_open = open.is_some_and(|o| o.eq_ignore_ascii_case(path));
         self.recents.found.get(path).filter(|_| !is_open).cloned().unwrap_or_default()
-    }
-
-    /// The newest project on the list with work that did not get into its file, and how many more there are.
-    pub(crate) fn work_kept(&self, open: Option<&str>) -> (Option<(&Recent, Work)>, usize) {
-        let mut with = self.shell.views.recent.iter().filter_map(|r| self.found_at(&r.path, open).work.map(|w| (r, w)));
-        let first = with.next();
-        (first, with.count())
     }
 
     /// Keep the project at `path` at the top of the list, or no more.
@@ -447,6 +542,11 @@ impl App {
 
     /// Open the project that never had a file whose work is in `journal`, in place of the open one.
     pub(crate) fn open_unfiled(&mut self, journal: PathBuf) {
+        // Looked at before the open project is closed for it.
+        if self.take_unfiled(&journal).is_none() {
+            self.recents.looked = false;
+            return;
+        }
         self.forget_unfiled(&journal);
         self.shell.home.open = false;
         self.close_then(AfterClose::Unfiled(journal));
@@ -456,12 +556,16 @@ impl App {
     pub(crate) fn let_go_unfiled(&mut self, journal: &std::path::Path) {
         match ecad_engine::project::journal::let_go(journal) {
             Ok(_) => self.forget_unfiled(journal),
+            Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => self.show_error(tr!("shell.home.unfiled_in_use").to_string()),
             Err(e) => self.show_error(e.to_string()),
         }
     }
 
     fn forget_unfiled(&mut self, journal: &std::path::Path) {
-        self.recents.without_file.retain(|u| u.journal != journal);
+        self.recents.unfiled.retain(|(j, _)| j != journal);
+        if let Some(all) = &mut self.recents.without_file {
+            all.retain(|u| u.journal != journal);
+        }
         self.recents.looked = false;
     }
 

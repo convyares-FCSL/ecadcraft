@@ -12,11 +12,13 @@
 
 use std::collections::BTreeSet;
 
-use ecad_model::connectivity::wiring::{PotentialDef, PotentialName};
+use ecad_model::Document;
+use ecad_model::connectivity::wiring::PotentialName;
 use ecad_model::objects::checks::{Ignore, Ignored, check_on};
-use ecad_model::{Document, NetData};
 
 use super::{Check, Kind};
+
+pub(crate) use crate::circuits::supply::carries_left_out;
 
 /// The project's choice, as the kept lists apply it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -43,13 +45,6 @@ pub fn off(doc: &Document) -> BTreeSet<Kind> {
 /// The potentials of `doc` left out of the checks on supplies and joins.
 pub fn potentials_left_out(doc: &Document) -> BTreeSet<PotentialName> {
     doc.settings().wiring.potentials.iter().filter(|p| !p.checked).map(|p| p.name.clone()).collect()
-}
-
-/// Whether net `net` carries a potential that is left out, by its wires or its arrows.
-pub(crate) fn carries_left_out(doc: &Document, net: &NetData) -> bool {
-    let w = &doc.settings().wiring;
-    let out = |p: Option<&PotentialDef>| p.is_some_and(|p| !p.checked);
-    net.potentials.keys().any(|p| out(w.by_id(*p))) || net.names.iter().any(|n| out(w.potential(n)))
 }
 
 impl Choice {

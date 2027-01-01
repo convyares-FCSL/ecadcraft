@@ -4,7 +4,7 @@
 //! # Semantics
 //! - A click picks a row, a double click opens it. Nothing picked is the open project, else the one worked on last.
 //! - Only the rows on screen have their picture read and their file looked at ([`crate::shell::recents`]).
-//! - Work that did not get into its file is said in a strip over the list, with the way to open it.
+//! - Work that is not in a file is said in one banner over the list, which leads to Recover ([`super::recover`]).
 //! - A row has its project number, its customer and its latest revision as they were when the project was last open here; a
 //!   right-click on it has what the card has.
 //! - A file that is not there stays on the list: **Find the file**, a daily copy, or off the list.
@@ -12,15 +12,15 @@
 use ecad_engine::recents::looks::{Found, Work};
 use ecad_engine::recents::{When, when};
 use ecad_text_macros::tr;
-use ecad_widgets::prim::{self, Kind, Tone};
+use ecad_widgets::prim::{self, Tone};
 use ecad_widgets::style::NO_TINT;
 use ecad_widgets::table::cells::fitted;
 use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type, ui_type::TypeStyle};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 use super::{
-    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, MENU, OPEN_PROJECT, PROPERTIES, PUT_BACK, PUT_BACK_OPEN, RENAME, ROW, SHOW_FOLDER, STAR, STEP_H, Step,
-    TAKE_OFF, TEMPLATE, TIDY, UNFILED, UNFILED_CLOSE, UNFILED_LET_GO, UNFILED_OPEN, checks_words, folder_of, next_step, updated_banner, words,
+    AT_CHECKS, DAILY_COPY, Do, FIND_FILE, MENU, OPEN_PROJECT, PROPERTIES, RENAME, ROW, SHOW_FOLDER, STAR, STEP_H, Step, TAKE_OFF, TEMPLATE, TIDY,
+    checks_words, folder_of, next_step, updated_banner, words,
 };
 use crate::pages::preview::Preview;
 use crate::shell::app::App;
@@ -32,7 +32,7 @@ use crate::shell::title_bar;
 /// A group's heading: its words and the line under them.
 const HEAD_H: f32 = ui_type::CAPTION.line + space::S;
 /// A row, its picture and the room its star has at the right.
-const ROW_H: f32 = 60.0;
+pub(super) const ROW_H: f32 = 60.0;
 const SMALL: egui::Vec2 = vec2(SMALL_W, 48.0);
 const STAR_W: f32 = 44.0;
 /// The room of a row's columns: its project number and customer, its revision, and when it was worked on; and the least its name
@@ -42,13 +42,13 @@ const REVISION_W: f32 = 90.0;
 const WHEN_W: f32 = 135.0;
 const LEAST_NAME: f32 = 170.0;
 /// The picked project's card: its part of the width and the least and most of it, and its largest height.
-const CARD_PART: f32 = 0.371;
-const CARD_W: [f32; 2] = [340.0, 520.0];
-const CARD_H: f32 = 640.0;
+pub(super) const CARD_PART: f32 = 0.371;
+pub(super) const CARD_W: [f32; 2] = [340.0, 520.0];
+pub(super) const CARD_H: f32 = 640.0;
 /// An A sheet lying down, wide against high.
-const SHEET: f32 = std::f32::consts::SQRT_2;
+pub(super) const SHEET: f32 = std::f32::consts::SQRT_2;
 /// A picture smaller than this is left out.
-const LEAST_PICTURE: f32 = 64.0;
+pub(super) const LEAST_PICTURE: f32 = 64.0;
 /// The first start's block.
 const FIRST: egui::Vec2 = vec2(520.0, 230.0);
 /// How strongly the picture of a file that is not there shows.
@@ -64,12 +64,12 @@ struct Picked {
     found: Found,
 }
 
-fn hair(c: ecad_model::palette::Color) -> Stroke {
+pub(super) fn hair(c: ecad_model::palette::Color) -> Stroke {
     Stroke::new(line::HAIRLINE_PX, ecad_widgets::color(c))
 }
 
 /// `text` on one line with its middle at `y`, cut to `room`; its width.
-fn line_at(ui: &egui::Ui, x: f32, y: f32, text: &str, style: TypeStyle, ink: ecad_model::palette::Color, room: f32) -> f32 {
+pub(super) fn line_at(ui: &egui::Ui, x: f32, y: f32, text: &str, style: TypeStyle, ink: ecad_model::palette::Color, room: f32) -> f32 {
     let ink = ecad_widgets::color(ink);
     let g = fitted(ui, text, style, ink, room);
     let w = g.size().x;
@@ -78,13 +78,13 @@ fn line_at(ui: &egui::Ui, x: f32, y: f32, text: &str, style: TypeStyle, ink: eca
 }
 
 /// `text` ending at `x`.
-fn line_to(ui: &egui::Ui, x: f32, y: f32, text: &str, style: TypeStyle, ink: ecad_model::palette::Color) {
+pub(super) fn line_to(ui: &egui::Ui, x: f32, y: f32, text: &str, style: TypeStyle, ink: ecad_model::palette::Color) {
     let w = bar::text_width(ui, text, style);
     line_at(ui, x - w, y, text, style, ink, w + 1.0);
 }
 
 /// `path` with folders left out at its start until it fits: its end is what tells two projects apart.
-fn end_of(ui: &egui::Ui, path: &str, style: TypeStyle, room: f32) -> String {
+pub(super) fn end_of(ui: &egui::Ui, path: &str, style: TypeStyle, room: f32) -> String {
     let (mut shown, mut rest) = (path.to_string(), path);
     while bar::text_width(ui, &shown, style) > room {
         let Some((i, _)) = rest.char_indices().skip(1).find(|(_, c)| matches!(c, '/' | '\\')) else { break };
@@ -185,14 +185,12 @@ pub(super) fn view(t: &mut App, ui: &mut egui::Ui, todo: &mut Vec<Do>) {
         ui.add_space(space::L);
     }
     let ctx = ui.ctx().clone();
-    t.look_for_unfiled(&ctx);
     if let Some(newest) = t.shell.views.recent.first().map(|r| r.path.clone()) {
         t.look_at(&ctx, &newest);
     }
     let open = t.status().map(|st| (st.file.path.clone().filter(|_| !st.sample), st));
     let open_path = open.as_ref().and_then(|(p, _)| p.clone());
-    put_back(t, ui, w, open_path.as_deref(), todo);
-    unfiled(t, ui, w, todo);
+    super::recover::banner(t, ui, w, todo);
 
     let picked = picked(t, open);
     let body = ui.available_rect_before_wrap();
@@ -245,88 +243,6 @@ fn picked(t: &mut App, open: Option<(Option<String>, crate::shell::app::Status)>
     Some(Picked { entry, open: false, sample: false, found })
 }
 
-/// What a session that stopped left out of a file: said plainly, with the way to put it back.
-fn put_back(t: &App, ui: &mut egui::Ui, w: f32, open: Option<&str>, todo: &mut Vec<Do>) {
-    let (Some((r, work)), others) = t.work_kept(open) else { return };
-    let rest = if work == Work::Kept { tr!("shell.home.put_back_when_opened") } else { tr!("shell.home.part_cannot_be_read") };
-    let rest = if others == 0 { rest.to_string() } else { format!("{rest} {}", tr!("shell.home.and_n_more_projects", n = others as u64)) };
-    let head = tr!("shell.home.stopped_before", name = r.name.clone());
-    let s = ecad_widgets::SHELL;
-    let (rect, strip) = ui.allocate_exact_size(vec2(w, size::CONTROL + 2.0 * space::M), Sense::hover());
-    let (ground, edge) = (Tone::Warning.ground(), hair(s.warning));
-    ui.painter().rect(rect, ecad_widgets::style::corner(radius::TILE), ecad_widgets::color(ground), edge, StrokeKind::Inside);
-    let inner = rect.shrink2(vec2(space::L, 0.0));
-    let mut row = ui.new_child(egui::UiBuilder::new().id_salt(PUT_BACK).max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)));
-    let open = row.add(prim::Button::new(tr!("shell.home.open_it")).kind(Kind::Primary));
-    prim::author_id(&open, PUT_BACK_OPEN);
-    if open.clicked() {
-        todo.push(Do::OpenFile(r.path.clone()));
-    }
-    let end = open.rect.left() - space::L;
-    let x = inner.left() + line_at(ui, inner.left(), rect.center().y, &head, ui_type::BODY_EMPHASIS, s.text, end - inner.left()) + space::M;
-    line_at(ui, x, rect.center().y, &rest, ui_type::BODY, s.text, (end - x).max(0.0));
-    let all = format!("{head} {rest}");
-    strip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &all));
-    prim::author_id(&strip, PUT_BACK);
-    strip.on_hover_text(&all);
-    ecad_widgets::live::announce_new(ui.ctx(), PUT_BACK, &all);
-    ui.add_space(space::XL - space::XS);
-}
-
-/// The projects ECAD keeps the work of that have no file yet, each named with when it was worked on: a click on the name
-/// opens it, its cross lets go of it. The cross at the end closes the notice.
-fn unfiled(t: &App, ui: &mut egui::Ui, w: f32, todo: &mut Vec<Do>) {
-    let all = &t.recents.without_file;
-    if all.is_empty() || t.recents.without_file_closed {
-        return;
-    }
-    let s = ecad_widgets::SHELL;
-    let head = tr!("shell.home.n_without_a_file", n = all.len() as u64);
-    let pad = egui::Margin::symmetric(space::L as i8, space::S as i8);
-    let frame = egui::Frame::new().fill(ecad_widgets::color(Tone::Warning.ground())).stroke(hair(s.warning)).inner_margin(pad);
-    let shown = frame.corner_radius(ecad_widgets::style::corner(radius::TILE)).show(ui, |ui| {
-        ui.set_width(w - 2.0 * (space::L + line::HAIRLINE_PX));
-        ui.horizontal_top(|ui| {
-            let names = vec2(ui.available_width() - size::ICON_BUTTON - space::M, 0.0);
-            ui.allocate_ui_with_layout(names, egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
-                ui.set_width(names.x);
-                ui.spacing_mut().item_spacing.x = space::XS;
-                // As high as the crosses, so all the words stand on one line.
-                let font = ecad_widgets::fonts::font(ui.ctx(), ui_type::BODY_EMPHASIS);
-                let head_w = ui.painter().layout_no_wrap(head.clone(), font, Color32::PLACEHOLDER).size().x;
-                let (at, _) = ui.allocate_exact_size(vec2(head_w, size::ICON_BUTTON), Sense::hover());
-                line_at(ui, at.left(), at.center().y, &head, ui_type::BODY_EMPHASIS, s.text, head_w + space::XS);
-                for (i, u) in all.iter().enumerate() {
-                    let title = if u.title.is_empty() { crate::text::label(crate::shell::app::PROJECT_NAME) } else { u.title.as_str() };
-                    let name = [title, &when_words(u.worked_ms)].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
-                    ui.add_space(space::S);
-                    let open = ecad_widgets::control::link(ui, &name).on_hover_text(tr!("shell.home.gets_a_file"));
-                    prim::author_id(&open, &format!("{UNFILED_OPEN}{i}"));
-                    if open.clicked() {
-                        todo.push(Do::Unfiled(u.journal.clone()));
-                    }
-                    let let_go = ui.add(prim::IconButton::new(Icon::Close, &tr!("shell.home.let_go_of", name = name.clone())));
-                    prim::author_id(&let_go, &format!("{UNFILED_LET_GO}{i}"));
-                    if let_go.clicked() {
-                        todo.push(Do::LetGo(u.journal.clone(), format!("{title} ({})", when_words(u.worked_ms))));
-                    }
-                }
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                let close = ui.add(prim::IconButton::new(Icon::Close, tr!("shell.home.close_notice")));
-                prim::author_id(&close, UNFILED_CLOSE);
-                if close.clicked() {
-                    todo.push(Do::CloseUnfiled);
-                }
-            });
-        });
-    });
-    shown.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &head));
-    prim::author_id(&shown.response, UNFILED);
-    ecad_widgets::live::announce_new(ui.ctx(), UNFILED, &head);
-    ui.add_space(space::XL - space::XS);
-}
-
 /// The projects that match the search: those with a star, then the others, the newest first in both.
 fn rows(t: &mut App, ui: &mut egui::Ui, picked: &Picked, open: Option<&str>, todo: &mut Vec<Do>) {
     let s = ecad_widgets::SHELL;
@@ -339,7 +255,7 @@ fn rows(t: &mut App, ui: &mut egui::Ui, picked: &Picked, open: Option<&str>, tod
     }
     // The first group's heading stands above the list; the second one's takes a row of it, as every row of a list has one height.
     let recent = tr!("shell.home.recent");
-    heading(ui, if kept.is_empty() { recent } else { tr!("shell.home.kept_at_top") }, true);
+    heading(ui, if kept.is_empty() { recent } else { tr!("shell.home.kept_at_top") }, Some((tr!("shell.home.last_worked_on"), STAR_W)));
     let second = !kept.is_empty() && !others.is_empty();
     let lines: Vec<Option<Recent>> = kept.into_iter().map(Some).chain(second.then_some(None)).chain(others.into_iter().map(Some)).collect();
     ui.scope(|ui| {
@@ -348,21 +264,21 @@ fn rows(t: &mut App, ui: &mut egui::Ui, picked: &Picked, open: Option<&str>, tod
             Some(r) => row(t, ui, r, picked.entry.is_at(&r.path), open, todo),
             None => {
                 ui.add_space(ROW_H - HEAD_H);
-                heading(ui, recent, false);
+                heading(ui, recent, None);
             }
         });
     });
 }
 
-/// A group's heading over its line; `columns` names the column of times too.
-fn heading(ui: &mut egui::Ui, title: &str, columns: bool) {
+/// A group's heading over its line; `times` names the column of times too, and how far from the right it ends.
+pub(super) fn heading(ui: &mut egui::Ui, title: &str, times: Option<(&str, f32)>) {
     let s = ecad_widgets::SHELL;
     ui.spacing_mut().item_spacing.y = 0.0;
     let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEAD_H), Sense::hover());
     let y = head.top() + ui_type::CAPTION.line / 2.0;
     line_at(ui, head.left(), y, title, ui_type::CAPTION, s.text_2, head.width() / 2.0);
-    if columns {
-        line_to(ui, head.right() - STAR_W, y, tr!("shell.home.last_worked_on"), ui_type::CAPTION, s.text_2);
+    if let Some((words, inset)) = times {
+        line_to(ui, head.right() - inset, y, words, ui_type::CAPTION, s.text_2);
     }
     ui.painter().hline(head.x_range(), head.bottom(), hair(s.line_strong));
 }
@@ -411,7 +327,7 @@ fn row(t: &mut App, ui: &mut egui::Ui, r: &Recent, on: bool, open: Option<&str>,
         ui.painter().rect_filled(rect, 0.0, ecad_widgets::color(s.hover));
     }
     ui.painter().hline(rect.x_range(), rect.bottom(), hair(s.line));
-    let place = Rect::from_min_size(rect.min + vec2(space::M, (ROW_H - SMALL.y) / 2.0), SMALL);
+    let place = picture_in(rect);
     let thumb = t.thumb(ui.ctx(), &r.path).map(|[small, _]| small);
     picture(ui, place, thumb.as_ref(), found.gone);
 
@@ -467,6 +383,11 @@ fn star_at(ui: &egui::Ui, at: egui::Pos2, on: bool, ink: Color32) {
         ui.painter().add(egui::Shape::mesh(fill));
     }
     ui.painter().add(egui::Shape::closed_line(points, Stroke::new(line::HAIRLINE_PX, ink)));
+}
+
+/// Where the picture of the row in `rect` stands.
+pub(super) fn picture_in(rect: Rect) -> Rect {
+    Rect::from_min_size(rect.min + vec2(space::M, (ROW_H - SMALL.y) / 2.0), SMALL)
 }
 
 /// A page's picture, or a sheet in outline where there is none; paler for a file that is not there.

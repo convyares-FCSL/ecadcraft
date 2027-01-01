@@ -83,7 +83,9 @@ A view keeps an incremental update only where a full rebuild after each commit c
 about 5 ms on the large bench project. Elsewhere it rebuilds whole after a commit, and no
 incremental code is kept for it. There are no update maps for terminal strip pages, PLC,
 connectors or the book outline. Where a view keeps one, its `note` says which effects change what
-it shows and what it does for each; every other effect does nothing. There are no refresh buttons:
+it shows and what it does for each; every other effect does nothing. The Checks list keeps the rows of the panels by enclosure:
+an edit makes again those of the enclosures it reaches, whose devices are the ones kept with the load tree. The rows about the
+cover are kept until a change reaches what the cover shows, and are then made from the potentials the wires are kept with. There are no refresh buttons:
 views stay live.
 
 A whole rebuild on an ordinary commit happens only through the scope's own "all" case, for the
@@ -98,6 +100,8 @@ view's module doc lists its own update map.
   ecad-electrical ends in a wildcard, so a new effect kind needs a decision in every view.
 - The same guard refuses a direct full build of a view type outside `Views` and the view's own
   module; the files allowed to build one are listed with their reasons, no counts.
+- With `ECAD_HOLD_CHECKS=1` the tests hold the kept Checks list against one made afresh after every commit
+  ([testing](../developer/testing.md#where-tests-go)): run them so after a change to what a check reads.
 - No view note routes a property key by its prefix: a key's meaning belongs in its definition.
 - `Document` is `Sync` (checked at compile time), so notes and updates can run in parallel later
   without a change of design; they run in order today.

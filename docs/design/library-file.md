@@ -1,0 +1,542 @@
+# The library file
+
+A library is what a project draws with: symbols, types, values and parts, in one file, `us.ecadlib`. **Built so far:** the symbols of ISO as text,
+the reader and checker of a source folder, and the file with **Build** and **Write out as text**, [as commands](../agents/libraries.md). Every built-in
+symbol the program draws comes out of such a file, [inside the program](#6-iso-in-the-program).
+
+- **One file,** on the same container as a project file. In git a library is a folder of text that the file is built from, and the app writes any
+  library out as that text again.
+- **It holds things and values, never program code.** "Volt drop limit 4 %" is in a library; how volt drop is worked out is in the program. So a
+  library from a stranger can't run anything.
+- **ISO is a library like any other.** It is inside the program as a file, opened by the same code, with the same checker, screens and update. It is
+  the test and the reference: what ISO can't say in a library, no library can.
+- **A project has its own copy of what it uses,** so a drawing never changes because a library did. A newer one is told, shown first, taken in one
+  step and undone in one.
+
+| Look for | Chapter |
+| --- | --- |
+| What a library holds, and turning a part of it off | [1](#1-the-groups), [2](#2-on-and-off) |
+| The file and its text | [3](#3-the-file), [4](#4-the-source-folder), [5](#5-text-to-file-and-back) |
+| ISO inside the program | [6](#6-iso-in-the-program) |
+| Names, layers, updates | [7](#7-the-header-and-names), [8](#8-layers), [9](#9-what-a-project-stores-and-updates) |
+| What still has to leave the code | [12](#12-what-still-has-to-leave-the-code) |
+| The order of building, and who decides what is offered | [13](#13-the-order-of-building), [14](#14-who-decides-what-a-library-offers) |
+
+## 1. The groups
+
+Every group is optional in every library. A company's library can hold all of them, a maker's one, and each holds only what differs from what it
+stands on.
+
+| Group | Holds |
+| --- | --- |
+| **Symbols** | Drawing, points, texts, how each works, its front on a panel, its variants |
+| **Tags and numbering** | Tag letters, digits, separators, wire numbers |
+| **Electrical rules** | Supplies, the potentials a project starts with, current tables, volt drop limits, diversity, checks on or off |
+| **Wires and cables** | Types, sizes, colours, core colours, glands |
+| **Terminals and connectors** | Types, accessories of a strip, connector families |
+| **PLC** | Slot wiring, colours, addresses, later the cards |
+| **Pages** | Sizes, grids, borders, title blocks, the cover, page types |
+| **Text and lines** | Text styles, line weights and types, print styles |
+| **Panel** | Rails, trunking, enclosure sizes, heat transfer |
+| **Reports** | Lists with their columns, order and filter; which of them a release writes |
+| **Parts** | Numbers, figures, terminals, pictures, data sheets |
+| **Saved circuits** | Pieces of circuit to place again |
+| **Company** | Logo, required fields, names of fields, revision columns |
+
+**A starter project is not in a library.** It is a `.ecadproj` that **New project** offers from a folder of the person or the company, and like any
+project it names the libraries that its copies came from.
+
+## 2. On and off
+
+**Library ▸ Libraries** lists each library with the groups it holds. That list is worked out from its contents, never typed. Two different things can
+be switched, so there are two switches, each in one place:
+
+| Switch | Belongs to | What it does | Groups |
+| --- | --- | --- | --- |
+| **Offered** | The person's computer | What stands in the lists to pick from. It never changes a drawing | All that hold things to pick: symbols, wires and cables, terminals and connectors, PLC, pages, panel, reports, parts, saved circuits; the supplies |
+| **In this project** | The project, for the layers of its standard | Whose values and replaced things count. Shown first as an update is, one step of undo, the same for everybody who opens it | All but parts and saved circuits |
+
+- **All groups are on** when a library is opened or a standard is picked. ISO's can be turned off too. The base can't, as it gives the last answer.
+- **What a project uses already stays,** from its own copy, whichever switch goes off, and an update of it is still told. Values are not things that
+  are used one by one: turned off **In this project**, they give way to the layer below, which is what is shown before.
+- **A part whose symbol is off.** A part may name several symbols in order, `"breaker1,standard:mcb1"`, and the first that is there and on is taken.
+  With none left the part can still be picked and bought; to place it, a person picks a symbol, and the row says which group is off. So a maker's
+  parts can be on and its symbols off, and its breakers are drawn as the project's standard has them.
+- **The header has no `kind`.** A library that says what it stands on can be picked as a standard. One that does not is only picked from; if it has
+  values that could never count, the checker notes it.
+
+## 3. The file
+
+One redb database, as a project file is, with other tables. `meta.format` is `"ecad-library"`, so neither is taken for the other.
+
+| Table | Key | Value |
+| --- | --- | --- |
+| `meta` | Name | JSON: `format`, versions of the container and the records, codec, the [header](#7-the-header-and-names), the build that wrote it |
+| `list` | Kind and key: `symbol/coil`, `part/example works/ex-b106` | The hash of the whole thing with its key, then what a list shows and a search reads, in the compact form |
+| `things` | The same | The rest of it, in the compact form; no row for a thing that has said all in `list` |
+| `values` | Registry key: `symbol.coil.prefix`; a field of a style as `styles.text.tag.height` | Its hash and the value |
+| `assets` | SHA-256 of the bytes | Pictures and data sheets, as in a project |
+
+- **One symbol or one part is read alone:** its row in `list`, its row in `things`, and a picture only when it is shown. Nothing stands in both rows.
+- **A list or a search** reads `list` and no drawing.
+- **A thing is kept as its text says it,** word by word and each figure with its unit. It is read by the reader of a source folder, so there is one
+  reader and one list of words.
+
+| Thing | In `list` | In `things` |
+| --- | --- | --- |
+| `symbol/<key>` | Every word that says what it is: name, words, group, tag letter, number, version, how it joins, its contacts | Its points, drawing, texts, device and how it works |
+| `terminal_type/<key>` | All of it | |
+| `part/<manufacturer>/<number>`, in lower case, and the description where there is no manufacturer | Manufacturer, number, description, kind of device, symbols | Its figures, ratings and how it is sold, **with its terminals**: so its hash covers them |
+| `part_terminals/<manufacturer>/<number>` | Whose they are | Terminals of a part that is not in this library |
+| `file/<path>` | | A file that has no agreed fields yet (cables, reports, title blocks), whole and as it was read |
+| `picture/<path>` | Its media type, size and the hash of its bytes | |
+
+**A tag letter stands with its symbol,** not in `values`. What registry key it has follows from the numbers of ISO, which another library's symbol
+doesn't have.
+
+| Piece | Shared? |
+| --- | --- |
+| `ecad-store`: opening, transactions, the guard against damaged pages, the writer lock, making a file whole and replacing one | Shared, with one small backend for bytes that are in the program |
+| `ecad-file`: the compact form, canonical form and content hash, compression, how an asset is stored, `meta`, telling a project from a library, refusing an unknown version | Shared (`ecad_file::container`) |
+| `ecad-file`: steps, chain, branches, snapshots, undo stacks, the recovery journal, `Binding` | Not used |
+| Tables, records and checker of a library | In `ecad-library` |
+
+**Does a library need the history of a project?**
+
+| Option | For | Cost |
+| --- | --- | --- |
+| **A. No history: only the things as they are now** (recommended) | Smallest file, a few tables. Git keeps the history of a source folder, each project the versions it uses | A mistake is taken back from a copy, not by undo |
+| B. The whole of a project file: steps, chain, branches, snapshots | Undo and "who changed this" for each thing | An op and an undo for each kind of thing in 13 groups; a file that only grows; two histories where the library is in git too |
+| C. A plain list of saves: when, who, which keys | Answers "who" | One more table, no undo. Can be added to A later |
+
+With A a **Save to library** is one transaction, so a power cut leaves the old file or the new one and no journal is needed. The first save of a day
+puts a copy of the library beside the daily copies of projects.
+
+**Never a black box.** The inspector opens an `.ecadlib` as it does a project: tables, sizes, each row **Raw** and **Readable**. Anyone else has
+**Write out as text**, with nothing but the app.
+
+**Two people, one shared drive**
+
+| What | How |
+| --- | --- |
+| Reading | From a copy on each computer, made anew when the file has changed. No one holds the shared file open, and a drive that goes away stops nobody |
+| Saving | The writer lock is held for that one save, not for the session |
+| Both save, different things | Both go in |
+| Both save the same thing | The second is told that it has changed since it was read, sees both, and nothing is written until a choice is made |
+| No right to write there | It is read, and **Save to library** says why it is off |
+
+The lock on a network drive is the one that projects use. That it holds for a library between two Windows computers has to be tried.
+
+## 4. The source folder
+
+Only `library.toml` must be there. A library of one cable is a library.
+
+```
+example/
+  library.toml            the header
+  defaults.toml           values, styles and page types that differ from below
+  symbols/<group>/<key>.toml
+  terminal_types.csv      connector_families.toml   core_colours.toml
+  cables.csv              wire_types.csv            wire_sizes.csv      glands.csv
+  parts/*.csv             part_terminals/*.csv
+  title_blocks/*.toml     reports/*.toml            snippets/*.toml
+  images/                 pictures and data sheets, named by the files that use them
+  README.md, LICENSE      for people; not read
+```
+
+What has no file here yet (supplies, potentials, papers, line weights, rails, trunking) gets one when its group is built; until then a file of that
+name is not read, and the checker notes it. Of `connector_families.toml`, `core_colours.toml`, `cables.csv`, the two wire tables, `glands.csv`,
+`title_blocks/`, `reports/` and `snippets/` only the form is checked, and that is noted too. A picture is PNG or JPEG and a data sheet PDF, known by
+its first bytes. Text is UTF-8. How a symbol is written is
+in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
+
+```toml
+[values]
+"symbol.coil.prefix" = "K"
+
+[styles.text.tag]
+height = 2.5
+```
+
+`terminal_types.csv`, `parts/breakers.csv` and `part_terminals/relays.csv`, with the stored words of [Fields](../reference/fields.md) as heads:
+
+```csv
+key,name,symbol,levels,bridged,breaks,pe_level
+double,Two-level terminal,terminal_block2,"1,2",,no,
+```
+
+```csv
+manufacturer,manufacturer_part_no,description,device_type,symbol,poles,curve,rated_current (A),width (mm)
+Example Works,EX-B106,"Circuit breaker, 1-pole, B 6 A",protection.mcb,"breaker1,standard:mcb1",1p,B,6,17.5
+```
+
+```csv
+manufacturer,manufacturer_part_no,terminal,point
+Example Works,EX-R24,A1,A1
+```
+
+**Units.** In a CSV the unit stands in the head, `width (mm)`, `size (AWG)`, and a cell is a bare number with a decimal point. In TOML a bare number is
+in the unit its field has, and `"24 V DC"` is read as it says.
+
+| Case | What happens |
+| --- | --- |
+| A known unit of the right kind | Kept as written, `0.5 in`, and changed by one shared table when it is used, so writing it out gives the same number |
+| No unit, one not known, or one of another kind, `width (A)` | The column is not read, and the message says what to write |
+| A rating with AC or DC in it, `rated_voltage (V)` | The cell says which, `24 V DC`, or the head does, `rated_voltage (V AC)` |
+| A unit in a cell, `6 A`, under a head with one | Read when both are of one kind; the cell's counts |
+| `1,234` in a cell | Not read, as it may be a thousand. Named by row and column |
+| Counts and words, such as poles or curve | No unit, and none asked for |
+
+A column that is not read leaves its figures blank, and the rest of the row goes in. A file with semicolons is read as imported lists are, with decimal
+commas.
+
+## 5. Text to file and back
+
+Two commands, in the app, for an agent and for a repository's own checks: **Build** (folder to file) and **Write out as text** (file to folder).
+Build runs the [checker](#10-the-checker) first.
+
+| Way | What is the same | Held by |
+| --- | --- | --- |
+| File → text → file | Every thing, value and picture, by its hash. The bytes of the two files may differ | A test for the base, ISO and the made-up library, thing by thing |
+| Text → file → text | The text, line for line, comments and blank lines apart, for a folder in the app's own order. A file with no agreed fields yet is the same to the byte | The same test compares the folders. It names the first line that differs |
+
+- **The app has one order** of files, fields and rows: a symbol in the folder of its group, parts in one CSV for each kind of device
+  (`parts/protection_mcb.csv`, and `parts/other.csv` where none is given) with their terminals in one of the same name, rows by manufacturer and number.
+  A head has the unit of its first cell, and a cell in another says its own. A number has no idle noughts: `5.0` is written `5`. A folder written in another order gives the same library, and is in the app's order once it has been written out.
+- **A tag letter** is written in its symbol's file when the library has the symbol, and in `defaults.toml` when it only changes one from below.
+- **Comments live in the source folder.** The file doesn't have them, so **Write out** only writes to a new or an empty folder and never over one, and
+  says that the text has none. A reason that should travel goes in the field `note`, where the kind of thing has one: a symbol has none yet.
+- **Build replaces** a library file only when it has the same ID. The new one is read back whole before it takes the name.
+- **Who leads.** For a library kept in git, the folder: edit it and build. For any other, the file.
+- **A word the program doesn't know** is a note at Build and does not go into the file. In a symbol it leaves the symbol out ([chapter 10](#10-the-checker)).
+
+**Sending one** is sending the file. **Send out…** writes a tidy copy, `example-1.2.ecadlib`.
+
+## 6. ISO in the program
+
+| Question | Answer |
+| --- | --- |
+| From what | `library/iso`: every symbol whole (US has them whole again). `library/base`, for the values that every standard shares, comes with the first of them |
+| When, by what | While the program is built. The build script of a small crate, `ecad-iso`, calls the reader, the checker and the Build of `ecad-library`, as `--build-library` does, and the crate puts the file inside the program. Anything found in the folder stops the build, and is named with its file and line |
+| Why a crate of its own | A build script can't use the crate it belongs to. The cost: a build compiles four Core crates a second time, for the script |
+| Not chosen | Files built by hand and kept in git: a binary in every change, and it can be out of step. Built at first start: slower for everyone |
+| How it is opened | As any library, over its bytes and for reading only. **New from this** makes a library that stands on it |
+
+**How redb reads it.** `Builder::open_read_only_with_backend` takes any `StorageBackend`, and `ecad-store` has one over `&'static [u8]`
+(`Database::from_fixed`), which gives its length and copies a range.
+
+- Opening reads the header and the table of free pages; after that only the pages asked for are copied. The whole file is not.
+- redb's own `InMemoryBackend` would copy the whole file. `ecad-store` opens its databases in the mode with byte locks, so our backend answers those
+  calls with yes, as its `MemoryBackend` does.
+- A database that was not closed cleanly is refused, not repaired, so Build closes the file and opens it once as the program will.
+- Build compacts the file: ISO takes 192 kB, a little less than its text.
+
+**What is read, and when**
+
+| When | What |
+| --- | --- |
+| The program starts | Nothing, unless its first picture shows a symbol |
+| A list, a search or a tag letter is first wanted | The file is opened and `list` is read once, for all three. It is kept |
+| A symbol is first wanted | Its two rows. Its definition is hashed and kept |
+
+The default values are still TOML files in the program. The tag letters join them as one more, which is made from `list` when a letter is first asked for.
+
+**Measured** with a release build, 40 readings each (24 for the start), by turns with the same program on a table compiled into it, while other work
+kept the computer busy:
+
+| | From the file: median, worst | From a compiled table: median, worst |
+| --- | --- | --- |
+| Start to the first picture, no project | 721 ms, 783 ms | 710 ms, 802 ms |
+| Start to the first picture, with the demo | 1,084 ms, 4,458 ms | 1,085 ms, 2,274 ms |
+| First list of the symbols | 4.2 ms, 5.0 ms | 0.03 ms, 0.05 ms |
+| First symbol placed, the list read already | 19.4 ms, 22.4 ms | 18.6 ms, 20.3 ms |
+| First symbol placed, with the list | 23.6 ms, 26.8 ms | 18.6 ms, 20.4 ms |
+| Another symbol placed for the first time | 1.2 to 1.7 ms, 5.0 ms | 1.0 to 1.5 ms, 8.2 ms |
+| The same symbol placed again | 0.8 ms, 2.4 ms | 0.7 ms, 5.5 ms |
+
+- A start with no project reads nothing of the library, so what differs there is the computer. One with a project lists the symbols and reads the
+  drawings of some: about 20 while the demo opens. Now and then a project took seconds to open, with either program; why is not known.
+- A list that is read again and again takes 2.0 ms; the first one in a program takes longer, as nothing is in the processor's memory yet.
+
+**A library that does not read** is a failed test, never a panic: the program then has a row for each symbol with its key for a name, and says that it
+can't be prepared when it is placed. `StarterKey`, the list of 170 keys that 55 source files name, is held to the library by a test. It goes with the last
+use of that list.
+
+## 7. The header and names
+
+```toml
+format = 1
+id = "7d1e4c0a9b3f42d68a5507c1e2f3a4b5"
+short = "example"
+name = "Example Works"
+version = "1.2"
+made_by = "The example team"
+language = "english"
+licence = "CC0-1.0"
+
+[source]
+from = "Made up for the tests"
+may_be_shared = "yes"
+
+[uses]
+connectors = "0c5b2f7e81d94a36b1f0a2c3d4e5f607"
+```
+
+| Field | What it is |
+| --- | --- |
+| `format` | How it is written. A higher number than the program knows is not opened, and that is said |
+| `id` | What the library is known by. The app makes it. **New from this** gives a new one |
+| `short` | The word its own files, and people, call it by. Two libraries may have the same one |
+| `version` | Numbers with dots, set by its maker. 1.10 comes after 1.9 |
+| `stands_on` | The ID of the library below. With it the library can be a standard; the base and a library only to pick from have none |
+| `licence`, `source` | In words. Left blank, they are shown as not said (SYM-34) |
+| `language` | What its texts are in: a language of the program, English when left out |
+| `uses` | The other libraries it names, each a word with an ID. The word can't be `standard`, which means the project's own |
+
+**A version is not trusted to say that nothing changed.** The hash of each thing says whether it differs, the version which is newer.
+
+| Thing | Known by |
+| --- | --- |
+| Symbol, type, title block, report, saved circuit | Its **key** in its library: `a-z`, `0-9`, `_` and `.`, up to 32 characters. A symbol also has a `number` in its file, its own for good |
+| Part | Manufacturer and Manufacturer Part No, compared as the BOM does |
+| Connection point, terminal | Its key in its symbol; its printed text on its part |
+
+| Written | Means |
+| --- | --- |
+| `coil` | The one in this library, else in the one it stands on |
+| `connectors:m12_plug` | The one in the library that `[uses]` calls `connectors` |
+| `standard:coil` | The coil of the project's standard: a maker's relay gets the ISO coil in one project and the US coil in another |
+
+- **Each link is written once,** by the thing that needs the other: a part names its symbol. The way back is worked out.
+- **A terminal type names its symbol,** so a terminal whose symbol is redrawn in the project keeps its type (TER-42).
+- **A key that changes** leaves its old one in `was = ["old_key"]`. Without it, it is another thing.
+- **Names in other languages** stand beside the first: `names = { german = "Spule" }`, or a column `description.german`.
+
+| When the other is not there | What happens |
+| --- | --- |
+| A part's symbol, or the library in `uses` | The part can be picked and bought. To place it, a person picks a symbol. What is missing is named |
+| Two things have one key | Neither is offered; both places are named |
+| Two libraries have the same part | Both are listed, each with its library |
+| A project's library is gone | Nothing changes in the drawing. Updates can't be looked for, and Libraries says so |
+
+## 8. Layers
+
+A project picks **one standard**. What that stands on comes with it: base, ISO, then a company's; or base, US, then a company's. Any other library
+stands beside, and is only picked from.
+
+| What | How a layer changes it |
+| --- | --- |
+| A value, or a field of a style | It gives one. The nearest wins: **base → standard → company → project → page → object** |
+| A symbol, type, title block or report | A whole one that says `replaces = "coil"`. It must have the points of the one it replaces |
+| Something new | A key of its own, with no `replaces` |
+
+- **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
+- **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
+  library and version on its tile and in Properties.
+- **It costs nothing to read.** The layers are joined once, when a project opens or its standard changes.
+
+## 9. What a project stores, and updates
+
+| Stored | Today | With libraries |
+| --- | --- | --- |
+| The libraries it uses | Nothing | ID, name, version when last taken; which are its layers, and which groups of each are off |
+| Symbols it uses | A copy with its origin | The same |
+| Types, title blocks, reports it uses | Copies without an origin | Copies with one |
+| Parts it uses | Typed on each device | One copy of each. What is typed on the device stays, over it (SYM-10, SYM-35) |
+| Default values | Only what the project or its standard sets; the rest is the program's | A copy of those of its layers, once: an estimated 5 to 15 kB |
+
+**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. The values change by
+**Update** alone, so a new version of the program changes no old drawing. A project never needs a library to open, print or be edited.
+
+When a project is open, the hash of each copy is held against the libraries on this computer, in the background. Nothing is fetched from the internet.
+
+| What is found | What Libraries says |
+| --- | --- |
+| Other content, higher version | `1.3 is there, this project has 1.2. 4 things differ` |
+| Other content, same version | `Changed since this project took it. 1 thing differs` |
+| Other content, lower version | `This computer has an older one.` Nothing is offered |
+
+**Look at the update** lists each symbol before and after, each value old and new, what is new and what is gone, and the devices reached, by tag and page.
+**Update** takes all of it in one step of undo (SYM-31).
+
+| An update may change | It never changes |
+| --- | --- |
+| A symbol's drawing, and the places of its texts that nobody moved | Tags, wires, wire numbers, cables, terminal numbers, where things stand |
+| Figures of a part, types, title blocks, reports, values | What was typed in the project, things of its own, copies edited in it, what was issued |
+
+- **A clash** is a copy whose update would lose a connection that is used. It keeps its older version, is listed first with its wire, and the rest
+  goes in.
+- **A thing the library no longer has** stays in the project, and is listed.
+- **Placing something the project has already** uses the project's copy, so one drawing never shows a symbol in two ways.
+- **Two branches** that took different versions: the merge asks once for each library.
+
+**Save to library** puts a project's symbol, title block, type or part into a library of the person or the company.
+
+- It writes the rows that changed and no others, in one transaction.
+- It shows what stands there now when the key or the part is there already.
+- The base and ISO can't be written to.
+- The maker of a library sets its version. The app says when the content changed and the version did not.
+
+## 10. The checker
+
+One checker, for Build, for opening a file, for an agent and for the other libraries' repository. It works on the contents, so it doesn't know whether they
+came from text or from a file. It names the file and row, or the thing, what is wrong and what to write. For a library file these are the places in its text, as **Write out** gives it.
+
+| It refuses the library | It leaves one thing out, and says so | It gives a note |
+| --- | --- | --- |
+| No header, or one that can't be read | A file that is not TOML or CSV | A blank licence or source |
+| A higher `format` | A thing with no key, or a key used twice | A word it does not know, but for a symbol: that is left out, as it could be drawn wrong |
+| An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
+| A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
+| A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
+| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer |
+| | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
+
+- **Blank is not wrong.** A part with a number alone is a good part.
+- **A bad library never stops the others,** and never a project: that has its copies.
+- **What a value may be,** its kind and range, stays in the program. No library can widen it.
+
+## 11. How it stays quick
+
+| Library | Size as text | How it was reached |
+| --- | --- | --- |
+| ISO: 170 symbols | 201 kB | Measured |
+| The 25 TOML files of values and tables | 37 kB | Measured |
+| A company's | Under 0.2 MB, without pictures | Estimate: it holds what differs |
+| A maker's with 2,000 parts | 1 to 3 MB, without pictures | Estimate: 300 bytes a part, 40 a terminal, 20 terminals each |
+
+Any other library is read as ISO is ([chapter 6](#6-iso-in-the-program)): its header when the program starts, `list` when a list or a search is first
+opened, a thing's own rows when it is placed or picked. Opening a project reads no library; the hashes are looked up in the background.
+
+- **Limits** guard against harm and are no targets: 256 kB for a TOML file, 32 MB and 200,000 rows for a CSV, 10,000 files in a folder, 256 MB for a
+  folder or a file.
+- **A guard counts work, not time:** twice the parts may cost twice the reads, and an edit on a page reads no library.
+
+## 12. What still has to leave the code
+
+A list to look things up in: each kind of thing the program has built in, or will have, and the roadmap row that
+moves it. **File** is a TOML file inside the program and **code** is Rust. What is in the library file of ISO has left.
+
+| What | How many | Where now | Row |
+| --- | --- | --- | --- |
+| **Symbols** | | | |
+| Symbols with their points, texts and how they work | 170 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
+| The list of their keys | 170 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
+| Grid of the symbol builder | 1 value | file: `symbols.toml` | SYM-37, SYM-8 |
+| Fronts, variants, symbols told their number of ways | 0 | not there yet | SYM-27, SYM-60, SYM-67 |
+| **Tags and numbering** | | | |
+| Tag letters of symbols | 164 values | the library file of `ecad-iso`: the word `letter` of a symbol | SYM-37 |
+| Tag letters of cables and busbars | 2 | code: `CABLE_PREFIX`, `BUSBAR_PREFIX`, `devices/tags.rs` | SYM-37 |
+| Tags, wire numbers, page numbers, how a reference is written | 8 values | file: `settings.toml` (`ecad-model`) | SYM-37 |
+| **Electrical rules** | | | |
+| Usual supplies | 9 | file: `supplies.toml` | SYM-37 |
+| The potentials of a new project | 8 | code: `default_potentials`, `ecad-model/src/connectivity/wiring.rs` | SYM-37 |
+| Supplies offered for a simulation | 3 | code: `USUAL_SUPPLIES`, `ecad-app/src/simulation/mod.rs` | SYM-37 |
+| Volt drop limits, temperatures, how a wire is rated, fields shown for each kind of device | 22 values | file: `rating.toml`, `power.toml` | SYM-37 |
+| Current and factor tables | 0 | not there yet. Brought in by a person: `styles/ratingtable.rs` | WIR-107, SYM-34 |
+| Names read as a phase, a neutral or an earth | 8, and 5 of them again | code: `ecad-model/src/connectivity/potential_names.rs`; `MAINS`, `wires/incoming.rs` | SYM-37 |
+| Checks on or off, for each standard | 213 checks, all on | code: `check_kinds!`, `ecad-model/src/objects/checks.rs`. What a check does stays | SYM-37 |
+| At how many times its rating a device trips at once | 7 | code: `at_once` and two constants, `ecad-simulation/src/read/devices.rs` | SYM-37 |
+| What a load, a PLC input and a test pulse are taken as when nothing is said | 7 | code: `UNKNOWN_WATTS` and others, `ecad-simulation/src/solve.rs` | SYM-37 |
+| **Wires and cables** | | | |
+| How wires, labels and cables are drawn and numbered, and the type a wire takes | 30 values | file: `wires.toml`, `styles.toml` | SYM-37 |
+| Wire types | 1, and the fields of all | file: `wire_types.toml` | SYM-37, WIR-107 |
+| Wire sizes offered | 12 mm², 16 AWG | code: `ISO_SERIES`, `AWG_SERIES`, `styles/wire.rs` | SYM-37, SYM-39 |
+| Conductor colours: names and codes | 14 | file: `colours.toml` (`ecad-model`) | SYM-37 |
+| The colours they are drawn in, and those offered first | 14 and 9 | code: `CODE_COLOURS`, `cables/words.rs`; `USUAL`, `ecad-app/src/wires/colour.rs` | SYM-37 |
+| Core colour schemes | 4 | file: `core_schemes.toml` | SYM-37 |
+| Cable types | 0, and the fields of all | file: `styles.toml` | SYM-37, SYM-43 |
+| Glands | 18 | file: `glands.toml` | SYM-37 |
+| **Terminals and connectors** | | | |
+| Terminal types | 11 | code: `TYPES`, `terminal_strips/terminal_blocks.rs` | SYM-37, TER-14 |
+| Their levels and descriptions, and when an end plate is added | 23 values | file: `terminal_blocks.toml` | SYM-37 |
+| What stands between terminals, and what a strip buys | 6 and 9 | code: `GapItem`, `StripPart`, `ecad-model/src/objects/devices/terminal_strip.rs` | SYM-37 |
+| Length of a jumper bar, when none is given | 1 | code: `DEFAULT_BAR`, `terminal_strips/accessories.rs` | SYM-37 |
+| Connector families | 41 | file: `connector_families.toml` | SYM-37 |
+| Halves, pins and the start of the connector builder | 15 values | file: `connectors.toml` | SYM-37 |
+| **PLC** | | | |
+| Channels, colours, addresses, captions, safe states | 42 values | file: `plc.toml` | SYM-37 |
+| Points of each slot wiring | 7 | file: `plc_slots.toml` | SYM-37 |
+| Cards | 0 | not there yet | SYM-12 |
+| **Pages** | | | |
+| Sheet sizes with their grids | 22 | code: `PRESETS`, `ecad-model/src/document/sheet.rs` | SYM-37, DRW-58 |
+| Papers to print on | 11, listed twice | code: `PAPERS`, same file; `Paper`, `ecad-engine/src/export/printbook.rs` | SYM-37 |
+| Margins and the height of the title block | 3 | code: `MARGIN_MM` and others, `document/sheet.rs` | SET-20 |
+| Borders | 4 | file: `styles.toml` (`ecad-drawing-style`) | SYM-37 |
+| Page types | 7 | file: `styles.toml` | SYM-37 |
+| The title block | 1 | code: `house`, `ecad-drawing-style/src/title_blocks/house.rs` | SET-20, SYM-37 |
+| The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
+| Cover, title block, report rows, revisions, print, references and strip pages | 69 values | file: `pages.toml`, `print.toml`, `continuations.toml`, `strip_pages.toml` | SYM-37 |
+| Sizes inside computed drawings (PLC, strips, network, cable marks, panel, contact tables, reports) | About 125 in 14 files | code: Such as `ecad-engine/src/terminal_strips/draw.rs`, `plc/draw.rs`, `panel/layout.rs` | SET-20 |
+| **Text and lines** | | | |
+| Text styles | 27 | file: `text.toml` (`ecad-drawing-style`) | SYM-37 |
+| The style of a location box | 1 | file: `styles.toml` (`ecad-drawing-style`) | SYM-37 |
+| Which style and which texts are shown, distances | 61 values | file: The same two, and `text.toml` | SYM-37 |
+| Line weights and their dashes | 12 of 14 | code: `ecad-model/src/palette/line.rs`. The other two are marks on the screen | SET-20 |
+| Line types: dashed, dash-dot, busbar | 3 | code: `palette/line.rs`, `palette/wire.rs` | SET-20 |
+| Text sizes and line thicknesses offered | 5 and 9 | code: `SIZES`, `objects/title_block.rs`; `THICKNESSES`, `ecad-app/src/settings/potential_wire.rs` | SYM-37 |
+| **Panel** | | | |
+| Enclosure and trunking sizes, margin, snap | 5 values | file: `panel.toml` | SYM-37 |
+| Rail profiles | 3 | code: `RailProfile`, `ecad-model/src/objects/panel.rs` | SYM-37 |
+| Trunking types | 3 | code: `TrunkingType`, same file | SYM-37 |
+| Scales offered for a layout and for a drawing under it | 7 and 11 | code: `SCALES`, `ecad-app/src/panels/mod.rs` and `panel/underlay.rs` | SYM-37 |
+| Heat transfer of enclosures | 0, and its 2 fields | file: `styles.toml` | SYM-37 |
+| **Reports** | | | |
+| Ready-made reports, and which a release writes | 12 and 8 | code: `ready_made`, `IN_A_RELEASE`, `ecad-model/src/objects/report.rs` | REP-31, SYM-37 |
+| The files of a release | 12 | code: `LISTS`, `releases/release.rs` | REP-31 |
+| Columns of the terminal plan and the test sheet, and who signs | 11, 14 and 3 | code: `pages/generated.rs`, `plc/testsheet.rs` | REP-31 |
+| How the BOM counts | 5 values | file: `bom.toml` | SYM-37 |
+| **Parts** | | | |
+| Types of part | 10 | code: `PartType::BUILT_IN`, `ecad-model/src/objects/parts.rs` | SYM-37 |
+| Parts, PLC parts, pictures, data sheets | 0 | not there yet | SYM-10, SYM-35, SYM-20 |
+| **Saved circuits** | | | |
+| Snippets | 0 | not there yet | SYM-13 |
+| **Company** | | | |
+| Revision fields and their headings | 10; which are shown is a value under Pages | code: `FIELDS`, `releases/columns.rs` | SYM-37 |
+| Logo, required fields, names of fields | 0 | not there yet. A project has them: `Standard`, `ProjectSettings` | SYM-5, SYM-40 |
+
+**The count: 62 kinds of thing.** 30 are in code, 24 in TOML files inside the program, 2 in the library file of ISO already, and 6 are not there yet. So
+**54 still have to leave the program.** The 445 default values are all in it: 281 in files, 164 as tag letters. Paths with no crate are in
+`ecad-electrical`. It was made by reading every `defaults/` file and every list of constants in the crates; a single constant or
+a size inside a function can be missing from it.
+
+**What stays in the program**
+
+| What | Why |
+| --- | --- |
+| Words that a rule is written for: kinds of device, kinds in the simulation, trip curves, fuse classes, installation methods, slot types, shield words | A library picks from them. A new one needs code that knows what it does |
+| The kind, range and levels of each default value, and what each check does | No library may widen them |
+| Tolerances, limits, the tuning of routes and labels, constants of nature | Nobody would want them different in a library |
+| Colours of the two sheets on screen, markers, selection | They are the app's look and don't print |
+| The fonts of the sheet, the languages | A font brings a licence and its own drawing; ECADCraft's own words are translated with the app |
+
+## 13. The order of building
+
+ISO goes the real way from step 3 on, before there is a screen for libraries.
+
+| # | Step | What works then | Rows |
+| --- | --- | --- | --- |
+| 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
+| 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
+| 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values and terminal types, then connectors, colours, glands and supplies, then pages, text, panel and reports | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 5 | What a project stores: libraries, layers, groups off, an origin on every copy, its values. Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
+| 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used | SYM-31, in part |
+| 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
+| 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |
+| 9 | **New from this**, **Save to library**, **Send out…** | A person's own things serve every project | SYM-31 |
+| 10 | Saved circuits, and reports of one's own | The rest of what a project starts from | SYM-13, REP-31 |
+
+Steps 1 to 3 store nothing in a project. After these come parts and their terminals (0.5.1), the US and company libraries (0.5.2) and the makers'
+(0.6.0). Each fills groups that are read by then.
+
+## 14. Who decides what a library offers
+
+**Settled by the owner: each computer (A).** The question was whether each person decides, or the project. Turning a group off so that it leaves the lists to pick from changes no drawing, so
+it can be kept in either place. (What does change a drawing is always the project's: see [chapter 2](#2-on-and-off).)
+
+| Option | Cost |
+| --- | --- |
+| **A. Each computer** (chosen) | Set once, for every project. Two people on one project can be offered different parts |
+| B. The project | All who work on it pick from the same list. It has to be set in every project, and a newly opened library turned on in each |
+| C. Each computer, and a project can narrow it further | Both wishes met. Two places to look when something is missing from a list; can be added to A later |

@@ -47,7 +47,8 @@ use super::paths::Paths;
 use ecad_model::document::effect::Effect;
 use ecad_model::objects::devices::{Operator, PowerSupply, ProtectionKind};
 use ecad_model::{
-    Cable, ConnectionPointId, CoreId, CorePosition, Device, DeviceId, DeviceType, Document, NetKey, Node, ObjectRef, PotentialId, Subject, WireId,
+    Cable, ConnectionPointId, CoreId, CorePosition, Device, DeviceId, DeviceType, Document, EnclosureId, NetKey, Node, ObjectRef, PotentialId,
+    Subject, WireId,
 };
 
 use super::attached;
@@ -75,8 +76,18 @@ pub struct PowerView {
     /// What the last update made another of the currents, and the Power and Heat rows it reached.
     changed: Changed,
     rows: power_checks::Reached,
+    /// The enclosures a device the last update reached is in, or was in.
+    housing: Housing,
     tallies: Tallies,
     redrawn: Redrawn,
+}
+
+/// Which enclosures have a device that came, went, moved or changed.
+#[derive(Debug, Default)]
+pub(crate) struct Housing {
+    /// Any of them may.
+    pub(crate) all: bool,
+    pub(crate) of: BTreeSet<EnclosureId>,
 }
 
 /// The devices whose current each of the last updates changed, for a list that copied what they draw.
@@ -154,6 +165,16 @@ impl PowerView {
         Rows { tree: &self.kept.tree, links: &self.kept.links, sums: &self.sums.budget, heat: &self.heat, tallies: &self.tallies }
     }
 
+    /// The devices in enclosure `e`, kept for its heat; none for one with no device.
+    pub(crate) fn devices_in(&self, e: EnclosureId) -> Option<&BTreeSet<DeviceId>> {
+        self.heat.devices_in(e)
+    }
+
+    /// The enclosures the last update reached a device of.
+    pub(crate) fn housing(&self) -> &Housing {
+        &self.housing
+    }
+
     /// The Power and Heat rows the last update reached.
     pub(crate) fn reached_rows(&self) -> &power_checks::Reached {
         &self.rows
@@ -204,6 +225,15 @@ impl PowerView {
         // A sub-part is where its device is.
         let moved: Vec<DeviceId> = scope.at.iter().flat_map(|c| doc.all_sub_parts_of(*c)).collect();
         scope.at.extend(moved);
+        // With the whole tree walked again not every device that changed is named, and with the enclosures or the locations others
+        // any device may be somewhere else.
+        let (at, all) = (scope.at.clone(), scope.all || scope.heat);
+        let was: BTreeSet<EnclosureId> = at.iter().filter_map(|c| self.heat.enclosure_of(*c)).collect();
+        self.follow(doc, scope);
+        self.housing = Housing { all, of: at.iter().filter_map(|c| self.heat.enclosure_of(*c)).chain(was).collect() };
+    }
+
+    fn follow(&mut self, doc: &Document, scope: PowerScope) {
         self.changed = Changed::default();
         self.rows = power_checks::Reached::default();
         if scope.all || scope.through {

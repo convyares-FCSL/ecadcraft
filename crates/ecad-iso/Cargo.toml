@@ -1,0 +1,20 @@
+[package]
+name = "ecad-iso"
+description = "The ISO library inside the program: a library file made of `library/iso` while the program is built, and read as any other"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ecad-library = { workspace = true }
+
+[build-dependencies]
+# The library file is made by the same reader, checker and Build as anybody's.
+ecad-library = { workspace = true }
+
+[dev-dependencies]
+ecad-model = { workspace = true }

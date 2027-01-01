@@ -6,9 +6,12 @@
 //! The page view would step its drawings with them, and the page window shows only the page picked.
 //!
 //! The keys are taken before the page view's drawing reads the frame's input, so Ctrl+1 opens no
-//! other window and a group letter starts no command. Single letters count only while the
-//! pointer is over the main view and no text field has the keyboard (and never while a command
-//! prompts: its keywords are typed letters).
+//! other window and a group letter starts no command.
+//!
+//! One place has the keys: a text box that is typed in, then a dialog or Settings in front, then the part clicked last
+//! ([`Part`]). Where the pointer is decides nothing. The page's keys work only while it is on the screen and is that part,
+//! which a running command makes it; a list's keys only while the list is. The workspaces, Save As, undo and redo work from
+//! every part, behind no dialog.
 
 use crate::commands::actions::{self, Key as ActionKey};
 use ecad_text_macros::tr;
@@ -36,13 +39,68 @@ use crate::shell::{Slots, Workspace};
 
 pub(crate) use crate::shell::runtime::{escape_pressed, take_escape};
 
+/// The part of the window clicked last, which has the keys.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// The main view: the page where it is shown, else the list, or what is drawn in the Library.
+    #[default]
+    Main,
+    /// A panel at a side, or the view beside the main one.
+    Beside,
+}
+
+/// Where the last click was that gave a part the keys.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Active {
+    pub(crate) part: Part,
+    /// None until something was clicked in the view shown.
+    at: Option<egui::Pos2>,
+    /// The view it was clicked in: another one begins with its main view.
+    of: Option<(Workspace, bool)>,
+}
+
+impl Active {
+    /// Follows this frame's presses. The ribbon, the bars, a menu and a tool's own card leave the keys where they are.
+    fn follow(&mut self, ctx: &egui::Context, slots: &Slots, of: (Workspace, bool)) {
+        if self.of != Some(of) {
+            *self = Active { of: Some(of), ..Active::default() };
+        }
+        let pressed = ctx.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { pos, pressed: true, .. } => Some(*pos),
+                _ => None,
+            })
+        });
+        let Some(at) = pressed else { return };
+        let order = ctx.layer_id_at(at).map_or(egui::Order::Background, |l| l.order);
+        if order > egui::Order::Middle {
+            return;
+        }
+        let cards = slots.card_heads.iter().chain(slots.bodies.iter().flatten());
+        let beside = cards.chain(&slots.companion).chain(&slots.drawer).any(|r| r.contains(at));
+        // The right column of the Library is of what is drawn there.
+        let main = order == egui::Order::Background && (slots.main.contains(at) || (of.0 == Workspace::Library && slots.right.contains(at)));
+        if beside || main {
+            self.part = if beside { Part::Beside } else { Part::Main };
+            self.at = Some(at);
+        }
+    }
+}
+
+/// Whether a dialog is in front: nothing behind it gets a key.
+pub(crate) fn dialog_in_front(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.top_modal_layer().is_some())
+}
+
 /// The function keys that work everywhere, Home included, taken before the drawing engine sees them
 /// (it has its own use for each): F12 shows Home or goes back to the project, F10 opens or closes
 /// the Agent panel, F1 opens Help (Home's Learn view, until guides open in ECAD), Ctrl+N, Ctrl+O, Ctrl+P and Ctrl+, are File's New
-/// project, Open project and Print and the gear's Settings, and Ctrl+S says how the work is kept. While Settings or a dialog is
-/// shown, New, Open, Print and Settings wait until it is closed.
+/// project, Open project and Print and the gear's Settings, Ctrl+Shift+S is Save As, and Ctrl+S says how the work is kept. While
+/// Settings or a dialog is shown they do nothing, but for the key that stops the agent.
 pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
-    let take = |id: &str| keymap::take(ctx, id);
+    let is_free = !t.shell.settings_open && !dialog_in_front(ctx);
+    // Taken also where it does nothing, so that no later reader acts on it.
+    let take = |id: &str| keymap::take(ctx, id) && is_free;
     if take("home") && t.project_open() {
         let shown = t.home_shown();
         t.set_home(!shown);
@@ -52,23 +110,24 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
         let open = t.agent_panel_open();
         t.set_agent_panel(!open);
     }
-    if take("agent_control") && crate::agent::control_bar::shown(&t.agent) {
+    if keymap::take(ctx, "agent_control") && crate::agent::control_bar::shown(&t.agent) {
         t.agent_control_toggle();
     }
     if take("help") {
         t.open_help();
     }
     let (new, open, settings, print) = (take("new_project"), take("open_project"), take("settings"), take("print"));
-    if !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
-        if new {
-            t.ask_new_project();
-        } else if open {
-            t.panel_action(crate::pages::project_panel::Action::OpenProject);
-        } else if settings {
-            t.open_settings_where_left();
-        } else if print {
-            t.open_print_here();
-        }
+    let save_as = t.project_open() && take("save_as");
+    if new {
+        t.ask_new_project();
+    } else if open {
+        t.panel_action(crate::pages::project_panel::Action::OpenProject);
+    } else if settings {
+        t.open_settings_where_left();
+    } else if print {
+        t.open_print_here();
+    } else if save_as {
+        t.request_save_as();
     }
     // A press out of habit is answered; nothing is written.
     if take("saving") {
@@ -76,64 +135,71 @@ pub(crate) fn function_keys(t: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// Whether a plain letter is the page's: the pointer is over the page or over the title bar, where no list reads keys.
-/// A menu of the title bar closed with Escape leaves the pointer there.
-fn over_page(ctx: &egui::Context, slots: &Slots) -> bool {
-    ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p) || slots.title_bar.contains(p))
-}
-
 /// Take the shell's keys from this frame's input and act on them.
 pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     drop_held(ctx);
-    let typing = ecad_canvas::view::framework::widget_has_keyboard(ctx);
-    for (i, id) in WORKSPACE_KEYS.into_iter().enumerate() {
-        if keymap::take(ctx, id)
-            && let Some(w) = Workspace::from_index(i)
-        {
-            t.choose_workspace(w);
-        }
-    }
-    if keymap::take(ctx, "commands_panel") {
-        t.toggle_text_panel();
-    }
-    // Every check of the project, from any tab.
-    if t.project.is_some() && keymap::take(ctx, "check.checks") && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
-        t.show_checks();
-    }
-    // From check to check wherever one shows: a page in Draw, a panel's page, or a list.
-    for (id, forward) in [("check.next", true), ("check.previous", false)] {
-        if keymap::take(ctx, id) && !t.shell.settings_open && ctx.memory(|m| m.top_modal_layer().is_none()) {
-            t.step_check(forward);
-        }
-    }
-    if keymap::take(ctx, "search") {
-        // Search pages, tags, symbols and actions.
-        t.search.open = !t.search.open;
-        t.search.focus = t.search.open;
-    }
-    if t.project.is_some() && keymap::take(ctx, "text.find") {
-        t.open_find_text();
-    }
-    // In a list of locations or functions its own keys come first: Alt+Left and Alt+Right move the picked entry there.
-    t.structure_keys(ctx);
-    if keymap::take(ctx, "back") {
-        t.go_back(false);
-    }
-    if keymap::take(ctx, "forward") {
-        t.go_back(true);
+    let of = (t.shell.state.workspace, t.shell.state.workspace.shows_page(t.shell.state.tab()));
+    t.shell.active.follow(ctx, slots, of);
+    t.panel.history.clicked = t.shell.active.at;
+    // A tool that is started has the page for its answers, wherever it was started from.
+    if t.cad.session.prompting() && t.page_in_main() {
+        t.shell.active.part = Part::Main;
     }
     // Ctrl+Tab and Ctrl+Shift+Tab step the drawings; the page window shows one page and the
     // Project panel picks it, so they do nothing here (a dropped drawing must not take the page's place).
     let take_tab = |m: Modifiers| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, Key::Tab)));
     take_tab(Modifiers::CTRL | Modifiers::SHIFT);
     take_tab(Modifiers::CTRL);
+    // The search is closed by the key that opens it.
+    if dialog_in_front(ctx) && !t.search.open {
+        return;
+    }
+    let typing = ecad_canvas::view::framework::widget_has_keyboard(ctx);
+    let is_free = !t.shell.settings_open && !dialog_in_front(ctx);
+    for (i, id) in WORKSPACE_KEYS.into_iter().enumerate() {
+        if keymap::take(ctx, id)
+            && is_free
+            && let Some(w) = Workspace::from_index(i)
+        {
+            t.choose_workspace(w);
+        }
+    }
+    if keymap::take(ctx, "commands_panel") && is_free {
+        t.toggle_text_panel();
+    }
+    // Every check of the project, from any tab.
+    if t.project.is_some() && keymap::take(ctx, "check.checks") && is_free {
+        t.show_checks();
+    }
+    // From check to check wherever one shows: a page in Draw, a panel's page, or a list.
+    for (id, forward) in [("check.next", true), ("check.previous", false)] {
+        if keymap::take(ctx, id) && is_free {
+            t.step_check(forward);
+        }
+    }
+    if keymap::take(ctx, "search") && !t.shell.settings_open {
+        // Search pages, tags, symbols and actions.
+        t.search.open = !t.search.open;
+        t.search.focus = t.search.open;
+    }
+    if t.project.is_some() && keymap::take(ctx, "text.find") && is_free {
+        t.open_find_text();
+    }
+    // In a list of locations or functions its own keys come first: Alt+Left and Alt+Right move the picked entry there.
+    t.structure_keys(ctx);
+    if keymap::take(ctx, "back") && is_free {
+        t.go_back(false);
+    }
+    if keymap::take(ctx, "forward") && is_free {
+        t.go_back(true);
+    }
     // Undo and redo in every workspace, also while a table has the keys (a Potentials or Cables cell just typed):
-    // only a text box keeps Ctrl+Z for its own text.
-    if t.project.is_some() && !text_box_has_keyboard(ctx) && !library_draft_owns(t, ctx, slots) {
+    // only a text box keeps Ctrl+Z for its own text. Settings writes to the project too, so it works there.
+    if t.project.is_some() && !dialog_in_front(ctx) && !text_box_has_keyboard(ctx) && !library_draft_owns(t) {
         history_keys(t, ctx);
     }
     // Delete and Duplicate act on the row picked in a list, also while its table has the keys.
-    if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx, slots) {
+    if !t.shell.state.workspace.shows_page(t.shell.state.tab()) && t.project.is_some() && list_has_keys(t, ctx) {
         crate::shell::ribbon::run_row_keys(t, ctx);
         if t.strips_shown() && t.terminal_row_picked().is_some() && t.cad.take_copy() {
             t.copy_terminals();
@@ -147,22 +213,23 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     if typing {
         return;
     }
-    // The builder's keys (its tools, the draft's undo and redo) while the pointer is
-    // over it, before the page view's hidden frame can take Ctrl+Z or Ctrl+Y for the project.
+    // The builder's keys (its tools, the draft's undo and redo) while it was clicked last, before the page view's hidden
+    // frame can take Ctrl+Z or Ctrl+Y for the project.
     if t.shell.state.workspace == Workspace::Library
+        && is_free
+        && t.shell.active.part == Part::Main
         && let Some(b) = t.library.builder.as_mut()
-        && ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p))
     {
         b.keys(ctx);
         return;
     }
-    if t.shell.state.workspace == Workspace::Library && title_block_shown(t) {
-        let over = t.library.tb.has_pointer(ctx);
-        if over {
+    if t.shell.state.workspace == Workspace::Library && is_free && title_block_shown(t) {
+        let is_active = title_block_active(t);
+        if is_active {
             t.library.tb.keys(ctx);
         }
         t.library.tb.view_keys(ctx);
-        if over {
+        if is_active {
             return;
         }
     }
@@ -174,11 +241,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         t.step_page(true);
     }
     // The page's own keys, only while it is on the screen: the empty screen and Panels ▸ Manage take those that open a page.
-    let page = t.page_in_main() && !t.shell.settings_open;
+    let page = t.canvas_active() && is_free;
     if page {
         t.search_keys(ctx);
     }
-    let over_main = over_page(ctx, slots);
     let prompting = t.cad.session.prompting();
     if page
         && !prompting
@@ -197,7 +263,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         drop_typed(ctx, 'F');
         t.wire_set_turns();
     }
-    // F fits the whole sheet (frame and title block) wherever the pointer is, unless a running prompt takes the letter.
+    // F fits the whole sheet (frame and title block), unless a running prompt takes the letter.
     if page
         && !(prompting && keymap::first("fit").and_then(|c| c.typed_letter()).is_some_and(|l| prompt_takes(t, l)))
         && let Some(c) = keymap::take_chord(ctx, "fit")
@@ -210,18 +276,18 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
         if draw && escape_pressed(ctx) {
             t.simulation_escape();
         }
-        if over_main {
+        if draw && is_free {
             side_keys(t, ctx);
         }
         return;
     }
     if page {
-        action_keys(t, ctx, over_main, prompting);
+        action_keys(t, ctx, prompting);
         if !prompting && t.shell.tools.wheel.is_none() {
-            crate::shell::ribbon::run_keyed(t, ctx, over_main);
+            crate::shell::ribbon::run_keyed(t, ctx);
         }
     }
-    if !draw || !over_main {
+    if !draw || !is_free {
         return;
     }
     let panel = t.on_panel_page();
@@ -257,6 +323,10 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
                 t.ribbon_run(crate::commands::ribbon::Run::Action(id));
             }
         }
+        // Of a panel at a side, Esc is its own.
+        if !page {
+            return;
+        }
         // Esc while idle: close the wheel or a flyout, clear the selection (the page view's command
         // line hears no idle keys in the shell).
         if escape_pressed(ctx) {
@@ -283,26 +353,32 @@ pub(crate) fn text_box_has_keyboard(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| egui::text_edit::TextEditState::load(ctx, id).is_some())
 }
 
-/// Whether a list shown takes the row keys: not while text is typed, a prompt runs, or a dialog or the page beside the
-/// list is where the person works.
-fn list_has_keys(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
-    let elsewhere = ctx.pointer_hover_pos().is_some_and(|p| {
-        slots.companion.is_some_and(|c| c.contains(p))
-            || (slots.main.contains(p) && ctx.layer_id_at(p).is_some_and(|l| l.order != egui::Order::Background))
-    });
-    !elsewhere && !text_box_has_keyboard(ctx) && !t.cad.session.prompting() && ctx.memory(|m| m.top_modal_layer().is_none())
+/// Whether a list shown takes the row keys: not while text is typed, a prompt runs, a menu, Settings or a dialog is in front,
+/// or something beside the list was clicked last.
+fn list_has_keys(t: &App, ctx: &egui::Context) -> bool {
+    t.shell.active.part == Part::Main
+        && !t.shell.settings_open
+        && !egui::Popup::is_any_open(ctx)
+        && !text_box_has_keyboard(ctx)
+        && !t.cad.session.prompting()
+        && !dialog_in_front(ctx)
 }
 
-/// Whether a draft of the Library takes Ctrl+Z: the pointer is over the symbol builder, or over a title block that can be
-/// changed.
-fn library_draft_owns(t: &App, ctx: &egui::Context, slots: &Slots) -> bool {
-    if t.shell.state.workspace != Workspace::Library {
+/// Whether a draft of the Library takes Ctrl+Z: the symbol builder was clicked last, or a title block that can be changed.
+fn library_draft_owns(t: &App) -> bool {
+    if t.shell.state.workspace != Workspace::Library || t.shell.settings_open {
         return false;
     }
     match &t.library.builder {
-        Some(_) => ctx.pointer_hover_pos().is_some_and(|p| slots.main.contains(p)),
-        None => title_block_shown(t) && t.library.tb.has_pointer(ctx) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin),
+        Some(_) => t.shell.active.part == Part::Main,
+        None => title_block_shown(t) && title_block_active(t) && t.library.tb.draft.as_ref().is_some_and(|d| !d.builtin),
     }
+}
+
+/// Whether the open title block was clicked last, or what is asked about it at the right, and not the list of them.
+fn title_block_active(t: &App) -> bool {
+    let of_it = |at| t.library.tb.is_at(at) || t.shell.slots.as_ref().is_some_and(|s| s.right.contains(at));
+    t.library.tb.draft.is_some() && t.shell.active.part == Part::Main && t.shell.active.at.is_none_or(of_it)
 }
 
 /// Whether the title block editor is what the Library shows.
@@ -323,20 +399,18 @@ fn history_keys(t: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// The action table's other keys: they act on the selection with nothing prompting, the single letters and
-/// Del only over the page.
-fn action_keys(t: &mut App, ctx: &egui::Context, over_main: bool, prompting: bool) {
+/// The action table's other keys, while the page has the keys: they act on the selection with nothing prompting.
+fn action_keys(t: &mut App, ctx: &egui::Context, prompting: bool) {
     if prompting || t.shell.tools.wheel.is_some() {
         return;
     }
     for k in [ActionKey::CtrlC, ActionKey::CtrlV, ActionKey::CtrlD, ActionKey::Delete, ActionKey::F2, ActionKey::R, ActionKey::X] {
         let Some(a) = actions::on_key(k) else { continue };
-        let chords = keymap::with(|km| km.chords(k.bind_id()));
         let selection = !t.cad.session.selection().is_empty();
-        // Paste needs no selection; the rest act on it. Plain keys only over the page.
-        let wanted = (k == ActionKey::CtrlV || selection) && (over_main || chords.iter().any(|c| c.command || c.alt));
-        // F2 over the page with nothing selected says what it needs rather than doing nothing.
-        if k == ActionKey::F2 && over_main && !selection && keymap::take(ctx, k.bind_id()) {
+        // Paste needs no selection; the rest act on it.
+        let wanted = k == ActionKey::CtrlV || selection;
+        // F2 with nothing selected says what it needs rather than doing nothing.
+        if k == ActionKey::F2 && !selection && keymap::take(ctx, k.bind_id()) {
             t.refuse(crate::text::label(a.label), tr!("shell.keys.select_a_device_first_f2_edits").to_string(), None);
             continue;
         }

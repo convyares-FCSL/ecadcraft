@@ -224,6 +224,9 @@ pub enum Trouble {
     /// The server does not take the login.
     #[error("the server did not take the login: check the user name and the password")]
     LoginRefused,
+    /// The server lets nobody in without a login.
+    #[error("the server wants a login: choose a user name and type its password")]
+    WantsLogin,
     /// The server has no connection with that protection.
     #[error("the server does not offer this kind of connection: choose another, or switch it on in the server")]
     NotOffered {
@@ -252,9 +255,12 @@ impl Trouble {
     /// Whether only a person can put it right. It is not tried again by itself then.
     pub fn needs_a_person(&self) -> bool {
         match self {
-            Trouble::UnknownServer(_) | Trouble::NotTrustedThere | Trouble::LoginRefused | Trouble::NotOffered { .. } | Trouble::NoCertificate(_) => {
-                true
-            }
+            Trouble::UnknownServer(_)
+            | Trouble::NotTrustedThere
+            | Trouble::LoginRefused
+            | Trouble::WantsLogin
+            | Trouble::NotOffered { .. }
+            | Trouble::NoCertificate(_) => true,
             Trouble::NotInstalled { .. }
             | Trouble::NotStarted
             | Trouble::NoRoute(_)

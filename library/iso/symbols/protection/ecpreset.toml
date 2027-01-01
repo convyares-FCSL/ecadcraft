@@ -1,0 +1,28 @@
+# Electronic circuit protector, reset input
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ecpreset"
+number = 0x11a
+version = 1
+name = "Electronic circuit protector, reset input"
+search = ["ecp", "electronic circuit protector", "electronic fuse", "electronic circuit breaker", "24 V distribution", "protection", "ecb", "24 V protection"]
+group = "protection"
+letter = "F"
+joins = "part"
+may_stay_unwired = true
+part = "pole"
+device = { protection = { electronic_protector = { channels = 0 } } }
+
+# Where wires join
+terminals = [
+  { key = "RST", at = [0, 5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -2.5], [2.5, -2.5], [2.5, 2.5], [-2.5, 2.5]] },
+  { text = "R", at = [-0.8, -1], height = 2 },
+  { line = [0, 2.5, 0, 5] },
+]

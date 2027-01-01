@@ -25,16 +25,18 @@ use ecad_model::{
 
 use super::words::{self, Deed, Kind, Tally};
 use super::{Answer, Decision, Plan, QuestionId, Thing, What};
-use super::{Placed as _, device_place, ecad_run, new_picture, part_text, plan, plate_said, run_said, same_size, shape_to_take, strip, type_of};
+use super::{
+    Placed as _, device_place, ecad_run, new_picture, part_text, plan, plate_said, run_kind, run_said, same_size, shape_to_take, strip, type_of,
+};
 use crate::checks::Sentence;
 use crate::devices::tags::tag_words;
 use crate::error::CmdError;
+use crate::pages::laid_out::ReportPages;
 use crate::panel::checks::code;
 use crate::panel::commands::{PanelPage, middle, plan_panel_page, shift, stamp_panel_page, stays_on};
 use crate::panel::depth::goes_through;
 use crate::panel::drawing_file::{DevicePlace, DrawingFile, DrawnCutOut, DrawnDevice, DrawnPart, DrawnRun, DrawnRunKind, DrawnShape, Stands};
 use crate::panel::{Footprint, drilling_page_of, footprint_of, footprint_size, footprints, page_of};
-use crate::reports::kept::ReportModels;
 
 /// The answers given; a question with none takes its preset.
 pub type Answers = BTreeMap<QuestionId, Answer>;
@@ -60,7 +62,7 @@ pub struct Step {
 /// As [`plan`]; an answer to a question this update does not ask.
 pub fn step(
     doc: &Document, ids: &mut IdAllocator, project: ProjectId, enclosure: EnclosureId, file: &DrawingFile, answers: &Answers,
-    reports: Option<&ReportModels>,
+    reports: Option<&ReportPages>,
 ) -> Result<Step, CmdError> {
     let plan = plan(doc, project, enclosure, file)?;
     let enc = doc.enclosures().get(&enclosure).ok_or(CmdError::refused("No such enclosure."))?;
@@ -138,7 +140,7 @@ fn id_of(of: &str) -> u128 {
 }
 
 /// The enclosure's overview page, and the ops that add it when it has none, as New page does.
-fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&ReportModels>) -> Result<(PageId, Vec<Op>), CmdError> {
+fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&ReportPages>) -> Result<(PageId, Vec<Op>), CmdError> {
     use crate::pages::commands::sheets;
     if let Some(page) = page_of(doc, e) {
         return Ok((page, Vec::new()));
@@ -161,23 +163,6 @@ fn page(doc: &Document, ids: &mut IdAllocator, e: EnclosureId, reports: Option<&
             Ok((id, ops))
         }
     }
-}
-
-/// Run `r` as a panel item of its own; `None` for a profile ECAD does not have.
-pub(super) fn run_kind(r: &DrawnRun, trunking_type: &TrunkingType) -> Option<PanelItemKind> {
-    let part = PartLine {
-        manufacturer: part_text(&r.part.manufacturer),
-        manufacturer_part_no: part_text(&r.part.manufacturer_part_no),
-        ..PartLine::default()
-    };
-    let (from, axis, length) = (r.place.from, r.place.axis, r.length);
-    Some(match &r.kind {
-        DrawnRunKind::Rail(profile) => PanelItemKind::Rail { from, length, axis, profile: (*profile)?, part },
-        DrawnRunKind::Trunking(s) => {
-            let trunking_type = s.clone().unwrap_or_else(|| trunking_type.clone());
-            PanelItemKind::Trunking { from, length, axis, width: r.width, depth: r.depth, trunking_type, part }
-        }
-    })
 }
 
 /// `part` becomes the part 3D gives. What was said of the old number to order and look it up goes with it.

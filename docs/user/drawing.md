@@ -217,6 +217,7 @@ PDFs and prints are always on white. Themes are kept for this computer, not in t
 | Ctrl+P | [Print](publish.md#print-on-paper) the page shown, or in Release the ticked pages |
 | Ctrl+F | Find and replace |
 | Ctrl+S | Says how the work is kept: it saves by itself ([Saving](saving.md)) |
+| Ctrl+Shift+S | Save As: the project under a new name |
 | Ctrl+/ | The [command window](#the-command-window) |
 | PgUp, PgDn | The previous or next page |
 | Alt+Left, Alt+Right | Back and forward over pages and workspaces (in a list of locations they [move the entry](locations.md#move-an-entry)) |
@@ -230,7 +231,9 @@ PDFs and prints are always on white. Themes are kept for this computer, not in t
 **Change a key:** open **Settings ▸ Keys**, then **Change**, **Add** or **Reset**, and press the new key. A key another row has is refused.
 **Restore this page's defaults** gives all of them back. They are kept for this computer.
 
-Keys of one letter work only while the pointer is over the page or the title bar and no text field is in use (F works anywhere).
+**What has the keys:** the text box you type in, then a dialog that is open, then the part you clicked last. The keys for drawing work on the page once you
+click it or start a tool; where the mouse points makes no difference. Copy, Paste, Delete and Duplicate act on the part you clicked last. Save As (Ctrl+Shift+S),
+Undo, Redo and Ctrl with a number work everywhere but behind a dialog, and a text box keeps its own undo.
 
 ## The wheel of each thing
 

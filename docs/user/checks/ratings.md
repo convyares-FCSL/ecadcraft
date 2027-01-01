@@ -21,8 +21,8 @@ drawn so far.
 whose points are `A` and `B`: `-F01 has no poles marked: ECAD can't tell what it protects. Is it fed at A, with B to the load?`
 
 **To put it right.** Press **Yes, mark them** when the row has it right, or **Other way round**. The row offers the usual pairs: `13` with
-`14`, `IN1` with `OUT1`, else the points two by two in order. For anything else set **Side** for each point in **Symbol properties ▸
-Connection points**. Points with no such pair of numbers go together in order, the first that is fed with the first to the load. To
+`14`, `R`, `S` and `T` with `U`, `V` and `W`, `IN1` with `OUT1`, else the points two by two in order. For anything else set
+**Side** for each point in **Symbol properties ▸ Connection points**. Points with no such pair of numbers go together in order, the first that is fed with the first to the load. To
 have it right for every copy, edit the symbol: the builder asks for its poles.
 
 **Settings.** None of its own.

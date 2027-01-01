@@ -22,6 +22,7 @@
 //! - [`locations`]: device locations and functions, location boxes and designations.
 //! - [`merge`]: what a value typed in a merge conflict is stored as.
 //! - [`numbering`]: renumbering, fixed and provisional tags.
+//! - `phrases`: small pieces of a sentence, such as a text cut to a length and a list of names.
 //! - [`pages`]: page types, folders, frames, generated pages and the cover.
 //! - [`plc`]: PLC nodes, slots and channels, and the PLC lists and sheets.
 //! - [`properties`]: the ECAD section of the Properties palette and the edits its rows write.
@@ -64,6 +65,7 @@ pub mod merge;
 pub mod numbering;
 pub mod pages;
 pub mod panel;
+pub(crate) mod phrases;
 pub mod plc;
 pub mod properties;
 pub mod references;

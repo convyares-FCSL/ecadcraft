@@ -16,8 +16,8 @@
 //! - **A sensor with a PNP or an NPN output** gives its plus or its minus at the one point of it that is neither. It is taken as open
 //!   at rest: whether it is a normally closed one is not stored. One with more outputs, or with a contact drawn as well, does not say
 //!   which of them moves how: that is [`Unknown::Contact`].
-//! - **The poles** of a breaker or a fuse are told by the sides stored on its points ([`trace::across_pole`]), each from its
-//!   supply side to its load side. Those of an RCD, an overload relay and a switch-disconnector are told by its built-in symbol.
+//! - **Which points make a pole or a contact** is what everything else goes by ([`Poles`]). The poles of a breaker or a fuse lead each
+//!   from its supply side to its load side.
 //! - **A contact** is open or closed at rest as its built-in symbol draws it. One of another symbol, an edited copy too, is
 //!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips.
 //! - **A coil, a load** and what is fed are found by the points of its main symbol: two of them, or of more the one marked + and
@@ -30,6 +30,7 @@ mod plc;
 mod sensor;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use ecad_model::connectivity::jumper_bars;
 use ecad_model::connectivity::supply::Supply as Fed;
@@ -37,11 +38,11 @@ use ecad_model::connectivity::wiring::PotentialDef;
 use ecad_model::geometry::units::{Current, RatedVoltage};
 #[cfg(doc)]
 use ecad_model::objects::behaviour::Behaviour;
-use ecad_model::objects::behaviour::{FunctionKind, FunctionWay, PointUse, Said, WayMoves};
+use ecad_model::objects::behaviour::{FunctionKind, PointUse, Said, WayMoves};
 use ecad_model::objects::devices::{
     BlockFunction, Control, Motor, MotorKind, Operator, Output, Phases, PoleKind, PowerSupply, Protection, ProtectionKind, Switching, TripCurve,
 };
-use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointKey, PointRole, Polarity, Pt, Subject};
+use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Form, PartRole, PointKey, PointRole, Polarity, Pt, RepresentationId, Subject};
 
 use super::super::gaps::points_of;
 use super::super::kinds::{Says, is_by_hand};
@@ -50,6 +51,7 @@ use super::super::setup::kinds::GivenKind;
 use super::potentials::{is_said_line, is_said_minus};
 use super::{Is, Joins, Source};
 use ecad_electrical::circuits::{budget, trace};
+use ecad_electrical::devices::poles::{Pole, Poles, Use};
 use ecad_electrical::terminal_strips::terminal_blocks;
 pub(super) use given::wrong_kinds;
 
@@ -193,6 +195,8 @@ fn type_of(stored: &DeviceType, symbols: &[Symbol<'_>]) -> DeviceType {
 
 /// One symbol of a device, with its points in the order the symbol has them.
 struct Symbol<'d> {
+    /// Where it is drawn; `None` for a device on no page.
+    rep: Option<RepresentationId>,
     /// What it says of its device; `None` for one that is not there.
     says: Option<Says<'d>>,
     part: PartRole,
@@ -202,6 +206,11 @@ struct Symbol<'d> {
 }
 
 impl Symbol<'_> {
+    /// Whether it draws `pole`.
+    fn draws(&self, pole: &Pole) -> bool {
+        self.rep.is_some() && pole.drawn_by == self.rep
+    }
+
     /// The points of the device that two keys are.
     fn pair(&self, keys: &[PointKey]) -> Option<[ConnectionPointId; 2]> {
         let [a, b] = keys else { return None };
@@ -216,6 +225,8 @@ struct Drawn<'s, 'd> {
     /// What it stores that it is, or else what its symbol is.
     is: DeviceType,
     symbols: Vec<Symbol<'s>>,
+    /// The poles and contacts of the whole device, of whichever of its symbols.
+    poles: Rc<Poles>,
     /// What the device and its main part say over its symbols.
     said: Said,
     /// The figures typed on the device are its own, and not those of another function.
@@ -231,7 +242,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
         doc.connection_points_of(id).next()?;
         let mut symbols = Vec::new();
         let mut drawn = false;
-        for (_, r) in doc.representations_of(Subject::Device(id)).filter(|(_, r)| !matches!(r.form, Form::Footprint(_))) {
+        for (rep, r) in doc.representations_of(Subject::Device(id)).filter(|(_, r)| !matches!(r.form, Form::Footprint(_))) {
             drawn = true;
             if !ecad_model::document::sheet::page_checks(doc, r.page) {
                 continue;
@@ -240,6 +251,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
             let of_symbol = ecad_electrical::devices::tags::rep_definition(doc, r).map(|(d, _)| d.connection_points.as_slice()).unwrap_or_default();
             let key = |at: Pt| of_symbol.iter().find(|p| p.at.near(at, 1e-9)).map(|p| p.key.clone());
             symbols.push(Symbol {
+                rep: Some(rep),
                 says: Says::of(doc, r),
                 part: ecad_electrical::symbols::reps::rep_type(doc, r),
                 keys: shown.iter().filter_map(|(t, at)| Some((key(*at)?, *t))).collect(),
@@ -252,7 +264,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
             }
             // On no page: its points are all there is to go by.
             let points = doc.connection_points_of(id).map(|(t, _)| t).collect();
-            symbols.push(Symbol { says: None, part: PartRole::Head, points, keys: BTreeMap::new() });
+            symbols.push(Symbol { rep: None, says: None, part: PartRole::Head, points, keys: BTreeMap::new() });
         }
         let device = doc.devices().get(&id)?;
         let is = type_of(&device.device_type, &symbols);
@@ -262,7 +274,8 @@ impl<'s, 'd> Drawn<'s, 'd> {
             (Some(said), None) | (None, Some(said)) => said.clone(),
             (None, None) => Said::default(),
         };
-        Some(Drawn { source, id, is, symbols, said, has_figures: true, is_release: false })
+        let poles = Rc::new(Poles::of(doc, id));
+        Some(Drawn { source, id, is, symbols, poles, said, has_figures: true, is_release: false })
     }
 
     /// Whether `s` draws contacts and not the device itself. A pole of a protective device can be drawn as a contact: its
@@ -280,15 +293,22 @@ impl<'s, 'd> Drawn<'s, 'd> {
         matches!(self.is, DeviceType::Protection(_))
     }
 
+    /// The contacts that only their numbers tell, among the other points of its symbols: whether one is open or closed at rest is not known.
+    fn numbered(&self) -> impl Iterator<Item = &Pole> {
+        let is_shown = |t: ConnectionPointId| self.symbols.iter().any(|s| s.points.contains(&t));
+        self.poles.iter().filter(move |p| p.used == Use::Contact && p.drawn_by.is_none() && is_shown(p.a))
+    }
+
     /// The points of its symbols that are no contacts, without its earth, each once.
     fn own_points(&self) -> Vec<ConnectionPointId> {
-        let mut out: Vec<ConnectionPointId> = Vec::new();
+        let mut out: Vec<ConnectionPointId> = self.numbered().flat_map(Pole::points).collect();
+        let contacts = out.len();
         for t in self.symbols.iter().filter(|s| !self.is_contact(s)).flat_map(|s| &s.points) {
             if !out.contains(t) && self.source.doc.connection_points().get(t).is_some_and(|x| !x.protective_earth) {
                 out.push(*t);
             }
         }
-        out
+        out.split_off(contacts)
     }
 
     /// What connection point `t` is marked: +, - or neither.
@@ -326,36 +346,36 @@ impl<'s, 'd> Drawn<'s, 'd> {
 
     /// Its contacts, moving as `moves` says; [`Unknown::Contact`] is added to `unknown` for one that is not known.
     fn contacts(&self, moves: Moves, unknown: &mut Vec<Unknown>) -> Vec<Way> {
+        unknown.extend(self.numbered().next().map(|_| Unknown::Contact));
         let mut out: Vec<Way> = Vec::new();
-        let mut add = |a: Option<&ConnectionPointId>, b: Option<&ConnectionPointId>, closed_at_rest: bool, way: &FunctionWay| {
-            if let Some(ends) = a.zip(b).and_then(|(a, b)| self.source.both([*a, *b]))
+        let mut add = |to: Option<&ConnectionPointId>, closed_at_rest: bool, pole: &Pole| {
+            if let Some(ends) = to.and_then(|b| self.source.both([pole.a, *b]))
                 && !out.iter().any(|w| w.ends == ends)
             {
                 // It says itself when it moves otherwise than the contacts of its kind do.
-                let moves = match way.moves {
+                let moves = match pole.moves {
                     WayMoves::WithDevice => moves,
                     WayMoves::Never => Moves::Never,
                     WayMoves::OnTrip => Moves::OnTrip,
                     WayMoves::AfterItsTime => Moves::AfterItsTime,
                 };
-                out.push(Way { ends, closed_at_rest, moves, power: way.power });
+                out.push(Way { ends, closed_at_rest, moves, power: pole.used == Use::Main });
             }
         };
         for s in self.symbols.iter().filter(|s| self.is_contact(s)) {
-            let Some(says) = s.says.filter(|x| x.is_built_in || !x.behaviour.main.ways.is_empty()) else {
+            if s.says.is_none_or(|x| !x.is_built_in && x.behaviour.main.ways.is_empty()) {
                 unknown.push(Unknown::Contact);
                 continue;
-            };
-            for way in &says.behaviour.main.ways {
-                let at = |i: usize| way.points.get(i).and_then(|key| s.keys.get(key));
-                match way.pole {
-                    PoleKind::No => add(at(0), at(1), false, way),
-                    PoleKind::Nc => add(at(0), at(1), true, way),
-                    // Common, closed side, open side.
-                    PoleKind::Co => {
-                        add(at(0), at(1), true, way);
-                        add(at(0), at(2), false, way);
+            }
+            for pole in self.poles.iter().filter(|p| s.draws(p)) {
+                match pole.kind {
+                    Some(PoleKind::No) => add(pole.others.first(), false, pole),
+                    Some(PoleKind::Nc) => add(pole.others.first(), true, pole),
+                    Some(PoleKind::Co) => {
+                        add(pole.others.first(), true, pole);
+                        add(pole.others.get(1), false, pole);
                     }
+                    None => unknown.push(Unknown::Contact),
                 }
             }
         }
@@ -365,11 +385,7 @@ impl<'s, 'd> Drawn<'s, 'd> {
     /// The two sides of each pole its main symbols say they draw.
     fn pairs(&self) -> Vec<[ConnectionPointId; 2]> {
         let known = self.symbols.iter().filter(|s| s.says.is_some_and(|x| !x.is_contact()));
-        let of = |s: &Symbol<'s>| {
-            let ways = s.says.map(|x| x.behaviour.main.ways.as_slice()).unwrap_or_default();
-            ways.iter().filter_map(|w| s.pair(&w.points)).collect::<Vec<_>>()
-        };
-        known.flat_map(of).collect()
+        known.flat_map(|s| self.poles.iter().filter(|p| s.draws(p)).filter_map(two_ends)).collect()
     }
 
     /// The coils that a main symbol says are loads each by itself, as those of a valve that is driven both ways.
@@ -508,17 +524,17 @@ impl<'s, 'd> Drawn<'s, 'd> {
             Protection::FuseBank(_) => return self.by_output(p, Some(FUSE_AT_ONCE), joins, found),
             Protection::ElectronicProtector(_) => return self.by_output(p, None, joins, found),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) => {
-                (breaker(rated, Some(FUSE_AT_ONCE), false, false), self.stored_poles(), Moves::WithDevice)
+                (breaker(rated, Some(FUSE_AT_ONCE), false, false), self.main_poles(), Moves::WithDevice)
             }
-            Protection::Mcb(b) => (breaker(rated, b.curve.map(at_once), false, true), self.stored_poles(), Moves::WithDevice),
-            Protection::Rcbo(r) => (breaker(rated, r.curve.map(at_once), true, true), self.stored_poles(), Moves::WithDevice),
-            Protection::MotorBreaker(_) => (breaker(rated, Some(MOTOR_BREAKER_AT_ONCE), false, true), self.stored_poles(), Moves::WithDevice),
+            Protection::Mcb(b) => (breaker(rated, b.curve.map(at_once), false, true), self.main_poles(), Moves::WithDevice),
+            Protection::Rcbo(r) => (breaker(rated, r.curve.map(at_once), true, true), self.main_poles(), Moves::WithDevice),
+            Protection::MotorBreaker(_) => (breaker(rated, Some(MOTOR_BREAKER_AT_ONCE), false, true), self.main_poles(), Moves::WithDevice),
             // It has a rated current, but does not trip on it.
             Protection::Rcd(_) => {
                 let kind = Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true });
-                ((kind, Vec::new()), self.pairs(), Moves::WithDevice)
+                ((kind, Vec::new()), self.main_poles(), Moves::WithDevice)
             }
-            Protection::Overload(_) => (breaker(rated, None, false, false), self.pairs(), Moves::Never),
+            Protection::Overload(_) => (breaker(rated, None, false, false), self.main_poles(), Moves::Never),
         };
         if poles.is_empty() {
             unknown.push(Unknown::Contact);
@@ -529,11 +545,10 @@ impl<'s, 'd> Drawn<'s, 'd> {
         found.devices.push(self.whole(Some(kind), ways, unknown));
     }
 
-    /// The poles of a breaker or a fuse, each from its supply side to its load side.
-    fn stored_poles(&self) -> Vec<[ConnectionPointId; 2]> {
-        let doc = &self.source.doc;
-        let supply = self.own_points().into_iter().filter(|t| doc.point_role(*t) == Some(PointRole::Supply));
-        supply.flat_map(|t| trace::across_pole(doc, self.id, t).into_iter().map(move |out| [t, out])).collect()
+    /// The main poles of a protective device, those of a breaker or a fuse each from its supply side to its load side.
+    fn main_poles(&self) -> Vec<[ConnectionPointId; 2]> {
+        let own = self.own_points();
+        self.poles.iter().filter(|p| p.used == Use::Main && own.contains(&p.a)).flat_map(|p| p.others.iter().map(|out| [p.a, *out])).collect()
     }
 
     /// A fuse bank or an electronic protector: one feed, and each output a device of its own.
@@ -719,6 +734,11 @@ impl<'s, 'd> Drawn<'s, 'd> {
             None => self.whole(None, Vec::new(), unknown),
         });
     }
+}
+
+/// The two points of `pole`; none for a change-over.
+fn two_ends(pole: &Pole) -> Option<[ConnectionPointId; 2]> {
+    if let [b] = pole.others.as_slice() { Some([pole.a, *b]) } else { None }
 }
 
 /// Whether two points say which of them is + and which is -, the first being the +. One of them is enough.

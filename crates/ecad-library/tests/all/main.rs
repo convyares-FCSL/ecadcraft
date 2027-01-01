@@ -1,0 +1,8 @@
+//! The reader and checker of a library's source folder, and the library file.
+
+mod common;
+mod file;
+mod source;
+mod tables;
+mod together;
+mod work;

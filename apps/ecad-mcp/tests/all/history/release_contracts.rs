@@ -18,7 +18,7 @@ use crate::mcp_contracts::{AGENT, Client, TempDir};
 /// orphan), an issued Rev A and a pending Rev B; returns the writer and the file.
 fn project(dir: &TempDir) -> (Client, String) {
     let path = dir.file("demo.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     crate::mcp_contracts::letters(&mut c);
     for y in [0, 5, 10] {
         c.exec("wire", json!({"points": [[60, y], [120, y]]}));
@@ -119,7 +119,7 @@ fn with_writes_off_release_of_the_pending_revision_is_refused_and_an_issued_one_
     let dir = TempDir::new("027-off");
     let (c, path) = project(&dir);
     drop(c);
-    let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     let before = r.log();
     r.exec("prerelease", json!({}));
@@ -150,7 +150,7 @@ fn with_writes_off_release_of_the_pending_revision_is_refused_and_an_issued_one_
 /// a fresh read-only server), and every path under `release/`.
 fn on_disk(dir: &TempDir, path: &str) -> (u64, std::time::SystemTime, Vec<String>, Vec<String>) {
     let meta = std::fs::metadata(path).unwrap();
-    let (s, _) = EcadMcp::open(path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     let versions: Vec<String> = r.doc().versions().keys().map(|k| format!("{k:?}")).collect();
     drop(r);

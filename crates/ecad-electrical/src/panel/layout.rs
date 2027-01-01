@@ -16,10 +16,12 @@
 use ecad_model::Pt;
 use ecad_model::document::sheet::{keep_out, margins_of, sheet_of, unit_scale};
 use ecad_model::objects::panel::{Axis, CableEntry, Crop, DepthFrom, Face, FacePt, PanelView, Scale, Shows, Size2, View, ViewSet};
+use ecad_model::objects::panel_labels::Labelled;
 use ecad_model::{Document, Enclosure, PageId, PageKind, PanelItemKind, Word};
 
-use crate::panel::geometry::Rect;
+use crate::panel::geometry::{Box2, Rect};
 use crate::panel::notes::Side;
+use crate::panel::{busbar_span, footprint_area, footprint_at};
 
 /// Paper millimetres between two views side by side.
 pub const FACE_GAP: f64 = 20.0;
@@ -268,6 +270,32 @@ pub fn rails_window(doc: &Document, enc: &Enclosure, first: ecad_model::PanelIte
     }
     let (lo, hi) = (FacePt::new(0.0, bottom.max(0.0)), FacePt::new(size.width.0, top.min(size.height.0)));
     (hi.y.0 > lo.y.0).then_some(Window { face: a.face, lo, hi })
+}
+
+/// The detail page of rail `rail`, if it has one: a view cropped round it, else the first view of a band of rails that
+/// names it or holds it, or of a rectangle of its face that holds the whole rail.
+pub fn detail_page_of(doc: &Document, rail: ecad_model::PanelItemId) -> Option<PageId> {
+    let it = doc.panel_items().get(&rail)?;
+    let view_of = |p: &PageId| match doc.pages().get(p).map(|x| x.kind) {
+        Some(PageKind::PanelLayout { view, .. }) => Some(view),
+        _ => None,
+    };
+    let own = crate::panel::pages_of(doc, it.enclosure).find(|p| view_of(p).is_some_and(|v| v.crop() == Some(Crop::Rail(rail))));
+    own.or_else(|| {
+        let r = crate::panel::geometry::item_rect(&it.kind)?;
+        crate::panel::pages_of(doc, it.enclosure).find(|p| {
+            view_of(p).is_some_and(|v| match v.crop() {
+                Some(Crop::Rails { first, last }) if first == rail || last == rail => true,
+                Some(Crop::Rails { first, last }) => doc
+                    .enclosures()
+                    .get(&it.enclosure)
+                    .and_then(|enc| rails_window(doc, enc, first, last))
+                    .is_some_and(|w| w.face == it.face && w.lo.y.0 <= r.y0 && r.y1 <= w.hi.y.0),
+                Some(Crop::Rect { lo, hi }) => v.shows_face(it.face) && lo.x.0 <= r.x0 && r.x1 <= hi.x.0 && lo.y.0 <= r.y0 && r.y1 <= hi.y.0,
+                _ => false,
+            })
+        })
+    })
 }
 
 fn id_of(doc: &Document, enc: &Enclosure) -> Option<ecad_model::EnclosureId> {
@@ -582,4 +610,24 @@ pub fn lists_cables(doc: &Document, page: PageId) -> bool {
 /// project has cables.
 fn lists(doc: &Document, view: PanelView) -> bool {
     view.drilling().is_none() && view.shows_face(Face::Plate) && view.cable_entry == CableEntry::Shown && !doc.cables().is_empty()
+}
+
+/// Where what `of` names is drawn on panel layout page `page`, page units; `None` when the page does not draw it.
+pub fn labelled_box(doc: &Document, page: PageId, of: Labelled) -> Option<Box2> {
+    let e = doc.pages().get(&page)?.kind.enclosure()?;
+    let enc = doc.enclosures().get(&e)?;
+    let l = layout(doc, page, enc)?;
+    match of {
+        Labelled::Footprint(rep) => footprint_at(doc, rep).and_then(|f| l.box_on_page(f.place.face, &footprint_area(doc, &f))),
+        Labelled::Item(i) => {
+            let it = doc.panel_items().get(&i).filter(|it| it.enclosure == e)?;
+            let r = crate::panel::geometry::item_rect(&it.kind).or_else(|| busbar_span(doc, it).map(|s| s.bar))?;
+            l.box_on_page(it.face, &r)
+        }
+        Labelled::Enclosure => {
+            let face = l.main_face()?;
+            let s = enc.face(face)?;
+            l.box_on_page(face, &Rect { x0: 0.0, y0: 0.0, x1: s.width.0, y1: s.height.0 })
+        }
+    }
 }

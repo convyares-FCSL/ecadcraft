@@ -43,7 +43,7 @@ impl Place {
 
     /// A client on a new project at `path`, started with everything here as its folders.
     fn client(&self, path: &str) -> Client {
-        let mut mcp = EcadMcp::create(&self.at(path).to_string_lossy(), Options { write: true, agent: None }).unwrap();
+        let mut mcp = EcadMcp::create(&self.at(path).to_string_lossy(), Options { write: true, ..Options::default() }).unwrap();
         mcp.set_roots(AutomationRoots::new(Some(self.tmp.path()), Some(self.tmp.path())).unwrap()).unwrap();
         mcp.use_settings(self.settings.clone()).unwrap();
         Client::new(mcp)
@@ -145,7 +145,7 @@ fn a_project_reached_by_a_link_lies_where_the_link_leads() {
     drop(p.client("other/a.ecadproj"));
     std::os::unix::fs::symlink(p.at("other"), p.at("mine/link")).unwrap();
     p.set(&["mine"]);
-    let (mut mcp, _) = EcadMcp::open(&p.at("mine/link/a.ecadproj").to_string_lossy(), Options { write: true, agent: None }).unwrap();
+    let (mut mcp, _) = EcadMcp::open(&p.at("mine/link/a.ecadproj").to_string_lossy(), Options { write: true, ..Options::default() }).unwrap();
     mcp.use_settings(p.settings.clone()).unwrap();
     assert!(Client::new(mcp).refused("ecad_project", json!({})).contains(SETTING));
 }

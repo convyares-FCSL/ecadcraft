@@ -1,0 +1,27 @@
+# Earth point
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "earth"
+number = 0x60a
+version = 1
+name = "Earth point"
+search = ["ground", "pe", "chassis", "earth stud"]
+group = "terminals"
+letter = "XE"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "PE", at = [0, 0] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 0, 0, -2.5] },
+  { line = [-2.5, -2.5, 2.5, -2.5] },
+  { line = [-1.6, -3.4, 1.6, -3.4] },
+  { line = [-0.7, -4.3, 0.7, -4.3] },
+]

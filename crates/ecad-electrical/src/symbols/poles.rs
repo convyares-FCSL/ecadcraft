@@ -1,12 +1,13 @@
-//! Which points of a protective device are its poles: whether the device or its symbol says so, and the usual pairs to
-//! offer when neither does.
+//! The poles to offer for a protective device when nothing says which of its points they are: a proposal that a person answers.
+//!
+//! What the poles of a device are is in [`crate::devices::poles`], and nothing here is used for it.
 //!
 //! Excludes: the side of a point as it is read ([`Document::point_role`]) and setting it
 //! ([`crate::devices::commands::point_role`]).
 
 use ecad_model::{ConnectionPointId, DeviceId, DeviceType, Document, PartRole, Polarity};
 
-use crate::circuits::trace::pair;
+use crate::devices::poles::pair;
 use crate::devices::traits::Protects;
 use crate::locations::natural_key;
 
@@ -18,7 +19,7 @@ pub struct Poles {
 }
 
 /// The usual pairs of the points labelled `labels`: the paired numbers of a contact (`1` with `2`, `13` with `14`, `L1` with
-/// `T1`); else two names numbered alike (`IN1`, `IN2` with `OUT1`, `OUT2`), a name of a load side last; else two by two in
+/// `T1`); else phase by phase (`R`, `S`, `T` with `U`, `V`, `W`); else two names numbered alike (`IN1`, `IN2` with `OUT1`, `OUT2`), a name of a load side last; else two by two in
 /// order (`A` with `B`, `C` with `D`). None for an odd number of points, or two with one label.
 pub fn usual<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<Poles> {
     let mut all: Vec<&str> = labels.into_iter().map(str::trim).collect();
@@ -37,6 +38,9 @@ pub fn usual<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<Poles> {
     if all.iter().all(|l| partner(l).is_some()) {
         return of(all.iter().filter_map(|l| Some((*l, partner(l)?))).filter(|(a, b)| natural_key(a) < natural_key(b)).collect());
     }
+    if let Some(pairs) = by_phase(&all) {
+        return of(pairs);
+    }
     let stem = |l: &str| l.trim_end_matches(|c: char| c.is_ascii_digit()).to_ascii_uppercase();
     let (one, two): (Vec<&str>, Vec<&str>) = all.iter().partition(|l| stem(l) == stem(all[0]));
     if one.len() == two.len() && two.iter().all(|l| stem(l) == stem(two[0])) {
@@ -45,6 +49,26 @@ pub fn usual<'a>(labels: impl IntoIterator<Item = &'a str>) -> Option<Poles> {
         return of(a.into_iter().zip(b).collect());
     }
     of(all.as_chunks::<2>().0.iter().map(|[a, b]| (*a, *b)).collect())
+}
+
+/// The points labelled `all` by their phases, line side with load side: `R`, `S`, `T` or `L1`, `L2`, `L3` with `U`, `V`, `W` or `T1`, `T2`,
+/// `T3`. None when one of them is no such name, or a phase is not there once on each side.
+fn by_phase<'a>(all: &[&'a str]) -> Option<Vec<(&'a str, &'a str)>> {
+    const LINE: [[&str; 2]; 3] = [["R", "L1"], ["S", "L2"], ["T", "L3"]];
+    const LOAD: [[&str; 2]; 3] = [["U", "T1"], ["V", "T2"], ["W", "T3"]];
+    let one = |names: &[&str; 2]| {
+        let mut of = all.iter().copied().filter(|l| names.contains(l));
+        (of.next(), of.next().is_some())
+    };
+    let mut out = Vec::new();
+    for (line, load) in LINE.iter().zip(&LOAD) {
+        match (one(line), one(load)) {
+            ((Some(a), false), (Some(b), false)) => out.push((a, b)),
+            ((None, _), (None, _)) => {}
+            _ => return None,
+        }
+    }
+    (out.len() * 2 == all.len()).then_some(out)
 }
 
 /// The points of a protective device that may be its poles, when nothing says which are: overcurrent device `c` has none on
@@ -98,6 +122,9 @@ mod tests {
             ("13 14 23 24", Some("13 23 > 14 24")),
             ("B A", Some("A > B")),
             ("A B C D", Some("A C > B D")),
+            ("R S T U V W", Some("R S T > U V W")),
+            ("L1 L2 L3 U V W", Some("L1 L2 L3 > U V W")),
+            ("R U", Some("R > U")),
             ("OUT1 IN1 OUT2 IN2", Some("IN1 IN2 > OUT1 OUT2")),
             ("LOAD SUPPLY", Some("SUPPLY > LOAD")),
             ("A B C", None),
@@ -111,7 +138,7 @@ mod tests {
     fn every_built_in_protective_device_marks_its_load_side() {
         use crate::devices::traits::Protects;
         use crate::symbols::StarterKey;
-        for s in crate::symbols::catalogue::STARTERS {
+        for s in crate::symbols::catalogue::STARTERS.iter() {
             let d = s.definition().unwrap();
             let ecad_model::DeviceType::Protection(p) = &d.device_type else { continue };
             // A protector's feed and reset input are drawn apart from its channels.

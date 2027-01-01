@@ -301,3 +301,27 @@ fn every_rating_field_is_named_by_a_message() {
     assert!(missing.is_empty(), "no message says these: {missing:#?}");
     assert_eq!(text::scope("de", || text::item_label("Rated current (A)")), "Bemessungsstrom (A)");
 }
+
+/// Every default is named by a message, on the pages of Settings and in the full list on Standard (docs/user/projects.md,
+/// "The pages of Settings"), and so is the group it stands under.
+#[test]
+fn every_default_is_named_by_a_message() {
+    let registry = &ecad_drawing_style::REGISTRY;
+    let without: BTreeSet<String> = registry
+        .entries()
+        .flat_map(|e| [(e.key, e.label), (e.key, e.group)])
+        .filter(|(_, name)| !text::has_item_label(name))
+        .map(|(key, name)| format!("{key}: {name}"))
+        .collect();
+    assert!(without.is_empty(), "{} names stay English in every language: {without:#?}", without.len());
+    // Under its group's heading a default has the short name: the end of its own message, when that says the whole.
+    for language in ["fr", "de"] {
+        text::scope(language, || {
+            for e in registry.entries().filter(|e| e.label.contains(": ") && text::id_of(e.label).is_some()) {
+                let short = text::name_in_item(e.label);
+                assert!(!e.label.to_lowercase().ends_with(&short.to_lowercase()), "{language}: {} is headed {short}", e.key);
+            }
+        });
+    }
+    assert_eq!(text::scope("de", || text::name_in_item("End plate: Manufacturer")), "Hersteller");
+}

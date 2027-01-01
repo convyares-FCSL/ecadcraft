@@ -304,7 +304,12 @@ const REPORT: &[Group] = &[
         0,
         &[
             b("Columns", Icon::Table, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Columns)))),
-            b("Group", Icon::Number, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Group)))),
+            b(
+                "reports.panel.group",
+                Icon::Number,
+                None,
+                Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Group))),
+            ),
             b("Filter", Icon::Filter, None, Run::Shell(ShellRun::ReportPage(ReportPageRun::Properties(crate::reports::to_page::Aspect::Filter)))),
         ],
         &[],

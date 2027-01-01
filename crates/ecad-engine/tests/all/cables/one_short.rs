@@ -296,7 +296,7 @@ fn every_list_has_both_cables_line_by_line() {
     let (mut h, cables) = side_by_side(0x0112_0010);
     let doc = h.doc();
     let (kept, built) = h.cfg(|p| {
-        let built = ecad_electrical::reports::kept::ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK);
+        let built = ecad_electrical::reports::kept::ReportModels::build(p.ledger.document());
         (p.reports().clone(), built)
     });
     let wires = |m: &ecad_electrical::reports::kept::ReportModels| {

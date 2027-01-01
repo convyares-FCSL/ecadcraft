@@ -20,6 +20,7 @@
 pub(crate) mod catalogue;
 pub mod commands;
 pub mod families;
+pub(crate) mod half;
 pub mod pins;
 pub mod saved;
 pub(crate) mod view;
@@ -33,6 +34,7 @@ use ecad_model::{
 use ecad_model::Noun;
 use ecad_model::objects::devices::{Connector, DeviceType, PinDescription, PinName};
 
+pub use self::commands::with_field;
 pub use self::families::{FamilyRules, family_of};
 use crate::CmdError;
 use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
@@ -775,58 +777,20 @@ pub(crate) fn is_field_key(key: &str) -> bool {
         || (key.starts_with(HALF_PREFIX) && !key.ends_with(".location"))
 }
 
-/// Connector `d` (named `tag` in refusals) with the field `setprop`'s `key` names set to `value`
-/// (`None`, or blank, clears it).
-///
-/// # Errors
-/// Not a connector; a pin count out of range; a bad pin name list or pin description; an unknown side or half
-/// field; text a field refuses.
-pub fn with_field(d: &Device, tag: &str, key: &str, value: Option<&str>) -> Result<Device, CmdError> {
-    let mut out = d.clone();
-    let DeviceType::Connector(x) = &mut out.device_type else {
-        return Err(CmdError::refused(format!("{tag} is not a connector: `{key}` is a connector's.")));
-    };
-    let value = value.map(str::trim).filter(|v| !v.is_empty());
-    if key == PINS_KEY {
-        x.pins = match value {
-            None => None,
-            Some(v) => Some(
-                v.parse::<u8>()
-                    .ok()
-                    .filter(|n| (1..=ecad_model::objects::devices::MAX_PINS).contains(n))
-                    .and_then(ecad_model::objects::devices::PinCount::new)
-                    .ok_or_else(|| CmdError::refused(format!("`pins` is a whole number from 1 to {MAX_PINS}.")))?,
-            ),
-        };
-    } else if key == PIN_NAMES_KEY {
-        x.pin_names = match value {
-            None => Vec::new(),
-            Some(v) => typed_names(&parse_list(v)?)?,
-        };
-    } else if let Some(pin) = Connector::pin_described(key) {
-        match described_pin(pin, value)? {
-            (name, Some(text)) => x.pin_descriptions.insert(name, text),
-            (name, None) => x.pin_descriptions.remove(&name),
-        };
-    } else if let Some(rest) = key.strip_prefix(HALF_PREFIX) {
-        let (letter, field) = rest.split_once('.').unwrap_or((rest, ""));
-        let plug = match letter {
-            "s" => false,
-            "p" => true,
-            _ => {
-                let shown: String = letter.chars().take(8).filter(|c| !c.is_control()).collect();
-                return Err(CmdError::refused(format!("{tag} has no half \"{shown}\". Use half.s.* or half.p.*.")));
-            }
-        };
-        if !HALF_FIELDS.contains(&field) {
-            return Err(CmdError::refused(format!("A half's field is one of {}: half.{letter}.description.", HALF_FIELDS.join(", "))));
+/// The names a whole half of `n` pins takes on connector `c`: its drawn names in order, then the
+/// next numbers not used.
+pub fn join_names(doc: &Document, c: DeviceId, n: usize) -> Vec<String> {
+    let d = drawn(doc, c);
+    let mut out: Vec<String> = d.order.iter().take(n).cloned().collect();
+    let mut k = 1usize;
+    while out.len() < n && k <= MAX_PINS * 2 {
+        let name = k.to_string();
+        if !d.order.contains(&name) && !out.contains(&name) {
+            out.push(name);
         }
-        let h = x.half_mut(plug);
-        *h = crate::reports::commands::parts::with_field(h, field, value)?;
-    } else {
-        return Err(CmdError::refused(format!("`{key}` is not a connector's field.")));
+        k += 1;
     }
-    Ok(out)
+    out
 }
 
 // ---------------------------------------------------------------- BOM

@@ -17,7 +17,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use ecad_canvas::doc::{Corner, EntityKind, Line, Outline, PictureFiles, Wipeout};
 use ecad_canvas::geom::{Circle, PolyVertex, Vec2};
-use ecad_electrical::panel::from_3d::same_front;
+use ecad_electrical::panel::geometry::same_front;
 use ecad_electrical::panel::part_view::{PartView, Point, Segment, Shape};
 use ecad_electrical::panel::{Footprint, footprint_size, footprints};
 use ecad_model::geometry::units::Mm;

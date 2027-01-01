@@ -3,6 +3,8 @@
 use super::places::*;
 use super::*;
 
+pub(crate) use crate::wires::routes::route_points;
+
 /// The checks of cable `k`'s reference ends: one row for each with no other end (`/?`).
 /// Reads that cable's cores and representations only.
 pub fn reference_checks(doc: &Document, k: CableId) -> Vec<Check> {
@@ -189,15 +191,4 @@ pub(super) fn wire_core_stale(doc: &Document, of: &wires::routes::LineWires<'_>,
     lines.peek()?;
     let carried = lines.any(|r| ecad_model::connectivity::wire_order::wire_of_route(doc, r) == Some(w) || of.drawn(r).contains(&w));
     (!carried).then_some("no line carries that wire now")
-}
-
-/// The connection points `route` lands on, and those of each route it ends on (a T, one level).
-pub(crate) fn route_points(doc: &Document, route: &ecad_model::Route) -> Vec<ConnectionPointId> {
-    let mut out: Vec<ConnectionPointId> = route.points_landed().collect();
-    for on in route.ends.iter().filter_map(|e| e.route()) {
-        if let Some(r) = doc.routes().get(&on) {
-            out.extend(r.points_landed());
-        }
-    }
-    out
 }

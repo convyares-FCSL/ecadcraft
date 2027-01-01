@@ -1,6 +1,6 @@
 //! What the report models and the Checks list read of one object, straight from the document: what a device, a loose
 //! part, an enclosure, a run or a gland buys, and the row of a wire and a cable. Nothing here is kept: the models
-//! gather these for the whole project ([`ReportModels::build_with`]), and the Checks list reads them for the object a
+//! gather these for the whole project ([`ReportModels::build`]), and the Checks list reads them for the object a
 //! change touched (`crate::checks::bought`).
 
 use super::*;

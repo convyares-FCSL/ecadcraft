@@ -140,8 +140,9 @@ bank, each channel of an electronic circuit protector, a fuse position of a term
 
 ### What is followed
 
-- From the source's outputs through terminal blocks, connector pins, contacts, solid-state relay outputs, RCDs, overload relays and switches worked by
-  hand (a main isolator), to every **load**: a load, motor, indicator, sensor, coil, PLC node, or any device with a current drawn typed.
+- From the source's outputs through terminal blocks, connector pins, [contacts](#which-points-are-a-contact), solid-state relay outputs, RCDs, overload
+  relays and switches worked by hand (a main isolator), to every **load**: a load, motor, indicator, sensor, coil, PLC node, or any device with a
+  current drawn typed.
 - **A source under a source** (a breaker feeding a power supply) is a **branch**: its own loads are under it, and its input current is a load of the
   source above.
 - **A fuse terminal** is a source by itself, not its whole strip. The other terminals of the strip lead on from it like any other device. One behind
@@ -172,7 +173,23 @@ The numbers of a fuse bank and an electronic circuit protector go the same way. 
 - **On any other device** a point set to the supply side says that it takes its supply there and gives none to a motor
   ([Checks](checks/ratings.md#rating-differs-from-its-supply)).
 
+### Which points are a contact
+
+Power, Circuits, Checks and Simulation all go by the same answer, which is the first of these that says it:
+
+1. **The sides** of a breaker's or a fuse's points, as above. A neutral marked `N` on both sides is a pole too. Which of its two points is fed is not
+   known, so a wire on it goes by no protective device.
+2. **The symbol.** A built-in one says which of its points are a pair, and a copy of it says the same, whatever you mark the points with.
+3. **A symbol drawn as a contact** with two points.
+4. **The numbers:** `13` with `14`, `21` with `22`, and `11`, `12` and `14` of a change-over. On a symbol of your own that is a relay or a contactor they
+   count only when its coil is marked `A1` and `A2`, as a small plug-in relay has its coil at 13 and 14.
+
+Where none of them says it there is no contact: ECAD does not guess, and what is behind it is [not reached](#what-is-not-known-is-said).
+
 ### Contacts, sensors and slots
+
+- **The outputs of a safety relay and the DC OK contact of a power supply** are contacts like any other. What is behind them counts in the breaker that
+  feeds them, not in the relay's or the supply's own draw.
 
 - **A contact round a fuse or a breaker** leads back to the net that feeds it. What is on that net is fed there, not through the fuse, so neither the
   fuse nor the wire that feeds it counts it. A contact that leads back further up, past another contact before the fuse, is not told apart: the fuse

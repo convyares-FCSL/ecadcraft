@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 
+pub(crate) use crate::devices::deleted::unlink_ops;
+
 /// Link devices `a` and `b` with `kind`: one `AddDeviceLink`.
 ///
 /// # Errors
@@ -51,31 +53,6 @@ pub(crate) fn plan_link(doc: &Document, ids: &mut IdAllocator, kind: LinkKind, a
 pub(crate) fn plan_unlink(doc: &Document, id: LinkId) -> Result<Vec<Op>, CmdError> {
     let link = doc.device_links().get(&id).ok_or_else(|| CmdError::not_found("device link", format!("There is no device link {id}.")))?;
     Ok(vec![Op::RemoveDeviceLink { id, link: *link }])
-}
-
-/// The `RemoveDeviceLink`s of every link naming one of the devices `ds`: deleting them goes after them.
-pub(crate) fn unlink_ops(doc: &Document, ds: &std::collections::BTreeSet<DeviceId>) -> Vec<Op> {
-    // A link between two of them is found from both.
-    let links: std::collections::BTreeMap<_, _> = ds.iter().flat_map(|d| doc.links_of(*d)).collect();
-    links.into_iter().map(|(id, l)| Op::RemoveDeviceLink { id, link: *l }).collect()
-}
-
-/// Links naming device `from` re-pointed at `into` (a merge of two devices): each is removed and
-/// added again with the same id, or only removed when it would join `into` to itself or repeat a
-/// link `into` already has.
-pub(crate) fn repoint_ops(doc: &Document, from: DeviceId, into: DeviceId) -> Vec<Op> {
-    let mut ops = Vec::new();
-    let mut kept: Vec<DeviceLink> = doc.links_of(into).map(|(_, l)| *l).filter(|l| !l.names(from)).collect();
-    for (id, l) in doc.links_of(from) {
-        ops.push(Op::RemoveDeviceLink { id, link: *l });
-        let swap = |d: DeviceId| if d == from { into } else { d };
-        let moved = DeviceLink { kind: l.kind, a: swap(l.a), b: swap(l.b) };
-        if moved.a != moved.b && !kept.iter().any(|k| k.same_as(&moved)) {
-            kept.push(moved);
-            ops.push(Op::AddDeviceLink { id, link: moved });
-        }
-    }
-    ops
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@
 Layer: Dev
 
 ## Purpose
-A developer tool for looking inside a `.ecadproj` file without changing it: text views on the command
+A developer tool for looking inside a `.ecadproj` file, or a library's `.ecadlib`, without changing it: text views on the command
 line, and a web page served on this machine. It never ships, and no product crate depends on it.
 
 ## What it is not
@@ -17,6 +17,9 @@ as JSON, and an answer in JSON comes back: the step, raw and in words. The page 
 asks for the text views (`cli`, `text`). `serve` listens on this computer alone, for whoever has the token it printed. Verify reads the whole file, so
 it runs on a thread of its own.
 
+A library has tables and no steps: the page shows **Tables** for it, each row raw and readable, and the command line `tables`. Its rows are read by
+`ecad_library::file::Shown`.
+
 ## Contents
 - `protocol`: a versioned JSON protocol (`PROTOCOL_VERSION`), handled by `handle`, which does no I/O.
 - `source`: a file opened read-only (`FileSource`, behind the `Source` trait), chain check on load, Verify on a background thread.
@@ -27,7 +30,7 @@ it runs on a thread of its own.
 - `src/bin/ecadinspect.rs`: the program.
 
 ## Must not depend on
-Dev may use any crate; this one uses `ecad-file`, `ecad-model` and a WebSocket crate. Nothing here
+Dev may use any crate; this one uses `ecad-file`, `ecad-library`, `ecad-model` and a WebSocket crate. Nothing here
 writes a project file. Left out: drawing checks and attaching to a running app.
 
 ## Key types

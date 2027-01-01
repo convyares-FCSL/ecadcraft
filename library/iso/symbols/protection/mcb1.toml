@@ -1,0 +1,30 @@
+# MCB 1-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "mcb1"
+number = 0x5
+version = 1
+name = "MCB 1-pole"
+search = ["breaker", "circuit breaker", "miniature circuit breaker"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { protection = { mcb = {} } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 10] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 5.5] },
+  { line = [0, -5, 0, -0.5] },
+  { line = [0, -0.5, -2, 6.25] },
+  { line = [-0.75, 4.375, 0.75, 6.625] },
+  { line = [-0.75, 6.625, 0.75, 4.375] },
+]

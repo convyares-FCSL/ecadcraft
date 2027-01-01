@@ -1,0 +1,33 @@
+# Power contact, 1-pole
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "power1"
+number = 0x113
+version = 1
+name = "Power contact, 1-pole"
+search = ["main contacts", "contactor", "1-pole", "contactor contact", "main pole", "single pole"]
+group = "contacts"
+letter = "K"
+joins = "part"
+poles = ["no power"]
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["1", "2"], pole = "no", power = true }]

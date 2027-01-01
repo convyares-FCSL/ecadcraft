@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 /// The rows that buy `pn` in each layout by location, the kept BOM equal to one built from scratch.
 fn rows_of(h: &mut H, pn: &str) -> [Vec<BomRow>; 2] {
-    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
     h.checks_as_built(pn);
     [false, true].map(|nested| {
         let rows = kept.bom_with(Group::Location, nested);

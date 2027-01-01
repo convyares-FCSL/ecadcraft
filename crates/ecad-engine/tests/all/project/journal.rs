@@ -267,6 +267,49 @@ fn a_change_the_ledger_refuses_is_kept_aside_before_the_journal_is_cut() {
 }
 
 #[test]
+fn work_with_no_file_is_given_to_one_session_and_what_is_none_is_seen_to() {
+    use ecad_engine::project::journal::{NotGiven, untitled_journal, untitled_names};
+    use ecad_file::journal::{RECOVERY_FOLDER, REFUSED, SUFFIX, untitled};
+    let settings = TempDir::new("journal-given");
+    assert_eq!(untitled_names(&settings.0), [], "no folder yet");
+    let (mut h, ..) = small_project(63);
+    h.cfg(|p| {
+        p.storage.persistence = Persistence::File;
+        p.display.view_settings = ecad_engine::cables::views::Settings::at(&settings.0);
+    });
+    wires(&mut h, 0, 1);
+    let work = untitled(&settings.0, h.p(|p| p.id));
+    h.cfg(|p| p.journal_flush());
+    assert_eq!(untitled_journal(&work).unwrap_err(), NotGiven::InUse, "its own session has it");
+    crash(h);
+    let folder = settings.0.join(RECOVERY_FOLDER);
+    let (damaged, empty) = (folder.join(format!("damaged{SUFFIX}")), folder.join(format!("empty{SUFFIX}")));
+    std::fs::write(&damaged, b"not a journal\n").unwrap();
+    std::fs::write(&empty, b"").unwrap();
+
+    // By name: nothing is opened, so a damaged one counts, and nothing is locked or changed.
+    let before: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name()).collect();
+    let mut names: Vec<_> = untitled_names(&settings.0).into_iter().map(|(p, _)| p).collect();
+    names.sort();
+    let mut expected = vec![work.clone(), damaged.clone()];
+    expected.sort();
+    assert_eq!(names, expected);
+    assert_eq!(std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), before);
+
+    let held = untitled_journal(&work).unwrap();
+    assert_eq!(untitled_journal(&work).unwrap_err(), NotGiven::InUse, "one that is open is not given twice");
+    drop(held);
+    assert!(untitled_journal(&work).is_ok(), "let go of, it is there again");
+
+    let NotGiven::NoWork(Some(said)) = untitled_journal(&damaged).unwrap_err() else { panic!("nothing said") };
+    assert!(said.contains("cannot be used") && !damaged.exists() && with_suffix(&damaged, REFUSED).exists(), "{said}");
+    assert_eq!(untitled_journal(&empty).unwrap_err(), NotGiven::NoWork(None));
+    assert!(!empty.exists() && work.exists());
+    assert_eq!(untitled_journal(&folder.join("gone.journal")).unwrap_err(), NotGiven::NoWork(None));
+    assert!(!folder.join("gone.journal.lock").exists(), "no lock file for one that is not there");
+}
+
+#[test]
 fn journals_of_projects_with_no_file_keep_no_lock_files() {
     let settings = TempDir::new("journal-untitled");
     for seed in [61, 62] {
@@ -284,8 +327,9 @@ fn journals_of_projects_with_no_file_keep_no_lock_files() {
         v.sort();
         v
     };
-    let (found, said) = ecad_engine::project::journal::untitled_journals(&settings.0);
-    assert_eq!(found.len(), 2, "{said:?}");
+    let paths = ecad_engine::project::journal::untitled_names(&settings.0);
+    let found: Vec<_> = paths.iter().map(|(p, _)| ecad_engine::project::journal::untitled_journal(p).unwrap()).collect();
+    assert_eq!(found.len(), 2);
     drop(found);
     let left = names(&folder);
     assert_eq!(left.len(), 2, "the journals stay for the next start: {left:?}");

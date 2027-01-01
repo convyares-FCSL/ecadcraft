@@ -11,7 +11,7 @@ use ecad_plc_link::value::{Value, ValueType};
 use opcua::client::{Client, ClientBuilder, IdentityToken, Session};
 use opcua::crypto::{CertificateValidationContext, SecurityPolicy, X509};
 use opcua::types::{
-    Array, AttributeId, DataValue, EndpointDescription, Error, MessageSecurityMode, NumericRange, StatusCode, VariableId, Variant,
+    Array, AttributeId, DataValue, EndpointDescription, Error, MessageSecurityMode, NumericRange, StatusCode, UserTokenType, VariableId, Variant,
     VariantScalarTypeId, WriteValue,
 };
 
@@ -171,6 +171,12 @@ async fn connect(endpoint: EndpointDescription, login: Login, identity: Option<I
         Some(shown) => Trouble::UnknownServer(Box::new(shown)),
         None => trouble(status),
     };
+    // The library finds no kind of login that fits then, and says so in words of its own.
+    let takes_anybody =
+        endpoint.user_identity_tokens.as_ref().is_none_or(|all| all.is_empty() || all.iter().any(|one| one.token_type == UserTokenType::Anonymous));
+    if matches!(login, Login::Nobody) && !takes_anybody {
+        return Err(Trouble::WantsLogin);
+    }
     let login = match login {
         Login::Nobody => IdentityToken::Anonymous,
         Login::User { name, password } => IdentityToken::UserName(name, password.reveal().into()),

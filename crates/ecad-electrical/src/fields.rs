@@ -11,8 +11,14 @@
 
 use std::fmt;
 
+use crate::error::CmdError;
+
 /// The refusal of a text height out of range.
 pub const BAD_HEIGHT: &str = "A text height is 0.5 to 10 mm.";
+/// Most characters of a caption.
+pub(crate) const MAX_CAPTION_CHARS: usize = 80;
+/// The caption rule, in words.
+pub const CAPTION_RULE: &str = "A caption is 1 to 80 characters; \\n breaks it into lines.";
 
 /// Why a typed value was refused. `Display` is the words under the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,6 +180,27 @@ pub(crate) fn pin_pairs(text: &str, roles: &[ecad_model::ChannelRole]) -> Result
         out.push((role.to_string(), pin.to_string()));
     }
     Ok(out)
+}
+
+/// A typed caption, checked: `None` (remove) for nothing or blanks.
+///
+/// # Errors
+/// [`CAPTION_RULE`]: a control character (a line break included), or more than 80 characters.
+pub fn caption_text(value: Option<&str>) -> Result<Option<String>, CmdError> {
+    let Some(v) = value else { return Ok(None) };
+    // A typed `\n` (backslash, n) is a line break, as is a real one.
+    let v = v.replace("\\n", "\n").replace("\r\n", "\n");
+    if v.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(CmdError::refused(CAPTION_RULE));
+    }
+    let t = v.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+    if t.is_empty() {
+        return Ok(None);
+    }
+    if t.chars().count() > MAX_CAPTION_CHARS {
+        return Err(CmdError::refused(CAPTION_RULE));
+    }
+    Ok(Some(t))
 }
 
 #[cfg(test)]

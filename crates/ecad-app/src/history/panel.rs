@@ -249,6 +249,8 @@ pub struct HistoryPanel {
     pub live: Option<LiveSession>,
     /// Undo session was clicked on a group (run on the next frame).
     pub undo_session: bool,
+    /// Where the window was clicked last: F2 is this panel's only while that is on it.
+    pub(crate) clicked: Option<egui::Pos2>,
     pub dialog: Option<Dialog>,
     /// A refusal or note under the header.
     pub note: Option<String>,
@@ -542,8 +544,8 @@ impl HistoryPanel {
         let (_, next_branch, cur_name, has_file) = self.defaults.clone();
         let s = ecad_widgets::SHELL;
         let r = ui.max_rect();
-        // F2 renames the branch shown.
-        let f2 = ui.input(|i| i.key_pressed(egui::Key::F2)) && self.dialog.is_none();
+        // F2 renames the branch shown, when the panel was clicked last.
+        let f2 = self.clicked.is_some_and(|at| r.contains(at)) && ui.input(|i| i.key_pressed(egui::Key::F2)) && self.dialog.is_none();
         if writable
             && f2
             && let Some(b) = self.graph.branches.iter().find(|b| b.current && b.fork.is_some()).cloned()
@@ -1556,7 +1558,7 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool, span: 
     // The count in the language shown, then the time it spans.
     let n = g.seqs.len();
     let changes = crate::text::plural_id("history.group.changes", crate::text::count_of(&n), &[("n", n.to_string())]);
-    let rest = if span.is_empty() { changes } else { format!("{changes} \u{b7} {span}") };
+    let rest = if span.is_empty() { changes.clone() } else { format!("{changes} \u{b7} {span}") };
     let label = format!("{} \u{b7} {rest}", author_chip(if agent.is_empty() { None } else { Some(agent.as_str()) }));
     let mut undo = false;
     let row = ui.horizontal(|ui| {
@@ -1564,7 +1566,11 @@ fn group_row(ui: &mut egui::Ui, g: &SessionGroup, open: bool, live: bool, span: 
         let (icon, _) = ui.allocate_exact_size(vec2(ecad_widgets::tokens::size::ICON, ecad_widgets::tokens::size::ICON), Sense::hover());
         ecad_widgets::icons::paint(ui.painter(), icon, chevron, ecad_widgets::color(shell.text_2));
         author_pill(ui, Some(&agent));
-        ui.label(RichText::new(rest).small().color(ecad_widgets::color(shell.text_2)));
+        // Without room for both, the time stands under the count.
+        let words = RichText::new(rest).small().color(ecad_widgets::color(shell.text_2));
+        let wide = egui::WidgetText::from(words.clone()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Small);
+        let under = !span.is_empty() && wide.size().x > ui.available_width();
+        ui.label(if under { RichText::new(format!("{changes}\n{span}")).small().color(ecad_widgets::color(shell.text_2)) } else { words });
         let end = ui.min_rect().right();
         if live {
             let b = ui.add(ecad_widgets::prim::Button::new(tr!("agent.banner.undo_session")).kind(ecad_widgets::prim::Kind::Danger).small());

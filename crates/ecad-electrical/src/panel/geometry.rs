@@ -7,6 +7,8 @@
 //! width and height swapped when it is turned a quarter turn sideways.
 
 use ecad_model::Pt;
+use ecad_model::geometry::geom::part_in_box;
+use ecad_model::geometry::units::Mm;
 use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
@@ -27,6 +29,16 @@ pub const BUTTED_MM: f64 = 1.0;
 pub const SAME_MM: f64 = 0.5;
 /// How far apart two ends of a cut path may be and still be one point.
 const JOINED: f64 = 1e-9;
+
+/// Whether two lengths are the same to within [`SAME_MM`], as those of 3D and of ECAD are compared.
+pub(crate) fn same(a: Mm, b: Mm) -> bool {
+    (a.0 - b.0).abs() <= SAME_MM
+}
+
+/// Whether two widths and heights are the same to an update from 3D, and so to a picture that belongs to one of them.
+pub fn same_front(a: &Size2, b: &Size2) -> bool {
+    same(a.width, b.width) && same(a.height, b.height)
+}
 
 impl Rect {
     /// The rectangle of size `size` centred on `at`.
@@ -171,7 +183,9 @@ pub fn paths_inside(points: &[Pt], lo: Pt, hi: Pt) -> Vec<Vec<Pt>> {
     let mut out: Vec<Vec<Pt>> = Vec::new();
     for w in points.windows(2) {
         let [a, b] = w else { continue };
-        let Some((a, b)) = segment_inside(*a, *b, lo, hi) else { continue };
+        let Some((from, to)) = part_in_box(*a, *b, lo, hi) else { continue };
+        let on = |t: f64| Pt::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+        let (a, b) = (on(from), on(to));
         match out.last_mut().filter(|path| path.last().is_some_and(|end| end.dist(a) <= JOINED)) {
             Some(path) => path.push(b),
             None => out.push(vec![a, b]),
@@ -187,26 +201,12 @@ pub fn plate_views(enc: &Enclosure, it: &PanelItem) -> Vec<(Face, Rect)> {
     std::iter::once((it.face, Rect::centred(*at, *size))).chain(behind).collect()
 }
 
-/// The part of the line from `a` to `b` inside the rectangle (Liang–Barsky).
-fn segment_inside(a: Pt, b: Pt, lo: Pt, hi: Pt) -> Option<(Pt, Pt)> {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0f64, 1.0f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q < 0.0 {
-                return None;
-            }
-            continue;
-        }
-        let t = q / p;
-        if p < 0.0 {
-            t0 = t0.max(t);
-        } else {
-            t1 = t1.min(t);
-        }
-        if t0 > t1 {
-            return None;
-        }
-    }
-    Some((Pt::new(a.x + t0 * dx, a.y + t0 * dy), Pt::new(a.x + t1 * dx, a.y + t1 * dy)))
+/// An upright box on the page: its lower left and upper right corners.
+pub type Box2 = (Pt, Pt);
+
+/// The box round `points`.
+pub fn around(points: &[Pt]) -> Box2 {
+    points.iter().fold((Pt::new(f64::INFINITY, f64::INFINITY), Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
+        (Pt::new(lo.x.min(p.x), lo.y.min(p.y)), Pt::new(hi.x.max(p.x), hi.y.max(p.y)))
+    })
 }

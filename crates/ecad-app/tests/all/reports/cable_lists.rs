@@ -5,6 +5,7 @@
 use crate::common::run;
 use ecad_electrical::checks::{Kind, Object};
 use ecad_electrical::pages::generated::{Laid, TRow};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_model::{GenKind, PageId};
 use serde_json::{Value, json};
 
@@ -27,8 +28,8 @@ fn laid(h: &mut H, page: PageId, kind: GenKind) -> (Vec<String>, Vec<TRow>, (usi
     let p = t.project().unwrap().clone();
     p.read(&mut t.cad.session, |p, _| {
         let d = p.ledger.document();
-        let l = Laid::of(d, page, kind, Some(p.reports()));
-        let printed = ecad_electrical::pages::generated::sheets_of(d, page, Some(p.reports()));
+        let l = Laid::of(d, page, kind, Some(p.reports_with_pages()));
+        let printed = ecad_electrical::pages::generated::sheets_of(d, page, Some(p.reports_with_pages()));
         (l.cols.iter().map(|(n, _)| n.clone()).collect(), l.rows, (printed, l.sheets.len()))
     })
     .unwrap()
@@ -178,7 +179,7 @@ fn the_cable_types_of_a_place_are_of_the_cables_with_an_end_in_it() {
     assert_eq!(types(&mut h, cp1), [of("H07RN-F 3G1.5", "4"), of("H07RN-F 4G1.5", "1 without length")]);
     assert_eq!(types(&mut h, cp8), [of("H07RN-F 3G1.5", "4"), of("(no type)", "7")], "a cable between two places is on both");
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportPages::build(&d);
     let covers = ecad_electrical::pages::generated::covers(&d, cp8, Some(&o)).unwrap();
     assert!(covers.contains("+CP8 and all in it") && covers.contains("2 of 3 cable types"), "{covers}");
     let (name, table) = ecad_electrical::releases::release::page_table(&d, cp8, &o).unwrap();
@@ -217,7 +218,7 @@ fn a_cable_between_two_places_is_on_the_list_of_both() {
     assert_eq!(tags(&mut h, cp1), ["-W50", "-W52", "-W01"]);
     assert_eq!(tags(&mut h, cp8), ["-W51", "-W50"]);
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportPages::build(&d);
     let covers = ecad_electrical::pages::generated::covers(&d, cp8, Some(&o)).unwrap();
     assert_eq!(covers, "+CP8 and all in it. 2 of 4 cables");
     let (name, exported) = release::page_table(&d, cp8, &o).unwrap();
@@ -226,8 +227,8 @@ fn a_cable_between_two_places_is_on_the_list_of_both() {
     let listed: Vec<&str> = listed["rows"].as_array().unwrap().iter().map(|r| r["tag"].as_str().unwrap()).collect();
     assert_eq!(listed, ["-W51", "-W50"]);
     // The file of a release is the ready-made list.
-    let released = release::LISTS.iter().find(|s| s.id == "cables").and_then(|s| s.table(&d, &o)).unwrap();
-    assert_eq!(released, o.listed(&d, ecad_model::objects::report::CABLE_LIST).unwrap().table);
+    let released = release::LISTS.iter().find(|s| s.id == "cables").and_then(|s| s.table(&d, &o.rows)).unwrap();
+    assert_eq!(released, o.rows.listed(&d, ecad_model::objects::report::CABLE_LIST).unwrap().table);
     assert_eq!(released.rows.len(), 4);
 }
 

@@ -27,7 +27,7 @@ fn of(c: &mut Client, id: &str, params: Value) -> ErrorKind {
 
 /// A `--connect` server with writes on and no window; `project` is what it opens headless.
 fn connected(port: u16, project: Option<String>) -> EcadMcp {
-    EcadMcp::connect(port, false, ecad_mcp::opener(project, false, true), Options { write: true, agent: None }).unwrap()
+    EcadMcp::connect(port, false, ecad_mcp::opener(project, false, true, Default::default()), Options { write: true, ..Options::default() }).unwrap()
 }
 
 /// `tool` asked of `s`, as [`kind`]: for a server whose project does not open.
@@ -102,7 +102,7 @@ fn a_project_held_by_another_is_busy() {
 fn a_file_that_is_damaged_is_a_damaged_file() {
     let dir = TempDir::new("refusal-damaged");
     let path = dir.file("cabinet.ecadproj");
-    drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    drop(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     // Every page after the first is spoilt.
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
     let mut rest = Vec::new();

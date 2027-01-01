@@ -14,11 +14,12 @@ use super::project_panel::{doc, head, ok, shots};
 use crate::common::ById;
 use crate::shell::on_the_demo::{H, button, demo};
 
-/// The key S, with Draw ▸ Pages on the ribbon and the pointer over the page.
+/// The key S, with Draw ▸ Pages on the ribbon and the page clicked last, at its edge where nothing is drawn.
 fn by_key(h: &mut H) {
     h.state_mut().shell.state.set_tab(Tab::Pages);
-    h.hover_at(pos2(900.0, 500.0));
     h.run_steps(3);
+    let main = h.state().shell.slots.unwrap().main;
+    crate::common::click(h, pos2(main.center().x, main.bottom() - 60.0));
     press(h, Key::S);
 }
 

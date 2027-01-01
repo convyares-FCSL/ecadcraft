@@ -553,8 +553,8 @@ impl App {
         Ok(t)
     }
 
-    /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows
-    /// (or the work a session left in a project that had no file yet, [`App::open_untitled`]). Marks
+    /// [`App::with_file`] when `project` is given; otherwise no project is open and Home shows,
+    /// which offers the work a session left in a project that had no file yet. Marks
     /// [`StartMarks::shell_built`] after the page view is built and [`StartMarks::project_open`]
     /// after the project is open when `timing` is given (ecad-desktop's start-up timing).
     ///
@@ -565,15 +565,11 @@ impl App {
         if let Some(timing) = timing.as_deref_mut() {
             timing.shell_built();
         }
-        match project {
-            Some(path) => {
-                if let Err(e) = t.open_project(path) {
-                    t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
-                }
-            }
-            None => {
-                t.open_untitled(None);
-            }
+        // With none named, work left with no file is offered on Home, and none of it is read here.
+        if let Some(path) = project
+            && let Err(e) = t.open_project(path)
+        {
+            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
         }
         if let Some(timing) = timing {
             timing.project_open();
@@ -740,7 +736,7 @@ impl App {
         let (serial, counted) = (self.seen.project_serial, &mut self.seen.book_pages);
         p.read(&mut self.cad.session, |p, _| {
             // Pages of the Book: a report's every sheet is one.
-            let key = (serial, p.change_count(), p.last_reports().map(|o| o.build_id));
+            let key = (serial, p.change_count(), p.last_reports().map(|o| o.rows.build_id));
             let count = || ecad_electrical::pages::generated::book_sheets_of(p.ledger.document(), p.last_reports());
             let pages = counted.take().filter(|(k, _)| *k == key).map_or_else(count, |(_, n)| n);
             *counted = Some((key, pages));
@@ -1063,7 +1059,7 @@ impl App {
             }
             // Every report's sheets (each a row of the Book) and the one shown, when the project, the page list, the shown
             // sheet or the report models move. Page numbers go by the reports as they were last brought up to date.
-            let models = p.last_reports().map(|o| o.build_id);
+            let models = p.last_reports().map(|o| o.rows.build_id);
             let key = (p.change_count(), p.page_list_version(), p.active_page(), p.active_page().map_or(0, |pg| p.shown_sheet(pg).0), models);
             if panel.sheets_at != Some(key) {
                 let doc = p.ledger.document();

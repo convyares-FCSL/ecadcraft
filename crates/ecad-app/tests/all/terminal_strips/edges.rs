@@ -254,8 +254,8 @@ fn a_jumpered_row_is_one_line_through_its_terminals_without_ticks() {
     }
     for t in ecad_electrical::terminal_strips::terminal_blocks::TYPES.iter().filter(|t| t.multi()) {
         for key in t.level_starters {
-            for g in ecad_electrical::terminal_strips::terminal_blocks::graphics(*key).unwrap_or_default() {
-                if let ecad_model::Primitive::Line { a, b } = g {
+            for g in &ecad_electrical::symbols::catalogue::starter(*key).definition().unwrap().graphics {
+                if let ecad_model::Primitive::Line { a, b } = &g.shape {
                     let above = a.y > 1.5 && b.y > 1.5 && a.x.abs() < 1.5 && b.x.abs() < 1.5;
                     assert!(!above, "{key:?} draws a level tick: {a:?}–{b:?}");
                 }
@@ -293,7 +293,7 @@ fn a_pe_level_shows_its_earth_mark_only_while_its_label_is_hidden() {
             .filter(|x| x.shown && matches!(x.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
             .map(|x| x.text.rep)
             .collect();
-        ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled)
+        ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled)
     };
     assert!(marks(&doc).is_empty(), "a labelled PE level draws no mark");
     for x in ecad_engine::devices::draw::all_texts_on_page(&doc, page).iter().filter(|x| x.text.rep == rep) {
@@ -327,7 +327,7 @@ fn a_level_shows_its_ticks_only_while_its_label_is_hidden() {
             .filter(|x| x.shown && matches!(x.text.of, ecad_electrical::devices::texts::TextOf::ConnectionPoint(_)))
             .map(|x| x.text.rep)
             .collect();
-        ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled)
+        ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled)
     };
     assert!(ticks(&doc).is_empty(), "labelled levels draw no ticks");
     // Hide one level's labels.

@@ -100,7 +100,7 @@ fn on_screen(h: &mut H) -> Vec<WireId> {
 
 /// The wires page `page` lists, in order.
 fn on_page(d: &Document, page: PageId) -> Vec<WireId> {
-    let o = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportModels::build(d);
     let RowsOf::Wires(_, wires) = o.listed(d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone() else { panic!("a list of wires") };
     wires
 }
@@ -432,7 +432,7 @@ fn the_cable_list_goes_to_its_page() {
     assert_eq!(lines.iter().map(|l| l.0).collect::<Vec<_>>(), [Aspect::Search, Aspect::Sort, Aspect::Columns]);
     click(&mut h, GO);
     let d = doc(&mut h);
-    let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportModels::build(&d);
     let RowsOf::Cables(columns, listed) = o.listed(&d, d.pages()[&page].kind.report().unwrap()).unwrap().of.clone() else {
         panic!("a list of cables")
     };
@@ -450,6 +450,6 @@ fn the_cable_list_goes_to_its_page() {
     click(&mut h, GO);
     let d = doc(&mut h);
     let of_place = d.pages()[d.page_order().last().unwrap()].kind.report().unwrap();
-    let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ReportModels::build(&d);
     assert_eq!(o.listed(&d, of_place).unwrap().table.rows.len(), 1);
 }

@@ -1,0 +1,28 @@
+# Connector socket pin
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "pins"
+number = 0x31d
+version = 1
+name = "Connector socket pin"
+search = ["socket pin", "female pin", "connector pin", "connector"]
+group = "connectors"
+letter = "X"
+joins = "socket half"
+may_stay_unwired = true
+part = "pin"
+device = { connector = { family = "plain", mating = true } }
+bridges = [[".s", ".p"]]
+
+# Where wires join
+terminals = [
+  { key = ".s", at = [0, 5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 1.5] },
+  { path = [[1.5, 0], [1.299038105676658, 0.7499999999999999], [0.7500000000000002, 1.299038105676658], [9.184850993605148e-17, 1.5], [-0.7499999999999997, 1.299038105676658], [-1.299038105676658, 0.7499999999999999], [-1.5, 1.8369701987210297e-16]] },
+]

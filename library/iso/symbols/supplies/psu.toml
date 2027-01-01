@@ -1,0 +1,33 @@
+# Power supply
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "psu"
+number = 0x8
+version = 1
+name = "Power supply"
+search = ["psu", "ac/dc", "power supply unit", "dc supply", "rectifier", "smps"]
+group = "supplies"
+letter = "G"
+joins = "device"
+part = "head"
+device = { power_supply = { psu = {} } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "L", at = [-5, 10] },
+  { key = "N", at = [0, 10] },
+  { key = "PE", at = [5, 10] },
+  { key = "+", at = [0, -5], polarity = "plus" },
+  { key = "-", at = [5, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -5], [7.5, -5], [7.5, 10], [-7.5, 10]] },
+  { line = [-7.5, -5, 7.5, 10] },
+  { text = "~", at = [-6.5, 6], height = 2.5 },
+  { text = "=", at = [3.5, -4], height = 2.5 },
+]

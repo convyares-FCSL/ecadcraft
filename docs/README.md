@@ -78,6 +78,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [ecad-mcp](agents/mcp.md): the MCP tools, the agent gate and authorship.
 - [Control protocol](agents/control-protocol.md): ECAD's control port.
 - [Scripts](agents/scripts.md): a list of commands from a file or stdin, run without a client.
+- [Checking, building and writing out a library](agents/libraries.md): what is wrong in a library and what to write, one file made of its folder, and the file as text again.
 - [Command reference](agents/commands.md): how to get each command's parameters.
 
 ## Reference
@@ -96,11 +97,13 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Decisions](design/decisions.md): the binding decisions, by topic.
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
 - [Source layout](design/layout.md): the binding source layout.
+- [Libraries](../library/README.md): how a built-in symbol is written in its file, and how to change one.
+- [The library file](design/library-file.md): the `.ecadlib` file, as it is and as it is to be used: its groups, its text, names, layers, updates, what still has to leave the code and the order of building.
 - [How `ecad-electrical` is divided](design/electrical-modules.md): what stands on what in it, how it should stand, and the steps there.
 - Why each part works the way it does: [agent access](design/agent.md), [cables](design/cables.md),
   [checks](design/checks.md),
   [defaults](design/defaults.md), [devices](design/devices.md), [history](design/history.md),
-  [how a part is bought](design/bom.md), [importing lists](design/lists.md), [interaction](design/interaction.md), [nets](design/nets.md),
+  [how a part is bought](design/bom.md), [importing lists](design/lists.md), [interaction](design/interaction.md), [which part has the keys](design/keys.md), [nets](design/nets.md),
   [numbering](design/numbering.md),
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),

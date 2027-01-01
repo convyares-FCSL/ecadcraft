@@ -4,13 +4,13 @@ A crash, a power cut or a killed program does not lose your work. You do nothing
 
 ## After a crash
 
-Home names the project at the next start, and **Open it** opens it. You can also open it as usual. What was not yet in the file is put back, change by change, with who made it and
+Home says at the next start that there is work to recover, and **Go to Recover** shows it. **Recover** opens the project; you can also open it as usual. What was not yet in the file is put back, change by change, with who made it and
 with its undo history. A message over the page says how many changes were put back,
 and goes by itself. If you do not want them, undo them.
 
-**A project that had no file yet** opens again by itself at the next start of `ecad-desktop` (with no project
-named). It gets a file in the folder for new projects, `Untitled.ecadproj` or the next free name, and a message says where. When there are
-more, the newest opens and [Home](projects.md#recent) names the others.
+**A project that had no file yet** is in **Recover** too. Nothing opens until you choose. **Recover** opens it and gives it a file in the folder for new projects, `Untitled.ecadproj` or the next free name, and a message
+says where. When it is still open in another window or program, ECAD says so. **Discard…** asks first; after it, the project is not offered
+again.
 
 ## What you can expect
 

@@ -77,6 +77,8 @@ fn the_checks_of_the_slots_on_a_page_go_through_it_once() {
     let doc = h.doc();
     let read = || counted(Counted::PageForSlots);
     let look = &ecad_engine::styles::draw::LOOK;
-    let built = added(read, || assert_eq!(ecad_electrical::plc::kept::Plc::build_with(&doc, look).slots.len(), 3));
+    let plc = ecad_electrical::plc::kept::Plc::build(&doc);
+    assert_eq!(plc.slots.len(), 3);
+    let built = added(read, || drop(plc.group_rows(&doc, look)));
     assert_eq!(built, 1);
 }

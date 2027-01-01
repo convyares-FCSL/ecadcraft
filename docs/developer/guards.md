@@ -54,24 +54,21 @@ with them. [`architecture.md`](architecture.md#the-layers) gives the rules in fu
   [`debugger.md`](debugger.md#the-developer-tool-tree).
 - **A stale layer exception.** `LAYER_EXCEPTIONS` is empty; an entry that is no longer needed fails.
 
-## Layers inside `ecad-electrical`
+## The parts of `ecad-electrical`
 
-`electrical_layers.rs`. The six layers of [`electrical-modules.md`](../design/electrical-modules.md), Words, Library, Drawing, Sheets, Checks
-and Commands. `PLACES` gives each folder its layer, and a file its own where it differs. It prevents:
+`electrical_layers.rs`, run by `cargo xtask layers`. The ten parts of [`electrical-modules.md`](../design/electrical-modules.md): Words, Library, Equipment, Circuits,
+On the sheet, Lists, Panel, Book, Checks and Commands. `PLACES` gives each folder its part, and a file its own where it differs. It prevents:
 
-- **A file that uses a later layer.** It reads every `use` and path of `ecad-electrical/src` outside tests and follows each to the file that
-  defines the thing, through `pub use` too. The failure names the line, the thing and both layers. Move the thing to a file of its own layer, or
+- **A file that uses a later part.** It reads every `use` and path of `ecad-electrical/src` outside tests and follows each to the file that
+  defines the thing, through `pub use` too. The failure names the line, the thing and both parts. Move the thing to a file of its own part, or
   the code that uses it up.
-- **A file with no layer,** and a line of the table for a file or folder that is gone.
-- **More of what is still there.** `ALLOWED` (`electrical_layers/allowed.rs`) lists the pairs of files where the first still uses a later
-  layer, and `ALLOWED_PAIRS` says how many. A pair nobody needs any more fails until it is taken out, and the number goes down with it. A longer
-  list fails.
+- **A file with no part,** and a line of the table for a file or folder that is gone.
 
 A `pub use` alone is a door and no use: whoever goes through it uses the file behind it.
 
 **What it cannot see:** a method or field used on a value whose type the file does not name; a function handed over by its bare name that came
 in through a `pub use` or a `*`; a name that a macro puts together; which of the two is meant where a module and a function have one name. What
-another crate defines and one of these files hands on counts as that crate's. A border between crates sees all of it, so moving a layer to a crate of its
+another crate defines and one of these files hands on counts as that crate's. A border between crates sees all of it, so moving a part to a crate of its
 own can still show a use the check missed.
 
 ## UI style
@@ -221,6 +218,13 @@ never flags what it cannot place.
 - a view note routing a property key by its prefix (`.starts_with("`): a key's meaning belongs in its
   definition.
 
+## The person's own settings folder
+
+`settings_guards.rs`. No test uses the settings folder of whoever runs it: work that a test leaves there is offered to that person by
+the program. Only the programs look the folder up (`Settings::for_user`; `OWN_FOLDER`, each with its reason). Every crate below them
+is handed its folder, and uses none when it is handed none. A test that starts `ecad-mcp` or `ecad-desktop` sets `ECAD_SETTINGS_DIR`
+to a folder of its own where it starts it.
+
 ## Device kind from the symbol
 
 `starter_guards.rs`. What kind of device something is comes from `Device.device_type`, never from the symbol that
@@ -229,6 +233,13 @@ the compiler keeps other crates from asking. Inside `ecad-electrical` the guard 
 make a definition or a device (`SEED_FILES`, each with its reason): the kind is seeded from the symbol once and
 stored from then on. Looking a symbol up for a drawing question is not checked. What a built-in symbol says where the
 stored drawing leaves it open (how a push button works) another crate gets as plain data from `symbols::built_in`.
+
+## A wire is called by the number it shows
+
+`wire_name_guards.rs`. The number stored on a wire may not be the one it shows: a net that two numbers meet on shows one of them, and a
+wire drawn onto a numbered net may have none stored. What a wire is called is asked of `wires/words.rs` in `ecad-electrical`, and its
+number of `wiring::wire_number`. Above `ecad-model` the guard refuses a read of the stored number (`number_text()`, `own_number(`) in any
+file that is not on `READ_STORED`, each with its reason. The developer views (`dev/`) show what is stored and are not read.
 
 ## Every default has a reader
 

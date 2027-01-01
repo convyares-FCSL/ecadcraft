@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use ecad_canvas::doc::EntityKind;
-use ecad_electrical::reports::kept::ReportModels;
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_engine::pages::frame::Part;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, PageId, PointKey};
 use serde_json::{Value, json};
@@ -75,8 +75,8 @@ fn fixture(seed: u64) -> G {
 }
 
 /// The kept models, built on first show.
-fn reports(h: &mut H) -> ReportModels {
-    h.cfg(|p| p.reports().clone())
+fn reports(h: &mut H) -> ReportPages {
+    h.cfg(|p| p.reports_with_pages().clone())
 }
 
 /// The page's parts as Print Book and the window draw them.
@@ -162,7 +162,7 @@ fn a_graphic_page_draws_the_strip_as_wired() {
     assert_eq!(ecad_electrical::terminal_strips::pages::style_of(&doc, page), ecad_electrical::terminal_strips::pages::Style::Graphic);
     let p = parts(&mut g.h, page);
     let o = reports(&mut g.h);
-    let s = o.strips.get(g.x1).unwrap();
+    let s = o.rows.strips.get(g.x1).unwrap();
     // Every plan row's shown label is drawn (spares too).
     for r in &s.rows {
         assert!(texts(&p).iter().any(|(t, _)| t == &r.shown || t.starts_with(&format!("{} ", r.shown))), "label {} missing", r.shown);
@@ -219,7 +219,7 @@ fn a_long_strip_runs_onto_a_second_sheet() {
     let titles: Vec<String> = texts(&p).into_iter().map(|(t, _)| t).filter(|t| t.starts_with("-X01") && t.ends_with("/2)")).collect();
     assert!(titles.len() == 2 && titles[0].ends_with("(1/2)") && titles[1].ends_with("(2/2)"), "{titles:?}");
     // No position split: every position's levels are on one sheet (the layout is by block).
-    let strip = o.strips.get(g.x1).unwrap();
+    let strip = o.rows.strips.get(g.x1).unwrap();
     let geometry = ecad_electrical::terminal_strips::pages::Geometry::of(&doc);
     let (cols, blocks) = ecad_electrical::terminal_strips::pages::columns(strip, &geometry);
     let sheets = ecad_electrical::terminal_strips::pages::paginate(&blocks, geometry.available(&ecad_model::document::sheet::sheet_of(&doc, page)));
@@ -474,10 +474,10 @@ fn a_wire_on_a_third_clamp_says_its_clamp_at_the_terminal() {
     let net = |t| doc.connectivity().net_of_connection_point(t).unwrap();
     assert_eq!(net(third), net(first), "one piece of metal inside");
     let o = reports(&mut h);
-    let row = o.strips.get(x1).unwrap().rows[0].clone();
+    let row = o.rows.strips.get(x1).unwrap().rows[0].clone();
     assert_eq!(row.potentials[1].as_deref(), Some("L1"), "{row:#?}");
     let said = |cells: &[String]| cells.iter().any(|c| c.starts_with("clamp 3")) && cells.iter().any(|c| c == "-K03:A1");
-    for t in [o.terminal_block_table(Some(x1)).0, o.terminal_block_plan_csv(None)] {
+    for t in [o.rows.terminal_block_table(Some(x1)).0, o.rows.terminal_block_plan_csv(None)] {
         assert!(t.rows.iter().any(|r| said(&r.iter().map(|c| c.text.clone()).collect::<Vec<_>>())), "{t:#?}");
     }
     let plan: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "strip": x1.hex()})).unwrap(), "page");

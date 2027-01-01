@@ -1,11 +1,9 @@
-//! The kept report models (see [`super`]'s update map). The kept PLC model's rules measure text
-//! (an address wider than its cell), so building and updating take the text look,
-//! [`Look`]; the project keeps them in its `derived::ReportsView`, which passes the
-//! engine's look.
+//! The kept report models (see [`super`]'s update map). The project keeps them in its [`Views`](crate::views::Views).
 //!
 //! Split by job: this file holds the models' state and what an effect notes; `update` re-computes rows,
 //! `checks` answers the checks, `rows` reads the BOM, wire and cable rows, `columns` holds each report's column type, `tables`
-//! makes the report tables and `report` the reports a page shows.
+//! makes the report tables and `report` the reports a page shows. The sheets a page lays them out on are the Book's
+//! ([`crate::pages::laid_out`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,10 +24,9 @@ mod tables;
 use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 pub(crate) use columns::{OnScreen, user_cell, wire_cell};
-use ecad_model::look::Look;
 pub use item_order::NOT_GROUPED;
-pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, rank_of, wire_rank};
-pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, USER_W, Under, own_widths};
+pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, in_order, rank_of, wire_rank};
+pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, USER_W, Under, once, own_widths};
 pub use rows::Split;
 pub(crate) use rows::{group_labelled, runs};
 
@@ -86,10 +83,10 @@ pub struct ReportModels {
     pub strips: crate::terminal_strips::strip_model::Strips,
     /// The PLC nodes and slots.
     pub plc: crate::plc::kept::Plc,
-    /// The graphic strip pages' kept layout and indexes.
-    pub strip_pages: crate::terminal_strips::pages::StripPages,
-    /// The Checks rows about the reports themselves ([`ReportModels::page_checks`]).
-    page_checks: Vec<Check>,
+    /// The rows of the I/O test sheet, made when first read.
+    pub test_sheet: crate::plc::testsheet::Kept,
+    /// The Checks rows about the orders typed ([`ReportModels::order_checks`]).
+    order_checks: Vec<Check>,
     /// Which build these models are (unique in the run): a copy keyed on kept revisions also
     /// keys on this, so a rebuild (reload, branch switch) is never mistaken for the old models.
     pub build_id: u64,
@@ -104,8 +101,8 @@ pub struct ReportModels {
 }
 
 impl ReportModels {
-    /// Every model of `doc`, from scratch, with text measured in `m`.
-    pub fn build_with(doc: &Document, m: &dyn Look) -> ReportModels {
+    /// Every model of `doc`, from scratch.
+    pub fn build(doc: &Document) -> ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut o = ReportModels {
             style: doc.settings().reference_style(),
@@ -120,11 +117,9 @@ impl ReportModels {
         o.add_wires(doc, &cx);
         o.add_ferrules(doc);
         o.strips = crate::terminal_strips::strip_model::Strips::build(doc, &o, &cx);
-        o.plc = crate::plc::kept::Plc::build_with(doc, m);
-        o.strip_pages = crate::terminal_strips::pages::StripPages::build(doc, &o.strips);
+        o.plc = crate::plc::kept::Plc::build(doc);
         o.set_orders(doc);
-        o.page_checks = crate::pages::generated::continuation_checks(doc, Some(&o));
-        o.page_checks.extend(o.order_rows(doc));
+        o.order_checks = o.order_rows(doc);
         o
     }
 
@@ -147,10 +142,9 @@ impl ReportModels {
         o
     }
 
-    /// The Checks rows about the reports themselves: a table that grew over another page's number, an order typed for
-    /// another quantity. Every other row is about an object, and the Checks list reads it there (`crate::checks::bought`).
-    pub fn page_checks(&self) -> &[Check] {
-        &self.page_checks
+    /// The Checks rows of the orders typed for another quantity.
+    pub(crate) fn order_checks(&self) -> &[Check] {
+        &self.order_checks
     }
 
     /// The cell of BOM row `r` in column `c`.

@@ -112,6 +112,8 @@ pub struct Column {
     pub stays: bool,
     /// What it holds, which is where it stands until a person moves it.
     pub holds: Holds,
+    /// Words of the app's own its cells show, in English: it starts wider by as much as they are longer in the language shown.
+    pub words: &'static [&'static str],
 }
 
 impl Column {
@@ -130,6 +132,7 @@ impl Column {
             off: false,
             stays: false,
             holds: Holds::Own,
+            words: &[],
         }
     }
     /// A set (editable) text column.
@@ -166,6 +169,11 @@ impl Column {
     /// What it holds (see [`Holds`]).
     pub fn holds(mut self, holds: Holds) -> Self {
         self.holds = holds;
+        self
+    }
+    /// The words of the app's own its cells show (see [`Column::words`]).
+    pub fn words(mut self, words: &'static [&'static str]) -> Self {
+        self.words = words;
         self
     }
     /// Commit the same value typed again too (see [`Column::retyped`]).

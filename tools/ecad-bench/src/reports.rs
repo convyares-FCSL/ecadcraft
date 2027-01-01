@@ -107,7 +107,7 @@ fn wire_list(s: &mut Session, project: &ProjectHandle, runs: usize) -> Result<Me
         project
             .read(s, |p, _| {
                 let doc = p.ledger.document();
-                ecad_electrical::pages::generated::sheets_of(doc, page, Some(p.derived().reports(doc)))
+                ecad_electrical::pages::generated::sheets_of(doc, page, Some(p.derived().reports_with_pages(doc)))
             })
             .map_err(|e| e.to_string())?;
         laid.push(ms(t));
@@ -167,7 +167,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 project
                     .configure(&mut s, |p| {
                         let t = Instant::now();
-                        let o = ecad_electrical::reports::kept::ReportModels::build_with(p.ledger.document(), &*p.derived().look());
+                        let o = ecad_electrical::reports::kept::ReportModels::build(p.ledger.document());
                         std::hint::black_box((o.bom_table(ecad_electrical::reports::Group::Location), o.wire_table(), o.cable_table()));
                         ms(t)
                     })

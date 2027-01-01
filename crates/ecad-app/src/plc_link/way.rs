@@ -52,6 +52,11 @@ pub trait OpcUaWay: Send + Sync {
     /// Why it can't be kept.
     fn trust(&self, shown: &ServerCertificate) -> Result<(), NotKept>;
 
+    /// The address of an OPC UA server that answers on this computer, if one does. It takes a moment: it is never asked on the window's thread.
+    fn here(&self) -> Option<String> {
+        None
+    }
+
     /// Begins to look at the server at `at`.
     ///
     /// # Errors

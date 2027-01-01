@@ -86,7 +86,14 @@ impl PlcDriver for Driver {
     }
 }
 
+/// Where a server answers on this computer.
+const HERE: &str = "opc.tcp://localhost:4840";
+
 impl OpcUaWay for Server {
+    fn here(&self) -> Option<String> {
+        Some(HERE.to_owned())
+    }
+
     fn driver(&self, access: Access) -> Box<dyn PlcDriver> {
         Box::new(Driver(self.clone(), access))
     }
@@ -120,6 +127,12 @@ struct ByOpcUa {
 impl ByOpcUa {
     /// Setup open in a program that was built with OPC UA, which is picked, and the address typed.
     fn new(theme: Theme) -> ByOpcUa {
+        let mut by = ByOpcUa::with_no_address(theme);
+        by.type_in(URL_FIELD, URL);
+        by
+    }
+
+    fn with_no_address(theme: Theme) -> ByOpcUa {
         let mut rig = Rig::new(theme);
         let (time, looks) = (FakeTime::new(), FakeTime::new());
         let plc = FakePlc::new(&time);
@@ -132,9 +145,7 @@ impl ByOpcUa {
         rig.run(PlcLinkRun::Setup);
         rig.s.h.get_by_label("OPC UA").click();
         rig.s.wait(1);
-        let mut by = ByOpcUa { rig, server };
-        by.type_in(URL_FIELD, URL);
-        by
+        ByOpcUa { rig, server }
     }
 
     fn type_in(&mut self, field: &str, text: &str) {
@@ -180,6 +191,39 @@ impl ByOpcUa {
         by.rig.until("The server answers, 5 variables found");
         by
     }
+}
+
+/// The address of a server on this computer is a click, and of one elsewhere its number is enough. Connect stands under all that it needs.
+#[test]
+fn an_address_is_found_here_and_a_number_is_enough_elsewhere() {
+    const USE: &str = "ecad.simulation.plc.setup.use_found";
+    let mut by = ByOpcUa::with_no_address(Theme::DARK);
+    by.rig.s.wait(3);
+    assert!(by.rig.says("An OPC UA server answers on this computer") && by.rig.says(HERE));
+    let high = |by: &ByOpcUa, id: &str| by.rig.id(id).rect().center().y;
+    by.log_in(SECRET);
+    assert!(high(&by, CONNECT) > high(&by, PASSWORD) && high(&by, PASSWORD) > high(&by, URL_FIELD));
+    let asked = by.asked();
+    by.click(CONNECT);
+    assert_eq!(by.asked(), asked, "there is no address yet");
+    let (field, connect) = (high(&by, URL_FIELD), high(&by, CONNECT));
+    by.click(USE);
+    assert!(!by.has(USE), "it is filled in");
+    assert_eq!((high(&by, URL_FIELD), high(&by, CONNECT)), (field, connect), "nothing moves under the pointer");
+    by.server.trust(&certificate()).unwrap();
+    *by.server.trusts.lock().unwrap() = true;
+    by.click(CONNECT);
+    by.rig.until("The server answers, 5 variables found");
+    by.click("ecad.simulation.plc.setup.disconnect");
+
+    let mut by = ByOpcUa::with_no_address(Theme::DARK);
+    by.type_in(URL_FIELD, "192.168.0.10");
+    assert!(!by.has(USE), "a person types another");
+    by.server.trust(&certificate()).unwrap();
+    *by.server.trusts.lock().unwrap() = true;
+    by.click(CONNECT);
+    by.rig.until("The server answers, 5 variables found");
+    assert!(by.rig.s.h.state().is_plc_connected());
 }
 
 /// The three pictures that were agreed, one after the other as a person meets them.
@@ -353,7 +397,10 @@ fn child_takes_the_pictures_of_setup_for_opc_ua() {
             rig.s.wait(2);
             rig.s.take(&to, &format!("{name}-{word}"));
         };
-        let mut by = ByOpcUa::new(theme);
+        let mut by = ByOpcUa::with_no_address(theme);
+        by.rig.s.wait(3);
+        take(&mut by.rig, "0-opcua-found-here");
+        by.type_in(URL_FIELD, URL);
         take(&mut by.rig, "0-opcua-address");
         by.log_in(SECRET);
         by.click(CONNECT);

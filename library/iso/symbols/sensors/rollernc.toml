@@ -1,0 +1,36 @@
+# Position switch with roller, NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rollernc"
+number = 0x205
+version = 1
+name = "Position switch with roller, NC"
+search = ["roller", "limit", "position", "sensor", "limit switch", "end switch", "microswitch"]
+group = "sensors"
+letter = "B"
+joins = "contact that opens"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "limit" } }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5] },
+  { key = "12", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, 2, 1.5, 2] },
+  { line = [0, -2, 2, 2.75] },
+  { dashed = [-3, 0.25, 0.95, 0.25] },
+  { line = [-3, 0.25, -3, 1.5] },
+  { circle = [-3, 2.1, 0.6] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["11", "12"], pole = "nc" }]

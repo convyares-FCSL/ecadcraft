@@ -160,7 +160,7 @@ fn ops(doc: &Document, registry: &'static Registry, entries: &[&'static Entry], 
             }
             OwnSetting::ProvisionalTags => take_off(doc, ecad_model::naming::tag::PROVISIONAL_SETTING, &mut ops),
             OwnSetting::TagLetters => {
-                for starter in crate::symbols::catalogue::STARTERS {
+                for starter in crate::symbols::catalogue::STARTERS.iter() {
                     crate::devices::set_symbol_prefix(&mut settings, starter.symbol(), None);
                 }
                 (settings.busbar_prefix, settings.cable_prefix) = (None, None);

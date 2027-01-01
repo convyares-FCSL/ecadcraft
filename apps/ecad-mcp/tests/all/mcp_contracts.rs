@@ -14,6 +14,7 @@ use ecad_canvas::Session;
 use ecad_engine::agent::MAX_BATCH;
 use ecad_engine::agent::MAX_REQUEST_BYTES;
 use ecad_engine::agent::policy;
+use ecad_engine::cables::views::{SETTINGS_ENV, Settings};
 use ecad_engine::{Persistence, Project, ProjectHandle};
 use ecad_mcp::{EcadMcp, Options};
 use ecad_model::{Author, Document, Transaction};
@@ -173,7 +174,7 @@ impl Client {
 }
 
 pub(crate) fn reader() -> Client {
-    Client::new(EcadMcp::in_memory("mcp", SEED, Options { write: false, agent: None }).unwrap())
+    Client::new(EcadMcp::in_memory("mcp", SEED, Options { write: false, ..Options::default() }).unwrap())
 }
 
 /// The same project driven directly through the JSON forms (as a person's typed commands are).
@@ -359,13 +360,13 @@ fn the_agent_name_comes_from_the_client_or_from_the_agent_option() {
     c.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
     assert_eq!(c.log().last().unwrap().author, Author::Agent(AGENT.into()));
 
-    let s = EcadMcp::in_memory("x", 2, Options { write: true, agent: Some("ci bot".into()) }).unwrap();
+    let s = EcadMcp::in_memory("x", 2, Options { write: true, agent: Some("ci bot".into()), ..Options::default() }).unwrap();
     let mut c = Client::new(s);
     c.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
     assert_eq!(c.log().last().unwrap().author, Author::Agent("ci bot".into()), "--agent wins over the client's name");
 
     // Before `initialize`, an agent's edit is still never recorded as the person's.
-    let mut c = Client { s: EcadMcp::in_memory("x", 3, Options { write: true, agent: None }).unwrap(), next: 1 };
+    let mut c = Client { s: EcadMcp::in_memory("x", 3, Options { write: true, ..Options::default() }).unwrap(), next: 1 };
     c.no_settings();
     c.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
     assert_eq!(c.log().last().unwrap().author, Author::Agent(ecad_engine::agent::UNNAMED_AGENT.into()));
@@ -431,12 +432,12 @@ fn with_writes_off_every_write_is_refused_and_the_head_is_unchanged() {
 fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
     let dir = TempDir::new("readonly");
     let path = dir.file("held.ecadproj");
-    let mut first = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut first = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     first.exec("wire", json!({"points": [[0, 0], [10, 0]]}));
     first.ok("save", json!({}));
 
     // A second server while the first still holds the writer lock.
-    let (s, summary) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
+    let (s, summary) = EcadMcp::open(&path, Options { write: true, ..Options::default() }).unwrap();
     assert!(summary.contains("read-only"), "{summary}");
     let mut second = Client::new(s);
     assert!(!second.s.writes());
@@ -453,7 +454,7 @@ fn a_project_opened_read_only_refuses_writes_even_with_the_write_flag() {
 fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
     let dir = TempDir::new("other-version");
     let path = dir.file("newer.ecadproj");
-    drop(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    drop(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let newer = ecad_file::SCHEMA_VERSION + 1;
     {
         let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
@@ -463,7 +464,7 @@ fn a_file_of_another_version_is_refused_in_words_and_left_as_it_was() {
     }
     let bytes = std::fs::read(&path).unwrap();
     for write in [true, false] {
-        let e = EcadMcp::open(&path, Options { write, agent: None }).err().expect("refused");
+        let e = EcadMcp::open(&path, Options { write, ..Options::default() }).err().expect("refused");
         assert!(e.contains(&format!("a newer ECAD in file version {newer}")), "{e}");
     }
     assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
@@ -501,7 +502,7 @@ fn save_works_only_with_the_write_flag_and_reopening_shows_the_agents_edits() {
     let dir = TempDir::new("save");
     let path = dir.file("agent.ecadproj");
     {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         c.wire_pp(json!({"points": [[0, 0], [60, 0]]}));
         let m = c.refused("save", json!({"path": dir.file("other.ecadproj")}));
         assert!(m.contains("Save As stays"), "{m}");
@@ -713,14 +714,35 @@ fn stdio_usage_errors_exit_with_a_message() {
     let missing = settings.file("missing.ecadproj");
     let out = spawn(&[&missing], &settings).wait_with_output().unwrap();
     assert!(!out.status.success(), "a missing project is an error, not a new project");
-    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--help").output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).env(SETTINGS_ENV, settings.path()).arg("--help").output().unwrap();
     assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--write"));
+}
+
+/// A server keeps the work of a project with no file in the settings folder it is handed, and keeps none when it is handed none.
+#[test]
+fn work_with_no_file_goes_only_in_the_folder_handed_over() {
+    let dir = TempDir::new("handed");
+    // Without [`Client`], which takes the folder away again.
+    let kept = |settings: Settings| {
+        let mut mcp = EcadMcp::in_memory("handed", SEED, Options { write: true, settings, ..Options::default() }).unwrap();
+        mcp.with_session(|s, p| {
+            s.execute("wire", &json!({"points": [[0, 0], [40, 0]]})).unwrap();
+            p.configure(s, |p| p.journal_flush()).unwrap();
+            p.read(s, |p, _| p.display.view_settings.dir().map(std::path::Path::to_path_buf)).unwrap()
+        })
+        .unwrap()
+    };
+    assert_eq!(kept(Settings::at(dir.path())).as_deref(), Some(dir.path()));
+    assert!(dir.path().join(ecad_file::journal::RECOVERY_FOLDER).is_dir(), "kept there");
+    assert_eq!(kept(Settings::none()), None);
+    assert_eq!(kept(Options::default().settings), None, "and none is the default");
 }
 
 /// Which build it is: the version and the commit the app's About shows.
 #[test]
 fn stdio_the_binary_says_which_build_it_is() {
-    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).arg("--version").output().unwrap();
+    let settings = TempDir::new("version");
+    let out = Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).env(SETTINGS_ENV, settings.path()).arg("--version").output().unwrap();
     assert!(out.status.success());
     let said = String::from_utf8(out.stdout).unwrap();
     assert_eq!(said.trim(), format!("ecad-mcp {}", ecad_app::shell::title_bar::VERSION));
@@ -738,7 +760,11 @@ fn stdio_the_binary_needs_both_roots_and_a_project_inside_them() {
     let out_dir = dir.path().join("out");
     std::fs::create_dir_all(&inside).unwrap();
     std::fs::create_dir_all(&out_dir).unwrap();
-    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_ecad-mcp")).args(args).stdin(Stdio::null()).output().unwrap();
+    let run = |args: &[&str]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_ecad-mcp"));
+        c.env(ecad_engine::cables::views::SETTINGS_ENV, dir.path().join("settings"));
+        c.args(args).stdin(Stdio::null()).output().unwrap()
+    };
     let (i, o) = (inside.to_string_lossy().into_owned(), out_dir.to_string_lossy().into_owned());
     for args in [&[][..], &["--automation-read-root", &i][..], &["--automation-write-root", &o][..]] {
         let out = run(args);
@@ -832,7 +858,7 @@ fn the_first_initialize_names_the_author_and_later_ones_do_not() {
 fn create_in_a_missing_folder_says_so() {
     let dir = TempDir::new("nofolder");
     let path = dir.path().join("not-there").join("p.ecadproj");
-    let e = EcadMcp::create(&path.to_string_lossy(), Options { write: true, agent: None }).err().unwrap();
+    let e = EcadMcp::create(&path.to_string_lossy(), Options { write: true, ..Options::default() }).err().unwrap();
     assert!(e.contains("does not exist") && e.contains("not-there"), "{e}");
     assert!(!path.exists());
 }
@@ -845,7 +871,7 @@ fn stdio_a_clean_exit_releases_the_writer_lock() {
     assert!(ok, "{stderr}");
     let lock = format!("{path}.lock");
     assert!(!std::path::Path::new(&lock).exists(), "a clean exit deletes the lock file");
-    let (s, summary) = EcadMcp::open(&path, Options { write: true, agent: None }).unwrap();
+    let (s, summary) = EcadMcp::open(&path, Options { write: true, ..Options::default() }).unwrap();
     assert!(!summary.contains("read-only") && !summary.contains("reclaimed"), "{summary}");
     drop(s);
 }

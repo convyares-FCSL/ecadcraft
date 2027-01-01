@@ -17,6 +17,7 @@ pub mod iolist;
 pub mod nodes;
 pub mod overview;
 pub mod page;
+pub(crate) mod properties;
 pub mod terminals;
 pub mod variables;
 
@@ -551,7 +552,7 @@ pub fn plan_channels(
         return Err(CmdError::refused(e));
     }
     let mut ops = Vec::new();
-    let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
     let (slot, tag, new) = match slot {
         Some((c, _)) => (c, crate::devices::tags::tag_words(doc, c), false),
         None => {
@@ -689,7 +690,7 @@ impl Cells {
         let mut out = BTreeMap::new();
         for (_, s) in &self.0 {
             if let std::collections::btree_map::Entry::Vacant(e) = out.entry(s.key) {
-                e.insert(crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?);
+                e.insert(crate::symbols::catalogue::definition_for(doc, ids, s, ops)?);
             }
         }
         Ok(out)

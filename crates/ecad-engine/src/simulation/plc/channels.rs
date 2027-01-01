@@ -232,8 +232,12 @@ impl PlcNames {
     }
 }
 
-/// Whether a variable is one of the lists that TwinCAT and its libraries bring. A PLC does not tell, but these lists have the same names everywhere.
-fn is_of_system(name: &str) -> bool {
+/// Whether a variable is one of the lists that TwinCAT, its libraries and its OPC UA server bring. A PLC does not tell, but these lists have the
+/// same names everywhere.
+pub fn is_of_system(name: &str) -> bool {
+    if key(name).starts_with("configuration.gdspull.") {
+        return true;
+    }
     let list = key(name.split('.').next().unwrap_or(name));
     matches!(list.as_str(), "constants" | "global_version") || ["twincat_", "tc2_", "tc3_"].iter().any(|begins| list.starts_with(begins))
 }

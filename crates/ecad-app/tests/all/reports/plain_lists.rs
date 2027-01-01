@@ -28,7 +28,7 @@ fn last_page(h: &mut H) -> PageId {
 /// How many rows the page's report has.
 fn rows_on(h: &mut H, page: PageId) -> usize {
     let d = doc(h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     o.listed(&d, d.pages()[&page].kind.report().unwrap()).unwrap().table.rows.len()
 }
 
@@ -111,7 +111,7 @@ fn size_and_mounting_ticked_on_the_devices_list_go_along_to_its_page_and_files()
     let size = "Size W \u{d7} H \u{d7} D (mm)";
     let sheet = |h: &mut H, page: PageId| {
         let d = doc(h);
-        let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let o = ecad_electrical::pages::laid_out::ReportPages::build(&d);
         // What Export writes, as CSV and as Excel.
         ecad_electrical::releases::release::page_table(&d, page, &o).unwrap().1
     };
@@ -185,7 +185,7 @@ fn the_page_card_names_the_columns_to_untick_when_they_do_not_fit() {
     assert!(h.query_by_id(TOO_MANY).is_none(), "it fits as it comes");
     // Each place of the circuits once: a footprint on the panel layout is no place to look a device up.
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     let table = o.listed(&d, DEVICE_LIST).unwrap().table.clone();
     let at = table.headers.iter().position(|c| *c == "Page").unwrap();
     for row in &table.rows {

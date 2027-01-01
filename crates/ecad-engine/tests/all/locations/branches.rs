@@ -108,7 +108,7 @@ fn order(h: &mut H, pn: &str, order: Value) {
 
 /// The kept BOM, its counts and its Checks rows equal a rebuild's, and the count is of the rows there are.
 fn as_built(h: &mut H, what: &str) {
-    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
     for nested in [false, true] {
         let rows: Vec<BomRow> = kept.bom_with(Group::Location, nested);
         assert_eq!(rows, built.bom_with(Group::Location, nested), "{what}");

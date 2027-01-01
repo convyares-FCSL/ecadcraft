@@ -20,6 +20,8 @@ own word. Don't reuse one id for both.
 | PLC variable | a channel's name in the PLC program | variable automate | SPS-Variable | a device's tag |
 | number | a noun: a wire number, a field | numéro | Nummer | the action |
 | number | a verb: give numbers | numéroter | nummerieren | the noun |
+| group | a noun: things kept together, the heading of a column | groupe | Gruppe | the action |
+| group | a verb: put the rows or the cores together | grouper | gruppieren | the noun |
 | rating | a device's rated value | calibre | Bemessungswert | what a cable carries |
 | rating | a cable's current-carrying capacity | courant admissible | Belastbarkeit | a device's rating |
 | capacity | what a source can give or an enclosure can lose (A, W) | capacité | Kapazität | what a cable carries; courant admissible, Belastbarkeit |
@@ -37,7 +39,7 @@ own word. Don't reuse one id for both.
 
 Where English that two ids share is read by its English (a label kept in a table, or a word the page view draws),
 `rekey-map.json` names the id it takes: "Current" reads as electric current, because the revision rows read
-their own id.
+their own id; "Group" reads as the noun, and a button that groups holds the verb's id.
 
 ## Terms
 
@@ -66,6 +68,7 @@ their own id.
 | conductor | conducteur | Leiter | the electrical path a wire carries |
 | core (of a cable) | conducteur | Ader | |
 | wire number | numéro de fil | Drahtnummer | |
+| wire label | étiquette de fil | Drahtbeschriftung | not "repère", which is a tag |
 | cross-section | section | Querschnitt | the field's English name is Size; a device's or a sheet's size is taille / Größe |
 | net / potential | réseau / potentiel | Netz / Potenzial | |
 | load (electrical) / a load (a consumer) | charge / récepteur | Last / Verbraucher | "last" (the latest) is letzte / zuletzt: German "Last" is always the load |
@@ -91,6 +94,17 @@ their own id.
 | check (the Checks list) | vérification | Prüfung | |
 | warning / error | avertissement / erreur | Warnung / Fehler | |
 | preview | aperçu | Vorschau | |
+| style (of a text, a box) | style | Stil | the text comes after it: "Style du repère", "Stil des Kennzeichens" |
+| tag prefix | préfixe de repère | Kennzeichenpräfix | the letters before a tag's number |
+| run (of texts in a line) | suite de textes | Textreihe | a run of trunking is a goulotte / Kabelkanal |
+| target (of a terminal) | cible | Ziel | what its conductor goes to |
+| basis (of a wire's or a cable's current) | base des valeurs | Wertebasis | datasheet, rating table or a typed figure |
+| bundling | groupement | Häufung | |
+| installation method | mode de pose | Verlegeart | |
+| ambient (temperature) | température ambiante | Umgebungstemperatur | |
+| in the field / in the panel | sur site / d'armoire | im Feld / im Schaltschrank | |
+| safe state | état sûr | sicherer Zustand | |
+| drain core | conducteur de drainage | Beidraht | |
 | library | bibliothèque | Bibliothek | |
 | standard (the project's) | norme | Norm | |
 | default (a value used when none is set) | valeur par défaut | Vorgabe | never "Standard", which reads as the standard (norm) |
@@ -125,7 +139,7 @@ not read as an adjective.
 
 ## Kept as written
 
-`{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (German writes `Strg` for `Ctrl`; the Enter key is `Entrée` in French), units, file names
+`{placeholders}`, device tags and references, `Ctrl`/`Shift`/`Alt` shortcuts (German writes `Strg` for `Ctrl`; the Enter key is `Entrée` in French, and the space bar `Espace` and `Leertaste`), units, file names
 and types (`PDF`, `CSV`, `DXF`, `JSON`), PLC types (`DI`, `DQ`, `AI`, `AO`), command words and the options
 in a tool prompt's square brackets, ids with dots, product names. A trailing `…` and edge spaces stay.
 

@@ -123,7 +123,8 @@ pub fn window_drawing(p: &Project, page: PageId) -> Result<Drawing, ProjectError
 
 /// `page` as the project's own pages are drawn, and its watermarks; `marks`: what it carries, when an output set says.
 fn drawing_with(
-    p: &Project, page: PageId, marks: Option<ecad_electrical::defaults::print::Marks>, reports: Option<&ecad_electrical::reports::kept::ReportModels>,
+    p: &Project, page: PageId, marks: Option<ecad_electrical::defaults::print::Marks>,
+    reports: Option<&ecad_electrical::pages::laid_out::ReportPages>,
 ) -> Result<(Drawing, Vec<ecad_canvas::doc::Handle>), ProjectError> {
     let doc = p.ledger.document();
     if !doc.pages().contains_key(&page) {

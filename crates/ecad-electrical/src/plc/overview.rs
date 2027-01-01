@@ -12,7 +12,7 @@
 //! [`crate::pages::generated`] (via `sheet_parts`).
 
 use ecad_model::objects::plc::{ChannelKind, Signal};
-use ecad_model::{DeviceId, Document, PageId, Subject};
+use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 
 use crate::checks::Sentence;
 use crate::language::{Language, Prints};
@@ -120,8 +120,9 @@ impl Tile {
 /// The pages `c` is drawn on, in book order.
 pub fn pages_of(doc: &Document, c: DeviceId) -> Vec<PageId> {
     let pages: std::collections::BTreeSet<PageId> = doc.representations_of(Subject::Device(c)).map(|(_, r)| r.page).collect();
-    if pages.is_empty() {
-        return Vec::new();
+    // One page is in order by itself.
+    if pages.len() < 2 {
+        return pages.into_iter().collect();
     }
     doc.page_order().iter().filter(|p| pages.contains(p)).copied().collect()
 }
@@ -132,7 +133,7 @@ pub(crate) fn first_place(doc: &Document, c: DeviceId) -> (Option<String>, Optio
     let Some(r) = first.and_then(|p| doc.representations_of(Subject::Device(c)).map(|(_, r)| r).find(|r| r.page == p)) else {
         return (None, None);
     };
-    let (place, at) = crate::plc::iolist::rep_place(doc, r);
+    let (place, at) = rep_place(doc, r);
     (place, at.map(|at| (r.page, at)))
 }
 
@@ -522,4 +523,14 @@ pub fn chip_counts(plc: &Plc, chip: &Chip) -> ChannelCounts {
         Chip::Node(r, _) => plc.slots_of(*r).into_iter().map(SlotData::counts).sum(),
         Chip::NoNode(_) => plc.no_node_by_tag().into_iter().filter_map(|c| plc.slots.get(&c)).map(SlotData::counts).sum(),
     }
+}
+
+/// The place of a symbol representation, in the project's reference style.
+pub(crate) fn rep_place(doc: &Document, r: &ecad_model::Representation) -> (Option<String>, Option<Pt>) {
+    let at = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl.origin).or_else(|| r.connection_points.values().next().copied());
+    let place = at
+        .and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
+        .map(|p| p.text(doc.settings().reference_style()))
+        .or_else(|| Some(crate::references::cables::page_number_words(doc, r.page)));
+    (place, at)
 }

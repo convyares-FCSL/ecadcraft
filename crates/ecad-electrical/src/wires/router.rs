@@ -16,6 +16,7 @@
 //!
 //! Excludes: cables, buses and runs across pages; what the run lands on (that is [`super::joining`]'s).
 
+use ecad_model::geometry::geom::part_in_box;
 use ecad_model::{Document, PageId, Pt};
 
 pub use super::grab::simple;
@@ -37,7 +38,7 @@ const GRID_MM: f64 = 2.5;
 const EPS: f64 = 1e-6;
 /// A body is grown by this much when a run is tested against it: a run onto a point on its edge is inside it for this
 /// much only.
-pub(super) const BODY_MARGIN: f64 = 0.5;
+const BODY_MARGIN: f64 = 0.5;
 
 /// What a new run must keep clear of on one page.
 #[derive(Debug, Clone, Default)]
@@ -148,7 +149,7 @@ pub(super) fn clear_corners(
     let clear = |path: &[Pt]| -> bool {
         path.windows(2).all(|w| {
             let (a, b) = (w[0], w[1]);
-            bodies.iter().all(|body| !through(a, b, *body, BODY_MARGIN))
+            bodies.iter().all(|body| !through_body(a, b, *body))
                 && runs.iter().all(|r| !along(a, b, *r))
                 && vertices.iter().all(|v| !inside(a, b, *v))
         })
@@ -332,42 +333,18 @@ pub(super) fn ways_out(p: Pt, b: (Pt, Pt)) -> Vec<Pt> {
     sides.into_iter().filter(|s| s.0 == least).map(|s| s.2).collect()
 }
 
-/// Whether piece `a`-`b` runs through box `body` grown by `margin` (shrunk when negative) for longer than the margin:
-/// it may only come straight onto the edge.
-pub(super) fn through(a: Pt, b: Pt, body: (Pt, Pt), margin: f64) -> bool {
-    let (lo, hi) = (Pt::new(body.0.x - margin, body.0.y - margin), Pt::new(body.1.x + margin, body.1.y + margin));
-    if lo.x >= hi.x || lo.y >= hi.y {
-        return false;
-    }
-    // The part of the piece inside the box (Liang–Barsky).
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, q) in [(-dx, a.x - lo.x), (dx, hi.x - a.x), (-dy, a.y - lo.y), (dy, hi.y - a.y)] {
-        if p.abs() < 1e-12 {
-            if q <= 0.0 {
-                return false;
-            }
-        } else {
-            let r = q / p;
-            if p < 0.0 {
-                t0 = t0.max(r);
-            } else {
-                t1 = t1.min(r);
-            }
-        }
-    }
-    (t1 - t0) * dx.hypot(dy) > margin.abs() + 1e-6
-}
-
-/// Whether piece `a`-`b` runs through box `body` for more than a point.
-pub fn through_box(a: Pt, b: Pt, body: (Pt, Pt)) -> bool {
-    through(a, b, body, 0.0)
+/// Whether piece `a`-`b` runs for more than [`BODY_MARGIN`] within that margin of symbol body `body`: it may only come straight onto
+/// its edge, and not run along it.
+pub(super) fn through_body(a: Pt, b: Pt, body: (Pt, Pt)) -> bool {
+    // Just short of the margin, so that a run that far off is clear of it.
+    let (lo, hi) = super::label_grid::grown(&body, BODY_MARGIN - EPS);
+    part_in_box(a, b, lo, hi).is_some_and(|(from, to)| (to - from) * a.dist(b) > BODY_MARGIN + EPS)
 }
 
 /// Whether `path` goes through no body of `o`, along none of its runs and over none of their corners and ends.
 pub fn is_clear(path: &[Pt], o: &Obstacles) -> bool {
     path.windows(2).all(|w| {
-        o.bodies.iter().all(|b| !through(w[0], w[1], *b, BODY_MARGIN))
+        o.bodies.iter().all(|b| !through_body(w[0], w[1], *b))
             && o.runs.iter().all(|r| !along(w[0], w[1], *r))
             && o.vertices.iter().all(|v| !inside(w[0], w[1], *v))
     })

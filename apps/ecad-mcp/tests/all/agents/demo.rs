@@ -8,7 +8,7 @@ use crate::common::on_the_demo;
 
 #[test]
 fn the_demo_command_list_builds_the_control_panel() {
-    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, agent: None }).unwrap();
+    let mut mcp = EcadMcp::in_memory("demo", 0xDE30, Options { write: true, ..Options::default() }).unwrap();
     let n = demo::run(&mut mcp, demo::COMMANDS).unwrap_or_else(|e| panic!("{e}"));
     assert!(n > 60, "{n} commands");
     let (doc, log) = mcp.with_session(|s, p| p.read(s, |p, _| (p.ledger.document().clone(), p.ledger.full_log().unwrap())).unwrap()).unwrap();
@@ -301,7 +301,7 @@ fn the_demo_locations_reports_and_generated_pages() {
     assert!(says(3, "+CP1 =PUMP"), "{:?}", texts(3));
     assert!(says(2, "=PUMP"), "{:?}", texts(2));
     // Reports: no wire on the BOM; the cable row.
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&doc);
     let bom = o.bom(ecad_electrical::reports::Group::Location);
     // A strip counts its terminals of a bought type; the demo's strips buy none. A device with no part has no row
     // (Checks lists it), nor have the panel layout's enclosure, upper rail and trunking, which have none either.

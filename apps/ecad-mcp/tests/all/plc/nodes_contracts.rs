@@ -144,13 +144,13 @@ fn plc_node_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045a Schaltpl\u{e4}ne mit Leerzeichen");
     let path = dir.file("SPS -N01 (Node).ecadproj");
     let (ids, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let ids = writes_a(&mut c);
         let r = reads(&mut c, false);
         assert_eq!(c.ok("save", json!({}))["saved"], json!(true));
         (ids, r)
     };
-    let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     let log = r.log();
     assert_eq!(reads(&mut r, false), before, "the reads give what they gave before the save");
@@ -176,14 +176,14 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
     let dir = TempDir::new("t045 Schaltpl\u{e4}ne mit Leerzeichen");
     let path = dir.file("SPS -N01 (Node).ecadproj");
     let (ids, before) = {
-        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
         let ids = writes_a(&mut c);
         writes_b(&mut c, &ids);
         let r = reads(&mut c, true);
         assert_eq!(c.ok("save", json!({}))["saved"], json!(true));
         (ids, r)
     };
-    let (s, _) = EcadMcp::open(&path, Options { write: false, agent: None }).unwrap();
+    let (s, _) = EcadMcp::open(&path, Options { write: false, ..Options::default() }).unwrap();
     let mut r = Client::new(s);
     let log = r.log();
     assert_eq!(reads(&mut r, true), before, "the reads give what they gave before the save");
@@ -211,7 +211,7 @@ fn plc_writes_by_the_agent_then_refused_with_writes_off() {
 /// Hostile PLC params through MCP: a JSON-RPC result with `isError`, never a panic, nothing written.
 #[test]
 fn hostile_plc_params_are_refused_and_record_nothing() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp t045", 0x7045_0001, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp t045", 0x7045_0001, Options { write: true, ..Options::default() }).unwrap());
     let node = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "node");
     let slot = hex(&c.exec("place", json!({"symbol": "plcdi", "at": [40, 0]})), "device");
     let n = c.log().len();
@@ -240,7 +240,7 @@ fn hostile_plc_params_are_refused_and_record_nothing() {
 fn merge_preview_names_nodes_by_tag() {
     let dir = TempDir::new("t045 merge");
     let path = dir.file("merge plc.ecadproj");
-    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&path, Options { write: true, ..Options::default() }).unwrap());
     let a01 = hex(&c.exec("place", json!({"symbol": "plccpu", "at": [0, 0]})), "node");
     let a20 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [200, 0], "tag": "-A20"})), "node");
     let a30 = hex(&c.exec("place", json!({"symbol": "plcim", "at": [400, 0], "tag": "-A30"})), "node");
@@ -293,7 +293,7 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
         serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"))
     }
     let dir = TempDir::new("plc typed");
-    let mut c = Client::new(EcadMcp::create(&dir.file("plc.ecadproj"), Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::create(&dir.file("plc.ecadproj"), Options { write: true, ..Options::default() }).unwrap());
     for id in [
         "plcslot",
         "plcnodes",
@@ -341,7 +341,7 @@ fn the_plc_commands_describe_and_answer_as_their_types() {
 /// or by its count.
 #[test]
 fn a_slot_grown_by_an_agent_is_renumbered_in_the_same_step() {
-    let mut c = Client::new(EcadMcp::in_memory("mcp pins", 0x7045_0002, Options { write: true, agent: None }).unwrap());
+    let mut c = Client::new(EcadMcp::in_memory("mcp pins", 0x7045_0002, Options { write: true, ..Options::default() }).unwrap());
     let pins = |c: &mut Client, slot: &str| -> Vec<String> {
         let id = ecad_model::DeviceId(ecad_model::hex_id(slot.rsplit('-').next().unwrap()).unwrap());
         c.doc()

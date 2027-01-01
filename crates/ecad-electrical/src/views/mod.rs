@@ -26,10 +26,11 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 pub(crate) mod changes;
+pub(crate) mod inputs;
 
 use std::sync::{Arc, OnceLock};
 
-use ecad_model::document::effect::{Effect, Effects};
+use ecad_model::document::effect::Effects;
 use ecad_model::document::view::{DerivedView, NoteCx, Outcome, PageSet, Phase};
 use ecad_model::{Document, Op};
 
@@ -47,39 +48,14 @@ pub use crate::references::view::{ReferencesScope, ReferencesView};
 pub use changes::Changes;
 
 use crate::checks::kept::{Checks, Moved};
+use crate::pages::laid_out::ReportPages;
 use crate::plc::kept::Plc;
 use crate::reports::kept::ReportModels;
 
 use crate::circuits::kept::Touch;
 use crate::wires::given::Given;
-use ecad_model::look::Look;
 
-/// What the engine supplies to the views: the text look, and any later
-/// engine-made input. ecad-engine fills it in.
-#[derive(Clone)]
-pub struct EngineInputs {
-    /// How a text is drawn on this machine, and how wide.
-    pub look: Arc<dyn Look + Send + Sync>,
-    /// Every crate's defaults and style catalogues.
-    pub registry: &'static ecad_model::registry::data::Registry,
-    /// The pictures whose bytes are lost, as far as the engine knows ([`Views::set_lost_images`]).
-    pub lost_images: Arc<crate::checks::images::LostImages>,
-}
-
-impl std::fmt::Debug for EngineInputs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EngineInputs").finish_non_exhaustive()
-    }
-}
-
-/// What a view's update reads besides the document: the engine's inputs and the outcomes of
-/// earlier stages.
-#[derive(Debug, Clone, Copy)]
-pub struct Inputs<'a> {
-    pub engine: &'a EngineInputs,
-    /// The page whose frame is kept (`FrameView`), if any.
-    pub frame_page: Option<ecad_model::PageId>,
-}
+pub use crate::views::inputs::{EngineInputs, Inputs, note_view};
 
 /// A model worked out whole from the document when it is read, and kept until a change reaches it: reading it is what
 /// brings it up to date.
@@ -174,6 +150,8 @@ pub struct Pending {
     props: PropsScope,
     /// What reaches the potentials the wires take from.
     given: Touch,
+    /// Whether the rows about the cover may be others.
+    cover: bool,
 }
 
 /// What the changes since the Checks list, the rating results and the load tree were last caught up with reach, each noted
@@ -194,6 +172,7 @@ impl After {
             self.power.note(doc, effect, phase == Phase::After);
             self.checks.note(doc, effect);
         }
+        self.checks.note_joined(doc);
     }
 
     fn extend(&mut self, other: After) {
@@ -218,7 +197,7 @@ impl ChecksBuild {
         let look = &*inputs.look;
         let power = PowerView::build(doc);
         let rating = RatingView::build(doc, &power);
-        let plc = Plc::build_with(doc, look);
+        let plc = Plc::build(doc);
         let checks = ChecksView::build(doc, tol, look, inputs.registry, rating.kept(), &power, &plc);
         ChecksBuild { rating, power, checks }
     }
@@ -275,7 +254,7 @@ impl std::ops::Sub for Work {
 #[derive(Debug)]
 pub struct Detached {
     inputs: EngineInputs,
-    reports: OnceLock<ReportModels>,
+    reports: OnceLock<ReportPages>,
 }
 
 impl Detached {
@@ -284,9 +263,9 @@ impl Detached {
         Detached { inputs, reports: OnceLock::new() }
     }
 
-    /// The report models of that state, `doc`.
-    pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.get_or_init(|| ReportModels::build_with(doc, &*self.inputs.look))
+    /// The report models of that state, `doc`, with their sheets.
+    pub fn reports(&self, doc: &Document) -> &ReportPages {
+        self.reports.get_or_init(|| ReportPages::build(doc))
     }
 
     /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, in book order.
@@ -312,7 +291,7 @@ pub struct Views {
     pages: PagesView,
     frame: FrameView,
     // Worked out whole when read.
-    reports: Whole<ReportModels>,
+    reports: Whole<ReportPages>,
     plc: Whole<Plc>,
     // Followed after the command: the rating results, built on first show (the Wires and Cables tabs, or the Checks list),
     // and the load tree, built with them (their current from Power) and with the Checks list; then the Checks list, built
@@ -330,6 +309,8 @@ pub struct Views {
     building: Option<After>,
     /// The rows about the generated pages may be of an earlier state.
     pages_stale: bool,
+    /// The rows about the cover, until a change reaches them ([`crate::pages::front::touches`]).
+    cover: Option<Vec<crate::checks::Check>>,
     work: Work,
     // Stage 3: feeds for the change log.
     tree: TreeFeed,
@@ -361,6 +342,7 @@ impl Views {
             behind: false,
             building: None,
             pages_stale: true,
+            cover: None,
             work: Work::default(),
             tree: TreeFeed,
             devices: DevicesFeed::default(),
@@ -376,7 +358,7 @@ impl Views {
 
     /// Put in report models built elsewhere (off the window's thread) of the current document. Refused (`false`) when they
     /// are up to date already.
-    pub fn install_reports(&mut self, models: ReportModels) -> bool {
+    pub fn install_reports(&mut self, models: ReportPages) -> bool {
         self.reports.now.set(models).is_ok()
     }
 
@@ -423,12 +405,6 @@ impl Views {
         self.work
     }
 
-    /// The text look the views are built with, to build one off the thread
-    /// ([`ReportModels::build_with`]).
-    pub fn look(&self) -> Arc<dyn Look + Send + Sync> {
-        self.inputs.look.clone()
-    }
-
     /// The engine's inputs the views are built with.
     pub fn inputs(&self) -> &EngineInputs {
         &self.inputs
@@ -461,7 +437,12 @@ impl Views {
 
     /// The report models of `doc`, the current document: brought up to date by being read.
     pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.read(|| ReportModels::build_with(doc, &*self.inputs.look))
+        &self.reports_with_pages(doc).rows
+    }
+
+    /// The report models of `doc`, the current document, with the sheets of their pages: brought up to date by being read.
+    pub fn reports_with_pages(&self, doc: &Document) -> &ReportPages {
+        self.reports.read(|| ReportPages::build(doc))
     }
 
     /// Whether the report models are up to date, so reading them costs nothing.
@@ -469,26 +450,26 @@ impl Views {
         self.reports.now.get().is_some()
     }
 
-    /// The report models as they were last brought up to date, if they ever were: what sheet counts and page numbers go by
+    /// The report models with their sheets, as they were last brought up to date, if they ever were: what sheet counts and page numbers go by
     /// between those moments. Never for a value somebody reads: that is [`Views::reports`].
-    pub fn last_reports(&self) -> Option<&ReportModels> {
+    pub fn last_reports(&self) -> Option<&ReportPages> {
         self.reports.last()
     }
 
     /// The report models, brought up to date, when a page of `doc` is drawn from them: what page numbers are checked with.
-    pub fn page_reports(&self, doc: &Document) -> Option<&ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| self.reports(doc))
+    pub fn page_reports(&self, doc: &Document) -> Option<&ReportPages> {
+        crate::pages::generated::has_bom_page(doc).then(|| self.reports_with_pages(doc))
     }
 
     /// What an answer about `page` reads: the report models brought up to date when the page is drawn from them, as last
     /// brought up to date for any other.
-    pub fn reports_of(&self, doc: &Document, page: ecad_model::PageId) -> Option<&ReportModels> {
+    pub fn reports_of(&self, doc: &Document, page: ecad_model::PageId) -> Option<&ReportPages> {
         if crate::pages::generated::shows_reports(doc, page) { self.page_reports(doc) } else { self.last_reports() }
     }
 
     /// The PLC model of `doc`, the current document.
     pub fn plc(&self, doc: &Document) -> &Plc {
-        self.plc.read(|| Plc::build_with(doc, &*self.inputs.look))
+        self.plc.read(|| Plc::build(doc))
     }
 
     /// Work out what changed since the load tree, the rating results and the Checks list were last caught up with: for the
@@ -513,7 +494,7 @@ impl Views {
         }
         let slots = &mut self.work.slots;
         let plc = self.plc.read(|| {
-            let plc = Plc::build_with(doc, &*self.inputs.look);
+            let plc = Plc::build(doc);
             *slots += plc.slots.len() as u64;
             plc
         });
@@ -561,7 +542,7 @@ impl Views {
     pub fn checks(&mut self, doc: &Document, tol: f64) -> &Checks {
         if self.checks.get().is_none() {
             self.follow_rating(doc);
-            let plc = self.plc.read(|| Plc::build_with(doc, &*self.inputs.look));
+            let plc = self.plc.read(|| Plc::build(doc));
             if let (Some(rating), Some(power)) = (self.rating.get(), self.power.get()) {
                 let mut view = ChecksView::build(doc, tol, &*self.inputs.look, self.inputs.registry, rating.kept(), power, plc);
                 view.set_lost_images(doc, &self.inputs.lost_images);
@@ -581,11 +562,13 @@ impl Views {
         if self.checks.get().is_none() || !std::mem::take(&mut self.pages_stale) {
             return;
         }
-        let reports = crate::checks::follow_reports(doc).then(|| self.reports(doc));
-        let rows = crate::checks::page_rows(doc, reports, &*self.inputs.look);
+        let cover = self.cover.take().unwrap_or_else(|| crate::pages::front::check_rows(doc, &*self.inputs.look, &self.given.draws(doc)));
+        let reports = crate::checks::follow_reports(doc).then(|| self.reports_with_pages(doc));
+        let rows = crate::checks::page_rows(doc, reports, &cover);
         if let Some(view) = self.checks.get_mut() {
             view.model_mut().set_pages(rows);
         }
+        self.cover = Some(cover);
     }
 
     /// Mark the check rows as they are on `doc`: [`Views::moved_checks`] tells what changed after it. `false` when the list
@@ -662,6 +645,7 @@ impl Views {
         note_view::<_, Inputs<'_>>(&self.props, &cx, &mut pending.props);
         for effect in &effects {
             pending.given.note(before, effect);
+            pending.cover |= crate::pages::front::touches(before, effect);
         }
         pending
     }
@@ -674,8 +658,19 @@ impl Views {
     /// After phase on the committed transaction's ops, then update every kept view, stage by
     /// stage, and merge their outcomes.
     pub fn finish(&mut self, after: &Document, tx_ops: &[Op], pending: Pending) -> Changes {
-        let Pending { mut references, mut connectors, mut pages, mut frame, after: noted, plc, mut tree, mut devices, mut props, mut given } =
-            pending;
+        let Pending {
+            mut references,
+            mut connectors,
+            mut pages,
+            mut frame,
+            after: noted,
+            plc,
+            mut tree,
+            mut devices,
+            mut props,
+            mut given,
+            mut cover,
+        } = pending;
         let effects = Effects::of(tx_ops);
         let cx = NoteCx { doc: after, phase: Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut references);
@@ -731,10 +726,14 @@ impl Views {
         // The wire of a potential reaches the wires past its contacts too, on any page.
         for effect in &effects {
             given.note(after, effect);
+            cover |= crate::pages::front::touches(after, effect);
         }
         let read = self.given.read();
         let rewired = self.given.update(after, &given);
         self.work.fed += self.given.read() - read;
+        if cover || !rewired.wires.is_empty() {
+            self.cover = None;
+        }
         if self.follows() && !rewired.wires.is_empty() {
             for noted in std::iter::once(&mut self.after).chain(&mut self.building) {
                 noted.checks.note_rewired(after, &rewired);
@@ -778,6 +777,7 @@ impl Views {
         self.behind = false;
         self.building = None;
         self.pages_stale = true;
+        self.cover = None;
         self.rating.reset();
         self.power.reset();
         if let Some(mark) = self.checks.get_mut().and_then(|v| v.model_mut().take_mark()) {
@@ -797,8 +797,8 @@ impl Views {
     /// from them ([`crate::pages::generated::has_bom_page`]); `None` otherwise. For drawing a state the
     /// project does not keep (debugger, verification, a revision, tests): the project passes its
     /// kept models instead.
-    pub fn report_models(&self, doc: &Document) -> Option<ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build_with(doc, &*self.inputs.look))
+    pub fn report_models(&self, doc: &Document) -> Option<ReportPages> {
+        crate::pages::generated::has_bom_page(doc).then(|| ReportPages::build(doc))
     }
 }
 
@@ -810,26 +810,6 @@ fn merge(changes: &mut Changes, outcome: Outcome) {
     changes.list |= list;
     changes.echo.extend(echo);
     changes.problems.extend(problems);
-}
-
-/// Note every effect of `cx.effects` for `view`, dropping a property write outside the view's
-/// areas. A view that is not kept notes nothing.
-pub fn note_view<V, Cx>(view: &V, cx: &NoteCx<'_>, scope: &mut V::Scope)
-where
-    V: DerivedView<Cx>,
-    Cx: ?Sized,
-{
-    if !view.kept() {
-        return;
-    }
-    for effect in cx.effects {
-        if let Effect::Prop { key, .. } = effect
-            && !V::AREAS.contains(key.area)
-        {
-            continue;
-        }
-        view.note(cx, effect, scope);
-    }
 }
 
 #[cfg(test)]

@@ -1667,7 +1667,7 @@ fn hostile_input_never_panics() {
         h.run("symbols", json!({"query": q})).unwrap();
     }
     // The catalogue is complete and every definition builds.
-    for s in STARTERS {
+    for s in STARTERS.iter() {
         assert!(s.definition().is_ok(), "{} builds", s.key);
     }
 }

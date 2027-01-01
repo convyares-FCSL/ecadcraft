@@ -51,8 +51,8 @@ use crate::access::Pages;
 use crate::export::printbook::{self, Options};
 use crate::project::Project;
 use ecad_electrical::checks::{Check, Listed};
+use ecad_electrical::pages::laid_out::ReportPages;
 use ecad_electrical::releases::revisions;
-use ecad_electrical::reports::kept::ReportModels;
 use ecad_model::document::project::ChecksLeftOut;
 
 use ecad_electrical::releases::release::{
@@ -405,7 +405,7 @@ pub struct Build<'a> {
     pub doc: &'a Document,
     /// The files of the images on its pages.
     pub images: ecad_canvas::doc::PictureFiles,
-    pub reports: &'a ReportModels,
+    pub reports: &'a ReportPages,
     pub rows: &'a Listed,
     pub fan: &'a BTreeSet<ecad_model::CableId>,
     pub tol: f64,
@@ -453,7 +453,7 @@ pub(crate) fn stage(b: &Build<'_>, dir: &Path, progress: &mut dyn FnMut(usize, u
             }
             continue;
         }
-        match list.table(b.doc, b.reports) {
+        match list.table(b.doc, &b.reports.rows) {
             Some(t) => {
                 let (rows, flagged) = (t.rows.len(), t.flagged());
                 let t = lang.table(t);
@@ -1237,7 +1237,7 @@ pub(crate) fn release_pending(
     let stem = stem(p);
     let staged = {
         let fail = injected(p, Step::Partial);
-        let reports = finalised.as_ref().map_or_else(|| p.reports(), |(o, _)| o.reports(&issued_doc));
+        let reports = finalised.as_ref().map_or_else(|| p.reports_with_pages(), |(o, _)| o.reports(&issued_doc));
         let b = Build {
             doc: &issued_doc,
             images: p.images_for(&issued_doc, issued_doc.page_order()),
@@ -1293,7 +1293,7 @@ pub(crate) fn release_pending(
     let iss = Issued { branch: crate::history::current_name(p), transaction: tx, point: plan.head, chain };
     let doc = p.ledger.document().clone();
     let row = revisions::list(&doc).into_iter().find(|r| r.n == plan.n).unwrap_or_default();
-    let reports = p.reports().clone();
+    let reports = p.reports_with_pages().clone();
     let fan = p.display.views.clone();
     let b = Build {
         doc: &doc,

@@ -886,15 +886,9 @@ pub(crate) fn spacing_refusal(doc: &Document, s: &Starter, t: Wiring, members: &
         }
         _ => String::new(),
     };
-    let (one, two) = (wire_words(doc, a.2), wire_words(doc, b.2));
+    let (one, two) = (crate::cables::bare_position_name(doc, a.2), crate::cables::bare_position_name(doc, b.2));
     let (apart, wide) = (said(d), said(w));
     Some(format!("Wires {one} and {two} are {apart} apart; {} is {wide} wide. Space the wires {wide} apart{other}.", t.cell_noun()))
-}
-
-/// A wire in a sentence that already says "Wires": its name, without a leading `wire `.
-fn wire_words(doc: &Document, c: ecad_model::CorePosition) -> String {
-    let n = crate::cables::slash::position_name(doc, c);
-    n.strip_prefix("wire ").map(str::to_string).unwrap_or(n)
 }
 
 /// How channel `i` of slot `c` is wired; `None` for one with no signal or a signal no cell draws.

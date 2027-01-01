@@ -61,7 +61,7 @@ impl F {
     }
 
     fn same_as_built(&mut self) {
-        let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+        let (kept, built) = self.h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
         assert!(kept.strips == built.strips, "strips differ:\nkept {:#?}\nbuilt {:#?}", kept.strips.strips, built.strips.strips);
         self.h.checks_as_built("strips");
         assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));

@@ -19,8 +19,7 @@ use ecad_model::Pt;
 use crate::panel::notes::crosses;
 use crate::wires::label_grid::{Grid, grown};
 
-/// An upright box on the page: its lower left and upper right corners.
-pub type Box2 = (Pt, Pt);
+pub use crate::panel::geometry::{Box2, around};
 
 /// From a row to its labels, in label heights: at least, and at most (a wider spread stands further off, so its leaders
 /// stay steep).
@@ -75,13 +74,6 @@ pub fn apart((a, b): Box2, (p, q): Box2) -> bool {
     #[cfg(feature = "test-counts")]
     crate::dev::count_box();
     a.x >= q.x || p.x >= b.x || a.y >= q.y || p.y >= b.y
-}
-
-/// The box round `points`.
-pub fn around(points: &[Pt]) -> Box2 {
-    points.iter().fold((Pt::new(f64::INFINITY, f64::INFINITY), Pt::new(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
-        (Pt::new(lo.x.min(p.x), lo.y.min(p.y)), Pt::new(hi.x.max(p.x), hi.y.max(p.y)))
-    })
 }
 
 /// The box round all of `boxes`; `None` with none.

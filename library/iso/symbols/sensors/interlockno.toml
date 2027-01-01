@@ -1,0 +1,36 @@
+# Interlock switch, NO
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "interlockno"
+number = 0x207
+version = 1
+name = "Interlock switch, NO"
+search = ["interlock", "guard", "safety", "sensor", "door switch", "safety switch", "gate switch"]
+group = "sensors"
+letter = "B"
+joins = "contact that closes"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "interlock" } }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { dashed = [-4, 0.25, -1, 0.25] },
+  { circle = [-6, 0.25, 0.5] },
+  { line = [-5.5, 0.25, -4, 0.25] },
+  { line = [-4.5, 0.25, -4.5, -0.25] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["13", "14"], pole = "no" }]

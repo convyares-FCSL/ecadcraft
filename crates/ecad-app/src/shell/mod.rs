@@ -256,6 +256,8 @@ pub struct Shell {
     /// The Cable slash tool's cable picker.
     pub slash_picker: crate::inspector::slash_picker::Picker,
     pub settings_open: bool,
+    /// The part that has the keys.
+    pub(crate) active: keys::Active,
     pub release: ReleaseTab,
     /// The view Lists shows.
     pub lists: ListsView,
@@ -360,6 +362,7 @@ impl Shell {
             tools: tool_strip::ToolStrip::default(),
             slash_picker: crate::inspector::slash_picker::Picker::default(),
             settings_open: false,
+            active: keys::Active::default(),
             release: ReleaseTab::default(),
             lists: ListsView::default(),
             project_selected: None,
@@ -540,7 +543,7 @@ impl App {
 
     /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
     /// what is done elsewhere. A command with a prompt inside another takes more than one cancel; at most a few are tried.
-    fn end_command(&mut self) {
+    pub(crate) fn end_command(&mut self) {
         for _ in 0..4 {
             if self.cad.session.running.is_none() {
                 break;
@@ -634,6 +637,11 @@ impl App {
     /// Whether the main view shows the page now.
     pub(crate) fn page_in_main(&self) -> bool {
         self.main_is_page() && !self.shell.no_page
+    }
+
+    /// Whether the page has the keys, when no text box and no dialog has: it is on the screen, and was clicked last.
+    pub(crate) fn canvas_active(&self) -> bool {
+        self.page_in_main() && self.shell.active.part == keys::Part::Main
     }
 
     /// The page just opened is shown in the workspace the person is in, whatever its kind.
@@ -889,7 +897,9 @@ impl App {
                 ui.set_invisible();
             }
             self.take_typed_placing(&ctx);
-            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
+            // Behind a dialog, or with a panel clicked last, it takes no keys either: Ctrl+C there is for what that shows.
+            let is_active = self.canvas_active() && !keys::dialog_in_front(&ctx);
+            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open || !is_active;
             self.cad.ui_embedded(ui);
         });
         if let Some(shows) = followed {

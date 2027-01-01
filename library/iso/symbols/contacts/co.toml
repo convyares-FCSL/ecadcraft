@@ -1,0 +1,35 @@
+# Change-over contact
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "co"
+number = 0x101
+version = 1
+name = "Change-over contact"
+search = ["change-over", "changeover", "c/o", "spdt", "contact", "relay", "form c", "relay contact", "two-way contact"]
+group = "contacts"
+letter = "K"
+joins = "change-over contact"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5] },
+  { key = "12", at = [5, -5] },
+  { key = "14", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [5, -5, 5, -2] },
+  { line = [5, -2, 3, -2] },
+  { line = [0, 2, 4, -2.75] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["11", "12", "14"], pole = "co" }]

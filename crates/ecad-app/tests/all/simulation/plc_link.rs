@@ -242,6 +242,17 @@ impl Rig {
     }
 
     /// A click of the mouse, and the frames until the next can come.
+    /// Types `variable` in the field of `channel`.
+    pub(super) fn name_by_field(&mut self, channel: &str, variable: &str) {
+        let at = self.field(channel);
+        self.click_at(at);
+        self.s.wait(2);
+        self.s.h.event(egui::Event::Text(variable.into()));
+        self.s.wait(1);
+        self.s.h.key_press(egui::Key::Enter);
+        self.s.wait(8);
+    }
+
     pub(super) fn click_at(&mut self, at: egui::Pos2) {
         self.s.hover(at);
         self.s.button(at, PointerButton::Primary, true);
@@ -1071,6 +1082,58 @@ impl Rig {
     pub(super) fn offers(&self, what: &str) -> Option<bool> {
         self.s.h.query_all_by_label(what).next().map(|n| !n.accesskit_node().is_disabled())
     }
+}
+
+/// Ctrl+C in Setup is for what stands there: no Copy begins on the page behind it.
+#[test]
+fn copying_in_setup_begins_nothing_on_the_page_behind() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.set_up();
+    for event in [egui::Event::Copy, egui::Event::Cut] {
+        rig.s.h.event(event);
+        rig.s.wait(3);
+        assert_eq!(rig.s.h.state().cad.session.running.as_ref().map(|r| r.id.to_string()), None);
+    }
+    rig.close();
+    assert!(rig.says("9 of 11 matched"));
+}
+
+/// A command that waits for a click on the page, which may be out of sight, neither loses what Connect matches nor stands in the way of
+/// the names a person gives.
+#[test]
+fn names_are_matched_though_a_command_waits_on_the_page() {
+    let mut rig = Rig::new(Theme::DARK);
+    rig.address();
+    let begin = |rig: &mut Rig| {
+        rig.s.h.state_mut().cad.session.start("wire").unwrap();
+        rig.s.wait(1);
+        assert!(rig.s.h.state().cad.session.running.is_some());
+    };
+    begin(&mut rig);
+    rig.id(CONNECT).click();
+    rig.s.wait(1);
+    assert!(rig.looks.at_rest());
+    rig.s.wait(4);
+    assert!(rig.s.h.state().cad.session.running.is_some(), "connecting does not end what a person draws");
+    rig.s.h.state_mut().cad.session.cancel();
+    rig.s.wait(4);
+    rig.close();
+    assert!(rig.says("9 of 11 matched"), "matched once the command has ended");
+
+    // On the page of the names a person gives one, and the command ends for it.
+    rig.names_page();
+    begin(&mut rig);
+    rig.name_by_field("IW4", "GVL_IO.aiSpeedFeedback");
+    assert!(rig.says("10 of 11 matched") && rig.s.h.state().cad.session.running.is_none());
+    // And so with all that are suggested.
+    for (channel, name) in [("I0.0", "GVL_IO.bNotThere"), ("I0.1", "GVL_IO.bNorThis")] {
+        rig.name(channel, name);
+    }
+    rig.s.wait(4);
+    begin(&mut rig);
+    rig.press("Use the 2 suggestions");
+    rig.s.wait(4);
+    assert!(rig.says("10 of 11 matched") && rig.s.h.state().cad.session.running.is_none());
 }
 
 /// "Names and switches" of the guide, by the mouse alone.

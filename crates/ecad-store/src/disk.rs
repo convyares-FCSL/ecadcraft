@@ -874,6 +874,58 @@ pub fn folders_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
+/// What a name in a folder stands for. A link is a link, whatever it leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named {
+    Folder,
+    /// A file, with its size in bytes.
+    File(u64),
+    Link,
+    /// Neither a file nor a folder.
+    Other,
+}
+
+/// Every name directly in `dir` and what it stands for, in no order.
+///
+/// # Errors
+/// The folder, or one of its names, cannot be read.
+pub fn names_in(dir: &Path) -> io::Result<Vec<(String, Named)>> {
+    limit::read(dir)?;
+    let one = |e: io::Result<std::fs::DirEntry>| {
+        let e = e?;
+        let ty = e.file_type()?;
+        let is = if ty.is_symlink() {
+            Named::Link
+        } else if ty.is_dir() {
+            Named::Folder
+        } else if ty.is_file() {
+            Named::File(e.metadata()?.len())
+        } else {
+            Named::Other
+        };
+        Ok((e.file_name().to_string_lossy().into_owned(), is))
+    };
+    std::fs::read_dir(dir)?.map(one).collect()
+}
+
+/// Where `path` really is: whole, and with no link in it.
+///
+/// # Errors
+/// Nothing is there.
+pub fn without_links(path: &Path) -> io::Result<PathBuf> {
+    limit::read(path)?;
+    std::fs::canonicalize(path)
+}
+
+/// Whether nothing is in the folder `dir`.
+///
+/// # Errors
+/// It cannot be listed, or is no folder.
+pub fn is_empty_folder(dir: &Path) -> io::Result<bool> {
+    limit::read(dir)?;
+    Ok(std::fs::read_dir(dir)?.next().is_none())
+}
+
 /// When the file at `path` was last changed.
 ///
 /// # Errors

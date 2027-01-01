@@ -254,6 +254,7 @@ impl Checks {
             ch.set(s.key(), s.checks(doc, registry, m));
         }
         for e in doc.enclosures().keys() {
+            ch.set(Key::OnPanel(*e), crate::panel::checks::rows(doc, *e, power.devices_in(*e)));
             ch.set(Key::InDepth(*e), crate::panel::checks::depth_rows(doc, *e));
             ch.set(Key::BusbarRails(*e), crate::panel::busbar_rails::rows(doc, *e));
         }
@@ -265,7 +266,7 @@ impl Checks {
         ch.set_power(&mut places, power, true, &BTreeSet::new());
         ch.provisional = ecad_model::naming::numbering::provisional_on(doc);
         ch.set_unnumbered();
-        ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc);
+        ch.read_bought(doc, super::bought::Scope::build(), &BTreeSet::new(), plc, m);
         ch
     }
 
@@ -898,13 +899,29 @@ impl Checks {
             }
         }
         // An enclosure taken away has no rows left. A row of a busbar on two rails may name a rail of another enclosure.
-        let in_depth = std::mem::take(&mut scope.in_depth);
-        let mut bars = in_depth.clone();
+        let on_panels = std::mem::take(&mut scope.on_panels);
+        let mut bars = on_panels.clone();
         if !bars.is_empty() {
             let had = self.keys_in(Key::BusbarRails(EnclosureId(0))..=Key::BusbarRails(EnclosureId(u128::MAX)));
             bars.extend(had.filter_map(|k| if let Key::BusbarRails(e) = k { Some(e) } else { None }));
         }
-        for e in in_depth {
+        // What is still to place is told by the devices in an enclosure, wherever they stand; a dimension that lost its end
+        // by the number of its page, which another page may change.
+        let mut panels = on_panels.clone();
+        let housing = power.housing();
+        panels.extend(&housing.of);
+        if housing.all {
+            panels.extend(doc.enclosures().keys());
+        }
+        if scope.relocate {
+            let numbered = |rows: &[Check]| rows.iter().any(|c| c.kind == Kind::DimensionOrphan);
+            let had = self.by_key.range(Key::OnPanel(EnclosureId(0))..=Key::OnPanel(EnclosureId(u128::MAX)));
+            panels.extend(had.filter(|(_, rows)| numbered(rows)).filter_map(|(k, _)| if let Key::OnPanel(e) = k { Some(*e) } else { None }));
+        }
+        for e in panels {
+            self.set(Key::OnPanel(e), crate::panel::checks::rows(doc, e, power.devices_in(e)));
+        }
+        for e in on_panels {
             self.set(Key::InDepth(e), crate::panel::checks::depth_rows(doc, e));
         }
         for e in bars {
@@ -917,7 +934,7 @@ impl Checks {
             self.set(Key::PartViews, crate::panel::from_3d::rows::lost_views(doc, &self.lost));
         }
         self.set_power(&mut places, power, scope.power, &scope.devices);
-        self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc);
+        self.read_bought(doc, std::mem::take(&mut scope.bought), &changed, plc, m);
         self.texts_behind.extend(scope.pages_of_texts(doc));
         self.provisional = ecad_model::naming::numbering::provisional_on(doc);
         self.set_unnumbered();

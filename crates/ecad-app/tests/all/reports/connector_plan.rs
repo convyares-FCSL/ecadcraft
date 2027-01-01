@@ -126,7 +126,7 @@ fn the_list_goes_to_its_page_and_update_page_changes_it() {
     assert_eq!(lines.iter().map(|l| l.0).collect::<Vec<_>>(), [Aspect::Search, Aspect::Sort, Aspect::Group]);
     click(&mut h, GO);
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     let listed = o.listed(&d, d.pages()[&page].kind.report().unwrap()).unwrap();
     let col = listed.table.headers.iter().position(|c| *c == "Pin").unwrap();
     assert_eq!(listed.table.rows.iter().map(|r| r[col].text.clone()).collect::<Vec<_>>(), pins);

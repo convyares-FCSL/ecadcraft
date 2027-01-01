@@ -48,6 +48,7 @@
 //! This module records nothing and has no UI: commands commit through their JSON forms.
 
 pub mod classify;
+pub(crate) mod drawn;
 pub mod index;
 pub mod parse;
 pub mod places;

@@ -130,7 +130,7 @@ impl Set<'_> {
 
     /// Whether no wire runs along another on the page, through its corner or end, or through a symbol.
     fn clear(&self, wires: &[Vec<Pt>]) -> bool {
-        self.clear_of_wires(wires) && legs(wires).all(|(a, b)| self.page.bodies.iter().all(|x| !router::through(a, b, *x, router::BODY_MARGIN)))
+        self.clear_of_wires(wires) && legs(wires).all(|(a, b)| self.page.bodies.iter().all(|x| !router::through_body(a, b, *x)))
     }
 
     fn clear_of_wires(&self, wires: &[Vec<Pt>]) -> bool {

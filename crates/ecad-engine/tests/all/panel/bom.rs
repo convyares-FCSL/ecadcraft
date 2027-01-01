@@ -93,7 +93,7 @@ fn described<'a>(rows: &'a [BomRow], d: &str) -> Vec<&'a BomRow> {
 }
 
 fn same_as_built(h: &mut H) {
-    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
     for g in [Group::Location, Group::Part] {
         assert_eq!(kept.bom_with(g, false), built.bom_with(g, false), "{g:?}");
         assert_eq!(kept.bom_with(g, true), built.bom_with(g, true), "{g:?} nested");

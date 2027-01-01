@@ -269,7 +269,7 @@ fn the_pending_marker_survives_save_and_reopen() {
     let dir = crate::mcp_contracts::TempDir::new("pending");
     let path = dir.file("pending.ecadproj");
     {
-        let mut c = Client::new(ecad_mcp::EcadMcp::create(&path, ecad_mcp::Options { write: true, agent: None }).unwrap());
+        let mut c = Client::new(ecad_mcp::EcadMcp::create(&path, ecad_mcp::Options { write: true, ..ecad_mcp::Options::default() }).unwrap());
         crate::mcp_contracts::letters(&mut c);
         wire(&mut c, 100.0);
         c.exec("revision", json!({"description": "First issue", "drawn": "CVA"}));
