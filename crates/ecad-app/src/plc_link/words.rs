@@ -68,6 +68,7 @@ pub(super) fn trouble(why: &Trouble, place: Place) -> String {
         Trouble::UnknownServer(shown) => tr!("simulation.plc.trouble.unknown_server", name = shown.name.clone()),
         Trouble::NotTrustedThere => tr!("simulation.plc.trouble.not_trusted_there").into(),
         Trouble::LoginRefused => tr!("simulation.plc.trouble.login").into(),
+        Trouble::WantsLogin => tr!("simulation.plc.trouble.wants_login").into(),
         Trouble::NotOffered { wanted, offers } if offers.is_empty() => {
             tr!("simulation.plc.trouble.not_offered", wanted = security(*wanted).to_string())
         }

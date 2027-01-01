@@ -798,7 +798,15 @@ fn a_trial_that_matches_the_plc_goes_as_fast_and_stands_with_it() {
 #[test]
 fn a_channel_is_offered_the_free_variables_that_fit_it_first() {
     let mut rig = Rig::named(0x91);
-    for name in ["G.diLevelHigh", "G.doSpare", "MAIN.bLevel", "MAIN.bStep", "Global_Version.bNew", "TwinCAT_SystemInfoVarList.bBusy"] {
+    for name in [
+        "G.diLevelHigh",
+        "G.doSpare",
+        "MAIN.bLevel",
+        "MAIN.bStep",
+        "Global_Version.bNew",
+        "TwinCAT_SystemInfoVarList.bBusy",
+        "Configuration.GdsPull.bBusy",
+    ] {
         rig.plc.add(name, on(false));
     }
     rig.plc.add_constant("G.cHigh", on(true));
@@ -810,7 +818,10 @@ fn a_channel_is_offered_the_free_variables_that_fit_it_first() {
     assert_eq!(named(|of| *of == Offer::Other), ["MAIN.bStep", "G.doSpare"], "what goes the other way is last");
     let holder = Kept::Input { device: rig.inputs, channel: 0 };
     assert!(offers.contains(&(Offer::Taken(holder), "G.diPumpRuns".into())), "{offers:?}");
-    assert!(offers.iter().all(|(_, name)| !["Global_", "TwinCAT_", "G.c", "G.ai"].iter().any(|begins| name.starts_with(begins))), "{offers:?}");
+    assert!(
+        offers.iter().all(|(_, name)| !["Global_", "TwinCAT_", "Configuration.", "G.c", "G.ai"].iter().any(|begins| name.starts_with(begins))),
+        "{offers:?}"
+    );
     // The one it has itself is free for it.
     let pump = all.iter().find(|c| c.address.as_deref() == Some("I0.0")).unwrap();
     assert_eq!(names.offers(pump, &all)[0], (Offer::Fitting, "G.diPumpRuns".into()));

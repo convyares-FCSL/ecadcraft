@@ -12,7 +12,7 @@ use ecad_engine::simulation::plc::Own;
 use ecad_engine::simulation::plc::scale::Scale;
 use ecad_engine::simulation::things::Kept as Id;
 use ecad_plc_link::access::{Access, Login, Password, Security};
-use ecad_plc_link::address::{Address, Approved};
+use ecad_plc_link::address::{Address, Approved, OpcUaAddress};
 use serde::{Deserialize, Serialize};
 
 /// The port of the first PLC program in a TwinCAT.
@@ -128,7 +128,7 @@ impl Kept {
     pub(super) fn address_by(&self, protocol: Protocol) -> Option<Address> {
         let found = match protocol {
             Protocol::Ads => format!("{}:{}", self.net_id.trim(), self.port.trim()).parse(),
-            Protocol::OpcUa => self.opc_ua.url.parse(),
+            Protocol::OpcUa => OpcUaAddress::typed(&self.opc_ua.url).map(Address::OpcUa),
         };
         found.ok().filter(|address| match address {
             Address::Ads(_) => protocol == Protocol::Ads,

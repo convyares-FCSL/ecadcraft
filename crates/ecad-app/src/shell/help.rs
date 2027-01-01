@@ -598,7 +598,8 @@ mod tests {
         assert_eq!(others.map(|g| g.file).collect::<Vec<_>>(), Vec::<&str>::new());
         let areas = crate::shell::whats_new::releases().iter().flat_map(|r| &r.areas);
         let said: Vec<&str> = areas.filter(|a| format!("{a:?}").contains("OPC UA")).map(|a| a.name.as_str()).collect();
-        assert_eq!(said, [crate::shell::whats_new::OF_OPC_UA]);
+        // Home leaves that area out of every release, so each word of it has to stand there.
+        assert!(!said.is_empty() && said.iter().all(|area| *area == crate::shell::whats_new::OF_OPC_UA), "{said:?}");
     }
 
     /// A check with no topic would open Help at the top of a long page: write its topic on its group's page.

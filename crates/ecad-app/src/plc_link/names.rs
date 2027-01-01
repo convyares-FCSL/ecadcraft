@@ -643,6 +643,7 @@ impl App {
 
     /// Stores the variable of a channel. A blank one takes it away. Whether it was taken.
     fn name_channel(&mut self, key: Chan, variable: &str) -> bool {
+        self.end_command();
         let done = self.store_variable(&key.id(), variable);
         if let Err(why) = &done {
             self.plc_link.names.table.refuse(key, VARIABLE, why.to_string());
