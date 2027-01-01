@@ -1,0 +1,9 @@
+Historical record (2026-12-27). Not current; see [design/defaults.md](../../../design/defaults.md), [user/styles.md](../../../user/styles.md).
+
+# Every built-in look editable as a default
+
+Roadmap rows: SET-7.
+
+1. **A test that races.** `shell::messages::a_new_project_s_file_is_not_headed_by_the_last_tool` waits five frames for a save that ends on another thread; alone it failed 2 of 5. Find out first whether the APP is wrong (is the wrong message ever left standing once the save is done?). If it is, mend the app. If only the waiting is short, wait for the save to be done, by the way other tests wait for one, with a limit; the assert stays word for word. Then look for the same fixed count of frames after a save elsewhere in `crates/ecad-app/tests/all` and mend those the same way. Run it 20 times.
+2. **SET-7, every built-in look editable as a default.** Look at what Settings ▸ Defaults and the project/company/built-in layers already hold, and list what a printed page still takes from a fixed value in code: the title block's rows, the cover's sizes, the look of a terminal strip and its plan, line weights, and whatever else you find of that kind (tables of the report pages, the frame). Each becomes a default by the ONE way defaults work today (built-in, company, project; where it comes from; Reset), under the page of Settings where its like is. Names as an engineer says them, lengths in the project's unit by the shared place, spacings 2.5 mm or a multiple as built-in. The built-in values stay exactly what they are: an untouched project prints the same page as before, and a test says so by comparing the drawn output. A size that would break the page is refused with the range it may have. Do not put any on **Everyday**. No second way to set a look for one page or object: if one is there already, leave it.
+   A colour of the app's own window is not a printed look: leave it.
