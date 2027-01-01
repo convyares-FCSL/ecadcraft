@@ -44,10 +44,46 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("wiring.cable_line", Section::Wires, "dashed", "continuous"),
     ("wiring.busbar_weight", Section::Wires, "0.7", "1"),
     ("wiring.junction_dot", Section::Wires, "1", "1.5"),
+    ("page.line.fine", Section::Sheets, "0.13", "0.25"),
+    ("page.line.thin", Section::Sheets, "0.25", "0.35"),
+    ("page.line.medium", Section::Sheets, "0.35", "0.5"),
+    ("page.line.thick", Section::Sheets, "0.5", "0.7"),
+    ("page.line.heavy", Section::Sheets, "0.7", "1"),
+    ("print.contact_table_row_height", Section::Sheets, "4", "5"),
+    ("print.contact_table_group_gap", Section::Sheets, "2", "4"),
+    ("strippage.target_below", Section::Terminals, "26", "30"),
+    ("strippage.target_above", Section::Terminals, "45", "50"),
+    ("strippage.end_box_height", Section::Terminals, "8", "10"),
+    ("panel.view_gap", Section::Panel, "20", "30"),
+    ("panel.rail_margin", Section::Panel, "15", "25"),
+    ("panel.hatch_gap", Section::Panel, "10", "5"),
+    ("plc.tile.width", Section::Plc, "40", "50"),
+    ("plc.tile.height", Section::Plc, "46", "50"),
+    ("plc.tile.gap", Section::Plc, "2", "5"),
+    ("plc.tile.row_gap", Section::Plc, "6", "10"),
+    ("plc.test_sheet.sign_row", Section::Plc, "2", "3"),
+    ("plc.test_sheet.least_row", Section::Plc, "1.4", "2"),
+    ("page.network.box_width", Section::Lists, "50", "60"),
+    ("page.network.box_height", Section::Lists, "22", "25"),
+    ("page.network.box_gap", Section::Lists, "34", "40"),
+    ("page.network.row_gap", Section::Lists, "8", "10"),
+    ("print.draft_height", Section::Lists, "0.22", "0.3"),
+    ("revisions.cloud_arc", Section::Lists, "5", "6.5"),
 ];
 
-/// The demo has no logo, and no second jumper bar or cable at a strip: these change nothing there.
-const NOT_IN_THE_DEMO: &[&str] = &["front.cover.logo_width", "strippage.jumper_bar_gap", "strippage.cable_gap"];
+/// The demo has no logo, no second jumper bar or cable at a strip, no long text above a lead and no end devices shown. A graph is on the pages
+/// of test results only, the watermark on a page that a project shows or prints, and the arcs are those of the next clouds drawn. These change
+/// nothing here: the tests of `ecad-engine` have them (`terminal_strips::pages`, `simulation::report`, `export::printing`, `history::clouds`).
+const NOT_IN_THE_DEMO: &[&str] = &[
+    "front.cover.logo_width",
+    "strippage.jumper_bar_gap",
+    "strippage.cable_gap",
+    "page.line.thick",
+    "strippage.target_above",
+    "strippage.end_box_height",
+    "print.draft_height",
+    "revisions.cloud_arc",
+];
 
 /// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {
@@ -76,6 +112,31 @@ fn project(deltas: &Deltas) -> (tempfile::TempDir, H) {
     let wire = d.wires().iter().find(|(_, w)| to_coil(w)).expect("the wire to the coil").0.hex();
     run(&mut h, "busbar", json!({"wires": [wire]})).unwrap();
     run(&mut h, "projectprops", json!({"customer": "Northfield"})).unwrap();
+    // Two drives on a network one under another, a terminal bridged inside, a rail by itself, a background drawing and clouds.
+    run(&mut h, "newpage", json!({"title": "Background"})).unwrap();
+    let drives: Vec<serde_json::Value> = (1..=8)
+        .map(|i| {
+            let d = run(&mut h, "place", json!({"symbol": "motor3", "at": [40 * i, 100], "tag": format!("T{i:02}")})).unwrap()["device"].clone();
+            let on = json!({"device": d, "network": "profinet", "name": "Line 1", "address": format!("192.168.0.{i}"), "ports": ["P1", "P2"]});
+            run(&mut h, "networkconnection", on).unwrap();
+            d
+        })
+        .collect();
+    for w in drives.windows(2) {
+        run(&mut h, "networkcable", json!({"from": {"device": w[0], "port": "P2"}, "to": {"device": w[1], "port": "P1"}})).unwrap();
+    }
+    run(&mut h, "place", json!({"symbol": "terminal_block2_bridged", "at": [60, 200], "tag": "X02"})).unwrap();
+    let side = |layer: &str, y: i32| format!("0\nLINE\n8\n{layer}\n10\n0\n20\n{y}\n11\n200\n21\n{}\n", 100 - y);
+    let dxf = format!("0\nSECTION\n2\nENTITIES\n{}{}0\nENDSEC\n0\nEOF\n", side("VISIBLE", 0), side("HIDDEN", 100));
+    run(&mut h, "underlay", json!({"dxf": dxf})).unwrap();
+    run(&mut h, "newpage", json!({"generated": "terminal_blocks", "style": "graphic", "strip": "-X02"})).unwrap();
+    let rail = run(&mut h, "rail", json!({"location": "+CP1", "from": [50, 150], "length": 400})).unwrap()["item"].clone();
+    run(&mut h, "newpage", json!({"location": "+CP1", "rail": rail})).unwrap();
+    run(&mut h, "issuerevision", json!({})).unwrap();
+    let first = doc(&mut h).page_order()[0];
+    h.state_mut().show_page(first).unwrap();
+    run(&mut h, "place", json!({"symbol": "motor3", "at": [350, 120], "tag": "M77"})).unwrap();
+    run(&mut h, "cloudchanges", json!({})).unwrap();
     (tmp, h)
 }
 
@@ -131,6 +192,14 @@ fn a_look_is_set_in_settings_and_refused_with_its_range() {
         (Section::Lists, "page.report.line_weight", "settings-title-block-and-tables.png"),
         (Section::Terminals, "strippage.cable_box_height", "settings-terminals.png"),
         (Section::Wires, "wiring.junction_dot", "settings-wires.png"),
+        (Section::Sheets, "page.line.fine", "settings-line-weights.png"),
+        (Section::Sheets, "print.contact_table_row_height", "settings-contact-tables.png"),
+        (Section::Lists, "page.network.box_width", "settings-network-page.png"),
+        (Section::Lists, "print.draft_height", "settings-watermark.png"),
+        (Section::Lists, "revisions.cloud_arc", "settings-clouds.png"),
+        (Section::Panel, "panel.view_gap", "settings-panel-layout.png"),
+        (Section::Plc, "plc.tile.width", "settings-plc-tiles.png"),
+        (Section::Plc, "plc.test_sheet.sign_row", "settings-test-sheet.png"),
     ] {
         crate::common::open_setting(&mut h, key);
         assert_eq!(h.state().settings.section, section);

@@ -77,7 +77,7 @@ pub fn pages_of(doc: &Document, node: DeviceId) -> Vec<PageId> {
 /// page it is put.
 pub fn tiles_across(doc: &Document, page: PageId) -> usize {
     let (left, _, right, _) = super::sheets::page_area(doc, page);
-    super::sheets::tiles_per_row(right - left)
+    super::sheets::tiles_per_row(&super::sheets::Tiles::of(doc), right - left)
 }
 
 /// A new overview, and the ops that make it.

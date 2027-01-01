@@ -38,9 +38,10 @@ pub fn signed_by() -> &'static [&'static str] {
     static ALL: OnceLock<Vec<&str>> = OnceLock::new();
     unlisted::parts(&unlisted::SIGNED_BY, &ALL)
 }
-/// Height of a line to sign on, and the least height of a channel's row: room to write by hand. In rows of one line.
-pub const SIGN_ROW: f64 = 2.0;
-const LEAST_ROW: f64 = 1.4;
+/// The height of a line to sign on, in rows of one line.
+pub fn sign_row(doc: &Document) -> f64 {
+    crate::defaults::number(doc, &crate::defaults::plc::SIGN_ROW)
+}
 
 /// A column of the test sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,13 +121,15 @@ pub struct Group {
     pub columns: Vec<(TestColumn, f64)>,
     /// Each row's printed lines, a list for each column.
     pub lines: Vec<Vec<Vec<String>>>,
+    /// The least height of a row, room to write by hand, in rows of one line.
+    least: f64,
 }
 
 impl Group {
     /// How high row `i` is, in rows of one line.
     pub fn height(&self, i: usize) -> f64 {
         let lines = self.lines.get(i).and_then(|l| l.iter().map(Vec::len).max()).unwrap_or(1);
-        iolist::row_height(lines).max(LEAST_ROW)
+        iolist::row_height(lines).max(self.least)
     }
 }
 
@@ -214,6 +217,7 @@ fn fitted(doc: &Document, rows: &[Row], columns: Vec<(TestColumn, f64)>, scale: 
 pub(crate) fn groups(doc: &Document, plc: &Plc, scale: f64) -> Vec<Group> {
     let lang = Language::of(doc);
     let spares = ecad_model::registry::resolve(doc, &crate::defaults::plc::TEST_SPARES, ecad_model::registry::Scope::project()).flag();
+    let least = crate::defaults::number(doc, &crate::defaults::plc::LEAST_ROW);
     let mut out = Vec::new();
     for slot in iolist::slots_in_order(plc) {
         let mut rows = iolist::rows_of(doc, plc, slot);
@@ -228,7 +232,7 @@ pub(crate) fn groups(doc: &Document, plc: &Plc, scale: f64) -> Vec<Group> {
         }
         let cell = |r: &Row, (c, w): &(TestColumn, f64)| crate::pages::generated::whole_lines(&c.text(r, lang), *w * scale);
         let lines = rows.iter().map(|r| columns.iter().map(|c| cell(r, c)).collect()).collect();
-        out.push(Group { slot: slot.id, rows, columns, lines });
+        out.push(Group { slot: slot.id, rows, columns, lines, least });
     }
     out
 }
@@ -238,15 +242,15 @@ pub fn slots<'a>(plc: &'a Plc, groups: &[Group]) -> Vec<&'a SlotData> {
     groups.iter().filter_map(|g| plc.slots.get(&g.slot)).collect()
 }
 
-/// The sheets at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`]). The group after the last slot's is the
+/// The sheets at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`]), a line to sign on `sign` high ([`sign_row`]). The group after the last slot's is the
 /// signatures, one row that is never split.
-pub fn pack(plc: &Plc, groups: &[Group], per: usize) -> Vec<Vec<Seg>> {
+pub fn pack(plc: &Plc, groups: &[Group], per: usize, sign: f64) -> Vec<Vec<Seg>> {
     if groups.is_empty() {
         return vec![Vec::new()];
     }
     let slots = slots(plc, groups);
     let mut rows: Vec<Vec<f64>> = groups.iter().map(|g| (0..g.rows.len()).map(|i| g.height(i)).collect()).collect();
-    rows.push(vec![1.0 + SIGN_ROW * signed_by().len() as f64]);
+    rows.push(vec![1.0 + sign * signed_by().len() as f64]);
     let head = |g: usize, first: bool| match g {
         g if g >= slots.len() => 1.0,
         g if heads_node(&slots, g, first) => 3.0,

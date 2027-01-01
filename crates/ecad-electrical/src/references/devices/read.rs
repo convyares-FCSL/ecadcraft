@@ -605,9 +605,10 @@ pub fn table_text_key(key: &str) -> bool {
     key == ecad_model::look::TextKind::Table.style_key() || key == ecad_model::look::FONT_KEY
 }
 
-/// Whether a project key says which contacts every table lists, or how far under its head it stands: the wide case too.
+/// Whether a project key says which contacts every table lists, how far under its head it stands or how high its rows are: the wide case too.
 pub(crate) fn every_table_key(key: &str) -> bool {
-    key == crate::defaults::print::CONTACT_TABLE_ROWS.key || key == crate::defaults::print::CONTACT_TABLE_GAP.key
+    use crate::defaults::print::{CONTACT_TABLE_GAP, CONTACT_TABLE_GROUP_GAP, CONTACT_TABLE_ROW_HEIGHT, CONTACT_TABLE_ROWS};
+    [&CONTACT_TABLE_ROWS, &CONTACT_TABLE_GAP, &CONTACT_TABLE_ROW_HEIGHT, &CONTACT_TABLE_GROUP_GAP].iter().any(|e| e.key == key)
 }
 
 /// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its

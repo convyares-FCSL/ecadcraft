@@ -324,7 +324,7 @@ fn the_node_sheet_draws_a_heading_and_tiles_per_node() {
         assert!(t.iter().any(|x| x == w), "{w} in {t:?}");
     }
     assert!(t.iter().any(|x| x.starts_with('\u{2192}')), "a place: {t:?}");
-    assert_eq!(sheets::tiles_per_row(390.0), 9, "9 per A3 row");
+    assert_eq!(sheets::tiles_per_row(&sheets::Tiles::of(&h.doc()), 390.0), 9, "9 per A3 row");
 }
 
 #[test]

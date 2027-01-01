@@ -127,6 +127,41 @@ fn clouds_go_round_what_changed_near_ones_joined_in_one_step() {
     assert_eq!(shown(&mut h, page).0, 0, "one step takes them all away");
 }
 
+/// The size of the arcs is for the next clouds: those on the page stay, and what has one gets no other.
+#[test]
+fn the_arcs_of_the_next_clouds_are_as_long_as_the_setting_says() {
+    let (_dir, mut h, page, _) = coils("cloud-arcs", 0x000a_0005);
+    issue(&mut h, "First issue");
+    // The number of arcs of each cloud.
+    let arcs = |h: &mut H| -> Vec<usize> {
+        let of = |i: &Item| if let ItemKind::Primitive(Primitive::Polyline { vertices, .. }) = &i.kind { vertices.len() } else { 0 };
+        clouds_on(&h.doc(), page).map(|(_, i, _)| of(i)).collect()
+    };
+    let mut drawn = Vec::new();
+    for size in ["5", "2.5", "6.5"] {
+        h.run("setdefault", json!({"key": "revisions.cloud_arc", "value": size})).unwrap();
+        assert_eq!(h.run("cloudchanges", json!({})).unwrap()["clouds"], 0, "{size}");
+        h.run("place", json!({"symbol": "coil", "at": [200, 100]})).unwrap();
+        assert_eq!(h.run("cloudchanges", json!({})).unwrap()["clouds"], 1, "{size}");
+        drawn.push(arcs(&mut h)[0]);
+        h.run("u", json!({})).unwrap();
+        h.run("u", json!({})).unwrap();
+    }
+    let [built_in, small, large] = drawn[..] else { panic!("{drawn:?}") };
+    assert_eq!(small, 2 * built_in);
+    assert!(large < built_in, "{drawn:?}");
+    // With a cloud of another size there, the change it marks is not clouded again.
+    h.run("setdefault", json!({"key": "revisions.cloud_arc", "value": "5"})).unwrap();
+    h.run("place", json!({"symbol": "coil", "at": [200, 100]})).unwrap();
+    h.run("cloudchanges", json!({})).unwrap();
+    let (was, feet_were) = (arcs(&mut h), feet(&mut h, page));
+    for size in ["2.5", "6.5"] {
+        h.run("setdefault", json!({"key": "revisions.cloud_arc", "value": size})).unwrap();
+        assert_eq!(h.run("cloudchanges", json!({})).unwrap()["clouds"], 0, "{size}");
+    }
+    assert_eq!((arcs(&mut h), feet(&mut h, page)), (was, feet_were), "a cloud drawn already and its triangle stay as they are");
+}
+
 /// The boxes round the clouds on `page`.
 fn boxes(h: &mut H, page: PageId) -> Vec<(Pt, Pt)> {
     let points = |i: &Item| if let ItemKind::Primitive(Primitive::Polyline { vertices, .. }) = &i.kind { vertices.clone() } else { vec![] };

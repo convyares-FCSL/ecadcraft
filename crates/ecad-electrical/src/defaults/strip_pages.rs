@@ -66,6 +66,10 @@ length!(TAGBOX, "strippage.tagbox", "Strip tag box width", 10.0, 40.0);
 length!(BAR, "strippage.bar", "Cable bar below the targets", 2.0, 20.0);
 length!(MARGIN, "strippage.margin", "Right margin of a strip sheet", 0.0, 30.0);
 
+length!(TARGET_BELOW, "strippage.target_below", "Room for the text below a lead", 12.0, 30.0);
+length!(TARGET_ABOVE, "strippage.target_above", "Room for the text above a lead", 15.0, 80.0);
+length!(END_BOX, "strippage.end_box_height", "Height of an end device's box", 8.0, 12.0);
+
 length!(JUMPER_BAR_GAP, "strippage.jumper_bar_gap", "Space between jumper bars", 1.0, 5.0);
 length!(CABLE_GAP, "strippage.cable_gap", "Space between cable bars", 1.5, 10.0);
 length!(CABLE_BOX_WIDTH, "strippage.cable_box_width", "Cable box width", 7.5, 20.0);
@@ -115,6 +119,9 @@ pub static ENTRIES: &[&Entry] = &[
     &BAR,
     &MARGIN,
     &TAG_SCALE,
+    &TARGET_BELOW,
+    &TARGET_ABOVE,
+    &END_BOX,
     &JUMPER_BAR_GAP,
     &CABLE_GAP,
     &CABLE_BOX_WIDTH,
