@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The installer for Windows, made by `cargo xtask package` with WiX 5.0.2. No extension of WiX is used, so nothing of WiX is in the
+  file people get: Windows shows its own small window with a bar.
+
+  It installs for the person who starts it, with no administrator, in %LocalAppData%\Programs\ECADCraft. From a terminal of an
+  administrator it installs for everybody: msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""
+
+  BinDir is the folder of what is installed, Icon the icon file, Version three numbers.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Never change UpgradeCode: by it a newer ECADCraft finds and replaces an older one. -->
+  <Package Name="ECADCraft" Manufacturer="ECADCraft contributors" Version="$(var.Version)"
+      UpgradeCode="4780B7AF-F4BC-4E8D-8E11-8B2173AEF854" Scope="perUserOrMachine" Language="1033">
+    <SummaryInformation Description="ECADCraft, electrical CAD" Manufacturer="ECADCraft contributors" />
+    <!-- Two test builds can have the same version: the one installed last wins. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of ECADCraft is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows never restarts the computer by itself for this. -->
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <Icon Id="ECADCraft.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="ECADCraft.ico" />
+    <!-- There is one part, so nothing to change in it. -->
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- For one person, Windows Installer itself puts this under %LocalAppData%\Programs. -->
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="ECADCraft" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="ECADCraft">
+      <ComponentGroupRef Id="Installed" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <ComponentGroup Id="Installed" Directory="INSTALLFOLDER">
+      <Component Id="Desktop" Guid="7D9761A6-2F77-4B30-81BA-4074B00498D2">
+        <File Id="DesktopExe" Source="$(var.BinDir)\ecad-desktop.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="ECADCraft" Description="Electrical CAD" WorkingDirectory="INSTALLFOLDER" />
+        </File>
+        <!-- A project opens by a double-click. HKMU is this person's part of the registry, or everybody's. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ecadproj" Value="ECADCraft.Project" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ecadproj\OpenWithProgids" Name="ECADCraft.Project" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project" Value="ECADCraft project" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project\DefaultIcon" Value="&quot;[#DesktopExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project\shell\open\command" Value="&quot;[#DesktopExe]&quot; &quot;%1&quot;" Type="string" />
+      </Component>
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\ecad-desktop.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

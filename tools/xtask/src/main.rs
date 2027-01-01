@@ -32,6 +32,7 @@
 //!   folding the pending files (see [`mod@i18n`]).
 //! - `release`: the programs as they are given to other people, without the user's folder in them; `release-plugin`: the
 //!   SolidCraft plugin's package, likewise (see [`mod@release`]).
+//! - `package`: the files people download, made from that build (see [`mod@package`]).
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -64,6 +65,7 @@ mod i18n;
 mod layers;
 mod licence_texts;
 mod licences;
+mod package;
 mod pin_guards;
 mod readme;
 mod readme_shots;
@@ -288,7 +290,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|release|release-plugin|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|package|release|release-plugin|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/localization.md)
@@ -323,6 +325,10 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   guide-pictures [--out <folder>]
         retake the pictures of the user guides, each cut to what its words are about, from the demo and from
         a new project; opens no window; default folder docs/images/guides
+  package [--built] [--out <folder>] [--appimage <appimagetool> <runtime>]
+        the files people download, for this system, from what release builds (--built: from what is
+        there): in Windows an installer (needs WiX 5.0.2) and a zip, on Linux a .tar.gz, a .deb and,
+        with its tool and runtime, an AppImage; default folder packages in the release folder
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -595,6 +601,7 @@ fn work(args: &[String]) -> Result<(), String> {
         "demo" => demo(rest),
         "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
+        "package" => package::package(rest),
         "release" => release::release(rest),
         "release-plugin" => release::release_plugin(rest),
         "test-changed" => test_changed(rest),

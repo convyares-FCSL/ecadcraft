@@ -72,7 +72,26 @@ puts the sample projects in `samples` beside the programs, and with them `LICENS
 font and piece of code in the programs for this system that is another author's, with its full licence texts and those of the Rust standard library.
 It stops before it builds when one is missing or not accepted ([`guards.md`](guards.md#licences)). About reads that file; for a build of your own,
 `cargo xtask licences --write` puts it in the release folder. `cargo xtask release-plugin` does the same for the
-[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package.
+[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package. In Windows, Microsoft's runtime is built into the programs, and the
+command fails when one still asks for it.
+
+**The files people download.** `cargo xtask package` does that build and makes them, for the system it runs on, in `packages` in the release folder:
+
+| System | Files | Needs |
+| --- | --- | --- |
+| Windows x64 | `.msi` ([`ecadcraft.wxs`](../../packaging/windows/ecadcraft.wxs)) and `-portable.zip` | WiX: `dotnet tool install --global wix --version 5.0.2` |
+| Linux x86-64, arm64 | `.tar.gz` and `.deb` ([`packaging/linux`](../../packaging/linux)) | `dpkg-deb` |
+| The same, with `--appimage <appimagetool> <runtime>` | `.AppImage` | The two programs of the AppImage project |
+
+Each file is there twice, with the version in its name and without, so that one address can always give the newest. `--built` packs the programs that are
+there, and `--out <folder>` puts the files elsewhere. It fails when a file names this computer, your user folder or the checkout. Programs built on Linux
+run where the C library is as new as on the computer that built them, or newer.
+
+- **The installer** is for the person who starts it. For everybody, from a terminal of an administrator: `msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""`.
+  Silently: add `/qn`. WiX's own windows are not used: they would put its code, which is under the Microsoft Reciprocal License, in the file.
+- **AppImage:** the part every AppImage starts with holds libfuse, which is under the LGPL. None is given out until that is agreed.
+- **The start script** `ecadcraft` of the `.tar.gz` and the AppImage takes `--install`, `--uninstall` and `--mcp`, which starts `ecad-mcp`.
+- **A program's icon, name and version** in Windows come from `apps/windows_resources.rs`.
 
 **A sample project** is a file in the checkout's `samples` folder and its entry in `samples/samples.json`, in the order Home
 lists them; no code changes. `about` is one sentence on what it holds:

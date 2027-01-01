@@ -4,6 +4,7 @@ description = "ECAD workspace checks: layering of ecad-* crates, the source guar
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]

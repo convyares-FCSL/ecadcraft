@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=ECADCraft
+GenericName=Electrical CAD
+GenericName[de]=Elektro-CAD
+GenericName[fr]=CAO électrique
+Comment=Draw electrical schematics and panels
+Comment[de]=Stromlaufpläne und Schaltschränke zeichnen
+Comment[fr]=Dessiner des schémas électriques et des armoires
+Exec=ecad-desktop %f
+Icon=ecad-desktop
+Terminal=false
+StartupNotify=true
+StartupWMClass=ecad-desktop
+Categories=Graphics;Engineering;Electronics;
+Keywords=cad;electrical;schematic;wiring;panel;
+MimeType=application/x-ecadcraft-project;

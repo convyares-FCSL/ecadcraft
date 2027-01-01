@@ -84,7 +84,21 @@ A click on a panel's header opens or closes it. `]` folds the panels on the righ
 
 ## Install and run
 
-ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source.
+ECAD runs on Windows 11 and on Linux (including WSL with WSLg). Install it from a file somebody gave you, or build it from source.
+
+### From a file
+
+| File | What to do |
+| --- | --- |
+| `.msi`, Windows | Double-click it. A small window with a bar closes by itself, and **ECADCraft** is in the Start menu. It installs for you alone and asks for no administrator. A newer file goes over an older one. To take it away: Windows' **Settings ▸ Apps ▸ Installed apps** |
+| `-portable.zip`, Windows | Unpack it where you like and start `ecad-desktop.exe` |
+| `.deb`, Debian and Ubuntu | `sudo apt install ./<file>.deb`; to take it away, `sudo apt remove ecadcraft` |
+| `.tar.gz`, other Linux | Unpack it and start `ecadcraft` in it. `./ecadcraft --install` adds it to your launcher and opens projects with it, and `./ecadcraft --uninstall` takes that away |
+
+With the `.msi` and the `.deb`, and after `--install`, a double-click on a project opens it. Your projects and settings stay when ECAD is taken away.
+The files are not signed yet, so Windows may say **Windows protected your PC**: press **More info**, then **Run anyway**.
+
+### From source
 
 1. Install Git, Rust 1.95 or later from <https://rustup.rs>, and a C toolchain. On Windows that is the Visual Studio Build Tools with the
    "Desktop development with C++" workload; open a new PowerShell window afterwards. On Linux it is `build-essential`, `pkg-config` and

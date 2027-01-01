@@ -54,6 +54,10 @@ craft-platform = { workspace = true }
 craft-dialogs = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "8678a11602697e0f2e39440dd3df2dc5d7d9a93e" }
 
+# The icon, name and version in the program file (`build.rs`), for a build on Windows alone (MIT).
+[target.'cfg(windows)'.build-dependencies]
+winresource = { workspace = true }
+
 [dev-dependencies]
 # Each test that writes files gets a folder of its own (removed when dropped).
 tempfile = { workspace = true }
