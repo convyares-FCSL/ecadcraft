@@ -54,6 +54,7 @@ pub mod chunks;
 pub mod compact;
 pub mod container;
 mod crc;
+pub mod dev;
 pub mod disk;
 mod error;
 pub mod history;
@@ -65,6 +66,7 @@ pub mod records;
 pub mod schema;
 pub mod steps;
 pub mod store;
+pub mod update;
 pub mod verify;
 
 pub use container::TableStat;

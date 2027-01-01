@@ -188,8 +188,9 @@ As in [`layout.md`](layout.md), and:
   of kind `auto`, never a name prefix. Every named point gets a snapshot in the save that writes it. A snapshot
   records at most 1,024 entries of each undo and redo stack.
 - **One file version.** `SCHEMA_VERSION` moves once per release, at its first format change; a test pins the format to the
-  golden fixture. A file of any other
-  version is refused in one sentence and left as it is: nothing reads or converts it. An unknown `meta` name, field or
+  golden fixture. An
+  older file, from the first public release on, is brought up to date as it opens, with the old one kept beside it; one
+  from before that release and a newer one are refused in one sentence and left as they are. An unknown `meta` name, field or
   word opens the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
 - A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the

@@ -167,7 +167,7 @@ impl From<BindingError> for ProjectFileError {
                     F::Store(s) | F::Project(O::Store(s)) => Self::of_store(s, message),
                     F::Project(O::OtherVersion(which)) => Self::OtherVersion { message, which: Some(which.clone()) },
                     F::Project(O::Unsupported(_)) => Self::OtherVersion { message, which: None },
-                    F::Project(O::Damaged(_) | O::NothingSound(_)) => Self::Damaged(message),
+                    F::Project(O::Damaged(_) | O::NothingSound(_) | O::NotUpdated { .. }) => Self::Damaged(message),
                 },
                 D::TargetLocked { .. } | D::HeldSince(_) => Self::Locked(message),
                 D::NameTaken(_) | D::NoNameLeft(_) => Self::Refused(message),

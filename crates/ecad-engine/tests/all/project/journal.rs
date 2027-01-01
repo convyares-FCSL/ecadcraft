@@ -335,3 +335,42 @@ fn journals_of_projects_with_no_file_keep_no_lock_files() {
     assert_eq!(left.len(), 2, "the journals stay for the next start: {left:?}");
     assert!(left.iter().all(|n| n.ends_with(ecad_file::journal::SUFFIX)), "and no lock files: {left:?}");
 }
+
+/// The file of an older release, with a journal its program left: the person reads once what came back and where the old file is.
+#[test]
+fn work_an_older_release_had_not_saved_is_put_back_and_said_once() {
+    use ecad_file::dev::older as dev;
+    use ecad_file::update::{Upgrade, Upgrades};
+    const OLD: u64 = ecad_file::SCHEMA_VERSION - 1;
+    for reading in [false, true] {
+        let d = TempDir::new("journal-older");
+        let (mut h, path) = saved_project(&d, 47);
+        wires(&mut h, 0, 3);
+        let live = h.doc();
+        crash(h);
+        let now = ecad_file::Store::open(Path::new(&path), false).unwrap();
+        let old = dev::as_older(&now, OLD, |_, _| {}, "ecad 0.6.0").unwrap();
+        drop(now);
+        std::fs::write(&path, &old).unwrap();
+        dev::know(&d.0, Upgrades { first: OLD, list: &[Upgrade { from: OLD, change: |_, _| Ok(()) }] });
+
+        let mut s = Session::empty();
+        let opened = if reading {
+            ProjectHandle::open_file_read_only(&mut s, &path, 92, ecad_engine::cables::views::Settings::none())
+        } else {
+            ProjectHandle::open_file(&mut s, &path, 92)
+        };
+        let (project, summary) = opened.unwrap();
+        let mut h = H { s, project, trail: Vec::new() };
+        assert_eq!(h.doc(), live);
+        seqs_are_consecutive(&mut h);
+        assert!(!h.p(|p| p.storage.open_plain), "a person has to know it");
+        assert_eq!(summary.matches("3 changes").count(), 1, "{summary}");
+        assert!(summary.contains("ECADCraft 0.6.0") && !summary.contains("refused"), "{summary}");
+        let copy = d.0.join("demo (as saved by ECADCraft 0.6.0).ecadproj");
+        assert_eq!(copy.exists(), !reading, "{summary}");
+        assert_eq!(std::fs::read(if reading { Path::new(&path) } else { &copy }).unwrap(), old);
+        drop(h);
+        assert_eq!(journal_of(&path).exists(), reading, "its changes are in the file, or it is left as it is");
+    }
+}

@@ -34,11 +34,35 @@ version is never called damaged, and it is left as it was. `meta.writer` names t
 | The file's record version | What opening does |
 | --- | --- |
 | below `21`, the first public release (`ecad_file::FIRST_VERSION`) | Refused: only the program that saved it opens it |
+| from `21` to the one before this build's | [Brought up to date](#bringing-an-older-file-up-to-date), with a copy of it kept |
 | above this build's | Refused. It may hold words this build does not know, and words it knows may mean something else, so a drawing shown from it could be wrong, and a save could lose what was not understood |
 | this build's, with a word it does not know in a value that stays text, or an unknown `meta` name | Opens read-only and names the word, the setting and where it is. Nothing is written |
 | this build's, with a record that does not read | [Damaged](#damage-and-verify) |
 
 This page describes the one current format; what the records hold is [below](#what-the-records-hold).
+
+#### Bringing an older file up to date
+
+`ecad_file::update` holds the steps, one from each version to the next (`Upgrades::SHIPPED`). There is none yet, as `21` is the first
+version; the build fails when `SCHEMA_VERSION` moves without one. A step is a function that changes one row at a time, as JSON: a
+transaction record, a `branches` row or a `versions` row. A change of the container or of the codec needs more than that.
+
+- **In memory first.** The old file is only read. Every step of every branch is changed, written again and chained again, from
+  `main` on; the chain values that branches, named points and merges hold follow. Where nothing in a record changes, its chain value stays. Snapshots
+  are made again from the steps. Pictures are copied as they are.
+- **The recovery journal** beside the file is read with it, and its changes are put in. What follows a damaged change is not; the whole
+  journal is kept with the copy.
+- **Checked** as Verify does, before the folder is touched.
+- **Then the copy, then the file.** The old file is written to `<name> (as saved by ECADCraft 0.6.0).ecadproj` beside it, byte for byte and flushed,
+  with its journal. Only then does the new file take the old one's place, by the same atomic replace as Save As. A stop in between leaves the old
+  file in place, and the next opening uses the copy that is there. A name that is taken gets a number.
+- **Nothing is written** when it is opened for reading, another session has it, the disk is full, or the folder or the file cannot be written. The
+  project is shown from memory, read-only, with the reason.
+- **An older file that does not read whole** is not brought up to date, as what is missing could go unseen. It is left as it is, and the
+  message says to open it with the ECADCraft that saved it.
+
+A file whose work is in a journal in the settings folder, because its own folder could not be written, does not get that journal's changes: it
+is set aside there, and the message says so.
 
 ## The container
 

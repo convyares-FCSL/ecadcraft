@@ -343,6 +343,31 @@ fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
     }
 }
 
+/// A file of an older release opens, and a message that waits for the person says where the file as it was is
+/// (`docs/user/projects.md`, "A project from an older version").
+#[test]
+fn a_file_of_an_older_release_opens_and_says_where_its_copy_is() {
+    use ecad_file::dev::older as dev;
+    use ecad_file::update::{Upgrade, Upgrades};
+    const OLD: u64 = ecad_file::SCHEMA_VERSION - 1;
+    let d = Tmp::new("older-release");
+    let path = d.path("Pump.ecadproj");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    let old = dev::as_older(&ecad_file::Store::open(std::path::Path::new(&path), false).unwrap(), OLD, |_, _| {}, "ecad 0.6.0").unwrap();
+    std::fs::write(&path, &old).unwrap();
+    dev::know(&d.0, Upgrades { first: OLD, list: &[Upgrade { from: OLD, change: |_, _| Ok(()) }] });
+    t.open_project_in_background(&path);
+    assert!(t.wait_opened(std::time::Duration::from_secs(20)));
+    let said = t.notice().unwrap_or_default().to_string();
+    let copy = "Pump (as saved by ECADCraft 0.6.0).ecadproj";
+    assert!(said.contains("brought up to date") && said.contains(copy), "{said}");
+    assert!(t.status().unwrap().file.read_only.is_none());
+    assert!(std::fs::read(d.0.join(copy)).unwrap() == old);
+}
+
 #[test]
 fn a_second_window_on_the_same_file_is_read_only() {
     let d = Tmp::new("second");

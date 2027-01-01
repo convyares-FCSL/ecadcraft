@@ -766,7 +766,7 @@ Needed for the first public release, and before the file is fixed, as they store
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-4 | **A file from an older version is brought up to date** when it is opened, with a copy of it kept ([brief](briefs/README.md)) | Not built | Owner |
+| FIL-4 W | **A file from an older version is brought up to date** when it is opened, with a copy of it kept ([brief](briefs/README.md)) | Built, and tried with a made-up version: no released file is older yet. The file as it was is kept beside the new one ([guide](user/projects.md#a-project-from-an-older-version)) | Owner |
 | FIL-3 W | An older file is called older, never damaged | Built: a file from before the first public release, a newer one and a damaged one each have a message of their own, with what to do ([guide](user/projects.md#a-project-that-does-not-open)) | Use |
 | FIL-11 W | What happens to words in a file that only a newer app knows, decided: such a file opens safely, or says why not ([brief](briefs/README.md)) | Built: a file of a newer file version is refused, and says which ECADCraft saved it. A drawing shown without what is not understood could be wrong. A word not known in a file of the same version opens it read-only, and is named | Design |
 | FIL-52 | Sample files of each released version kept, opened and compared by every full test | Not built | Design |

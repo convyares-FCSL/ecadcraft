@@ -156,7 +156,15 @@ pub fn tx_value(tx: &m::Transaction) -> Result<Value, FileError> {
 /// # Errors
 /// As [`tx_value`]; `names` is then as it was.
 pub fn bytes(tx: &m::Transaction, names: &mut Names) -> Result<Vec<u8>, FileError> {
-    compact::write(&Step(&tx_value(tx)?), names, tx.seq).map_err(|e| FileError::Compact(e.to_string()))
+    value_bytes(&tx_value(tx)?, names, tx.seq)
+}
+
+/// [`bytes`] of step `seq` whose record is `v`.
+///
+/// # Errors
+/// A value the compact form cannot say; `names` is then as it was.
+pub(crate) fn value_bytes(v: &Value, names: &mut Names, seq: u64) -> Result<Vec<u8>, FileError> {
+    compact::write(&Step(v), names, seq).map_err(|e| FileError::Compact(e.to_string()))
 }
 
 /// A record as its step is written: the same value, each library in it a [`Once`].

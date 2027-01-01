@@ -171,6 +171,7 @@ ECAD says why a project is read-only:
 
 - another window or program has it open;
 - its folder cannot be written, or the file is protected;
+- it is from an [older version](#a-project-from-an-older-version) and could not be brought up to date in its folder;
 - the file is [damaged](#a-damaged-file);
 - it is a [sample](#samples): there nothing can be changed at all;
 - it holds something this version of ECAD does not know. The message names it and says where it is.
@@ -186,6 +187,18 @@ project closes.
   ([Recovery](recovery.md)).
 - **Just after the other closes,** Windows can take a moment to let go: open it again shortly.
 - **A file replaced or deleted** while it is open is noticed, and ECAD does not write to it ([Saving](saving.md#when-the-file-cannot-be-written)).
+
+### A project from an older version
+
+ECAD brings it up to date as it opens, and a message says so. Nothing in it is lost: pages, history, branches and releases are all there.
+
+- **The file as it was is kept beside it,** with the version that saved it in its name: `Pump (as saved by ECADCraft 0.6.0).ecadproj`. Delete it when
+  you no longer need it.
+- **The older ECADCraft no longer opens the new file.** Somebody who still has that version can go on with the copy, but the two are not joined again.
+- **When nothing can be written,** because the disk is full, the folder is protected or somebody else has the project open, you see the project
+  read-only and its file stays as it was. **Save As…** makes a new file of it, or open it again when there is room.
+- **When an older file is damaged,** ECAD does not change it and does not open it. Open it with the version that saved it, use **Save As…** there, and open
+  the new file here.
 
 ### A project that does not open
 

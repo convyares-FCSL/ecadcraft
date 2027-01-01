@@ -1,14 +1,20 @@
 {
   "en": {
     "shell.files.before_first_release": "{path} was last saved by {by}, from before the first public release (file version {file}). No later ECADCraft opens it. The file was left as it is: open it with the ECADCraft that saved it.",
-    "shell.files.from_newer": "{path} was last saved by {by}, which is newer than this one (file version {file}). It can hold things this ECADCraft does not know, so it was not opened and was left as it is. Open it with that version or a later one."
+    "shell.files.from_newer": "{path} was last saved by {by}, which is newer than this one (file version {file}). It can hold things this ECADCraft does not know, so it was not opened and was left as it is. Open it with that version or a later one.",
+    "shell.files.brought_up_to_date": "This project was last saved by {by}, which is older than this one. It was brought up to date, and the file as it was is kept beside it as {copy}. {by} does not open the new file.",
+    "shell.files.shown_up_to_date": "This project was last saved by {by}, which is older than this one. It is shown up to date; its file was not changed."
   },
   "de": {
     "shell.files.before_first_release": "{path} wurde zuletzt mit {by} gespeichert, aus der Zeit vor der ersten öffentlichen Version (Dateiversion {file}). Kein späteres ECADCraft öffnet die Datei. Sie wurde nicht verändert: Öffnen Sie sie mit dem ECADCraft, das sie gespeichert hat.",
-    "shell.files.from_newer": "{path} wurde zuletzt mit {by} gespeichert, das neuer ist als dieses (Dateiversion {file}). Die Datei kann etwas enthalten, das dieses ECADCraft nicht kennt. Sie wurde deshalb nicht geöffnet und nicht verändert. Öffnen Sie sie mit jener Version oder einer späteren."
+    "shell.files.from_newer": "{path} wurde zuletzt mit {by} gespeichert, das neuer ist als dieses (Dateiversion {file}). Die Datei kann etwas enthalten, das dieses ECADCraft nicht kennt. Sie wurde deshalb nicht geöffnet und nicht verändert. Öffnen Sie sie mit jener Version oder einer späteren.",
+    "shell.files.brought_up_to_date": "Dieses Projekt wurde zuletzt mit {by} gespeichert, das älter ist als dieses ECADCraft. Es wurde auf den neuen Stand gebracht, und die Datei, wie sie war, liegt daneben als {copy}. {by} öffnet die neue Datei nicht.",
+    "shell.files.shown_up_to_date": "Dieses Projekt wurde zuletzt mit {by} gespeichert, das älter ist als dieses ECADCraft. Es wird auf dem neuen Stand gezeigt; die Datei wurde nicht verändert."
   },
   "fr": {
     "shell.files.before_first_release": "{path} a été enregistré en dernier par {by}, d'avant la première version publique (version de fichier {file}). Aucun ECADCraft plus récent ne l'ouvre. Le fichier est resté tel quel : ouvrez-le avec l'ECADCraft qui l'a enregistré.",
-    "shell.files.from_newer": "{path} a été enregistré en dernier par {by}, plus récent que celui-ci (version de fichier {file}). Il peut contenir des choses que cet ECADCraft ne connaît pas : il n'a donc pas été ouvert et est resté tel quel. Ouvrez-le avec cette version ou une version ultérieure."
+    "shell.files.from_newer": "{path} a été enregistré en dernier par {by}, plus récent que celui-ci (version de fichier {file}). Il peut contenir des choses que cet ECADCraft ne connaît pas : il n'a donc pas été ouvert et est resté tel quel. Ouvrez-le avec cette version ou une version ultérieure.",
+    "shell.files.brought_up_to_date": "Ce projet a été enregistré en dernier par {by}, plus ancien que celui-ci. Il a été mis à jour, et le fichier tel qu'il était est conservé à côté sous le nom {copy}. {by} n'ouvre pas le nouveau fichier.",
+    "shell.files.shown_up_to_date": "Ce projet a été enregistré en dernier par {by}, plus ancien que celui-ci. Il est affiché à jour ; son fichier n'a pas été modifié."
   }
 }

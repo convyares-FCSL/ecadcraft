@@ -84,6 +84,13 @@ pub enum OpenError {
     /// The file is of another record version. It is left as it is.
     #[error("{0}")]
     OtherVersion(#[from] OtherVersion),
+    /// An older file that could not be brought up to date whole. It is left as it is.
+    #[error(
+        "it was last saved by {}, which is older than this one, and could not be brought up to date: {why}. It was left as it is: open it \
+         with the ECADCraft that saved it, and make a new file of it there with Save As",
+        from.saved_by()
+    )]
+    NotUpdated { from: OtherVersion, why: String },
     /// The container facts or the branch are unusable.
     #[error("the file is damaged: {0}")]
     Damaged(FileError),

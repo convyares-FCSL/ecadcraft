@@ -292,8 +292,12 @@ impl App {
 
     /// Attach a project just opened: echo what opening found, and say what else there is: in passing when it asks nothing of the
     /// person, otherwise in a notice. Returns the summary.
-    fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
+    fn opened(&mut self, (p, mut summary): (ProjectHandle, String)) -> String {
         self.attach(p);
+        let updated = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.storage.updated.clone()).ok().flatten());
+        if let Some(u) = updated {
+            summary = summary.replace(&u.sentence(), &crate::shell::file_versions::brought_up_to_date(&u));
+        }
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
