@@ -1,4 +1,4 @@
-//! The panel layout's Checks rows, worked out from scratch for every enclosure: rails too full or with
+//! The panel layout's Checks rows, for each enclosure: rails too full or with
 //! footprints overlapping, anything off its face,
 //! footprints overlapping each other or a run, a footprint whose device is in another enclosure or in none, a placed
 //! device with no size, devices still to place, faces too big for the sheet, a mounting plate bigger than its
@@ -16,13 +16,13 @@
 //! - A thing is off its face when it reaches past it by more than [`SAME_MM`]: a maker's model is some thousandths of a millimetre
 //!   longer than its catalogue says.
 //! - A row points at the footprint, run or face on the enclosure's page.
-//! - What meets with the door shut ([`crate::panel::depth`]) is kept by enclosure ([`depth_rows`]), read again only where something
-//!   on that enclosure changed ([`in_depth`]).
+//! - The rows of an enclosure ([`rows`]), and what meets there with the door shut ([`crate::panel::depth`], [`depth_rows`]), are kept by
+//!   enclosure and read again only where something on it changed ([`on_panels`]) or a device in it did.
 //! - Devices still to place are one row per enclosure; the release check counts it as a warning.
 //! - A loose part's part number is compared with drawn runs' and enclosures' without case, one row per
 //!   loose part, naming the first drawn thing that shares it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::Pt;
 use ecad_model::geometry::units::number_text;
@@ -35,15 +35,15 @@ use crate::panel::busbar_rails;
 use crate::panel::depth::{self, Other, Thing};
 use crate::panel::geometry::{Rect, SAME_MM, item_rect};
 use crate::panel::layout::{FaceLayout, layout, scale_that_fits};
-use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use, to_place};
+use crate::panel::{Footprint, footprint_area, footprint_size, footprints, page_of, rail_use};
 use ecad_model::document::effect::Effect;
 
 pub use crate::panel::fix::PanelFix;
 pub(crate) use crate::panel::names::face_word;
 pub use crate::panel::names::{RunName, code, run_names, run_numbers};
 
-/// The panel rows as a whole-project source of the Checks list, rebuilt from scratch when a commit
-/// reaches them.
+/// The panel rows about more than one enclosure, as a whole-project source of the Checks list: rebuilt from scratch when a
+/// commit reaches them.
 pub(crate) struct PanelRows;
 
 impl CheckSource for PanelRows {
@@ -54,16 +54,17 @@ impl CheckSource for PanelRows {
         scope.panel
     }
     fn checks(&self, doc: &Document, _registry: &ecad_model::registry::data::Registry, look: &dyn ecad_model::look::Look) -> Vec<Check> {
-        let mut out = checks(doc);
+        let mut out = Vec::new();
+        loose_and_drawn(doc, &mut out);
         note_rows(doc, look, &mut out);
         out
     }
 }
 
-/// Whether `effect` may change the panel rows: an enclosure or panel item, a page, a representation, a
-/// device (its size, mounting, location), the project's lists, a
-/// standard or project value, or a loose part (its part number). Nothing else does. A project with no enclosure has no rows, so any of
-/// these costs nothing there.
+/// Whether `effect` may change the rows of [`PanelRows`], or what the lists show of the panels: an enclosure or panel item, a
+/// page, a representation, a device (its size, mounting, location), the project's lists, a standard or project value, or a
+/// loose part (its part number). Nothing else does. A project with no enclosure has no rows, so any of these costs nothing
+/// there.
 pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
         return false;
@@ -106,16 +107,31 @@ pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
     }
 }
 
-/// The enclosures whose rows of their own (depth, [`crate::panel::busbar_rails`]) `effect` may change: one changed, or something that
-/// stands on it, or that a busbar laid on it joins, was moved, sized or named otherwise. All of them for a setting that names devices or draws pages in another way.
-pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::collections::BTreeSet<EnclosureId>) {
+/// The enclosures whose rows of their own ([`rows`], [`depth_rows`], [`crate::panel::busbar_rails`]) `effect` may change: one changed, or
+/// something that stands on it, or that a busbar laid on it joins, was moved, sized or named otherwise. All of them for a setting that names
+/// devices or draws pages in another way, and where the enclosures themselves are others: whose a device is follows from them all.
+/// The enclosure a changed device is in by its location is told by the kept devices of the enclosures
+/// ([`crate::circuits::power_view::PowerView::housing`]).
+pub(crate) fn on_panels(doc: &Document, effect: &Effect<'_>, out: &mut BTreeSet<EnclosureId>) {
     use ecad_model::{ObjectRef, Subject};
     if doc.enclosures().is_empty() && !matches!(effect, Effect::Enclosure { .. }) {
         return;
     }
+    // A sub-part is where its device is, and is part of its size.
+    let whole = |d: DeviceId| std::iter::once(d).chain(doc.belongs_to(d)).chain(doc.all_sub_parts_of(d));
     match effect {
-        Effect::Enclosure { id, .. } => _ = out.insert(*id),
-        Effect::PanelItem { before, after, .. } => out.extend(before.iter().chain(after.iter()).map(|it| it.enclosure)),
+        Effect::Enclosure { id, before: Some(b), after: Some(a) } if b.location == a.location => _ = out.insert(*id),
+        Effect::Enclosure { id, .. } => {
+            out.insert(*id);
+            out.extend(doc.enclosures().keys());
+        }
+        Effect::PanelItem { before, after, .. } => {
+            for it in before.iter().chain(after.iter()) {
+                out.insert(it.enclosure);
+                // A busbar laid, or taken up, is still to place or no more where it is.
+                out.extend(it.busbar().and_then(|d| crate::panel::enclosure_of(doc, d)));
+            }
+        }
         Effect::Page { before, after, .. } => out.extend(before.iter().chain(after.iter()).filter_map(|p| p.kind.enclosure())),
         Effect::Rep { before, after, .. } => {
             for r in before.iter().chain(after.iter()) {
@@ -129,9 +145,15 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
             }
         }
         Effect::Device { id, .. } | Effect::Prop { object: ObjectRef::Device(id), .. } => {
-            out.extend(stands_on(doc, *id));
+            out.extend(whole(*id).filter_map(|d| stands_on(doc, d)));
             out.extend(busbar_rails::joining(doc, *id));
         }
+        // A terminal strip is as long as its positions.
+        Effect::ConnectionPoint { before, after, .. } => {
+            let owners = before.iter().chain(after.iter()).filter_map(|t| t.device());
+            out.extend(owners.flat_map(whole).filter_map(|d| stands_on(doc, d)));
+        }
+        Effect::Prop { object: ObjectRef::Page(p), .. } => out.extend(doc.pages().get(p).and_then(|p| p.kind.enclosure())),
         // The runs of a busbar say what it lies across.
         Effect::Wire { before, after, .. } => {
             out.extend(before.iter().chain(after.iter()).filter_map(|w| w.busbar).filter_map(|d| stands_on(doc, d)));
@@ -140,6 +162,7 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
         | Effect::Project { .. }
         | Effect::Designation { .. }
         | Effect::Settings { .. }
+        | Effect::Style { .. }
         | Effect::Standard { .. } => out.extend(doc.enclosures().keys()),
         Effect::Prop { .. }
         | Effect::FieldRule { .. }
@@ -147,10 +170,8 @@ pub(crate) fn in_depth(doc: &Document, effect: &Effect<'_>, out: &mut std::colle
         | Effect::BomOrder
         | Effect::OutputSet
         | Effect::Report
-        | Effect::Style { .. }
         | Effect::LoosePart { .. }
         | Effect::Layer { .. }
-        | Effect::ConnectionPoint { .. }
         | Effect::Underlay { .. }
         | Effect::Item { .. }
         | Effect::DeviceDefinition { .. }
@@ -232,10 +253,22 @@ pub fn depth_rows(doc: &Document, e: EnclosureId) -> Vec<Check> {
 /// Every panel layout row of the project.
 pub fn checks(doc: &Document) -> Vec<Check> {
     let mut out = Vec::new();
+    let devices = crate::panel::devices_by_enclosure(doc);
     for (e, enc) in doc.enclosures() {
-        enclosure_checks(doc, *e, enc, &mut out);
+        enclosure_checks(doc, *e, enc, devices.get(e).map(Vec::as_slice).unwrap_or_default().iter().copied(), &mut out);
     }
     loose_and_drawn(doc, &mut out);
+    out
+}
+
+/// The panel layout rows of enclosure `e`, `devices` being those in it ([`crate::panel::devices_of`]).
+pub(crate) fn rows(doc: &Document, e: EnclosureId, devices: Option<&BTreeSet<DeviceId>>) -> Vec<Check> {
+    let mut out = Vec::new();
+    if let Some(enc) = doc.enclosures().get(&e) {
+        #[cfg(feature = "test-counts")]
+        crate::dev::count(crate::dev::Counted::PanelRows);
+        enclosure_checks(doc, e, enc, devices.into_iter().flatten().copied(), &mut out);
+    }
     out
 }
 
@@ -243,42 +276,46 @@ pub fn checks(doc: &Document) -> Vec<Check> {
 fn loose_and_drawn(doc: &Document, out: &mut Vec<Check>) {
     use ecad_model::objects::loose_part::Bom;
     let low = |t: Option<&str>| t.map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty());
-    let mut drawn: Vec<(String, Object, Sentence, Option<ecad_model::PageId>)> = Vec::new();
-    for (e, enc) in doc.enclosures() {
-        let cp = code(doc, enc);
-        let page = page_of(doc, *e);
-        if let Some(pn) = low(enc.part.manufacturer_part_no()) {
-            drawn.push((pn, Object::Enclosure(*e), Sentence::new("{code}'s enclosure").with("code", Fill::own(cp.clone())), page));
-        }
-        let names = run_names(doc, *e);
-        for (id, it) in doc.panel_items().iter().filter(|(_, it)| it.enclosure == *e) {
-            let Some(pn) = crate::panel::run_part(&it.kind).and_then(|p| low(p.manufacturer_part_no())) else { continue };
-            let name = names.iter().find(|(i, _)| i == id).map_or_else(|| Sentence::new("a run"), |(_, n)| n.lower());
-            drawn.push((pn, Object::PanelItem(*id), Sentence::new("{run} on {code}").with("run", name).with("code", Fill::own(cp.clone())), page));
-        }
-    }
-    if drawn.is_empty() {
+    // The part number of each line, with what is drawn under it: the first by enclosure, the enclosure before its runs.
+    let lines: Vec<(String, String)> = doc
+        .loose_parts()
+        .values()
+        .flat_map(|p| p.bom_lines())
+        .filter_map(|line| Some((low(line.manufacturer_part_no.as_deref())?, line.manufacturer_part_no.as_deref()?.trim().to_string())))
+        .collect();
+    if lines.is_empty() {
         return;
     }
-    for p in doc.loose_parts().values() {
-        for line in p.bom_lines() {
-            let Some(pn) = line.manufacturer_part_no.as_deref().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()) else { continue };
-            if let Some((_, object, what, page)) = drawn.iter().find(|(d, ..)| *d == pn) {
-                let shown = line.manufacturer_part_no.as_deref().map_or_else(String::new, |t| t.trim().to_string());
-                out.push(Check {
-                    kind: Kind::LooseAndDrawn,
-                    page: *page,
-                    at: None,
-                    object: *object,
-                    said: Sentence::new("Item {item} is also drawn as {what}; the BOM counts both").with("item", shown).with("what", what.clone()),
-                    fix: None,
-                });
+    let mut drawn: BTreeMap<String, (EnclosureId, Option<PanelItemId>)> = BTreeMap::new();
+    let own = doc.enclosures().iter().filter_map(|(e, enc)| Some((low(enc.part.manufacturer_part_no())?, (*e, None))));
+    let runs = doc.panel_items().iter().filter(|(_, it)| doc.enclosures().contains_key(&it.enclosure));
+    let runs = runs.filter_map(|(id, it)| Some((low(crate::panel::run_part(&it.kind)?.manufacturer_part_no())?, (it.enclosure, Some(*id)))));
+    for (pn, at) in own.chain(runs) {
+        drawn.entry(pn).and_modify(|first| *first = at.min(*first)).or_insert(at);
+    }
+    for (pn, shown) in lines {
+        let Some((e, run)) = drawn.get(&pn).copied() else { continue };
+        let Some(cp) = doc.enclosures().get(&e).map(|enc| Fill::own(code(doc, enc))) else { continue };
+        let (object, what) = match run {
+            None => (Object::Enclosure(e), Sentence::new("{code}'s enclosure").with("code", cp)),
+            Some(id) => {
+                let name = run_names(doc, e).into_iter().find(|(i, _)| *i == id).map_or_else(|| Sentence::new("a run"), |(_, n)| n.lower());
+                (Object::PanelItem(id), Sentence::new("{run} on {code}").with("run", name).with("code", cp))
             }
-        }
+        };
+        out.push(Check {
+            kind: Kind::LooseAndDrawn,
+            page: page_of(doc, e),
+            at: None,
+            object,
+            said: Sentence::new("Item {item} is also drawn as {what}; the BOM counts both").with("item", shown).with("what", what),
+            fix: None,
+        });
     }
 }
 
-fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut Vec<Check>) {
+/// The rows of enclosure `e`, which is `enc`, with `devices` in it.
+fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, devices: impl Iterator<Item = DeviceId>, out: &mut Vec<Check>) {
     let first = out.len();
     let page = page_of(doc, e);
     let at_page = page.and_then(|p| layout(doc, p, enc));
@@ -514,7 +551,7 @@ fn enclosure_checks(doc: &Document, e: EnclosureId, enc: &Enclosure, out: &mut V
         }
     }
 
-    let left = to_place(doc, e).len();
+    let left = devices.filter(|d| crate::panel::waits_for_place(doc, *d)).count();
     if left > 0 {
         let said = if left == 1 {
             Sentence::new("{code}: 1 device not in panel yet")

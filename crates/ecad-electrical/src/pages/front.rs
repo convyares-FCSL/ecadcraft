@@ -14,6 +14,7 @@
 
 use std::collections::BTreeSet;
 
+use ecad_model::document::effect::Effect;
 use ecad_model::{DefinitionId, Document};
 
 use crate::CmdError;
@@ -21,6 +22,7 @@ use crate::checks::Sentence;
 use crate::defaults::pages as look;
 use crate::language::{Language, Prints};
 use crate::pages::frames::FrameInput;
+use crate::styles::wire::WireDraws;
 use ecad_model::look::TextKind;
 
 /// The project property holding the cover's notes, and its bounds: at most
@@ -273,13 +275,21 @@ const MAX_WIRE_LINES: usize = 24;
 
 /// The wire-colour legend as drawn: [`wire_rows`] shown, in their order, with their labels.
 pub fn wire_lines(doc: &Document) -> Vec<WireLine> {
-    wire_rows(doc).into_iter().filter(|(_, r)| r.shown).map(|(l, _)| l).collect()
+    wire_lines_of(doc, &WireDraws::new(doc))
+}
+
+fn wire_lines_of(doc: &Document, draws: &WireDraws) -> Vec<WireLine> {
+    wire_rows_of(doc, draws).into_iter().filter(|(_, r)| r.shown).map(|(l, _)| l).collect()
 }
 
 /// Every generated wire-colour line with the person's overrides: their
 /// order, whether each is shown, its label.
 pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
-    let lines = generated_wire_lines(doc);
+    wire_rows_of(doc, &WireDraws::new(doc))
+}
+
+fn wire_rows_of(doc: &Document, draws: &WireDraws) -> Vec<(WireLine, EditedRow)> {
+    let lines = generated_wire_lines(doc, draws);
     let lang = Language::of(doc);
     let rows = arrange(lines.iter().map(|l| (l.key(), l.generated(lang))).collect(), &overrides(doc, WIRE_ROWS_KEY));
     rows.into_iter()
@@ -293,16 +303,17 @@ pub fn wire_rows(doc: &Document) -> Vec<(WireLine, EditedRow)> {
 
 /// The wire-colour legend as generated: one line for each colour and size its panel wires have, with the potentials they
 /// take them from, in the order of the potentials table. A wire with neither has no line.
-fn generated_wire_lines(doc: &Document) -> Vec<WireLine> {
-    let draws = crate::styles::wire::WireDraws::new(doc);
+fn generated_wire_lines(doc: &Document, draws: &WireDraws) -> Vec<WireLine> {
     let potentials = &doc.settings().wiring.potentials;
-    let row_of = |w| draws.potential_of(doc, w).and_then(|id| potentials.iter().position(|p| p.id == id)).unwrap_or(potentials.len());
+    let row_of = |id| potentials.iter().position(|p| Some(p.id) == id).unwrap_or(potentials.len());
     let mut used: BTreeSet<(usize, String, String)> = BTreeSet::new();
     for w in doc.wires().keys().filter(|w| crate::reports::wire_types::is_cut(doc, **w)) {
-        let draw = draws.draw(doc, *w);
-        let (colour, size) = (draw.colour_text().unwrap_or_default(), draw.size_text().unwrap_or_default());
-        if !colour.is_empty() || !size.is_empty() {
-            used.insert((row_of(*w), colour, size));
+        #[cfg(feature = "test-counts")]
+        crate::dev::count(crate::dev::Counted::CoverWire);
+        let (colour, size, potential) = draws.of_cut(doc, *w);
+        if colour.is_some() || size.is_some() {
+            let text = |t: Option<String>| t.unwrap_or_default();
+            used.insert((row_of(potential), text(colour.map(|c| c.to_string())), text(size.map(|s| s.to_string()))));
         }
     }
     let mut out: Vec<WireLine> = Vec::new();
@@ -449,6 +460,10 @@ pub struct Layout {
 
 /// The cover's [`Layout`] inside the frame `input`, its heading `cover_mm` high.
 pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
+    layout_of(doc, input, cover_mm, &WireDraws::new(doc))
+}
+
+fn layout_of(doc: &Document, input: &FrameInput, cover_mm: f64, draws: &WireDraws) -> Layout {
     let (l, b, r, t) = crate::pages::generated::area(input);
     let s = ((r - l) / A3_W).clamp(0.5, 4.0);
     let on = |b: Block| b.on(doc);
@@ -468,7 +483,7 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
     // colours), the symbol legend, row 3 (revisions, structure tags). The legend gives way when
     // the three do not fit above the title block.
     let (notes_list, _) = notes(doc);
-    let wires = if on(Block::WireColours) { wire_lines(doc) } else { Vec::new() };
+    let wires = if on(Block::WireColours) { wire_lines_of(doc, draws) } else { Vec::new() };
     let notes_h = if on(Block::Notes) { head_h + line_h * notes_list.len().max(3) as f64 + pad } else { 0.0 };
     let wires_h = if on(Block::WireColours) { head_h + line_h * wires.len().max(3) as f64 + pad } else { 0.0 };
     let row1 = notes_h.max(wires_h);
@@ -529,8 +544,9 @@ pub fn layout(doc: &Document, input: &FrameInput, cover_mm: f64) -> Layout {
 
 /// The cover's Checks rows: `cover-legend-cut` when the legend shows fewer cells
 /// than are used, `cover-notes-cut` when the stored notes are past the bounds. Read with the reports
-/// (`crate::checks::Key::ReportPages`).
-pub fn check_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<crate::checks::Check> {
+/// (`crate::checks::Key::ReportPages`), what the wires take from their potentials from `draws`; kept while no change reaches
+/// them ([`touches`]).
+pub(crate) fn check_rows(doc: &Document, look: &dyn ecad_model::look::Look, draws: &WireDraws) -> Vec<crate::checks::Check> {
     use crate::checks::{Check, Kind, Object, Sentence};
     let cover_page = doc.page_order().iter().copied().find(|p| crate::pages::generated::kind_of(doc, *p) == Some(ecad_model::GenKind::Cover));
     let Some(page) = cover_page else { return Vec::new() };
@@ -540,10 +556,60 @@ pub fn check_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<crat
     }
     let input = FrameInput::with(doc, page, ecad_model::document::book::Book::of(doc), look, look.frame_text(doc).sizes());
     let cover_mm = ecad_model::document::sheet::height_mm(look.text_style(doc, TextKind::Cover).height, input.unit);
-    let fit = layout(doc, &input, cover_mm).fit;
+    let fit = layout_of(doc, &input, cover_mm, draws).fit;
     if fit.shown < fit.all {
         let said = Sentence::new("The cover's symbol legend shows {shown} of {all} symbols.").with("shown", fit.shown).with("all", fit.all);
         out.push(Check { kind: Kind::CoverLegendCut, page: Some(page), at: None, object: Object::None, said, fix: None });
     }
     out
+}
+
+/// Whether `effect` may change [`check_rows`], which say how many cells of the symbol legend have room, looked up in `doc` (the
+/// state before it, then the state after). That follows how tall the other blocks are: how many colours and sizes the wires
+/// have, how many locations and functions are used, the revisions and the notes; and the page's own frame. What the wires take
+/// from their potentials is followed apart ([`crate::wires::given`]).
+pub(crate) fn touches(doc: &Document, effect: &Effect<'_>) -> bool {
+    use crate::locations::designations::{Aspect, places_differ};
+    use ecad_model::{ItemKind, ObjectRef};
+    // A symbol whose definition has no copy drawn in one of the two states.
+    let first = |i: &&ecad_model::Item| matches!(&i.kind, ItemKind::Symbol(s) if doc.items_using(s.definition).is_empty());
+    match effect {
+        Effect::Item { before, after, .. } => before.iter().chain(after.iter()).any(first),
+        Effect::Device { before, after, .. } => places_differ(*before, *after),
+        Effect::Prop { object: ObjectRef::Device(_), key, .. } => Aspect::of_property(key.raw).is_some(),
+        Effect::Wire { before: Some(b), after: Some(a), .. } => {
+            (&b.colours, &b.size, &b.wire_type, &b.busbar) != (&a.colours, &a.size, &a.wire_type, &a.busbar)
+        }
+        Effect::Definition { before, after, .. } => before.is_some() && after.is_some(),
+        Effect::Wire { .. }
+        | Effect::Cable { .. }
+        | Effect::Prop { .. }
+        | Effect::Page { .. }
+        | Effect::Folder { .. }
+        | Effect::Settings { .. }
+        | Effect::Version { .. }
+        | Effect::Style { .. }
+        | Effect::Standard { .. }
+        | Effect::Designation { .. }
+        | Effect::Project { .. }
+        | Effect::LoosePart { .. }
+        | Effect::Aid { .. } => true,
+        Effect::Layer { .. }
+        | Effect::DeviceDefinition { .. }
+        | Effect::ConnectionPoint { .. }
+        | Effect::Rep { .. }
+        | Effect::Route { .. }
+        | Effect::FieldRule { .. }
+        | Effect::CheckChoice
+        | Effect::BomOrder
+        | Effect::OutputSet
+        | Effect::Report
+        | Effect::DeviceLink { .. }
+        | Effect::Enclosure { .. }
+        | Effect::PanelItem { .. }
+        | Effect::Underlay { .. }
+        | Effect::Image { .. }
+        | Effect::Attachment { .. }
+        | Effect::PlacedImage { .. } => false,
+    }
 }

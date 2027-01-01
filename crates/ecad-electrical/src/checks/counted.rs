@@ -70,8 +70,9 @@ impl Counted {
     pub(super) fn not_in<'a>(&'a self, other: &'a Counted) -> impl Iterator<Item = Place> + 'a {
         self.groups.iter().flat_map(move |(k, g)| {
             let theirs = other.groups.get(k);
-            let same = theirs.is_some_and(|o| Arc::ptr_eq(o, g));
-            g.iter().copied().filter(move |p| !same && !theirs.is_some_and(|o| o.contains(p)))
+            // A group the two share is not gone through.
+            let others = Some(g).filter(|g| !theirs.is_some_and(|o| Arc::ptr_eq(o, g)));
+            others.into_iter().flat_map(|g| g.iter().copied()).filter(move |p| !theirs.is_some_and(|o| o.contains(p)))
         })
     }
 

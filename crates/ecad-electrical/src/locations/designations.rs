@@ -838,6 +838,15 @@ enum Change {
     Rebuilt(BTreeMap<(Aspect, String), Users>),
 }
 
+/// Whether a device that was `before` and is `after` uses other locations or functions than it did ([`Uses`]).
+pub(crate) fn places_differ(before: Option<&Device>, after: Option<&Device>) -> bool {
+    let places = |d: Option<&Device>| -> BTreeSet<(String, String)> {
+        let keys = d.map(device_keys).into_iter().flatten().map(|(property, key)| (property.to_string(), key.to_string()));
+        keys.filter(|(property, _)| Aspect::of_property(property).is_some()).collect()
+    };
+    places(before) != places(after)
+}
+
 impl Uses {
     /// Start journalling: [`Uses::rollback`] puts the index back as it is now. A mark already set is
     /// replaced.

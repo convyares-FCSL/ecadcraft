@@ -83,7 +83,9 @@ A view keeps an incremental update only where a full rebuild after each commit c
 about 5 ms on the large bench project. Elsewhere it rebuilds whole after a commit, and no
 incremental code is kept for it. There are no update maps for terminal strip pages, PLC,
 connectors or the book outline. Where a view keeps one, its `note` says which effects change what
-it shows and what it does for each; every other effect does nothing. There are no refresh buttons:
+it shows and what it does for each; every other effect does nothing. The Checks list keeps the rows of the panels by enclosure:
+an edit makes again those of the enclosures it reaches, whose devices are the ones kept with the load tree. The rows about the
+cover are kept until a change reaches what the cover shows, and are then made from the potentials the wires are kept with. There are no refresh buttons:
 views stay live.
 
 A whole rebuild on an ordinary commit happens only through the scope's own "all" case, for the
