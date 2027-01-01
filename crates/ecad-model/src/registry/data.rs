@@ -248,6 +248,11 @@ impl Registry {
         self.entries().find(|e| e.key == key)
     }
 
+    /// The entry with this key, whether a list shows it or not.
+    pub fn known(&self, key: &str) -> Option<&'static Entry> {
+        self.sets().find_map(|s| s.find(key))
+    }
+
     /// Every key that the layers of a standard have to give a value for ([`DataSet::keys`]).
     pub fn keys(&self) -> impl Iterator<Item = String> {
         self.sets().flat_map(DataSet::keys)

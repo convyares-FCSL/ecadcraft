@@ -708,7 +708,7 @@ fn pick_ui(t: &mut App, ui: &mut egui::Ui, writable: bool, picked: Option<&(Libr
     {
         libraries.wanted = Some(Wanted::Standard(c.id));
     }
-    let other = ecad_widgets::control::link(ui, tr!("settings.standards.open_a_library"));
+    let other = ecad_widgets::control::link(ui, tr!("libraries.open_a_library"));
     ecad_widgets::prim::author_id(&other, OPEN_LIBRARY);
     if other.clicked() {
         t.close_settings();

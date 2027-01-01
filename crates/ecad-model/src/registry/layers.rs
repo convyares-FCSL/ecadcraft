@@ -392,6 +392,12 @@ impl Document {
     }
 }
 
+/// The row `key` of `list` as the program has it: what counts where no layer has one.
+#[must_use]
+pub fn program_row(list: LayerList, key: &RowKey) -> Option<&'static RowCells> {
+    PROGRAM.lists.get(&list)?.get(key)
+}
+
 /// The values of a document that has no libraries: those of the program.
 pub(crate) fn of_program() -> Builtins {
     let margins = PROGRAM.fields.get(&StyleCatalogue::Frame).and_then(|f| f.get(crate::document::sheet::MARGINS_FIELD));

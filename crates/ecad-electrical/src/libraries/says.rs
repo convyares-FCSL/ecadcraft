@@ -76,8 +76,7 @@ fn all_of(copy: &LayerCopy) -> Vec<(What, String)> {
         }
     }
     for (list, rows) in &copy.lists {
-        let cells = |r: &BTreeMap<String, String>| r.values().map(String::as_str).collect::<Vec<_>>().join(", ");
-        out.extend(rows.iter().map(|(k, r)| (What::Row(*list, k.clone()), cells(r))));
+        out.extend(rows.iter().map(|(k, r)| (What::Row(*list, k.clone()), cells_of(r))));
     }
     out.extend(copy.checks.iter().map(|(c, on)| (What::Check(*c), if *on { "yes" } else { "no" }.to_string())));
     out.extend(copy.fields.iter().map(|(f, r)| {
@@ -144,10 +143,18 @@ pub fn held(doc: &Document) -> Vec<(LibraryId, BTreeMap<LibraryGroup, usize>)> {
 #[must_use]
 pub fn own<'w>(doc: &Document, registry: &Registry, among: impl Iterator<Item = &'w What>) -> BTreeMap<What, String> {
     let entries: BTreeMap<&str, &Entry> = registry.sets().flat_map(|s| s.valued()).map(|e| (e.key, e)).collect();
+    // Three that a person sets in a place of their own, so no entry reads them.
+    let set = doc.settings();
+    let apart = |key: &str| match key {
+        ecad_model::naming::builtins::SHEET => set.sheet.map(|s| s.text()),
+        "cable.prefix" => set.cable_prefix.as_ref().map(ToString::to_string),
+        "busbar.prefix" => set.busbar_prefix.as_ref().map(ToString::to_string),
+        _ => None,
+    };
     let value = |w: &What| match w {
         What::Value(key) => match entries.get(key.as_str())?.project {
             ProjectSource::Property => doc.display().get(key).cloned(),
-            ProjectSource::Settings(read) => read(doc.settings()).map(|v| v.text()),
+            ProjectSource::Settings(read) => read(set).map(|v| v.text()).or_else(|| apart(key)),
         },
         What::Style(c, id, f) => doc.styles().get(c)?.get(id)?.body.entry(f),
         What::Check(_) | What::Rule(_) | What::Field(..) | What::Row(..) | What::StandIn(_) => None,
@@ -177,17 +184,23 @@ pub struct Reach {
     pub kept: usize,
 }
 
+/// The cells of a row in one line.
+fn cells_of(row: &BTreeMap<String, String>) -> String {
+    row.values().map(String::as_str).collect::<Vec<_>>().join(", ")
+}
+
 /// What the program goes by where no layer says `what`, for a value it has a default of.
 fn of_program(registry: &Registry, what: &What) -> Option<String> {
     let text = |v: Value<'_>| ecad_model::registry::Resolved { value: v, from: Source::Builtin }.text();
     Some(match what {
-        What::Value(key) => registry.find(key)?.builtin().text(),
+        What::Value(key) => registry.known(key)?.builtin().text(),
         What::Field(c, key) => text(registry.catalogue(*c)?.field(key)?.builtin()),
         What::Style(c, id, key) => {
             let cat = registry.catalogue(*c)?;
             text(cat.builtin(id).and_then(|b| b.value(key)).or_else(|| Some(cat.field(key)?.builtin()))?)
         }
-        What::Row(..) | What::Check(_) | What::Rule(_) | What::StandIn(_) => return None,
+        What::Row(list, key) => cells_of(ecad_model::registry::program_row(*list, key)?),
+        What::Check(_) | What::Rule(_) | What::StandIn(_) => return None,
     })
 }
 

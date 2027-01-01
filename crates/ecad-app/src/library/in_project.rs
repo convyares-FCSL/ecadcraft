@@ -24,6 +24,7 @@ use super::libraries::{Rows, Seen, Sheet, group_name, rows_h, small};
 use super::standard_change::Wanted;
 use crate::shell::app::App;
 use crate::shell::bar;
+use crate::workspace::panels::Stack;
 
 /// Stable ids (author ids).
 pub const TABLE: &str = "ecad.libraries.project.groups";
@@ -41,6 +42,8 @@ const BEFORE: u16 = 2;
 struct Layer {
     id: LibraryId,
     name: String,
+    /// Its name and number, as its column is headed.
+    title: String,
     /// It gives the last answer: nothing of it is turned off.
     lowest: bool,
     off: BTreeSet<LibraryGroup>,
@@ -87,7 +90,7 @@ pub(crate) fn name_of(doc: &Document, what: &What) -> String {
         crate::text::name_in_item(found.map_or(key, |f| f.label))
     };
     match what {
-        What::Value(key) => REGISTRY.find(key).map_or_else(|| key.clone(), crate::settings::standards_list::name_of),
+        What::Value(key) => REGISTRY.known(key).map_or_else(|| key.clone(), crate::settings::standards_list::name_of),
         What::Field(c, key) => {
             let of = REGISTRY.catalogue(*c).map_or_else(|| c.to_string(), |cat| crate::text::label(cat.one).to_string());
             format!("{of}, {}", field(*c, key))
@@ -105,12 +108,12 @@ pub(crate) fn name_of(doc: &Document, what: &What) -> String {
     }
 }
 
-/// The value `said` of `what`, as a person reads it.
-pub(crate) fn value_of(doc: &Document, what: &What, said: &str) -> String {
+/// The value `said` of `what`, as a person reads it: a symbol by its name, where a library of this computer has it.
+pub(crate) fn value_of(doc: &Document, shelf: &Shelf, what: &What, said: &str) -> String {
     use crate::settings::{standards_list as list, style_catalogues as styles};
     match what {
         What::Value(key) => {
-            let Some((e, value)) = REGISTRY.find(key).and_then(|e| Some((e, e.parse(said)?))) else { return said.to_string() };
+            let Some((e, value)) = REGISTRY.known(key).and_then(|e| Some((e, e.parse(said)?))) else { return said.to_string() };
             let text = list::value_text(e, &Resolved { value, from: Source::Builtin }, doc.settings().length_unit);
             list::value_shown(e, &list::type_named(doc, e, &text).unwrap_or(text))
         }
@@ -119,8 +122,12 @@ pub(crate) fn value_of(doc: &Document, what: &What, said: &str) -> String {
             let value = field.and_then(|f| ecad_model::registry::parse_value(f.kind, said));
             value.map_or_else(|| said.to_string(), |value| styles::value_words(&Resolved { value, from: Source::Builtin }))
         }
-        What::Check(_) => if said == "yes" { tr!("libraries.on") } else { tr!("libraries.off") }.to_string(),
-        What::Row(..) | What::Rule(_) | What::StandIn(_) => said.to_string(),
+        What::Check(_) => if said == "yes" { tr!("simulation.state.on") } else { tr!("simulation.state.off") }.to_string(),
+        What::StandIn(_) => {
+            let of = |id: &LibraryId| shelf.named(&format!("{}:{said}", id.hex()))?.ok();
+            doc.standard_layers().find_map(|(id, _)| of(&id)).map_or_else(|| said.to_string(), |s| s.about.name.clone())
+        }
+        What::Row(..) | What::Rule(_) => said.to_string(),
     }
 }
 
@@ -135,7 +142,10 @@ fn symbols_of(shelf: &Shelf, id: LibraryId) -> usize {
 impl InProject {
     fn fill(&mut self, doc: &Document, shelf: &Shelf) {
         let holds: Vec<_> = says::held(doc).into_iter().collect();
-        self.layers = doc.standard_layers().map(|(id, l)| Layer { id, name: l.named(), lowest: l.stands_on.is_none(), off: l.off.clone() }).collect();
+        self.layers = doc
+            .standard_layers()
+            .map(|(id, l)| Layer { id, name: l.name.to_string(), title: l.named(), lowest: l.stands_on.is_none(), off: l.off.clone() })
+            .collect();
         let counts = says::counts(doc);
         let own = says::own(doc, &REGISTRY, counts.keys());
         let held = |at: usize, g: LibraryGroup| holds.get(at).and_then(|(_, h)| h.get(&g)).copied().unwrap_or_default();
@@ -146,9 +156,9 @@ impl InProject {
         ];
         for (n, l) in (0_u16..).zip(&self.layers) {
             let title = if l.lowest {
-                tr!("libraries.layer_always_on", n = (n + 1).to_string(), name = l.name.clone())
+                tr!("libraries.layer_always_on", n = (n + 1).to_string(), name = l.title.clone())
             } else {
-                format!("{}  {}", n + 1, l.name)
+                format!("{}  {}", n + 1, l.title)
             };
             cols.push(Column::read(BEFORE + 2 * n, title, Width::Initial(165.0)));
             cols.push(Column::read(BEFORE + 2 * n + 1, en!("terminal_strips.strips.holds"), Width::Initial(65.0)).align(Align::Right));
@@ -166,7 +176,7 @@ impl InProject {
                 || tr!("libraries.what_the_program_has").to_string(),
                 |(first, rest)| rest.iter().fold((*first).to_string(), |all, next| tr!("libraries.then", first = all, next = (*next).to_string())),
             );
-            let mut cells = vec![Cell::Text(group_name((*g).into()).to_string()), Cell::read(get)];
+            let mut cells = vec![Cell::Text(group_name((*g).into()).to_string()), Cell::Text(get)];
             for (at, (l, (n, on))) in self.layers.iter().zip(&of).enumerate() {
                 // A switch only where it does something: what a library is only picked from counts nowhere.
                 cells.push(if held(at, *g) > 0 && !l.lowest { Cell::Toggle(*on) } else { Cell::Empty });
@@ -177,7 +187,7 @@ impl InProject {
         self.sheet.put(Rows::new(cols, LibraryGroup::ALL.iter().map(row).collect()));
         self.sheet.pick(LibraryGroup::ALL.iter().position(|g| *g == self.group));
 
-        let said = |w: &What, value: &str| (name_of(doc, w), value_of(doc, w, value));
+        let said = |w: &What, value: &str| (name_of(doc, w), value_of(doc, shelf, w, value));
         let group = self.group;
         let here = || counts.iter().filter(|(w, _)| w.group() == Some(group));
         let project = Part {
@@ -233,9 +243,10 @@ impl App {
         let (named, writable) = (self.standard_words(), !self.header().read_only);
         let v = &mut self.library.libraries.project;
         let (mut did, mut picked) = (None, None);
-        crate::workspace::panels::Stack::frame().show(ui, |ui| {
-            ui.set_width(crate::workspace::panels::Stack::inside(ui));
-            ui.set_min_height((ui.available_height() - 2.0 * space::M).max(0.0));
+        let inside = Stack::inside(ui);
+        Stack::frame().show(ui, |ui| {
+            ui.set_width(inside);
+            ui.set_min_height(ui.available_height());
             let ink = ecad_widgets::color(ecad_widgets::SHELL.text);
             ui.label(RichText::new(tr!("libraries.what_it_goes_by")).font(bar::font(ui, ui_type::BODY_EMPHASIS)).color(ink));
             ui.horizontal(|ui| {

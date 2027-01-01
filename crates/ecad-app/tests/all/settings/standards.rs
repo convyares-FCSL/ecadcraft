@@ -13,7 +13,7 @@ use ecad_app::shell::{Workspace, status_bar};
 use ecad_model::registry::Source;
 use eframe::egui::Key;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 use crate::canvas::mouse::{Deltas, doc, harness_with, head, ok};
 
@@ -101,14 +101,14 @@ fn standards_lists_every_default_read_only_and_opens_its_place() {
         "one row per default, but for those set in Publish"
     );
     assert!(h.query_by_id(standards::STANDARD_LINE).is_some());
-    // The chain: built-in and the standard; the built-in in use.
-    assert!(h.query_by_id("ecad.standards.chain.builtin").is_some());
+    // The chain: each layer of the standard by its name, the lowest first.
+    assert!(h.query_by_id(&format!("{}.0", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("Base "))));
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
-    assert!(h.query_by_id("ecad.standards.chain.standard").is_some());
+    assert!(h.query_by_id(&format!("{}.1", standards::CHAIN)).is_some_and(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("ISO "))));
     // The project's value shows in the chain and in the row, whoever sets it.
     ok(&mut h, r#"setdefault {"key":"symbol.coil.prefix","value":"Q"}"#);
     h.run_steps(3);
-    assert!(h.query_by_id("ecad.standards.chain.project").is_some(), "the project's level, above the built-in");
+    assert!(h.query_by_id("ecad.standards.chain.project").is_some(), "the project's level, above the standard's");
     assert_eq!(h.query_all_by_label(standards::IN_USE).count(), 1, "one level in use");
     let row = h.state().settings.standards.focus.unwrap();
     assert_eq!(h.state().settings.standards.defaults.from(row), Some(Source::Project), "the row's badge says Project");

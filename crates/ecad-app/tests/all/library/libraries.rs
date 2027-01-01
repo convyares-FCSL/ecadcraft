@@ -272,7 +272,7 @@ fn a_standard_is_picked_in_settings_after_a_question() {
     in_settings(&mut d);
     d.h.get_by_label("Example House Style").click();
     d.h.run_steps(6);
-    assert!(d.h.query_by_id(change::CHANGES).is_some());
+    assert!(d.h.query_by_id(change::DO).is_some());
     save_both(&mut d.h, &d.deltas, "05-pick-a-standard");
     press_id(&mut d.h, change::CANCEL);
     assert_eq!(doc(&mut d.h), before);
@@ -282,7 +282,7 @@ fn a_standard_is_picked_in_settings_after_a_question() {
     press_id(&mut d.h, change::DO);
     d.h.run_steps(4);
     assert_eq!(named(&mut d), ["Example House Style", "Northern Standard", "Base"]);
-    d.h.state_mut().settings.standards.focus_key("page.sheet");
+    d.h.state_mut().settings.standards.focus_key("wiring.digits");
     d.h.run_steps(4);
     let chain = |n: usize| format!("{}.{n}", standards::CHAIN);
     assert!((0..3).all(|n| d.h.query_by_id(&chain(n)).is_some()), "each layer by its name");
@@ -290,6 +290,15 @@ fn a_standard_is_picked_in_settings_after_a_question() {
     d.h.state_mut().cad.run("undo", json!({})).unwrap();
     d.h.run_steps(4);
     assert_eq!(doc(&mut d.h), before);
+}
+
+/// The switches of the nearest library, from the top: one for each group that it says something of.
+fn nearest_switches(d: &Desk) -> Vec<eframe::egui::Pos2> {
+    let all: Vec<_> = d.h.query_all_by_label("Toggle").map(|n| n.rect().center()).collect();
+    let left = all.iter().map(|c| c.x).fold(f32::INFINITY, f32::min);
+    let mut first: Vec<_> = all.into_iter().filter(|c| c.x < left + 1.0).collect();
+    first.sort_by(|a, b| a.y.total_cmp(&b.y));
+    first
 }
 
 /// "In this project" in docs/user/library.md: a group is switched after a question, and nothing that is drawn goes.
@@ -300,25 +309,19 @@ fn a_group_is_turned_off_in_the_project_and_on_again() {
     d.tab(Tab::Libraries);
     press_id(&mut d.h, IN_PROJECT);
     d.h.run_steps(4);
-    assert!(d.h.query_by_id(in_project::TABLE).is_some());
+    assert!(d.h.query_by_id(in_project::STANDARD).is_some());
     let drawn = doc(&mut d.h).representations().clone();
-    // The switch of the nearest library is the first one in the row of the group.
-    let text = d.h.get_by_label("Text and lines").rect().center().y;
-    let switch = |d: &Desk, y: f32| {
-        let all: Vec<_> = d.h.query_all_by_label("Toggle").map(|n| n.rect().center()).collect();
-        all.into_iter().filter(|c| (c.y - y).abs() < 12.0).min_by(|a, b| a.x.total_cmp(&b.x)).expect("a switch")
-    };
-    let at = switch(&d, text);
+    let at = nearest_switches(&d)[1];
     common::click(&mut d.h, at);
     d.h.run_steps(6);
-    assert!(d.h.query_by_id(change::CHANGES).is_some());
+    assert!(d.h.query_by_id(change::DO).is_some());
     save_both(&mut d.h, &d.deltas, "05-turn-off");
     press_id(&mut d.h, change::DO);
     d.h.run_steps(4);
     let off = |d: &mut Desk| doc(&mut d.h).standard_layers().next().unwrap().1.off.clone();
-    assert_eq!(off(&mut d).into_iter().collect::<Vec<_>>(), [LibraryGroup::Text]);
+    assert_eq!(off(&mut d).into_iter().collect::<Vec<_>>(), [LibraryGroup::Tags]);
     assert_eq!(doc(&mut d.h).representations(), &drawn);
-    save_both(&mut d.h, &d.deltas, "04-text-is-off");
+    save_both(&mut d.h, &d.deltas, "04-tags-are-off");
     d.h.state_mut().cad.run("undo", json!({})).unwrap();
     d.h.run_steps(4);
     assert!(off(&mut d).is_empty());
@@ -369,9 +372,13 @@ fn the_pictures_of_the_tab() {
         save_both(&mut d.h, &d.deltas, &format!("04-iso-{w}"));
         d.h.state_mut().cad.run("librarystandard", json!({"library": "house"})).unwrap();
         d.h.run_steps(4);
-        d.h.get_by_label("Tags and numbering").click();
+        let row = nearest_switches(&d)[1] - eframe::egui::vec2(300.0, 0.0);
+        common::click(&mut d.h, row);
         d.h.run_steps(4);
         save_both(&mut d.h, &d.deltas, &format!("04-in-this-project-{w}"));
+        d.h.state_mut().open_standard(Some("wiring.digits"));
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("00-standard-{w}"));
         d.tab(Tab::Symbols);
         d.h.state_mut().library.browser.query = "gadget".into();
         d.h.run_steps(4);

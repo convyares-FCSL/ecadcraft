@@ -307,7 +307,7 @@ impl Default for DefaultsSource {
             Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)).words(&NAMES),
             Column::read(GROUP.0, en!("cables.cores.group"), Width::Initial(130.0)).words(&GROUPS).groupable(),
             Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
-            Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
+            Column::read(FROM.0, en!("cables.list.from"), Width::Initial(130.0)).groupable(),
             Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
         ];
         Self {

@@ -5,6 +5,7 @@
 
 use ecad_drawing_style::REGISTRY;
 use ecad_electrical::libraries::says;
+use ecad_engine::libraries::Shelf;
 use ecad_engine::libraries::standard::{self, Librarygroup, LibrarygroupParams, Librarystandard, LibrarystandardParams, Reach};
 use ecad_engine::pages::preview::{PreviewImage, PreviewView, preview_drawing_of, rasterise};
 use ecad_engine::{Project, ProjectError};
@@ -103,7 +104,7 @@ fn image(p: &Project, doc: &Document, at: (PageId, Pt), px: f32) -> Option<Previ
 }
 
 /// What `wanted` would change; `None` when that is nothing.
-fn work(p: &Project, wanted: &Wanted, shown: Option<PageId>, px: f32) -> Result<Option<Worked>, ProjectError> {
+fn work(p: &Project, shelf: &Shelf, wanted: &Wanted, shown: Option<PageId>, px: f32) -> Result<Option<Worked>, ProjectError> {
     let (ops, _) = wanted.plan(p)?;
     let now = p.ledger.document();
     let mut after = now.clone();
@@ -117,7 +118,7 @@ fn work(p: &Project, wanted: &Wanted, shown: Option<PageId>, px: f32) -> Result<
     let built_in = || tr!("settings.style_catalogues.badge_built_in").to_string();
     let row = |c: &says::Change| {
         let from = c.from.and_then(|id| after.libraries().get(&id)).map_or_else(built_in, |l| l.name.to_string());
-        let shown = |doc: &Document, v: Option<&String>| v.map_or_else(built_in, |v| value_of(doc, &c.what, v));
+        let shown = |doc: &Document, v: Option<&String>| v.map_or_else(built_in, |v| value_of(doc, shelf, &c.what, v));
         vec![Cell::Text(name_of(now, &c.what)), Cell::read(shown(now, c.now.as_ref())), Cell::Text(shown(&after, c.after.as_ref())), Cell::read(from)]
     };
     let cells = reach.changes.iter().map(row).collect();
@@ -132,11 +133,11 @@ fn work(p: &Project, wanted: &Wanted, shown: Option<PageId>, px: f32) -> Result<
 impl App {
     /// Asks before `wanted` is done; done at once where nothing of the project becomes another thing.
     fn ask_standard(&mut self, ctx: &egui::Context, wanted: Wanted) {
-        let px = ctx.pixels_per_point();
+        let (px, shelf) = (ctx.pixels_per_point(), self.library.libraries.shelf.clone());
         let worked = self.project.clone().and_then(|p| {
             p.read(&mut self.cad.session, |p, _| {
                 let shown = p.active_page();
-                work(p, &wanted, shown, px)
+                work(p, &shelf, &wanted, shown, px)
             })
             .ok()
         });
@@ -158,13 +159,17 @@ impl App {
                 if *on {
                     (tr!("libraries.turn_on_group", group = group, name = w.name.clone()), tr!("libraries.turn_on"))
                 } else {
-                    (tr!("libraries.turn_off_group", group = group, name = w.name.clone()), tr!("libraries.turn_off"))
+                    (tr!("libraries.turn_off_group", group = group, name = w.name.clone()), tr!("shell.cards.turn_off"))
                 }
             }
         };
         let mut changes = Sheet::new(CHANGES, en!("libraries.what_changes"));
-        let cols =
-            [(en!("libraries.what_changes"), 230.0), (en!("libraries.now"), 130.0), (en!("libraries.after"), 130.0), (en!("cables.list.from"), 0.0)];
+        let cols = [
+            (en!("libraries.what_changes"), 230.0),
+            (en!("shell.compare.now"), 130.0),
+            (en!("libraries.after"), 130.0),
+            (en!("cables.list.from"), 0.0),
+        ];
         let col = |(i, (title, w)): (usize, (&'static str, f32))| {
             Column::read(u16::try_from(i).unwrap_or_default(), title, if w > 0.0 { Width::Initial(w) } else { Width::Remainder }).unsorted()
         };
@@ -230,7 +235,7 @@ impl Ask {
             let each = vec2((WIDTH - space::S) / 2.0, PICTURE_H);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::S;
-                for (words, picture) in [(tr!("libraries.now"), now), (tr!("libraries.after"), after)] {
+                for (words, picture) in [(tr!("shell.compare.now"), now), (tr!("libraries.after"), after)] {
                     ui.vertical(|ui| {
                         small(ui, words);
                         let r = ui.add(egui::Image::new(picture).fit_to_exact_size(each).alt_text(words));
