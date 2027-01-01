@@ -23,6 +23,8 @@ use ecad_model::{DeviceId, Document, Op};
 use crate::CmdError;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 
+pub use crate::terminal_strips::commands::edit_line::edit_line;
+
 /// One part slot of a strip.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Slot<'a> {
@@ -264,9 +266,9 @@ pub const OFFER_ROW: &str = "strip.offer";
 pub const BAR_LENGTH_ROW: &str = "strip.bar_length";
 /// The row of its markers per card (`strip {marker_card}`).
 pub const MARKER_CARD_ROW: &str = "strip.marker_card";
-const PART_ROW: &str = "strippart.";
-const JUMPER_ROW: &str = "jumper_bar.";
-const TERMINAL_ROW: &str = "terminal.";
+pub(super) const PART_ROW: &str = "strippart.";
+pub(super) const JUMPER_ROW: &str = "jumper_bar.";
+pub(super) const TERMINAL_ROW: &str = "terminal.";
 
 /// The panel row of one field of a slot's part: `strippart.end_stop.manufacturer`, `strippart.custom:Cover.manufacturer`, `strippart.terminal_block_pe.manufacturer_part_no`,
 /// `strippart.jumper_bar.2.manufacturer`, `strippart.terminal.5.manufacturer`.
@@ -311,62 +313,6 @@ pub fn panel_slots(doc: &Document, c: DeviceId) -> Vec<Slot<'static>> {
         }
     }
     v
-}
-
-/// The command line a strip's panel row writes, for the rows this module keys (none for another key).
-pub fn edit_line(c: DeviceId, key: &str, value: Option<&str>) -> Option<String> {
-    use crate::commands::request::line;
-    use crate::terminal_strips::commands::accessories::{JumperBarParam, JumperParams, Jumperbar, WordsParam};
-    use crate::terminal_strips::commands::strip::{Strip, StripParams, Strippart, StrippartParams};
-    use ecad_model::naming::words::Word;
-    let v = value.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
-    let number = |v: &Option<String>| -> Option<Option<u32>> {
-        match v {
-            None => Some(None),
-            Some(t) => t.parse().ok().map(Some),
-        }
-    };
-    let strip = || StripParams { strip: Some(c), ..StripParams::default() };
-    match key {
-        OFFER_ROW => return line::<Strip>(&StripParams { offer: Some(v), ..strip() }).ok(),
-        BAR_LENGTH_ROW => return line::<Strip>(&StripParams { bar_length: Some(number(&v)?), ..strip() }).ok(),
-        MARKER_CARD_ROW => return line::<Strip>(&StripParams { marker_card: Some(number(&v)?), ..strip() }).ok(),
-        _ => {}
-    }
-    if let Some(n) = key.strip_prefix(JUMPER_ROW).and_then(|n| n.parse::<u64>().ok()) {
-        let p = JumperParams {
-            jumper_bar: Some(JumperBarParam { strip: Some(c), n: Some(n) }),
-            positions: v.map(WordsParam::Text),
-            delete: value.is_none_or(|t| t.trim().is_empty()).then_some(true),
-            ..JumperParams::default()
-        };
-        return line::<Jumperbar>(&p).ok();
-    }
-    let (item, field) = key.strip_prefix(PART_ROW)?.rsplit_once('.')?;
-    let field = PartField::parse(field)?;
-    let mut p = StrippartParams { strip: Some(c), ..StrippartParams::default() };
-    if let Some(n) = item.strip_prefix("jumper_bar.") {
-        p.jumper_bar = Some(n.parse().ok()?);
-    } else if let Some(l) = item.strip_prefix(TERMINAL_ROW) {
-        p.at = Some(l.to_string());
-    } else {
-        p.item = Some(item.to_string());
-    }
-    match field {
-        PartField::Manufacturer => p.manufacturer = Some(v),
-        PartField::ManufacturerPartNo => p.manufacturer_part_no = Some(v),
-        PartField::Supplier => p.supplier = Some(v),
-        PartField::SupplierPartNo => p.supplier_part_no = Some(v),
-        PartField::Description => p.description = Some(v),
-        PartField::Datasheet => p.datasheet = Some(v),
-        PartField::Link => p.link = Some(v),
-        PartField::PackSize => p.pack_size = Some(v),
-        PartField::OnBom => p.on_bom = Some(v.as_deref().and_then(ecad_model::naming::words::Word::parse)),
-        PartField::WireSizes => p.wire_sizes = Some(v),
-        PartField::Qty => p.qty = Some(v.map(crate::commands::input::TextOrNumber::Text)),
-        PartField::Unit | PartField::StockLength => return None,
-    }
-    line::<Strippart>(&p).ok()
 }
 
 /// What to write instead, when `key` is one of the free-text keys strip data once had (`setprop` refuses them all).

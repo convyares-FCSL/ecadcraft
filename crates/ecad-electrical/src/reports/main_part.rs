@@ -28,7 +28,7 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8) -> Result<Swapped, 
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         return Err(CmdError::refused(format!("{tag} is a terminal strip: its terminals are its main part.")));
     }
-    super::commands::parts::node_takes_no_part(doc, c)?;
+    node_takes_no_part(doc, c)?;
     let at = usize::from(line).checked_sub(1);
     let mut after = d.clone();
     let slot = at.and_then(|i| after.accessories.get_mut(i)).ok_or_else(|| CmdError::refused(format!("{tag} has no part line {line}.")))?;
@@ -49,4 +49,16 @@ pub(crate) fn planned(doc: &Document, c: DeviceId, line: u8) -> Result<Swapped, 
     let had = [(new.part_type.is_some(), "Part type"), (new.kit.is_some(), "Kit"), (!new.applies_to.is_empty(), "For"), (new.half.is_some(), "Half")];
     after.main = Some(Box::new(main));
     Ok(Swapped { after, kept, lost: had.into_iter().filter(|(has, _)| *has).map(|(_, name)| name).collect() })
+}
+
+/// Refuses a part for a node, which is a collection of slots and is not bought.
+///
+/// # Errors
+/// `c` is a PLC node.
+pub(crate) fn node_takes_no_part(doc: &Document, c: DeviceId) -> Result<(), CmdError> {
+    if crate::plc::edit::node_of(doc, c).is_none() {
+        return Ok(());
+    }
+    let who = crate::devices::tags::tag_words(doc, c);
+    Err(CmdError::refused(format!("{who} is a PLC node, which has no part of its own. Set the part on the slot: the CPU, the coupler or the I/O.")))
 }

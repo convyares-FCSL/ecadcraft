@@ -26,8 +26,8 @@ use ecad_model::registry::{Entry, Kind};
 
 /// Refusals, in words.
 pub const STANDARD_FIRST: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
+pub use crate::styles::STYLE_NEEDS_NAME;
 pub const NEEDS_NAME: &str = "A standard needs a name (1 to 64 characters, no control characters).";
-pub const STYLE_NEEDS_NAME: &str = "A style needs a name (1 to 64 characters, no control characters).";
 pub const BUILTIN_KEPT: &str = "Built-in styles cannot be deleted; reset its fields instead.";
 pub const NOTHING_TO_COPY: &str = "That project uses IEC (built in); nothing to copy.";
 /// The words of IEC (built in), the standard of a project without one.

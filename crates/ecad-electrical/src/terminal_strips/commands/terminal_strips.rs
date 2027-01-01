@@ -22,29 +22,12 @@ use crate::terminal_strips::terminal_blocks as tt;
 use crate::terminal_strips::{self, connection_point_words};
 use crate::wires::placing::OnRoute;
 
+pub use crate::terminal_strips::definition::definition_for;
+
 /// Most wires one Place Terminals line lands on.
 pub const MAX_FENCE: usize = 200;
 /// How far a bridge's staple stands off its terminals, in millimetres.
 pub(crate) const BRIDGE_STANDOFF: f64 = 4.0;
-
-/// The definition ID of starter `s` in `doc`, embedding it in `ops` when it is not yet there.
-///
-/// # Errors
-/// The starter's definition could not be built.
-pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &crate::symbols::Starter, ops: &mut Vec<Op>) -> Result<DefinitionId, CmdError> {
-    if let Some(d) = crate::symbols::catalogue::embedded(doc, s) {
-        return Ok(d);
-    }
-    if let Some(d) = ops.iter().find_map(|o| match o {
-        Op::EmbedDefinition { id, definition } if crate::symbols::catalogue::of_definition(definition).is_some_and(|x| x.key == s.key) => Some(*id),
-        _ => None,
-    }) {
-        return Ok(d);
-    }
-    let d: DefinitionId = ids.fresh();
-    ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-    Ok(d)
-}
 
 /// How a terminal of `starter` placed at `placement` sits on the wire it lands on, and the places its labels take there.
 /// On a wire that runs across the page it lies along the wire, clamp 1 on the left and clamp 2 on the right: turned a
