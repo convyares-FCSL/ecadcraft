@@ -540,7 +540,7 @@ impl App {
 
     /// End the running command, as Esc ends it. It runs on the page the person has left: waiting there unseen it would refuse
     /// what is done elsewhere. A command with a prompt inside another takes more than one cancel; at most a few are tried.
-    fn end_command(&mut self) {
+    pub(crate) fn end_command(&mut self) {
         for _ in 0..4 {
             if self.cad.session.running.is_none() {
                 break;
@@ -889,7 +889,9 @@ impl App {
                 ui.set_invisible();
             }
             self.take_typed_placing(&ctx);
-            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open;
+            // Behind a dialog it takes no keys either: Ctrl+C there is for what the dialog shows.
+            let is_behind = ctx.memory(|m| m.top_modal_layer().is_some());
+            self.cad.hidden = page_rect.is_none() || self.shell.home.open || self.shell.settings_open || is_behind;
             self.cad.ui_embedded(ui);
         });
         if let Some(shows) = followed {
