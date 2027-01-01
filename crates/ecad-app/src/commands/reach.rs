@@ -95,7 +95,10 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ("shell/cable_card.rs", "what is said of a cable drawn before it is made: name, type, length and cores, each a parameter of its command"),
     ("shell/connector.rs", "what the Connector builder is given, each a parameter of its command: what the pins carry and the pieces to buy"),
     ("shell/dialogs.rs", "drops a cancelled merge's kept plan and clears the window's merge question"),
-    ("shell/files.rs", "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link"),
+    (
+        "shell/files.rs",
+        "the view settings of a new project and whether the window stays open: the view; this machine's folder for the 3D link and its libraries",
+    ),
     ("shell/intent.rs", "takes the message about a core moved off its cable, to show it at the top of the drawing"),
     ("simulation/mod.rs", "works the circuit the person tries: what the window shows, never in the project"),
     ("shell/plc_card.rs", "the choices PLC places with, each a parameter of its command: which slot, its channels and the edge"),

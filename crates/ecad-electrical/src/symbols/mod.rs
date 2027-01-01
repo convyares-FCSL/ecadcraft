@@ -40,6 +40,7 @@ pub mod reps;
 pub mod rules;
 pub mod starter_update;
 pub mod table_rows;
+pub mod taken;
 use self::{catalogue::*, cells::*, graphics::*, project::*, rules::*};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;

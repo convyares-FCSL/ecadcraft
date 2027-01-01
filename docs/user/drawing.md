@@ -235,7 +235,7 @@ PDFs and prints are always on white. Themes are kept for this computer, not in t
 click it or start a tool; where the mouse points makes no difference. Copy, Paste, Delete and Duplicate act on the part you clicked last. Save As (Ctrl+Shift+S),
 Undo, Redo and Ctrl with a number work everywhere but behind a dialog, and a text box keeps its own undo.
 
-A line along its top edge marks the part that has the keys: the page, a list or a panel. There is none where the window has only one part, or behind a dialog.
+A line along its top edge and round both top corners marks the part that has the keys: a list, a panel, or the ribbon when it is the drawing. There is none where the window has only one part, or behind a dialog.
 [Undo asks first](saving.md#getting-back-to-an-earlier-state) when the last change was made on another screen.
 
 ## The wheel of each thing

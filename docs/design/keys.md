@@ -15,7 +15,7 @@ The pointer alone decides nothing but where the wheel scrolls.
 **The canvas is active only where it can be seen:** in Draw, in Panels on Layout and 3D (3D is a card over the layout page), and in Simulation on
 Live, with the View tab of each. Anywhere else no key reaches the drawing.
 
-The active place is marked on the screen, so that nobody has to guess.
+The active place is marked on the screen, so that nobody has to guess: a list or a panel on its own top edge, the drawing on the ribbon that holds its tools.
 
 ## Three kinds of shortcut
 | Kind | Such as | Works |

@@ -95,6 +95,11 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("replaceimage", "Library ▸ Images: Replace"),
     ("removeimage", "Library ▸ Images: Remove"),
     ("cleanupimages", "Library ▸ Images: Clean up"),
+    // Library ▸ Libraries does what these do, by the same functions.
+    ("libraryfiles", "a read; Library ▸ Libraries lists them"),
+    ("libraryopen", "Library ▸ Libraries: Open file"),
+    ("libraryoffer", "Library ▸ Libraries: Offered"),
+    ("libraryremove", "Library ▸ Libraries: Remove"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

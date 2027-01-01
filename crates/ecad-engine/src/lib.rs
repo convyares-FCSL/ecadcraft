@@ -53,6 +53,7 @@ pub(crate) mod generic;
 pub mod history;
 pub mod images;
 pub mod import;
+pub mod libraries;
 pub mod locations;
 pub mod pages;
 pub mod panel;

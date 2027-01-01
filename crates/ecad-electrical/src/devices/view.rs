@@ -140,7 +140,7 @@ impl<'i> DerivedView<Inputs<'i>> for DevicesFeed {
             // A project symbol's new or removed version changes "update available" on
             // the devices showing its lineage.
             Effect::Definition { before, after, .. } => {
-                let origin = after.or(*before).and_then(|d| d.origin.as_ref()).filter(|o| o.library == crate::symbols::project::PROJECT_SYMBOLS);
+                let origin = after.or(*before).and_then(crate::symbols::project::own_origin);
                 if let Some(o) = origin {
                     for v in crate::symbols::project::versions_of(doc, o.definition) {
                         for item in doc.items_using(v.id) {

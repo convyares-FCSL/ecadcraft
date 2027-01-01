@@ -9,5 +9,7 @@ pub mod objects;
 pub mod page_faults;
 pub mod snapshot;
 #[cfg(feature = "test-support")]
+pub mod test_library;
+#[cfg(feature = "test-support")]
 pub mod test_support;
 pub mod verify;

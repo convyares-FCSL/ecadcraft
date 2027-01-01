@@ -9,7 +9,8 @@ either, makes the file of the folder, and writes the file out as a folder again.
 | Make one file of a folder | `ecad-mcp --build-library path/to/library example.ecadlib` |
 | Write a file out as text | `ecad-mcp --write-library example.ecadlib path/to/new/folder` |
 
-The symbols the program draws are in such a file inside it, made of `library/iso`. It opens no other yet, and a project stores nothing of one.
+The symbols the program draws are in such a file inside it, made of `library/iso`. Other files are opened
+in Library ▸ Libraries, or by the commands [below](#the-libraries-of-this-computer).
 
 ## Checking a library
 
@@ -65,3 +66,17 @@ library kept in git the folder leads, and the file is made from it.
 What stands in each file is in [Libraries](../../library/README.md). Of cables, wire types, glands, title blocks and snippets only the form is checked, and a note says
 so: the program does not use them from a library yet. They go into the library file as they are, and come out the same. So does a report, once its words are checked. A file
 for rails or trunking is not read yet, and a note says that.
+
+## The libraries of this computer
+
+These do what [Library ▸ Libraries](../user/library.md#libraries) does, and record nothing in the project. They need a project open.
+
+| Command | What it does |
+| --- | --- |
+| `libraryfiles {wait?}` | Lists them: how each is, what it holds, what is offered, what is left out and what the project took |
+| `libraryopen {file, wait?}` | Opens a library file. An agent may not choose a file: a person or a script does |
+| `libraryoffer {library, group, on}` | Offers a group to pick from, or stops |
+| `libraryremove {library}` | Takes one off the list; its file stays |
+
+Files are read meanwhile: `wait` is how many seconds to wait for them, and `reading` in the reply says whether any is still being read. A symbol of
+a library is placed as a project's own is, by `short:key`, such as `example:part_2`. The project then has its own copy.

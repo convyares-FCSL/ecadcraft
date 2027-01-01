@@ -509,11 +509,12 @@ fn open_local(path: &str, write: bool, settings: Settings) -> Result<(Session, P
     // database's own bookkeeping (a project file is a redb database).
     let seed = ecad_engine::session_seed();
     let (project, summary) = if write {
-        ProjectHandle::open_file_in(&mut session, &path, seed, settings)
+        ProjectHandle::open_file_in(&mut session, &path, seed, settings.clone())
     } else {
-        ProjectHandle::open_file_read_only(&mut session, &path, seed, settings)
+        ProjectHandle::open_file_read_only(&mut session, &path, seed, settings.clone())
     }
     .map_err(ProjectError::from)?;
+    project.configure(&mut session, |p| here(p, settings))?;
     Ok((session, project, summary))
 }
 
@@ -535,9 +536,16 @@ fn create_local(path: &str, settings: Settings) -> Result<(Session, ProjectHandl
     let mut session = Session::empty();
     let name = std::path::Path::new(&path).file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
     let project = Project::create_with(&mut session, &name, ecad_engine::session_seed(), Persistence::File)?;
-    project.configure(&mut session, |p| p.display.view_settings = settings)?;
+    project.configure(&mut session, |p| here(p, settings))?;
     session.execute("saveas", &json!({ "path": path })).map_err(|e| Refused::new(ErrorKind::Failed, e.to_string()))?;
     Ok((session, project))
+}
+
+/// Gives `p` what this computer has: the person's settings and its libraries, which are read meanwhile.
+fn here(p: &mut Project, settings: Settings) {
+    let shelf = ecad_engine::libraries::Shelf::new(settings.clone());
+    shelf.look();
+    (p.display.view_settings, p.display.libraries) = (settings, shelf);
 }
 
 /// A new project in memory, headless.
@@ -545,7 +553,7 @@ fn memory_local(name: &str, seed: u64, settings: Settings) -> Result<(Session, P
     install()?;
     let mut session = Session::empty();
     let project = Project::create_with(&mut session, name, seed, Persistence::File)?;
-    project.configure(&mut session, |p| p.display.view_settings = settings)?;
+    project.configure(&mut session, |p| here(p, settings))?;
     Ok((session, project))
 }
 

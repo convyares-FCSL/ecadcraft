@@ -181,8 +181,26 @@ impl Command for Makesymbol {
 
 // ---------------------------------------------------------------- placing
 
+/// The symbol that `key` names: one the project has, with its ID, or the copy to make of one of a library.
+///
+/// # Errors
+/// The library or the symbol it names is not there, or can't be placed from a library.
+pub(crate) fn project_symbol(p: &crate::Project, key: &str) -> Result<Option<(Option<ecad_model::DefinitionId>, ecad_model::Definition)>, CmdError> {
+    let doc = p.ledger.document();
+    if let Some(v) = symbols::project::project_by_key(doc, key) {
+        return Ok(Some((Some(v.id), v.def.clone())));
+    }
+    let Some(named) = p.display.libraries.named(key) else { return Ok(None) };
+    let of = named.map_err(|e| CmdError::refused(e.to_string()))?;
+    Ok(Some(match symbols::taken::held(doc, of.id) {
+        Some(v) => (Some(v.id), v.def.clone()),
+        None => (None, symbols::taken::copy(doc, of.library, &of.about, &of.definition)?),
+    }))
+}
+
 /// `place {symbol: <project key>, at, rotation?, mirror?, device?, tag?}`: the
-/// newest version of that project symbol. `None` when `key` names no project symbol.
+/// newest version of that project symbol. `library:key` names a symbol of a library of this computer: the project's own copy of it is
+/// placed, which is made in the same step where the project has none. `None` when `key` names no such symbol.
 pub(crate) fn place_project_key(
     s: &mut Session, params: &crate::devices::commands::PlaceParams, key: &str,
 ) -> Result<Option<ecad_electrical::devices::commands::place::PlacedProjectSymbol>, CmdError> {
@@ -198,9 +216,9 @@ pub(crate) fn place_project_key(
     let modes = params.modes()?;
     let key = key.to_string();
     in_project(s, |p, pg, page| {
+        let Some((held, def)) = project_symbol(p, &key)? else { return Ok(None) };
+        let id = held.unwrap_or_else(|| p.ids.fresh());
         let doc = p.ledger.document();
-        let Some(v) = symbols::project::project_by_key(doc, &key) else { return Ok(None) };
-        let (id, def) = (v.id, v.def.clone());
         let device = params.device_id(doc)?;
         // A typed tag a device already holds is that device (a tag is an identity), as `place`
         // does for built-in symbols; devices and cables share one namespace.
@@ -208,6 +226,9 @@ pub(crate) fn place_project_key(
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
+        if held.is_none() {
+            plan.ops.insert(0, ecad_model::Op::EmbedDefinition { id, definition: def });
+        }
         let mut on_wires = ecad_electrical::wires::dropped::join(&mut p.ledger, &mut p.ids, page, &plan.ops)?;
         plan.ops.append(&mut on_wires.ops);
         let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);

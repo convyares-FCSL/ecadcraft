@@ -421,13 +421,13 @@ impl Place {
             return Ok(Step::Continue);
         }
         self.project = None;
-        // A project symbol's key (its newest version), before the starters'.
-        let project = read(s, |p, _| {
-            Ok(symbols::project::project_by_key(p.ledger.document(), t)
-                .and_then(|v| Some(ProjectPick { key: v.key()?.to_string(), name: v.def.name.to_string(), def: v.def.clone() })))
-        })
-        .ok()
-        .flatten();
+        // A project symbol's key (its newest version), or a library's (`library:key`), before the starters'.
+        let named = read(s, |p, _| Ok(crate::symbols::commands::project_symbol(p, t)));
+        let project = match named {
+            Ok(Ok(found)) => found.map(|(_, def)| ProjectPick { key: t.to_string(), name: def.name.to_string(), def }),
+            Ok(Err(e)) => return Err(other(e.to_string())),
+            Err(_) => None,
+        };
         if let Some(pick) = project {
             self.symbol = Some(self.default);
             self.project = Some(pick);

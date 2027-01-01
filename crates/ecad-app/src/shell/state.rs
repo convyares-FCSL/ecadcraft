@@ -164,13 +164,16 @@ impl Workspace {
             Workspace::Wiring => &[Tab::Wires, Tab::Cables, Tab::Connectors, Tab::Potentials, Tab::WireTypes, Tab::View],
             Workspace::Calculations => &[Tab::Power, Tab::Heat, Tab::View],
             Workspace::Release => &[Tab::Publish, Tab::Revisions, Tab::Labels, Tab::Checks, Tab::View],
-            Workspace::Library => &[Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
+            Workspace::Library => &[Tab::Libraries, Tab::Symbols, Tab::Parts, Tab::TitleBlocks, Tab::Images, Tab::View],
             Workspace::Simulation => &[Tab::Live, Tab::Manage, Tab::View],
         }
     }
 
-    /// The tab it opens on.
+    /// The tab it opens on: Library its symbols, which are looked for far more often than a library is opened.
     pub fn first_tab(self) -> Tab {
+        if self == Workspace::Library {
+            return Tab::Symbols;
+        }
         self.tabs().first().copied().unwrap_or(Tab::View)
     }
 
@@ -240,6 +243,8 @@ pub enum Tab {
     TitleBlocks,
     /// Library's pictures kept in the project.
     Images,
+    /// The libraries of this computer.
+    Libraries,
     /// Simulation ▸ Live: the page with the circuit working on it.
     Live,
     /// Simulation ▸ Manage: how it is set up, its tests and what came of them.
@@ -292,6 +297,7 @@ impl Tab {
             Tab::Parts => tr!("devices.detail.parts"),
             Tab::TitleBlocks => tr!("library.browser.title_blocks"),
             Tab::Images => tr!("library.images.tab"),
+            Tab::Libraries => tr!("settings.later.libraries"),
             Tab::Live => tr!("simulation.live"),
             Tab::Manage => tr!("shell.workspace.manage"),
         }

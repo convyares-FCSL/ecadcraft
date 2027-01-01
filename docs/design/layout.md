@@ -119,7 +119,7 @@ ecad-electrical/src/
   devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
                    device links, the device list and its view,
                    ratings/ (each device type's rating reader, the rating tables' dataset)
-  symbols/         the rules for symbols (the built-in ones are in `library/iso`, and reach the program as the library file of `ecad-iso`), the symbol builder, reps, proposals
+  symbols/         the rules for symbols (the built-in ones are in `library/iso`, and reach the program as the library file of `ecad-iso`), the symbol builder, reps, proposals, the copy of a library's symbol (taken)
   wires/           wires, nets, wire numbers, connect, joining, labels
   cables/          cables, cores (offer, notation, used/spare/over; cablecores), slash, layout, cable words
   continuations/   continuation arrows (aids), and what each is called (names)
@@ -199,6 +199,8 @@ ecad-engine/src/
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
+  libraries/       the library files of this computer: the shelf (mod), what one offers (read); session commands: libraryfiles, libraryopen,
+                   libraryoffer, libraryremove
   underlay/        background drawings (commands, cache, draw) and the exchange folder (exchange_folder); session commands: underlay,
                    modifyunderlay, deleteunderlay, underlayinfo, panelexport
   from_3d/         session commands: panelfrom3dinfo, panelfrom3d
@@ -251,7 +253,7 @@ Only `lib.rs` at the root. Lines are `wc -l` of each folder.
 | `reports/` | report lists and windows | 1,524 |
 | `publish/` | Release ▸ Publish | 644 |
 | `title_blocks/` | the title-block editor | 2,987 |
-| `library/` | the symbol library and search | 4,705 |
+| `library/` | Library ▸ Libraries, the symbol library and search | 4,705 |
 | `history/` | History tab, merge dialog, release dialog | 1,951 |
 | `settings/` | project settings windows and popouts | 5,228 |
 | `agent/` | agent status, access controls, Agent panel, last write, undo session | 2,049 |
