@@ -217,7 +217,7 @@ fn of_device(cx: &mut Cx<'_>, id: DeviceId, on_part: bool, kind: Option<GivenFor
 }
 
 /// What the symbol that `c` is drawn with says: of several the one that says a kind.
-fn symbol_of(doc: &Document, c: DeviceId) -> Option<&Behaviour> {
+pub(crate) fn symbol_of(doc: &Document, c: DeviceId) -> Option<&Behaviour> {
     let says = |(_, r)| rep_definition(doc, r).map(|(d, _)| &*d.behaviour);
     let mut all = doc.representations_of(Subject::Device(c)).filter_map(says);
     let first = all.next()?;

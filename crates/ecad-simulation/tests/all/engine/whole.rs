@@ -49,7 +49,7 @@ pub(in super::super) fn machine() -> (Bench, [Part; 7]) {
     let card = d.card(Some(feed), inputs, &[("+", "Q 0", 0)]);
     let sensor = d.device(Some(Kind::FedSensor(feed)), &[("+", "I 0", NO)]);
     let last = (false, Moves::InPositions(Positions::of(&[2])), false);
-    let selector = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, springs: Springs::AllStay })), &[("+", "h", last)]);
+    let selector = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, rest: 0, springs: Springs::AllStay })), &[("+", "h", last)]);
     let contactor = d.coil("Q 0", "-", rated(24.0, Some(0.2)), &[("+", "I 1", NO)]);
     let lamp = d.lamp("h", "-", 24.0, Some(0.05));
     (d.tried(), [breaker, supply, card, sensor, selector, contactor, lamp])

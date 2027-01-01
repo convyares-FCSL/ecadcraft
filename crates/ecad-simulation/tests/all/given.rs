@@ -119,6 +119,8 @@ fn one_of_each() -> Vec<(&'static [&'static str], Value)> {
         json!({"is": "button", "ways": no}),
         json!({"is": "switch", "ways": no}),
         json!({"is": "selector", "positions": 3, "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
+        json!({"is": "selector", "positions": 3, "position_names": ["1", "0", "2"], "rest": 1,
+            "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
         json!({"is": "selector", "positions": 3, "springs": "all_stay", "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
         json!({"is": "selector", "positions": 3, "springs": [{"from": 0, "to": 1}, {"from": 2, "to": 1}],
             "ways": [{"pole": "no", "points": ["1", "2"], "closed_in": [1, 2]}]}),
@@ -440,4 +442,42 @@ fn a_position_is_called_as_the_drawing_has_it() {
     assert_eq!((&kept["steps"][0]["to"], &kept["steps"][1]["to"]), (&json!(2), &json!(0)), "a test keeps the number");
     let steps: Vec<String> = t.runs(script).steps.into_iter().map(|s| s.step).collect();
     assert_eq!(steps, [format!("turn {name} to Up"), format!("turn {other} to position 0")]);
+}
+
+/// A switch 1-0-2 begins in the position it rests in, and is called by the names of its symbol where the device has none.
+#[test]
+fn a_switch_begins_where_it_rests_with_the_names_of_its_symbol() {
+    let (mut doc, [one, two]) = boxes(&["1", "2"]);
+    let mut kind = sprung(json!({"symbol": "box"}), None);
+    kind.as_object_mut().unwrap().extend(json!({"position_names": ["1", "0", "2"], "rest": 1}).as_object().unwrap().clone());
+    super::stored::store(&mut doc, &json!({"kinds": [kind]}).to_string());
+    let figures =
+        |doc: &Document| doc.definitions().values().find_map(|d| d.behaviour.main.figures.rest.map(|_| d.behaviour.main.figures.clone())).unwrap();
+    assert_eq!((figures(&doc).positions, figures(&doc).position_names.len()), (None, 3), "the names say how many there are");
+    doc.edit_parts(|p| p.devices.get_mut(&two).unwrap().description = Some("Hand / Off / Auto".parse().unwrap()));
+    let mut t = Tried::of(&doc, "{}");
+    assert_eq!(t.state(one), State::At { position: 1 });
+    for c in [one, two] {
+        t.act(|device| Act::Turn { device, position: 2 }, c);
+    }
+    let symbols = Laid::of(&doc, &t.read, &Index::of(&doc, &t.read), PageId(1), &[]).symbols(&t.run);
+    let mark = |c: DeviceId| symbols.iter().find(|s| s.part == t.part(c)).unwrap().text.clone().unwrap();
+    assert_eq!([one, two].map(mark), ["at 2", "at Auto"], "what the device says comes first");
+}
+
+/// It rests only where it stays, and has a name for each position or for none.
+#[test]
+fn a_rest_and_names_that_cannot_be_are_refused() {
+    for (said, fits) in [
+        (json!({"rest": 2}), true),
+        (json!({"rest": 3}), false),
+        (json!({"rest": 2, "springs": [{"from": 2, "to": 1}]}), false),
+        (json!({"position_names": ["1", "0"]}), false),
+        (json!({"position_names": ["1", "0", "a name that is far too long"]}), false),
+    ] {
+        let mut kind = sprung(json!({"symbol": "box"}), None);
+        kind.as_object_mut().unwrap().extend(said.as_object().unwrap().clone());
+        let setup = Setup::from_json(&json!({"kinds": [kind]}).to_string());
+        assert_eq!(setup.is_ok(), fits, "{said}: {setup:?}");
+    }
 }

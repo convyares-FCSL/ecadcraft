@@ -1,16 +1,18 @@
 //! What the symbol being drawn is in a circuit: its kind, its positions, and the contacts that close in them.
 //!
 //! # Semantics
-//! - Positions are said once. The drawing shows the one at rest, and [`given`] makes of them what the simulation stores.
-//! - The one at rest is stored as position 0, and the others follow in the order they stand in ([`stored_position`]).
+//! - Positions are said once. The drawing shows the one at rest, and [`behaviour`] makes of them what the symbol stores.
+//! - They are stored in the order they stand in, with their names and with the one at rest ([`behaviour`]).
 //! - A switch has the positions a person gives it. A breaker, a coil and a sensor have fixed ones.
 //! - A contact clicked in a position closes or opens there ([`click`]). Where there are two positions it is closed in just one of them.
 
 use std::collections::BTreeSet;
 
-use ecad_model::ConnectionPointDef;
-use ecad_model::objects::behaviour::{Spring, Springs};
+use ecad_model::objects::behaviour::{Behaviour, FunctionWay, Spring, Springs};
 use ecad_model::objects::devices::PoleKind;
+use ecad_model::objects::smart::{contact_key, contact_way};
+use ecad_model::{ConnectionPointDef, Definition, DefinitionName};
+use ecad_simulation::script::Wrong;
 use ecad_simulation::setup::kinds::{FunctionKind, GivenKind, GivenWay, Of, PointUse, WayMoves};
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
@@ -52,12 +54,15 @@ pub struct Position {
 }
 
 /// What a person said of how it works.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Works {
-    /// `None`: nobody has said it, and nothing is stored.
+    /// `None`: nobody has said it here.
     pub is: Option<Is>,
     pub positions: Vec<Position>,
     pub rest: usize,
+    /// What the symbol said when it was opened, where these fields can't say it: a timer's time. It stays until a kind is picked here.
+    #[serde(default)]
+    pub kept: Option<Behaviour>,
 }
 
 /// A ready set of positions.
@@ -104,7 +109,7 @@ impl Works {
     pub fn names(&self) -> Vec<String> {
         match self.is {
             Some(Is::Switch) if self.positions.len() > 1 => self.positions.iter().map(|p| p.name.clone()).collect(),
-            Some(Is::Breaker) => vec![tr!("library.works.off").into(), tr!("library.works.on").into(), tr!("library.works.tripped").into()],
+            Some(Is::Breaker) => vec![tr!("library.works.off").into(), tr!("library.works.on").into(), tr!("simulation.stands.tripped").into()],
             _ => vec![tr!("library.works.at_rest").into(), tr!("library.works.worked").into()],
         }
     }
@@ -120,14 +125,9 @@ impl Works {
     }
 }
 
-/// Position `i` as it is stored: the one at rest is 0.
-pub fn stored_position(i: usize, rest: usize) -> u32 {
-    let stored = match i.cmp(&rest) {
-        std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Less => i + 1,
-        std::cmp::Ordering::Greater => i,
-    };
-    u32::try_from(stored).unwrap_or(u32::MAX)
+/// Position `i` as it is stored.
+fn stored_position(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
 }
 
 /// The symbol of `shape` in the position `at`, and at rest when that is `None`.
@@ -189,6 +189,7 @@ pub fn set_is(shape: &mut Shape, is: Is) {
     }
     let was = shape.works.rest();
     shape.works.is = Some(is);
+    shape.works.kept = None;
     if is == Is::Switch && shape.works.positions.len() < 2 {
         (shape.works.positions, shape.works.rest, _) = Ready::OffOn.set();
     }
@@ -199,7 +200,7 @@ pub fn set_is(shape: &mut Shape, is: Is) {
 pub fn set_ready(shape: &mut Shape, ready: Ready) {
     let was = shape.works.rest();
     let (positions, rest, worked_by) = ready.set();
-    shape.works = Works { is: Some(Is::Switch), positions, rest };
+    shape.works = Works { is: Some(Is::Switch), positions, rest, kept: None };
     if let Some(contacts) = &mut shape.contacts {
         contacts.worked_by = worked_by;
     }
@@ -294,6 +295,98 @@ fn own_points(shape: &Shape) -> (Vec<String>, Vec<[String; 2]>) {
     (all.clone(), if is_pairs { pairs.collect() } else { Vec::new() })
 }
 
+/// What the symbol drawn as `shape` stores of what it does. `None`: it says nothing of it, and a version of a symbol does as the one before.
+///
+/// # Errors
+/// What is wrong with it, in words.
+pub fn behaviour(shape: &Shape) -> Result<Option<Behaviour>, AppError> {
+    let made = made(shape, None);
+    if let Some(kind) = given(shape, "")? {
+        let d =
+            Definition { connection_points: made.points, ..Definition::new(DefinitionName::new("-").map_err(|e| AppError::refused(e.to_string()))?) };
+        let first = |wrong: Vec<Wrong>| AppError::refused(wrong.first().map(ToString::to_string).unwrap_or_default());
+        return kind.to_stored(&d).map(Some).map_err(first);
+    }
+    let is_ready = |w: &FunctionWay| (0..smart::MOST).any(|i| w.points == [contact_key(i, false), contact_key(i, true)]);
+    let mut out = shape.works.kept.clone().unwrap_or_default();
+    let had = out.main.ways.iter().any(is_ready);
+    if shape.contacts.is_none() && !had {
+        return Ok(None);
+    }
+    // Its other contacts stay, as long as their terminals are there.
+    let is_there = |w: &FunctionWay| w.points.iter().all(|k| made.points.iter().any(|p| p.key == *k));
+    out.main.ways.retain(|w| !is_ready(w) && is_there(w));
+    let rest = shape.works.rest();
+    for (i, contact) in shape.contacts.iter().flat_map(|c| &c.list).enumerate() {
+        let was = shape.works.kept.as_ref().and_then(|b| contact_way(&b.main, i)).cloned();
+        let pole = if contact.closed_in.contains(&rest) { PoleKind::Nc } else { PoleKind::No };
+        let points = vec![contact_key(i, false), contact_key(i, true)];
+        let fresh = FunctionWay { pole, points, power: false, moves: WayMoves::WithDevice, closed_in: Vec::new() };
+        out.main.ways.push(was.map_or(fresh, |was| FunctionWay { pole, ..was }));
+    }
+    Ok(Some(out))
+}
+
+/// The works and the contacts that the stored symbol `d` has, in the drawing `shape` of it. What these fields can't say is kept as it is.
+pub fn read(shape: &mut Shape, d: &Behaviour, contacts: Option<ecad_model::objects::smart::Contacts>) {
+    let f = &d.main;
+    let back = |from: usize| f.figures.springs.as_ref().and_then(|s| s.back_from(stored_position(from))).and_then(|to| usize::try_from(to).ok());
+    let is = match f.kind {
+        Some(FunctionKind::Selector | FunctionKind::Button | FunctionKind::Switch) => Some(Is::Switch),
+        Some(FunctionKind::Breaker) => Some(Is::Breaker),
+        Some(FunctionKind::Relay) => Some(Is::Coil),
+        Some(FunctionKind::Lamp) => Some(Is::Lamp),
+        Some(FunctionKind::Motor) => Some(Is::Motor),
+        Some(FunctionKind::Load) => Some(Is::Load),
+        Some(FunctionKind::Sensor) => Some(Is::Sensor),
+        _ => None,
+    };
+    let mut works = Works { is, ..Works::default() };
+    match f.kind {
+        Some(FunctionKind::Selector) => {
+            let named = f.figures.position_names.iter().enumerate();
+            works.positions = named.map(|(i, n)| Position { name: n.to_string(), back: back(i) }).collect();
+            works.rest = usize::try_from(f.figures.rests_in()).unwrap_or_default();
+        }
+        Some(kind @ (FunctionKind::Button | FunctionKind::Switch)) => {
+            (works.positions, works.rest, _) = if kind == FunctionKind::Button { Ready::Pressed } else { Ready::OffOn }.set();
+        }
+        _ => {}
+    }
+    let closed = |way: &FunctionWay| -> BTreeSet<usize> {
+        let at_rest = way.pole == PoleKind::Nc;
+        match (is, way.moves) {
+            _ if !way.closed_in.is_empty() => way.closed_in.iter().filter_map(|p| usize::try_from(*p).ok()).collect(),
+            (Some(Is::Breaker), WayMoves::OnTrip) => {
+                if at_rest {
+                    [OFF, ON].into()
+                } else {
+                    [TRIPPED].into()
+                }
+            }
+            (Some(Is::Breaker), _) => {
+                if at_rest {
+                    [OFF, TRIPPED].into()
+                } else {
+                    [ON].into()
+                }
+            }
+            _ => [usize::from(!at_rest)].into(),
+        }
+    };
+    shape.contacts = contacts.map(|c| Contacts {
+        list: (0..smart::MOST).map_while(|i| contact_way(f, i)).map(|way| Contact { closed_in: closed(way) }).collect(),
+        spacing: c.spacing,
+        worked_by: c.worked_by,
+        at: [c.at.x, c.at.y],
+    });
+    shape.works = works;
+    // Saved as it is it has to say the same again: where it does not, the symbol says more than there is a field for.
+    if !d.is_empty() && !matches!(behaviour(shape), Ok(Some(same)) if same == *d) {
+        shape.works = Works { kept: Some(d.clone()), ..Works::default() };
+    }
+}
+
 /// What the simulation stores for the symbol `name` drawn as `shape`. `None` while nobody has said what it is.
 ///
 /// # Errors
@@ -324,8 +417,7 @@ pub fn given(shape: &Shape, name: &str) -> Result<Option<GivenKind>, AppError> {
             return Err(AppError::refused(tr!("library.works.contact_never_moves", contact = (i + 1).to_string())));
         }
         if kind == FunctionKind::Selector {
-            way.closed_in = contact.closed_in.iter().map(|p| stored_position(*p, rest)).collect();
-            way.closed_in.sort_unstable();
+            way.closed_in = contact.closed_in.iter().map(|p| stored_position(*p)).collect();
         }
         // One that is the same off and on moves when it trips, and only then.
         if is == Is::Breaker {
@@ -362,9 +454,10 @@ pub fn given(shape: &Shape, name: &str) -> Result<Option<GivenKind>, AppError> {
     }
     if kind == FunctionKind::Selector {
         made.positions = u32::try_from(positions.len()).ok();
-        let back = positions.iter().enumerate().filter_map(|(i, p)| Some((stored_position(i, rest), stored_position(p.back?, rest))));
-        let mut back: Vec<Spring> = back.map(|(from, to)| Spring { from, to }).collect();
-        back.sort_unstable_by_key(|s| s.from);
+        made.position_names = names;
+        made.rest = Some(stored_position(rest));
+        let back = positions.iter().enumerate();
+        let back: Vec<Spring> = back.filter_map(|(i, p)| Some(Spring { from: stored_position(i), to: stored_position(p.back?) })).collect();
         made.springs = (!back.is_empty()).then_some(Springs::Back(back));
     }
     match made.wrong().first() {
@@ -394,9 +487,9 @@ mod tests {
         let shape = selector();
         assert_eq!(closed(&shape), [vec![0], vec![2]]);
         let kind = given(&shape, "hoa").unwrap().unwrap();
-        assert_eq!((kind.is, kind.positions), (FunctionKind::Selector, Some(3)));
-        // At rest is position 0, as in the built-in selector.
-        assert_eq!(kind.ways.iter().map(|w| w.closed_in.clone()).collect::<Vec<_>>(), [vec![1], vec![2]]);
+        assert_eq!((kind.is, kind.positions, kind.rest), (FunctionKind::Selector, Some(3), Some(1)));
+        assert_eq!(kind.position_names, ["1", "0", "2"], "in the order they stand in");
+        assert_eq!(kind.ways.iter().map(|w| w.closed_in.clone()).collect::<Vec<_>>(), [vec![0], vec![2]]);
     }
 
     #[test]
@@ -410,7 +503,7 @@ mod tests {
         let kind = given(&shape, "hoa").unwrap().unwrap();
         assert_eq!(
             kind.ways.get(1).map(|w| (w.pole, w.points.clone(), w.closed_in.clone())),
-            Some((PoleKind::Nc, vec!["21".into(), "22".into()], vec![0]))
+            Some((PoleKind::Nc, vec!["21".into(), "22".into()], vec![1]))
         );
     }
 
@@ -421,7 +514,7 @@ mod tests {
             p.back = Some(1);
         }
         let kind = given(&shape, "hoa").unwrap().unwrap();
-        assert_eq!(kind.springs, Some(Springs::Back(vec![Spring { from: 2, to: 0 }])));
+        assert_eq!(kind.springs, Some(Springs::Back(vec![Spring { from: 2, to: 1 }])));
     }
 
     #[test]
@@ -473,5 +566,46 @@ mod tests {
         let mut shape = Shape::default();
         add_contacts(&mut shape);
         assert_eq!(given(&shape, "x"), Ok(None));
+    }
+
+    /// What is stored, read into an empty drawing.
+    fn again(shape: &Shape) -> Shape {
+        let stored = behaviour(shape).unwrap().unwrap();
+        let mut out = Shape::default();
+        read(&mut out, &stored, smart::stored(shape).unwrap().contacts);
+        out
+    }
+
+    #[test]
+    fn what_is_stored_opens_again_as_it_was() {
+        let mut switch = selector();
+        click(&mut switch, 1, 0);
+        switch.works.positions[0].back = Some(1);
+        assert_eq!(again(&switch), switch);
+        let mut breaker = Shape::default();
+        add_contacts(&mut breaker);
+        add_contact(&mut breaker);
+        set_is(&mut breaker, Is::Breaker);
+        click(&mut breaker, 1, ON);
+        click(&mut breaker, 1, TRIPPED);
+        assert_eq!(again(&breaker), breaker);
+        let mut plain = Shape::default();
+        add_contacts(&mut plain);
+        assert_eq!(again(&plain).contacts, plain.contacts, "contacts are kept though nobody said what it is");
+    }
+
+    #[test]
+    fn what_these_fields_cannot_say_is_kept_when_a_contact_is_added() {
+        let mut shape = selector();
+        let mut stored = behaviour(&shape).unwrap().unwrap();
+        stored.main.kind = Some(FunctionKind::Timer);
+        stored.main.figures = ecad_model::objects::behaviour::Figures { time_ms: Some(5000), ..Default::default() };
+        stored.main.ways.iter_mut().for_each(|w| (w.moves, w.closed_in) = (WayMoves::AfterItsTime, Vec::new()));
+        let contacts = smart::stored(&shape).unwrap().contacts;
+        read(&mut shape, &stored, contacts);
+        add_contact(&mut shape);
+        let now = behaviour(&shape).unwrap().unwrap().main;
+        assert_eq!((now.kind, now.figures.time_ms, now.ways.len()), (Some(FunctionKind::Timer), Some(5000), 3));
+        assert_eq!(now.ways.first().map(|w| w.moves), Some(WayMoves::AfterItsTime));
     }
 }

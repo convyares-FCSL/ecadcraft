@@ -898,12 +898,21 @@ Each field is left out while empty.
   - `ways` are its contacts and poles: `{"pole": "no", "points": ["13", "14"], "power", "moves", "closed_in"}`. A change-over names the
     common, the closed side and the open side. `power` is `true` on a main pole; `moves` is left out at `with_device`, else `never`, `on_trip`
     or `after_its_time`; `closed_in` are the positions of a selector it is closed in, from 0.
-  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `springs`, `timing`, `time_ms`, `resets`,
+  - `figures` are `voltage`, `gives`, `amps`, `watts`, `rated_amps`, `dial_amps`, `curve`, `positions`, `position_names`, `rest`, `springs`, `timing`, `time_ms`, `resets`,
     `signal`, `range`, `speed_percent`, `up_ms` and `down_ms`, each left out while it is not said. One that the definition's own
     `device_type` has a field for is refused here. `springs` is how a selector goes back by itself: `[{"from": 2, "to": 1}]`, or `"all_stay"`
     where it stays in every position. Left out, nobody has said it.
 - A device's `behaviour`, and a part line's, is the same with `kind` and `figures` alone.
 - A definition's graphic is its shape. One that is not drawn in some states is `{"graphic": <shape>, "hidden_in": ["<state key>"]}`.
+- A definition that draws itself has `smart`: `{"repeat": {"direction", "spacing", "allowed", "count", "numbers"}, "contacts": {"at", "spacing",
+  "worked_by"}}`, each of the two left out where it has none. `direction` is `across` (left out) or `down`; `allowed` is `{"fewest": 1, "most": 12}` or a
+  list; `numbers` is `count_on` (left out), `by_tens`, `behind` or `alike`; `worked_by` is `nothing` (left out), `push` or `turn`. Its `graphics` and
+  `connection_points` are then **what was drawn once**: a graphic is `{"graphic": <shape>, "more": "repeats"}` where it does something when there are
+  more, and a connection point has `more` too (`repeats`, `between`, `stretches`, `end`). The finished picture is never written, and the content hash is
+  without it. Its ready contacts are the `ways` of its `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. In repeat n of it, point `2` has
+  the key `2-n`, and no point may have such a key typed.
+- `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the
+  lowest it stays in.
 - A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is
   `worked`, `tripped` or `{"position": 1}`; `function` is the key of a further function, left out for the main one. Two states of one
   function that can hold at once are refused. `only_in` is what is drawn in those states alone.

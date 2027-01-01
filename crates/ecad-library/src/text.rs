@@ -16,7 +16,7 @@ use crate::rules::{HEADER_WORDS, SOURCE_WORDS, SYMBOL_WORDS};
 
 /// The words of an entry of `terminals`, `drawing` and `texts` that come before the others.
 const ENTRY_WORDS: &[&str] =
-    &["key", "label", "line", "dashed", "circle", "path", "shape", "text", "at", "dash", "gap", "height", "width", "rotation", "h", "v"];
+    &["key", "label", "line", "dashed", "circle", "path", "shape", "text", "at", "dash", "gap", "height", "width", "rotation", "h", "v", "more"];
 
 /// The keys of `t`: those of `first` in its order, then the others by the alphabet.
 fn ordered<'t>(t: &'t Table, first: &[&str]) -> Vec<(&'t String, &'t Value)> {

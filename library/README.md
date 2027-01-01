@@ -81,8 +81,20 @@ Each entry of `drawing` is one of these:
 | `{ dashed = [x1, y1, x2, y2] }` | A link, level or upright. `dash` and `gap` set its lengths, 0.75 and 0.5 when left out |
 | `{ text = "M", at = [x, y], height = 1.5 }` | A text |
 
-`repeat` and `panel` are kept for symbols with a set number of ways and for the front on a panel. Neither is built, and a file with one is
-refused.
+`panel` is kept for the front on a panel. It is not built, and a file with it is refused.
+
+## A symbol that draws itself
+
+One symbol for every number of ways ([design](../docs/design/symbol-builder.md)). `drawing` and `terminals` are then what is drawn **once**, and the rest is
+worked out.
+
+| Word | What it says |
+| --- | --- |
+| `repeat` | `{ spacing = 10, allowed = { fewest = 1, most = 12 }, count = 4 }`: how far apart, how many there may be (or a list, `[9, 15, 25]`), and how many it starts with. `direction = "down"` goes down; `numbers` is `count_on` (left out), `by_tens`, `behind` or `alike` |
+| `more`, on an entry of `drawing` or `terminals` | What it does when there are more: `repeats`, `between` (from each to the next), `stretches` or `end`. Left out: it is drawn once |
+| `contacts` | `{ at = [0, 0], spacing = 10, worked_by = "turn" }`: contacts that are ready drawn, beside one another. Which there are is said by `ways` of `works`: the points of the first are `c1-1` and `c1-2`, those of the second `c2-1` and `c2-2` |
+
+In the third of what repeats, terminal `2` has the key `2-3`. Such a key can't be given to another terminal.
 
 ## Tables
 

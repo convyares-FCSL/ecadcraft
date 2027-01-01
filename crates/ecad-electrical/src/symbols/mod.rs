@@ -38,6 +38,7 @@ pub mod project;
 pub mod proposals;
 pub mod reps;
 pub mod rules;
+pub(crate) mod smart;
 pub mod starter_update;
 pub mod table_rows;
 use self::{catalogue::*, cells::*, graphics::*, project::*, rules::*};

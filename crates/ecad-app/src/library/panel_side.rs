@@ -109,12 +109,15 @@ impl PanelSide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::smart::{self, Contact, Contacts, WorkedBy};
+    use crate::library::draft::Shape;
+    use crate::library::smart::{Contact, Contacts, WorkedBy};
+    use crate::library::works;
 
     #[test]
     fn terminals_stand_in_two_rows_inside_the_front_until_one_is_placed() {
         let list = vec![Contact { closed_in: [1].into() }; 2];
-        let points = smart::contact_points(&Contacts { list, spacing: 10.0, worked_by: WorkedBy::Nothing, at: [0.0, 0.0] }, 0);
+        let contacts = Contacts { list, spacing: 10.0, worked_by: WorkedBy::Nothing, at: [0.0, 0.0] };
+        let points = works::made(&Shape { contacts: Some(contacts), ..Shape::default() }, None).points;
         let mut side = PanelSide::default();
         let all = side.terminals(&points);
         assert!(all.iter().all(|t| t.at[0].abs() < side.width / 2.0 && t.at[1].abs() < side.height / 2.0));

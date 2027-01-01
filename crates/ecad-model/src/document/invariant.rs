@@ -1199,6 +1199,15 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
     if !d.graphics.iter().all(|g| g.is_finite()) || !d.connection_points.iter().all(|t| t.at.is_finite()) {
         return bad(format!("definition {id} has non-finite geometry"));
     }
+    if let Some(smart) = &d.smart {
+        if let Some(why) = smart.problem() {
+            return bad(format!("definition {id} does not draw itself: {why}"));
+        }
+        let picture = smart.first_picture(&d.behaviour.main);
+        if picture.graphics != d.graphics || picture.points != d.connection_points {
+            return bad(format!("definition {id} is not drawn as what it is made of says"));
+        }
+    }
     let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
     if keys.len() != d.connection_points.len() {
         return bad(format!("definition {id} repeats a connection point key"));

@@ -374,7 +374,12 @@ pub const MAX_DEFINITION_NAME: usize = 128;
 pub type DefinitionName = Text<MAX_DEFINITION_NAME>;
 
 /// A project-local copy of a library definition.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+///
+/// # Semantics
+/// - Of a symbol that draws itself (`smart`), `graphics` and `connection_points` are only ever what comes of it: two such symbols are the same when
+///   what they are made of is, whatever those two hold. Nothing else sets them ([`Definition::draw_itself`]), and a document refuses a symbol whose
+///   picture is another (I7).
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Definition {
     pub name: DefinitionName,
     pub origin: Option<Origin>,
@@ -414,6 +419,44 @@ pub struct Definition {
     /// The states it can be drawn in. Left out of the file while it has none.
     #[serde(default, skip_serializing_if = "has_none")]
     pub states: Box<SymbolStates>,
+    /// What it is made of, where it draws itself: then its graphics and its connection points are worked out of this and of its behaviour
+    /// ([`Definition::draw_itself`]), and only this is stored. Left out of the file for a symbol that is as it is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Box<crate::objects::smart::Smart>>,
+}
+
+impl PartialEq for Definition {
+    fn eq(&self, other: &Self) -> bool {
+        let Definition {
+            name,
+            origin,
+            graphics,
+            connection_points,
+            bridges,
+            texts,
+            defaults,
+            derived_from,
+            device_type,
+            part_role,
+            behaviour,
+            states,
+            smart,
+        } = self;
+        // What comes of it is never compared, only what it comes of.
+        let is_drawn_alike = smart.is_some() || (*graphics == other.graphics && *connection_points == other.connection_points);
+        *smart == other.smart
+            && is_drawn_alike
+            && *name == other.name
+            && *origin == other.origin
+            && *bridges == other.bridges
+            && *texts == other.texts
+            && *defaults == other.defaults
+            && *derived_from == other.derived_from
+            && *device_type == other.device_type
+            && *part_role == other.part_role
+            && *behaviour == other.behaviour
+            && *states == other.states
+    }
 }
 
 fn says_nothing(b: &Behaviour) -> bool {
@@ -447,6 +490,15 @@ impl Definition {
             part_role: PartRole::default(),
             behaviour: Box::default(),
             states: Box::default(),
+            smart: None,
+        }
+    }
+
+    /// Works out its graphics and its connection points, where it draws itself. Called once when it is made or read, and never after.
+    pub fn draw_itself(&mut self) {
+        if let Some(smart) = &self.smart {
+            let picture = smart.first_picture(&self.behaviour.main);
+            (self.graphics, self.connection_points) = (picture.graphics, picture.points);
         }
     }
 

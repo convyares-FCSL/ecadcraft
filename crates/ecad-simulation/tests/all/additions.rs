@@ -116,7 +116,7 @@ fn a_switch_that_turns_has_a_step_for_each_position() {
     // One with a spring can be let go too.
     let mut circuit = circuit.clone();
     let springs = Springs::Back(vec![Spring { from: 2, to: 1 }]);
-    circuit.devices[selector.0].kind = Some(Kind::Hand(Hand::Turns { positions: 3, springs }));
+    circuit.devices[selector.0].kind = Some(Kind::Hand(Hand::Turns { positions: 3, rest: 0, springs }));
     let steps = steps_for(&Run::new(circuit, Figures::default()), &names, Thing::Part(selector));
     assert_eq!((turns(&steps), lets_go(&steps)), (3, true), "{steps:?}");
 }

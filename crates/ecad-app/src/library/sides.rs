@@ -27,17 +27,17 @@ use crate::sketch::{Place, paint_shape};
 
 /// Stable ids.
 pub const TABS: &str = "library.builder.sides";
-pub const ADD_CONTACTS: &str = "library.smart.contacts";
+pub const ADD_CONTACTS: &str = "library.browser.contacts";
 pub const ADD_REPEAT: &str = "library.smart.repeat";
 pub const MORE: &str = "library.smart.more";
 pub const FEWER: &str = "library.smart.fewer";
 pub const TAKE_REPEAT: &str = "library.smart.repeat.take";
 pub const ROLE: &str = "library.smart.role";
 pub const ALLOWED: &str = "library.smart.allowed";
-pub const SPACING: &str = "library.smart.spacing";
+pub const SPACING: &str = "shell.toggles.spacing";
 pub const ADD_POSITION: &str = "library.works.position.add";
 pub const TAKE_POSITION: &str = "library.works.position.take";
-pub const POSITIONS: &str = "library.works.positions";
+pub const POSITIONS: &str = "simulation.field.positions";
 pub const NOT_KEPT: &str = "library.panel.not_kept";
 
 /// How high the cards with what comes of a repeat are, and their row.
@@ -74,8 +74,8 @@ impl Side {
 
     pub fn words(self) -> &'static str {
         match self {
-            Side::Symbol => tr!("library.sides.symbol"),
-            Side::Panel => tr!("library.sides.panel"),
+            Side::Symbol => tr!("commands.actions.symbol"),
+            Side::Panel => tr!("wires.rating.panel"),
             Side::Works => tr!("library.sides.works"),
         }
     }
@@ -287,7 +287,7 @@ pub(super) fn smart_options(ui: &mut egui::Ui, b: &mut Builder) {
 }
 
 fn contact_fields(ui: &mut egui::Ui, b: &mut Builder) {
-    section(ui, tr!("library.smart.contacts"));
+    section(ui, tr!("library.browser.contacts"));
     let (names, rest) = (b.draft.shape.works.names(), b.draft.shape.works.rest());
     let has_two = names.len() == 2;
     let Some(contacts) = b.draft.shape.contacts.clone() else { return };
@@ -328,8 +328,8 @@ fn contact_fields(ui: &mut egui::Ui, b: &mut Builder) {
             works::remove_contact(&mut b.draft.shape);
         }
     });
-    prim::property_row(ui, tr!("library.smart.spacing"), |ui| {
-        if let Some(to) = typed_mm(ui, &mut b.typed, "library.smart.contacts.spacing", tr!("library.smart.spacing"), contacts.spacing) {
+    prim::property_row(ui, tr!("shell.toggles.spacing"), |ui| {
+        if let Some(to) = typed_mm(ui, &mut b.typed, "library.smart.contacts.spacing", tr!("shell.toggles.spacing"), contacts.spacing) {
             b.draft.step();
             if let Some(c) = &mut b.draft.shape.contacts {
                 c.spacing = to;
@@ -339,7 +339,7 @@ fn contact_fields(ui: &mut egui::Ui, b: &mut Builder) {
     prim::property_row(ui, tr!("library.smart.worked_by"), |ui| {
         let all = [WorkedBy::Nothing, WorkedBy::Push, WorkedBy::Turn];
         let mut now = all.iter().position(|w| *w == contacts.worked_by).unwrap_or_default();
-        let words = [tr!("library.smart.by_nothing"), tr!("library.smart.by_push"), tr!("library.smart.by_turn")];
+        let words = [tr!("checks.which.nothing"), tr!("library.smart.by_push"), tr!("library.smart.by_turn")];
         let r = Segmented::new(&mut now, &words).name(tr!("library.smart.worked_by")).show(ui);
         prim::author_id(&r.response, "library.smart.worked_by");
         if let Some(to) = all.get(now).copied().filter(|to| *to != contacts.worked_by) {
@@ -447,8 +447,8 @@ fn repeat_fields(ui: &mut egui::Ui, b: &mut Builder) {
         prim::author_id(&r.response, "library.smart.direction");
         to.direction = if at == 1 { Direction::Down } else { Direction::Across };
     });
-    prim::property_row(ui, tr!("library.smart.spacing"), |ui| {
-        if let Some(mm) = typed_mm(ui, &mut b.typed, SPACING, tr!("library.smart.spacing"), now.spacing) {
+    prim::property_row(ui, tr!("shell.toggles.spacing"), |ui| {
+        if let Some(mm) = typed_mm(ui, &mut b.typed, SPACING, tr!("shell.toggles.spacing"), now.spacing) {
             to.spacing = mm;
         }
     });
@@ -565,9 +565,9 @@ fn works_side(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
     if b.draft.shape.works.is.is_some() && has_contacts {
         ui.scope_builder(egui::UiBuilder::new().max_rect(positions), |ui| {
             ui.horizontal_centered(|ui| {
-                prim::body(ui, tr!("library.works.position"), false);
+                prim::body(ui, tr!("inspector.layout_tab.position"), false);
                 let words: Vec<&str> = names.iter().map(String::as_str).collect();
-                let r = Segmented::new(&mut b.position, &words).name(tr!("library.works.position")).show(ui);
+                let r = Segmented::new(&mut b.position, &words).name(tr!("inspector.layout_tab.position")).show(ui);
                 prim::author_id(&r.response, POSITIONS);
                 let now = names.get(b.position).cloned().unwrap_or_default();
                 prim::body(ui, &tr!("library.works.click_a_contact", position = now), true);
@@ -655,7 +655,7 @@ fn works_fields(ui: &mut egui::Ui, b: &mut Builder) {
     if let Is::Lamp | Is::Motor | Is::Load = is {
         let all = [Is::Lamp, Is::Motor, Is::Load];
         let mut at = all.iter().position(|x| *x == is).unwrap_or_default();
-        let words = [tr!("library.works.lamp"), tr!("library.works.motor"), tr!("library.works.other_load")];
+        let words = [tr!("simulation.kinds.lamp"), tr!("simulation.kinds.motor"), tr!("simulation.kinds.load")];
         Segmented::new(&mut at, &words).name(tr!("library.works.is_load")).show(ui);
         if let Some(to) = all.get(at).filter(|to| **to != is) {
             b.draft.step();
@@ -668,7 +668,7 @@ fn works_fields(ui: &mut egui::Ui, b: &mut Builder) {
     }
     let names = works.names();
     if let Some(contacts) = &b.draft.shape.contacts {
-        section(ui, tr!("library.smart.contacts"));
+        section(ui, tr!("library.browser.contacts"));
         for (i, contact) in contacts.list.iter().enumerate() {
             let labels = smart::contact_labels(i, contact.closed_in.contains(&works.rest())).join(" ");
             ui.horizontal(|ui| {
@@ -680,7 +680,7 @@ fn works_fields(ui: &mut egui::Ui, b: &mut Builder) {
 }
 
 fn positions(ui: &mut egui::Ui, b: &mut Builder) {
-    section(ui, tr!("library.works.positions"));
+    section(ui, tr!("simulation.field.positions"));
     ui.horizontal_wrapped(|ui| {
         for (i, ready) in Ready::ALL.into_iter().enumerate() {
             if button(ui, ready.words(), &format!("library.works.ready.{i}"), None) {
@@ -707,7 +707,7 @@ fn positions(ui: &mut egui::Ui, b: &mut Builder) {
             let to: Vec<usize> =
                 (0..works.positions.len()).filter(|to| *to != i && works.positions.get(*to).is_some_and(|p| p.back.is_none())).collect();
             let is_gone_back_to = works.positions.iter().any(|p| p.back == Some(i));
-            let mut words = vec![tr!("library.works.is_at_rest").to_string(), tr!("library.works.stays").to_string()];
+            let mut words = vec![tr!("library.works.is_at_rest").to_string(), tr!("simulation.springs.stays").to_string()];
             if !is_gone_back_to && i != works.rest {
                 let named = |to: &usize| works.positions.get(*to).map(|p| tr!("library.works.springs_back", position = p.name.clone()));
                 words.extend(to.iter().filter_map(named));
@@ -749,7 +749,7 @@ fn positions(ui: &mut egui::Ui, b: &mut Builder) {
         } else {
             (works.rest + 1 == count).then(|| tr!("library.works.it_is_at_rest_there"))
         };
-        if button(ui, tr!("library.works.take_position"), TAKE_POSITION, why) {
+        if button(ui, tr!("library.smart.fewer"), TAKE_POSITION, why) {
             b.draft.step();
             works::remove_position(&mut b.draft.shape);
         }
@@ -794,7 +794,7 @@ fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
     p.text(front.center_bottom() + vec2(0.0, space::XXL), Align2::CENTER_TOP, size_words, font(ui_type::BODY.size), c32(sheet.ink_2));
     b.terminal = b.terminal.min(points.len().saturating_sub(1));
     let r = ui.interact(paper, egui::Id::unique("library.panel.front"), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("library.sides.panel")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("wires.rating.panel")));
     prim::author_id(&r, "library.panel.front");
     for (i, (t, point)) in side.terminals(&points).iter().zip(&points).enumerate() {
         let at = corner(t.at[0], t.at[1]);
@@ -821,7 +821,7 @@ fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
 }
 
 fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
-    prim::heading(ui, tr!("library.sides.panel"));
+    prim::heading(ui, tr!("wires.rating.panel"));
     let now = b.draft.shape.panel.clone();
     let mut to = now.clone();
     prim::property_row(ui, tr!("library.panel.stands"), |ui| {
@@ -830,10 +830,10 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
         Select::new(&mut at, &words, tr!("library.panel.stands")).author_id("library.panel.mount").width(CHOICE_W).show(ui);
         to.mount = Mount::ALL.get(at).copied().unwrap_or_default();
     });
-    let depth = if now.mount == Mount::Door { tr!("library.panel.behind") } else { tr!("library.panel.deep") };
+    let depth = if now.mount == Mount::Door { tr!("library.panel.behind") } else { tr!("panels.views.depth") };
     let fields = [
-        ("library.panel.width", tr!("library.panel.wide"), &mut to.width),
-        ("library.panel.height", tr!("library.panel.high"), &mut to.height),
+        ("library.panel.width", tr!("settings.sheets.width"), &mut to.width),
+        ("library.panel.height", tr!("settings.text_styles.height"), &mut to.height),
         ("library.panel.depth", depth, &mut to.depth),
         ("library.panel.hole", tr!("library.panel.hole"), &mut to.hole),
     ];
@@ -847,7 +847,7 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
             }
         });
     }
-    section(ui, tr!("library.panel.terminals"));
+    section(ui, tr!("library.details.connection_points"));
     let points = b.draft.made().points;
     says(ui, if points.is_empty() { tr!("library.panel.no_terminals") } else { tr!("library.panel.click_where") });
     let places = now.terminals(&points);
@@ -861,7 +861,7 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
             }
             says(ui, &format!("{}, {}", fmt_mm(t.at[0]), fmt_mm(t.at[1])));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let words = [tr!("library.panel.up"), tr!("library.panel.down"), tr!("library.panel.left"), tr!("library.panel.right")];
+                let words = [tr!("library.panel.up"), tr!("library.smart.down"), tr!("library.panel.left"), tr!("library.panel.right")];
                 let was = Leaves::ALL.iter().position(|l| *l == t.leaves).unwrap_or_default();
                 let mut at = was;
                 let name = tr!("library.panel.wire_leaves", terminal = label.clone());

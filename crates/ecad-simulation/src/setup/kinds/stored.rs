@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::{Amps, Percent, Watts};
-use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKey, FunctionKind, FunctionWay, Said, WayMoves};
+use ecad_model::objects::behaviour::{Behaviour, Figures, Function, FunctionKey, FunctionKind, FunctionWay, PositionName, Said, WayMoves};
 use ecad_model::{Definition, PointKey, Word};
 
 use super::super::super::script::Wrong;
@@ -82,6 +82,9 @@ impl GivenKind {
 
     /// Its figures, without those of its further functions.
     pub(in super::super::super) fn figures(&self) -> Figures {
+        let names: Vec<PositionName> = self.position_names.iter().filter_map(|n| PositionName::new(n.trim()).ok()).collect();
+        // Names say how many there are, so a count beside them is not stored.
+        let is_named = !names.is_empty() && u32::try_from(names.len()).ok() == self.positions;
         Figures {
             voltage: self.voltage,
             gives: self.gives,
@@ -90,7 +93,9 @@ impl GivenKind {
             rated_amps: self.rated_amps.map(Amps),
             dial_amps: None,
             curve: self.curve,
-            positions: self.positions,
+            positions: self.positions.filter(|_| !is_named),
+            position_names: if is_named { names } else { Vec::new() },
+            rest: self.rest,
             springs: self.springs.clone(),
             timing: self.timing,
             time_ms: self.time_ms,
@@ -122,7 +127,9 @@ fn one(of: &Of, f: &Function, name: &dyn Fn(&PointKey) -> String) -> Option<Give
         // What it is set to is what it trips at.
         rated_amps: n.dial_amps.or(n.rated_amps).map(|a| a.0),
         curve: n.curve,
-        positions: n.positions,
+        positions: n.count_positions(),
+        position_names: n.position_names.iter().map(ToString::to_string).collect(),
+        rest: n.rest,
         springs: n.springs.clone(),
         timing: n.timing,
         time_ms: n.time_ms,

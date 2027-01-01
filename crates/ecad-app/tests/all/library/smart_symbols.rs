@@ -13,7 +13,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use super::symbol_builder::{H, click_at, fill, press_save, shell};
 use crate::canvas::mouse::Deltas;
 use crate::common::ById;
-use crate::pages::project_panel::doc;
+use crate::pages::project_panel::{doc, head};
 
 thread_local! {
     /// What the renderer of this test's window was given, for a picture of it.
@@ -111,6 +111,7 @@ fn a_switch_1_0_2_is_made_with_clicks_and_the_project_knows_how_it_works() {
     draft(&mut h).shape.works.positions[2].back = Some(1);
     name_it(&mut h, "Hand off auto", "hoa", "S");
     shot(&mut h, "smart-2-contacts");
+    let before = head(&mut h);
     press_save(&mut h);
     h.run_steps(4);
     assert!(h.state().library.builder.is_none(), "saved");
@@ -118,10 +119,19 @@ fn a_switch_1_0_2_is_made_with_clicks_and_the_project_knows_how_it_works() {
     let v = ecad_electrical::symbols::project::project_by_key(&d, "hoa").expect("in the project");
     let main = &d.definitions()[&v.id].behaviour.main;
     assert_eq!(main.kind, Some(FunctionKind::Selector));
-    assert_eq!(main.figures.positions, Some(3));
-    assert_eq!(main.figures.springs, Some(Springs::Back(vec![Spring { from: 2, to: 0 }])));
+    let names: Vec<String> = main.figures.position_names.iter().map(ToString::to_string).collect();
+    assert_eq!((names, main.figures.rest, main.figures.positions), (["1", "0", "2"].map(String::from).to_vec(), Some(1), None));
+    assert_eq!(main.figures.springs, Some(Springs::Back(vec![Spring { from: 2, to: 1 }])));
     let ways: Vec<(PoleKind, Vec<u32>)> = main.ways.iter().map(|w| (w.pole, w.closed_in.clone())).collect();
-    assert_eq!(ways, [(PoleKind::No, vec![1]), (PoleKind::No, vec![2]), (PoleKind::Nc, vec![0])]);
+    assert_eq!(ways, [(PoleKind::No, vec![0]), (PoleKind::No, vec![2]), (PoleKind::Nc, vec![1])]);
+    assert_eq!(head(&mut h), before + 1, "one step to undo");
+    // Opened again it has the options it was made with, and saving it as it is changes nothing.
+    h.state_mut().edit_symbol(v.id, None).unwrap();
+    h.run_steps(4);
+    assert!(!draft(&mut h).changed());
+    let works = draft(&mut h).shape.works.clone();
+    assert_eq!((works.is, works.positions.len(), works.positions[2].back, works.rest), (Some(works::Is::Switch), 3, Some(1), 1));
+    assert_eq!(draft(&mut h).shape.contacts.as_ref().map(|c| c.list.len()), Some(3));
 }
 
 #[test]
@@ -189,6 +199,8 @@ fn a_fuse_bank_is_drawn_once_and_repeats() {
     let d = doc(&mut h);
     let v = ecad_electrical::symbols::project::project_by_key(&d, "bank").expect("in the project");
     assert_eq!(d.definitions()[&v.id].connection_points.len(), 4);
+    let stored = d.definitions()[&v.id].smart.clone().expect("it is stored as it was drawn once");
+    assert_eq!((stored.points.len(), stored.repeat.map(|r| r.count)), (2, Some(3)));
     assert!(d.definitions()[&v.id].behaviour.is_empty(), "nobody said how it works");
 }
 

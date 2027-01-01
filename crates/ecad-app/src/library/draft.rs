@@ -346,7 +346,7 @@ impl Draft {
             has_polarity: c.defaults.has_polarity,
             family: get(ecad_model::SymbolDefault::Family),
             aliases: get(ecad_model::SymbolDefault::Aliases),
-            shape: Shape { graphics: c.graphics.clone(), points: c.points.clone(), slots: c.slots.clone(), ..Shape::default() },
+            shape: shape_of(c),
             ..Draft::default()
         };
         d.mark_start();
@@ -807,8 +807,9 @@ impl Draft {
             defaults: self.typed_defaults(),
             bridges: None,
             device_type: ecad_model::DeviceType::General,
-            behaviour: None,
+            behaviour: works::behaviour(&self.shape).ok().flatten(),
             states: None,
+            smart: smart::stored(&self.shape),
         }
     }
 
@@ -835,7 +836,7 @@ impl Draft {
         symbol_rules::problems(&self.content(), &symbol_rules::Rules { doc, lineage, grid })
             .into_iter()
             .map(|p| Missing { item: p.item, text: p.text })
-            .chain(works::given(&self.shape, self.key.trim()).err().map(|e| Missing { item: symbol_rules::ProblemItem::Other, text: e.to_string() }))
+            .chain(works::behaviour(&self.shape).err().map(|e| Missing { item: symbol_rules::ProblemItem::Other, text: e.to_string() }))
             .collect()
     }
 
@@ -849,14 +850,18 @@ impl Draft {
 
     /// The JSON form's content fields (`name`, `key`, `graphics`, `points`, `slots`, `defaults`).
     pub fn params(&self) -> Value {
-        let made = self.made();
-        let graphics: Vec<ecad_file::records::Graphic> = made.graphics.iter().map(ecad_file::records::Graphic::from).collect();
-        let points: Vec<Value> = made
+        // What was drawn once, each with what it does when there are more.
+        let stored = smart::stored(&self.shape).unwrap_or_else(|| smart::as_drawn(&self.shape));
+        let graphics: Vec<ecad_file::records::Graphic> =
+            stored.graphics.iter().map(|g| ecad_file::records::Graphic::once(&g.piece, g.more)).collect();
+        let points: Vec<Value> = stored
             .points
             .iter()
-            .map(
-                |p| json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": p.accepts.get(), "polarity": p.polarity, "role": p.role}),
-            )
+            .map(|once| {
+                let p = &once.piece;
+                let (wires, more) = (p.accepts.get(), once.more);
+                json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": wires, "polarity": p.polarity, "role": p.role, "more": more})
+            })
             .collect();
         let slots: Vec<Value> = self
             .shape
@@ -864,11 +869,35 @@ impl Draft {
             .iter()
             .map(|s| json!({"text": s.text, "at": [s.at.x, s.at.y], "h": s.h, "v": s.v, "rotation": Degrees::from(s.rotation).0}))
             .collect();
-        json!({
+        let mut params = json!({
             "name": self.name.trim(), "key": self.key.trim(), "graphics": graphics, "points": points, "slots": slots,
             "defaults": self.defaults(),
-        })
+        });
+        if self.shape.repeat.is_some() || self.shape.contacts.is_some() {
+            params["smart"] = json!(ecad_file::records::Smart::from(&stored));
+        }
+        // One that can't be said keeps Save waiting (`missing`).
+        if let Ok(Some(behaviour)) = works::behaviour(&self.shape) {
+            params["behaviour"] = json!(behaviour);
+        }
+        params
     }
+}
+
+/// The drawing of stored content `c`: of a symbol that draws itself what was drawn once, with its options.
+fn shape_of(c: &Content) -> Shape {
+    let mut shape = Shape { slots: c.slots.clone(), ..Shape::default() };
+    match &c.smart {
+        Some(s) => {
+            shape.graphics = s.graphics.iter().map(|g| g.piece.clone()).collect();
+            shape.points = s.points.iter().map(|p| p.piece.clone()).collect();
+            shape.roles = Roles { graphics: s.graphics.iter().map(|g| g.more).collect(), points: s.points.iter().map(|p| p.more).collect() };
+            shape.repeat.clone_from(&s.repeat);
+        }
+        None => (shape.graphics, shape.points) = (c.graphics.clone(), c.points.clone()),
+    }
+    works::read(&mut shape, &c.behaviour.clone().unwrap_or_default(), c.smart.as_ref().and_then(|s| s.contacts));
+    shape
 }
 
 /// What a shape click picked.

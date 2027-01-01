@@ -294,7 +294,7 @@ impl<'s> Drawn<'s, '_> {
 
     fn given_ways(&self, kind: &GivenKind, at: &At) -> Vec<Way> {
         let mut out = Vec::new();
-        let rests_in = kind.springs.as_ref().map(Springs::rests_in).unwrap_or_default();
+        let rests_in = kind.rests_in();
         for GivenWay { pole, points, power, moves: said, closed_in } in &kind.ways {
             let end = |i: usize| self.source.at(*at.get(points.get(i)?.trim())?);
             let turns = kind.is == FunctionKind::Selector;
@@ -409,9 +409,11 @@ impl<'s> Drawn<'s, '_> {
             FunctionKind::ResidualCurrentDevice => Some(Kind::Breaker(Breaker { rated: None, at_once: None, residual: true, by_hand: true })),
             FunctionKind::Button => Some(Kind::Hand(Hand::SpringsBack)),
             FunctionKind::Switch => Some(Kind::Hand(Hand::Stays)),
-            FunctionKind::Selector => {
-                Some(Kind::Hand(Hand::Turns { positions: kind.positions?, springs: kind.springs.clone().unwrap_or(Springs::AllStay) }))
-            }
+            FunctionKind::Selector => Some(Kind::Hand(Hand::Turns {
+                positions: kind.positions?,
+                rest: kind.rests_in(),
+                springs: kind.springs.clone().unwrap_or(Springs::AllStay),
+            })),
             FunctionKind::Sensor => Some(Kind::Sensor),
             FunctionKind::SwitchedSensor => Some(Kind::FedSensor(feed(unknown)?)),
             FunctionKind::Transmitter => {

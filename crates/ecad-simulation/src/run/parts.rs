@@ -110,8 +110,8 @@ impl Standing {
             Some(Kind::Passthrough) => Standing::Joined,
             Some(Kind::Disconnect) => Standing::Switch { on: true },
             Some(Kind::Hand(Hand::SpringsBack | Hand::Stays) | Kind::Sensor) => Standing::Switch { on: false },
-            Some(Kind::Hand(Hand::Turns { positions, springs })) => {
-                Standing::Turns { positions: *positions, springs: springs.clone(), at: springs.rests_in() }
+            Some(Kind::Hand(Hand::Turns { positions, rest, springs })) => {
+                Standing::Turns { positions: *positions, springs: springs.clone(), at: *rest }
             }
             Some(Kind::FedSensor(feed)) => Standing::Sensor(SensorPart { feed: FeedPart::new(Some(*feed), marked), on: false }),
             Some(Kind::Transmitter(made)) => Standing::Transmitter(TransmitterPart::new(made, marked)),

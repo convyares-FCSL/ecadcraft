@@ -70,6 +70,8 @@ pub struct Content {
     pub behaviour: Option<Behaviour>,
     /// The states it can be drawn in; `None` as for `behaviour`.
     pub states: Option<SymbolStates>,
+    /// What it is made of, where it draws itself: `graphics` and `points` are then worked out of it.
+    pub smart: Option<ecad_model::objects::smart::Smart>,
 }
 
 impl Content {
@@ -98,6 +100,7 @@ impl Content {
             part_role: ecad_model::PartRole::Other,
             behaviour: Box::new(self.behaviour.clone().unwrap_or_default()),
             states: Box::new(self.states.clone().unwrap_or_default()),
+            smart: self.smart.clone().map(Box::new),
         })
     }
 
@@ -113,6 +116,7 @@ impl Content {
             device_type: d.device_type.clone(),
             behaviour: Some(Behaviour::clone(&d.behaviour)),
             states: Some(SymbolStates::clone(&d.states)),
+            smart: d.smart.as_deref().cloned(),
         }
     }
 }
@@ -314,6 +318,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
         push(ProblemItem::Slot, "A symbol needs a tag slot.".to_string());
     }
+    if let Some(why) = symbols::smart::problem(c, rules.grid.then(|| crate::defaults::symbols::point_grid(rules.doc))) {
+        push(ProblemItem::Other, why);
+    }
     if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
         push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
     }
@@ -454,6 +461,9 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
         d.device_type = comes.device_type.clone();
     }
     let derived_from = comes.derived_from.clone();
+    if c.behaviour.is_none() {
+        symbols::smart::goes_on(&mut d, &comes.behaviour);
+    }
     if c.bridges.is_none() {
         d.bridges = joined_inside(&c.points, &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
     }
@@ -983,7 +993,8 @@ pub(crate) fn plan_impact(doc: &Document, ids: &IdAllocator, edited: DefinitionI
     let e = edit_of(doc, &mut ids, edited, false)?;
     let new = version_definition(content, e.lineage, e.seq, &e.comes)?;
     let rows: Vec<Row> = impact(doc, &e.defs, &new).into_iter().filter(|r| !r.builtin || builtins || e.builtin).collect();
-    let problems = problems(content, &Rules { doc, lineage: (!e.builtin).then_some(e.lineage), grid: true });
+    let whole = symbols::smart::drawn_after(content, &e.comes.behaviour);
+    let problems = problems(&whole, &Rules { doc, lineage: (!e.builtin).then_some(e.lineage), grid: true });
     Ok(Impact { version: e.seq, builtin: e.builtin, rows, problems })
 }
 
@@ -1052,6 +1063,7 @@ pub(crate) fn plan_edit(
 ) -> Result<SymbolPlan, CmdError> {
     let new_lineage = update == Update::New;
     let e = edit_of(doc, ids, edited, new_lineage)?;
+    let content = &symbols::smart::drawn_after(content, &e.comes.behaviour);
     refuse_problems(content, &Rules { doc, lineage: (!new_lineage && !e.builtin).then_some(e.lineage), grid: true })?;
     let def = version_definition(content, e.lineage, e.seq, &e.comes)?;
     planned(doc, ids, &e, def, update, copies, builtins)
@@ -1072,7 +1084,10 @@ pub fn plan_says(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, ch
     if e.builtin {
         def.derived_from = def.origin.clone();
     }
+    let before = def.clone();
     change(&mut def);
+    def.draw_itself();
+    symbols::smart::keeps_contacts(&before, &def)?;
     let def = stamped(def, e.lineage, e.seq)?;
     planned(doc, ids, &e, def, Update::All, None, true)
 }

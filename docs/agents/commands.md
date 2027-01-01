@@ -280,7 +280,7 @@ the same.
 | `disconnect`, `residual_current_device`, `button` (springs back), `switch` (stays), `sensor` | `ways` | |
 | `breaker` | `ways` | `rated_amps`, `curve` (`b`, `c`, `d`, `k`, `z`) |
 | `fuse`, `overload_relay` | `ways` | `rated_amps` |
-| `selector` | `positions`, `ways` with `closed_in` | `springs` |
+| `selector` | `positions`, `ways` with `closed_in` | `position_names`, `rest` (the position it begins in), `springs` |
 | `switched_sensor` | `supply`, `ways` from its plus (PNP) or its minus (NPN) to its output | `voltage`, `amps` or `watts` |
 | `transmitter` | `signal`, and `supply`, or of a thermometer `points` | `output`, `range`, `voltage`, `amps` or `watts` |
 | `relay`, `pulse_relay` | `coil` | `ways`, `voltage`, `amps` or `watts` |
