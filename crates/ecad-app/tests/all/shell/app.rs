@@ -330,7 +330,7 @@ fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
         t.set_dialog_path(&path);
         t.confirm_dialog();
         let said = t.dialog().unwrap().2.unwrap_or_default();
-        assert!(fits(&said), "{said}");
+        assert!(fits(said), "{said}");
         t.cancel_dialog();
         t.open_project_in_background(&path);
         assert!(!t.wait_opened(std::time::Duration::from_secs(20)));
