@@ -28,6 +28,8 @@ ecad-model = { workspace = true }
 ecad-store = { workspace = true }
 ecad-file = { workspace = true }
 thiserror = { workspace = true }
+# What `word_enum!` derives with.
+strum = { workspace = true }
 # The electrical rules, re-exported under their old module names.
 ecad-electrical = { workspace = true }
 # Trying the circuit: `simulate`, the tests of a project and their report.
@@ -35,6 +37,9 @@ ecad-simulation = { workspace = true }
 # A trial joined to a PLC: its channels written and read by the names of the PLC's variables.
 ecad-plc-link = { workspace = true }
 ecad-drawing-style = { workspace = true }
+# The libraries: reading those a person opened, beside the one in the program.
+ecad-library = { workspace = true }
+ecad-iso = { workspace = true }
 # The canvas, without its page view.
 ecad-canvas = { workspace = true }
 # Reading and writing DXF, and writing PDF.
@@ -55,7 +60,6 @@ chrono = { version = "0.4.45", default-features = false, features = ["std", "clo
 schemars = { workspace = true }
 
 [dev-dependencies]
-ecad-iso = { workspace = true }
 # Every test run checks invariants in full as well (verify mode).
 ecad-model = { workspace = true, features = ["verify-invariants"] }
 # The tests drive a page in the page view.

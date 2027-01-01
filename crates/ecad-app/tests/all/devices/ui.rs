@@ -78,7 +78,7 @@ fn search_place_hover_and_duplicate_by_the_ui() {
     h.event(Event::Text("cont".into()));
     h.run_steps(3);
     assert_eq!(h.state().search.query, "cont");
-    let rows = search::rows(Some(&doc(&mut h)), "cont").0;
+    let rows = search::rows(Some(&doc(&mut h)), &h.state().library.libraries.shelf, "cont").0;
     assert!(rows.iter().any(|r| r.pick == search::Pick::Symbol(ecad_electrical::symbols::StarterKey::No)));
     save(&h, &deltas, "018-search.png");
 

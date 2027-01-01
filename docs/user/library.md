@@ -1,7 +1,7 @@
 # Library
 
-The symbols you place: the built-in IEC symbols, and those you draw yourself. A project keeps a copy of every symbol it uses, so it never depends on
-another file, and a drawing does not change when ECAD does.
+The symbols you place: the built-in IEC symbols, those you draw yourself, and those of library files you open. A project keeps a copy of
+every symbol it uses, so it never depends on another file, and a drawing does not change when ECAD does.
 
 | To | Do this |
 | --- | --- |
@@ -10,6 +10,7 @@ another file, and a drawing does not change when ECAD does.
 | Draw your own | [Draw a new symbol](#draw-a-new-symbol) |
 | Make one of lines already on a page | [Make a symbol from the page](#make-a-symbol-from-the-page) |
 | Change one, with the copies that are placed | [Edit a symbol](#edit-a-symbol) |
+| Use the symbols of a library file | [Libraries](#libraries) |
 | Take the newer drawing of a built-in one | [Updating built-in symbols](#updating-built-in-symbols) |
 
 ## The Symbol library panel
@@ -19,7 +20,8 @@ At the left of a page. **Device** opens it to choose from ([Devices](devices.md#
 1. Type in **Find a symbol**: a name, a tag letter or a word such as "isolator", "MPCB" or "overload". Or unfold a group.
 2. Click the symbol, or press Enter for the first one found. Then click on the page.
 
-- **What it finds** stands under **This project** first, then **Built-in**. The two icons beside the search show or hide each.
+- **What it finds** stands under **This project** first, then **Libraries** (the files you [opened](#libraries)), then **Built-in**. The three
+  icons beside the search show or hide each.
 - **Rest on a tile** for its whole name and where it comes from. Make the panel wider for more in a row.
 - **Your own symbols** are first in their group: the one you gave them, or that of the built-in symbol they were copied from, else Other.
 - **Connector**, first among the connectors, starts the [connector builder](connectors.md).
@@ -44,13 +46,14 @@ Some built-in symbols cannot be copied: most terminals, a channel's terminal, th
 
 ## The Library workspace
 
-**Library** (Ctrl+9) has four tabs: **Symbols**, **Parts**, **Title blocks** ([Pages](pages.md#title-blocks)) and **Images** ([Images](images.md)).
+**Library** (Ctrl+9) has five tabs: **[Libraries](#libraries)**, **Symbols**, **Parts**, **Title blocks**
+([Pages](pages.md#title-blocks)) and **Images** ([Images](images.md)).
 
 **Symbols**
 
 - **Find** by name, tag letter or pin. A group's word finds the group, such as `protection` or `sensors`. Everyday words work too, in any order: `isolator`,
-  `motor breaker`, `normally open contact`. They are English in every language. **Source** shows all, the built-in ones or
-  the project's own.
+  `motor breaker`, `normally open contact`. They are English in every language. **Source** shows all, the built-in ones,
+  the project's own or those of libraries.
 - **The tree** at the left has the categories, each with the project's own symbols first. A click on a heading folds it.
 - **Properties** has the picked symbol's picture, its connection points and texts, and where it is used in this project.
 - **The ribbon** has **Symbol** (a new one), **Edit**, **Place**, **Symbol from drawing** and **Find symbol**. A right-click has the menu
@@ -58,6 +61,35 @@ Some built-in symbols cannot be copied: most terminals, a channel's terminal, th
 
 **Parts** lists the parts this project uses: manufacturer, part number, description, how many use it, its size and which tags. It is not a catalogue,
 and nothing is changed here: a part is typed on its device. The head counts the devices with no Manufacturer Part No.
+
+## Libraries
+
+A library is one file, `.ecadlib`, with symbols and other things for every project to pick from. **Library ▸ Libraries** lists those of this
+computer. **ISO** is built in; every other is a file you open, from this computer or a shared drive.
+
+1. Press **Open file** and choose an `.ecadlib` file. It is read while you work on.
+2. Pick it in the list to see what it holds: each group, how many, and where you find them.
+3. Its symbols are now in the [Symbol library panel](#the-symbol-library-panel), in **Library ▸ Symbols** and in Find symbol. Place one as any other.
+
+**Placing one makes this project's own copy**, which says which library it came from. The project never needs the file again: nobody else
+needs the library to open it, and a newer file changes no drawing.
+
+| In the list | What it means |
+| --- | --- |
+| **Up to date** | The file is read as it stands. When it changes, it is read again |
+| **Drive not there, last copy used** | The file can't be reached. ECAD uses the copy it kept, and looks again by itself |
+| **Can't be opened** | Nothing of it is used. What is wrong stands beside it, with **Try again** |
+| **3 things left out** | These can't be used; the rest is. **Left out** says where each is and what to write, and **Copy this list** is for whoever makes the library |
+
+- **Offered** decides whether a group is there to pick from, for every project on this computer. Turned off, what a project took stays, and no
+  drawing changes. Groups with only values have no such switch.
+- **Used in this project** lists what the project has taken, its version, and whether the copy was edited here.
+- **Remove** takes a library off the list. Its file stays, and so does what projects took. ISO can't be removed.
+- **Show in folder**, in Properties, opens the folder the file is in.
+
+**Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
+The tab shows how many it holds and says so. **In this project**, **New from this**, **Send out**, **Look at update** and **Save to
+library** are grey, and say why when you rest on them.
 
 ## Built-in symbols
 

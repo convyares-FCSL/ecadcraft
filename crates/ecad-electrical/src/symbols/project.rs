@@ -12,9 +12,20 @@ pub const MAX_KEY: usize = 16;
 /// How a project symbol joins a device.
 use ecad_model::Join;
 
-/// Whether `d` is a symbol made or edited in a project (its origin is [`PROJECT_SYMBOLS`]).
+/// Whether `d` is a symbol of the project's own: made or edited in a project, or taken from a library that was opened
+/// ([`super::taken`]). The built-in ones are not.
 pub fn is_project_symbol(d: &Definition) -> bool {
-    d.origin.as_ref().is_some_and(|o| o.library == PROJECT_SYMBOLS)
+    own_origin(d).is_some()
+}
+
+/// The origin of a symbol of the project's own ([`is_project_symbol`]).
+pub(crate) fn own_origin(d: &Definition) -> Option<&Origin> {
+    d.origin.as_ref().filter(|o| !of_program(o.library))
+}
+
+/// Whether `library` is one of the program's own: its symbols are built in.
+pub(crate) fn of_program(library: LibraryId) -> bool {
+    library == STARTER_LIBRARY || library == super::builtin::BUILTIN_LIBRARY
 }
 
 /// The part a symbol of kind `k` plays in its device, with no poles of its own.
@@ -73,7 +84,7 @@ pub struct Version<'a> {
 impl<'a> Version<'a> {
     /// `def` as a project-symbol version, if it is one.
     pub fn of(id: DefinitionId, def: &'a Definition) -> Option<Self> {
-        let o = def.origin.as_ref().filter(|o| o.library == PROJECT_SYMBOLS)?;
+        let o = own_origin(def)?;
         Some(Version { id, def, lineage: o.definition, seq: o.library_seq })
     }
 

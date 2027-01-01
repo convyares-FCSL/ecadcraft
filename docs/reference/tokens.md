@@ -276,6 +276,7 @@ Tool icons echo the schematic.
 | `icon.grid` | Grid | A hash of four lines (the Grid toggle) |
 | `icon.ortho` | Ortho | A right angle with a square corner mark (the Ortho toggle) |
 | `icon.moon` | Dark theme | A crescent (the light/dark switch) |
+| `icon.chat` | Chat | A speech bubble with three dots (Discord) |
 | `icon.sun` | Light theme | A ring with eight rays (the light/dark switch) |
 | `icon.help` | Help | A question mark in a ring (the top bar) |
 | `icon.folder` | Page group | A folder with a tab (a page group in the well) |

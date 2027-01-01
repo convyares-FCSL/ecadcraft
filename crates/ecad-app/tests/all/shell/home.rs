@@ -239,10 +239,14 @@ fn about_copies_its_details_and_opens_links_and_licences() {
     let folder = ecad_app::text::label("Projects folder");
     assert!(!copied.contains(folder), "{copied}");
     h.state_mut().files.open_web = |a| Err(std::io::Error::other(format!("asked for {}", a.as_str())));
-    for (id, address) in [("github", "ecadcraft"), ("roadmap", "ecadcraft/blob/dev/docs/roadmap.md")] {
+    for (id, address) in [
+        ("github", "https://github.com/convyares-FCSL/ecadcraft"),
+        ("discord", ecad_app::shell::web::DISCORD),
+        ("roadmap", "https://github.com/convyares-FCSL/ecadcraft/blob/dev/docs/roadmap.md"),
+    ] {
         h.get_by_id(&format!("ecad.home.about.{id}")).click();
         h.run_steps(4);
-        let asked = format!("asked for https://github.com/convyares-FCSL/{address}");
+        let asked = format!("asked for {address}");
         assert!(h.query_all_by_label_contains(&asked).next().is_some(), "{id}");
     }
     let height = |h: &H| h.get_by_id("ecad.home.licence.1").rect().top();
@@ -281,6 +285,11 @@ fn about_and_the_help_menu_show_the_build_commit() {
     }
     h.run_steps(3);
     assert_eq!(h.query_all_by_label(&line).count(), 2, "the ? menu shows {line} too, beside About");
+    h.state_mut().files.open_web = |a| Err(std::io::Error::other(format!("asked for {}", a.as_str())));
+    h.get_by_id("ecad.help.discord").click();
+    h.run_steps(4);
+    let asked = format!("asked for {}", ecad_app::shell::web::DISCORD);
+    assert!(h.query_all_by_label_contains(&asked).next().is_some(), "the ? menu opens Discord");
 }
 
 #[test]

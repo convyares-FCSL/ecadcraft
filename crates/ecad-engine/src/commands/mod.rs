@@ -71,6 +71,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::from_3d::specs());
     v.extend(crate::images::specs());
     v.extend(crate::simulation::in_project::specs());
+    v.extend(crate::libraries::commands::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -502,6 +503,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::from_3d::TYPED,
             crate::images::TYPED,
             crate::simulation::in_project::TYPED,
+            crate::libraries::commands::TYPED,
         ]
         .concat(),
     );

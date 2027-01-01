@@ -1,0 +1,294 @@
+//! docs/user/library.md, "Libraries": a library file is opened in Library ▸ Libraries, its symbols are there to pick from in the Symbol
+//! library panel, in Library ▸ Symbols and in Find symbol, and one that is placed is the project's own. `ECAD_TESTER_SHOTS` takes the
+//! pictures.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use ecad_app::commands::ribbon::{LibrariesRun, LibraryRun, Run, ShellRun};
+use ecad_app::library::browser::{LibraryTab, TILE as PAGE_TILE, Tile};
+use ecad_app::library::libraries::{COPY, LEFT_OUT, Part, TRY_AGAIN, USED};
+use ecad_app::library::search;
+use ecad_app::shell::symbol_library::{MENU, TILE as PANEL_TILE};
+use ecad_app::shell::{Tab, Workspace};
+use ecad_electrical::symbols::project::project_symbols;
+use ecad_engine::cables::views::Settings;
+use ecad_engine::dev::test_library::MadeUp;
+use ecad_engine::libraries::{Group, Shelf, State};
+use ecad_model::naming::prefix::SymbolId;
+use egui_kittest::kittest::{NodeT, Queryable};
+use serde_json::json;
+use tempfile::TempDir;
+
+use crate::canvas::mouse::Deltas;
+use crate::common::{self, ById, H, Opts, doc, press_id, running, save_both, shots, type_enter};
+
+const LONG: Duration = Duration::from_secs(120);
+
+/// A computer with a library folder of its own, and the app on it with the demo project open.
+struct Desk {
+    h: H,
+    dir: TempDir,
+    deltas: Deltas,
+}
+
+impl Desk {
+    fn new(w: f32, high: f32) -> Desk {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::checks::ui::demo_file(dir.path());
+        let mut app = crate::pages::project_panel::new_app();
+        app.library.libraries.shelf = Shelf::new(Settings::at(dir.path().join("settings")));
+        let deltas = Deltas::default();
+        let opts = Opts::new().size(w, high).sixty().clipped().deltas(Some(deltas.clone())).app(app);
+        let mut h = common::harness(opts);
+        h.state_mut().close_project();
+        h.run_steps(2);
+        h.state_mut().open_project(&path).unwrap();
+        h.run_steps(4);
+        Desk { h, dir, deltas }
+    }
+
+    fn shelf(&self) -> std::sync::Arc<Shelf> {
+        self.h.state().library.libraries.shelf.clone()
+    }
+
+    /// Opens the made-up library in the file `name`, and waits until it is read.
+    fn open(&mut self, name: &str, made_up: &MadeUp) -> PathBuf {
+        let file = self.dir.path().join(name);
+        made_up.write(&file).unwrap();
+        self.open_file(&file);
+        file
+    }
+
+    fn open_file(&mut self, file: &std::path::Path) {
+        self.h.state_mut().open_library(file.to_str().unwrap());
+        self.read();
+    }
+
+    fn read(&mut self) {
+        assert!(self.shelf().wait(LONG));
+        self.h.run_steps(4);
+    }
+
+    fn tab(&mut self, tab: Tab) {
+        self.h.state_mut().set_workspace(Workspace::Library);
+        self.h.run_steps(3);
+        press_tab(&mut self.h, tab);
+    }
+
+    fn draw(&mut self) {
+        self.h.state_mut().set_workspace(Workspace::Draw);
+        self.h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
+        self.h.run_steps(6);
+    }
+
+    fn symbol(&self, n: usize) -> SymbolId {
+        let found = self.shelf().find(&format!("Example part {n}"));
+        found.iter().find(|s| s.about.key == format!("part_{n}")).unwrap().symbol()
+    }
+
+    fn grey(&self, button: &str) -> bool {
+        self.h.get_by_label(button).accesskit_node().is_disabled()
+    }
+
+    /// The ribbon's `button` is grey, and resting on it says `why`.
+    #[track_caller]
+    fn grey_because(&mut self, button: &str, why: &str) {
+        assert!(self.grey(button), "{button}");
+        let at = self.h.get_by_label(button).rect().center();
+        common::pointer_to(&mut self.h, at);
+        self.h.run_steps(60);
+        assert!(self.h.query_by_label_contains(why).is_some(), "{button} says nothing of {why:?}");
+    }
+}
+
+fn press_tab(h: &mut H, tab: Tab) {
+    h.state_mut().shell.state.set_tab(tab);
+    h.run_steps(4);
+}
+
+/// The id of a library symbol's tile, in the panel and in Library ▸ Symbols.
+fn tiles(s: SymbolId) -> [String; 2] {
+    [format!("{PANEL_TILE}.{}", s.definition.hex()), Tile::Library(s).name()]
+}
+
+#[test]
+fn a_library_is_opened_and_its_symbols_are_in_both_lists_until_they_are_not_offered() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.tab(Tab::Libraries);
+    assert_eq!(d.h.state().library.browser.tab, LibraryTab::Libraries);
+    let file = d.open("example.ecadlib", &MadeUp { parts: 4, ..MadeUp::default() });
+    assert_eq!(d.h.state().library.libraries.picked.as_ref(), Some(&file));
+    let [panel, page] = tiles(d.symbol(2));
+    assert!(page.starts_with(PAGE_TILE));
+    d.tab(Tab::Symbols);
+    d.h.state_mut().library.browser.query = "gadget".into();
+    d.h.run_steps(4);
+    assert!(d.h.query_by_id(&page).is_some());
+    d.draw();
+    d.h.state_mut().shell.tools.symbol_library.query = "gadget".into();
+    d.h.run_steps(4);
+    assert!(d.h.query_by_id(&panel).is_some());
+
+    d.tab(Tab::Libraries);
+    d.h.get_by_label("Toggle").click();
+    d.h.run_steps(4);
+    assert!(!d.shelf().listed()[1].offers(Group::Symbols));
+    d.draw();
+    assert!(d.h.query_by_id(&panel).is_none());
+    d.tab(Tab::Symbols);
+    assert!(d.h.query_by_id(&page).is_none());
+}
+
+#[test]
+fn a_placed_symbol_is_the_projects_own_and_is_listed_as_taken() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.open("example.ecadlib", &MadeUp::default());
+    let s = d.symbol(1);
+    d.draw();
+    d.h.state_mut().shell.tools.symbol_library.query = "gadget".into();
+    d.h.run_steps(4);
+    press_id(&mut d.h, &tiles(s)[0]);
+    assert_eq!(running(&d.h).as_deref(), Some("place"));
+    type_enter(&mut d.h, "150,150");
+    common::key(&mut d.h, eframe::egui::Key::Escape);
+    d.h.run_steps(6);
+    let now = doc(&mut d.h);
+    assert!(project_symbols(&now).iter().any(|v| v.lineage == s.definition), "the copy is the project's");
+    // The project's is listed in place of the library's.
+    d.draw();
+    assert!(d.h.query_by_id(&tiles(s)[0]).is_none() && d.h.query_by_id(&format!("{PANEL_TILE}.part_1")).is_some());
+    d.tab(Tab::Symbols);
+    let mine = d.h.state().library.listing.entries.iter().filter(|e| e.name == "Example part 1").map(|e| e.tile).collect::<Vec<_>>();
+    assert_eq!(mine, [Tile::Project(s.definition)]);
+    d.tab(Tab::Libraries);
+    press_id(&mut d.h, USED);
+    assert_eq!(d.h.state().library.libraries.part, Part::Used);
+}
+
+/// It can be placed and a new one made from it. To change it, its copy in the project is edited.
+#[test]
+fn a_library_symbol_is_not_edited_and_says_why() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.open("example.ecadlib", &MadeUp::default());
+    let s = d.symbol(1);
+    d.tab(Tab::Symbols);
+    d.h.state_mut().library.browser.query = "gadget".into();
+    d.h.state_mut().library.browser.selected = Some(Tile::Library(s));
+    d.h.run_steps(4);
+    d.grey_because("Edit", "Place it");
+    d.grey_because("Save to library", "stays in this project");
+    d.h.get_by_id(&tiles(s)[1]).click_secondary();
+    d.h.run_steps(4);
+    press_id(&mut d.h, &format!("{MENU}.new_from"));
+    assert_eq!(d.h.state().library.builder.as_ref().unwrap().draft.name, "Example part 1");
+}
+
+#[test]
+fn find_symbol_lists_what_a_library_offers() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.open("example.ecadlib", &MadeUp::default());
+    let now = doc(&mut d.h);
+    let keys = |shelf: &Shelf| search::rows(Some(&now), shelf, "gadget").0.into_iter().map(|r| r.pick).collect::<Vec<_>>();
+    let found = keys(&d.shelf());
+    assert_eq!(found.len(), 3);
+    d.h.state_mut().start_pick(found[0].clone()).unwrap();
+    d.h.run_steps(2);
+    assert_eq!(running(&d.h).as_deref(), Some("place"));
+    d.shelf().offer(None, Group::Symbols, false).unwrap();
+    assert!(search::rows(None, &d.shelf(), "contactor").0.iter().all(|r| !matches!(r.pick, search::Pick::Symbol(_))));
+}
+
+#[test]
+fn what_is_wrong_is_said_in_the_list_and_stops_nothing() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.tab(Tab::Libraries);
+    let faulty = d.open("faulty.ecadlib", &MadeUp { faults: true, ..MadeUp::default() });
+    press_id(&mut d.h, LEFT_OUT);
+    assert!(d.h.query_by_id(COPY).is_some());
+    save_both(&mut d.h, &d.deltas, "11-left-out");
+
+    let bad = d.dir.path().join("old.ecadlib");
+    std::fs::write(&bad, "no library at all").unwrap();
+    d.open_file(&bad);
+    assert!(d.h.query_by_id(TRY_AGAIN).is_some());
+    save_both(&mut d.h, &d.deltas, "12-cant-be-opened");
+    MadeUp { id: 'b', short: "other", name: "Other Works", ..MadeUp::default() }.write(&bad).unwrap();
+    press_id(&mut d.h, TRY_AGAIN);
+    d.read();
+    assert_eq!(d.shelf().listed()[2].state, State::UpToDate);
+
+    std::fs::remove_file(&faulty).unwrap();
+    d.shelf().look();
+    d.read();
+    assert_eq!(d.shelf().listed()[1].state, State::Away);
+    assert_eq!(d.shelf().find("gadget").len(), 6, "the last good copy is used");
+    save_both(&mut d.h, &d.deltas, "11-away");
+}
+
+#[test]
+fn what_cannot_be_done_yet_is_grey_and_says_why() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.tab(Tab::Libraries);
+    d.grey_because("Remove", "ISO is part of the program");
+    d.grey_because("New from this", "can't be made here yet");
+    d.open("example.ecadlib", &MadeUp::default());
+    d.grey_because("New from this", "can't be a standard");
+    d.grey_because("Send out", "can't be sent out");
+    d.grey_because("Look at update", "can't be looked at");
+    assert!(!d.grey("Remove") && d.shelf().listed().len() == 2);
+    d.h.state_mut().ribbon_run(Run::Shell(ShellRun::Library(LibraryRun::Libraries(LibrariesRun::Remove))));
+    d.h.run_steps(4);
+    assert_eq!((d.shelf().listed().len(), d.h.state().library.libraries.picked.clone()), (1, None));
+}
+
+/// A library of 2,000 parts and 500 symbols: frames that change nothing search nothing.
+#[test]
+fn a_large_library_is_searched_once_for_what_is_typed() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.open("large.ecadlib", &MadeUp { symbols: 500, parts: 2_000, ..MadeUp::default() });
+    for tab in [None, Some(Tab::Symbols)] {
+        match tab {
+            None => d.draw(),
+            Some(t) => d.tab(t),
+        }
+        d.h.state_mut().shell.tools.symbol_library.query = "part 37".into();
+        d.h.state_mut().library.browser.query = "part 37".into();
+        d.h.run_steps(4);
+        let before = d.shelf().work();
+        d.h.run_steps(20);
+        assert_eq!(d.shelf().work(), before);
+    }
+}
+
+/// The pictures of the tab, for an eye: two libraries beside ISO, on a large window and on a laptop's.
+#[test]
+fn the_pictures_of_the_tab() {
+    if shots().is_none() {
+        return;
+    }
+    for (w, high) in [(1920.0, 1080.0), (1366.0, 768.0)] {
+        let mut d = Desk::new(w, high);
+        d.tab(Tab::Libraries);
+        save_both(&mut d.h, &d.deltas, &format!("03-iso-alone-{w}"));
+        let company =
+            MadeUp { id: 'c', short: "house", name: "Example House Style", version: "2.1", symbols: 4, stands_on_iso: true, ..MadeUp::default() };
+        d.open("house.ecadlib", &company);
+        save_both(&mut d.h, &d.deltas, &format!("02-company-{w}"));
+        d.open("example.ecadlib", &MadeUp { symbols: 38, parts: 420, ..MadeUp::default() });
+        d.h.state_mut().cad.run("place", json!({"symbol": "example:part_2", "at": [150, 150]})).unwrap();
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("01-libraries-{w}"));
+        d.h.state_mut().library.libraries.part = Part::Used;
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("01-used-{w}"));
+        d.tab(Tab::Symbols);
+        d.h.state_mut().library.browser.query = "gadget".into();
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("symbols-{w}"));
+        d.draw();
+        d.h.state_mut().shell.tools.symbol_library.query = "example".into();
+        d.h.run_steps(4);
+        save_both(&mut d.h, &d.deltas, &format!("palette-{w}"));
+    }
+}

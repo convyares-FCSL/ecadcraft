@@ -180,7 +180,7 @@ fn a_drawn_symbol_saves_as_version_1_and_the_browser_selects_it() {
     assert!(h.query_by_id(&browser::Tile::Project(v.lineage).name()).is_some(), "its tile");
     assert!(h.query_by_id(browser::PLACED_NEXT).is_some(), "Placed next");
     // It places from Ctrl+Space's search too.
-    let (rows, _, _) = ecad_app::library::search::rows(Some(&d), "float");
+    let (rows, _, _) = ecad_app::library::search::rows(Some(&d), &h.state().library.libraries.shelf, "float");
     assert!(rows.iter().any(|r| r.pick == ecad_app::library::search::Pick::Project("float1".into())));
 }
 

@@ -861,6 +861,10 @@ The columns of each:
 | `symbolupdate {copies \| lineage, to?}` | Brings copies to the newest (or `to`) version; refused while one clashes |
 | `symboldraws {copy, count?, contacts?, closed_in?}` | Changes what one placed symbol draws: how many, which contacts (`[1, 3]`), and for its device the positions contacts are closed in (`{"1": [0, 2]}`, counted from 0); refused while a wire is on a point that would go |
 | `symboldelete {lineage}` | Deletes a project symbol with all its versions; refused, naming what uses it, while it is used |
+| `libraryfiles {wait?}` | Read only: the library files of this computer, what each holds and offers, what is left out and what the project took |
+| `libraryopen {file, wait?}` | Opens a library file (not for an agent); `wait` is how many seconds to wait until it is read |
+| `libraryoffer {library, group, on}` | Offers a group of a library to pick from, or stops |
+| `libraryremove {library}` | Takes a library off the list; its file stays |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 

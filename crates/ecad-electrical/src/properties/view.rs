@@ -188,7 +188,7 @@ fn before(doc: &Document, effect: &Effect<'_>, objects: &mut Option<BTreeSet<Obj
         // devices showing its lineage read "update available".
         Effect::Definition { before, after, .. } => {
             for d in before.iter().chain(after.iter()) {
-                if let Some(o) = d.origin.as_ref().filter(|o| o.library == crate::symbols::project::PROJECT_SYMBOLS) {
+                if let Some(o) = crate::symbols::project::own_origin(d) {
                     for v in crate::symbols::project::versions_of(doc, o.definition) {
                         for item in doc.items_using(v.id) {
                             if let Some((_, r)) = doc.representation_of_item(item) {

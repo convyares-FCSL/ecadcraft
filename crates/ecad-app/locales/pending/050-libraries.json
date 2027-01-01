@@ -1,0 +1,470 @@
+{
+  "en": {
+    "cmd.libraryfiles": "Libraries of This Computer",
+    "cmd.libraryoffer": "Offer From Library",
+    "cmd.libraryopen": "Open Library",
+    "cmd.libraryremove": "Remove Library",
+    "libraries.a_symbol": "(symbol)",
+    "libraries.all_offered": "all offered",
+    "libraries.at.pages": "Library ▸ Title blocks, Settings ▸ Sheets",
+    "libraries.at.rules": "New supply, Settings ▸ Calculations",
+    "libraries.at.terminals": "Terminal, Connector",
+    "libraries.at.wires": "Wire, Cable",
+    "libraries.copy_as_taken": "As it was taken",
+    "libraries.copy_edited": "Edited in this project",
+    "libraries.copy_this_list": "Copy this list",
+    "libraries.group.circuits": "Saved circuits",
+    "libraries.group.rules": "Electrical rules",
+    "libraries.group.tags": "Tags and numbering",
+    "libraries.group.text": "Text and lines",
+    "libraries.in_this_project": "In this project",
+    "libraries.in_this_project_later": "What counts in this project for each group can't be shown here yet. Its standard is in Settings ▸ Standard.",
+    "libraries.iso_stays": "ISO is part of the program and can't be removed.",
+    "libraries.libraries_n": "Libraries {n}",
+    "libraries.licence": "Licence",
+    "libraries.look_at_update": "Look at update",
+    "libraries.n_cable_types": {
+      "one": "{n} cable type",
+      "other": "{n} cable types"
+    },
+    "libraries.n_circuits": {
+      "one": "{n} circuit",
+      "other": "{n} circuits"
+    },
+    "libraries.n_colours": {
+      "one": "{n} colour",
+      "other": "{n} colours"
+    },
+    "libraries.n_connector_families": {
+      "one": "{n} connector family",
+      "other": "{n} connector families"
+    },
+    "libraries.n_core_schemes": {
+      "one": "{n} set of core colours",
+      "other": "{n} sets of core colours"
+    },
+    "libraries.n_glands": {
+      "one": "{n} gland",
+      "other": "{n} glands"
+    },
+    "libraries.n_left_out": {
+      "one": "{n} thing left out",
+      "other": "{n} things left out"
+    },
+    "libraries.n_libraries": {
+      "one": "{n} library",
+      "other": "{n} libraries"
+    },
+    "libraries.n_more": "And {n} more.",
+    "libraries.n_not_placed": {
+      "one": "{n} can't be placed yet",
+      "other": "{n} can't be placed yet"
+    },
+    "libraries.n_papers": {
+      "one": "{n} page size",
+      "other": "{n} page sizes"
+    },
+    "libraries.n_parts": {
+      "one": "{n} part",
+      "other": "{n} parts"
+    },
+    "libraries.n_pictures": {
+      "one": "{n} picture or data sheet",
+      "other": "{n} pictures and data sheets"
+    },
+    "libraries.n_potentials": {
+      "one": "{n} potential",
+      "other": "{n} potentials"
+    },
+    "libraries.n_reports": {
+      "one": "{n} report",
+      "other": "{n} reports"
+    },
+    "libraries.n_slot_wirings": {
+      "one": "{n} slot wiring",
+      "other": "{n} slot wirings"
+    },
+    "libraries.n_supplies": {
+      "one": "{n} supply",
+      "other": "{n} supplies"
+    },
+    "libraries.n_terminal_types": {
+      "one": "{n} terminal type",
+      "other": "{n} terminal types"
+    },
+    "libraries.n_title_blocks": {
+      "one": "{n} title block",
+      "other": "{n} title blocks"
+    },
+    "libraries.n_values": {
+      "one": "{n} value",
+      "other": "{n} values"
+    },
+    "libraries.n_wire_sizes": {
+      "one": "{n} wire size",
+      "other": "{n} wire sizes"
+    },
+    "libraries.n_wire_types": {
+      "one": "{n} wire type",
+      "other": "{n} wire types"
+    },
+    "libraries.new_from_later": "A new library can't be made here yet.",
+    "libraries.no_file_window": "This window can't show the files of the computer.",
+    "libraries.no_standard": "This library stands on no other, so it can't be a standard, and no library can be made from it.",
+    "libraries.not_picked_yet": "Can't be picked from a library yet",
+    "libraries.not_shown": "Not shown to pick from",
+    "libraries.nothing_offered": "Nothing of it is offered.",
+    "libraries.nothing_used": "This project has taken nothing from it.",
+    "libraries.offered": "Offered",
+    "libraries.on_this_computer": "Libraries on this computer",
+    "libraries.open_a_library": "Open a library",
+    "libraries.open_file": "Open file",
+    "libraries.place.cell": "row {row}, column {column}",
+    "libraries.place.column": "column {n}",
+    "libraries.place.line": "line {n}",
+    "libraries.place.row": "row {n}",
+    "libraries.place_it_to_edit": "A library's symbol is not changed here. Place it, then edit this project's copy.",
+    "libraries.placing_makes_a_copy": "Placing it makes this project's own copy.",
+    "libraries.project_keeps": "This project keeps what it took from it: {what}. No drawing changes.",
+    "libraries.removed": "{name} is off the list. Its file stays, and so does what projects took from it.",
+    "libraries.save_to_library": "Save to library",
+    "libraries.save_to_library_later": "A symbol can't be saved to a library here yet. It stays in this project.",
+    "libraries.send_out": "Send out",
+    "libraries.send_out_later": "A library can't be sent out from here yet. Copy its file instead: Show in folder.",
+    "libraries.show_in_folder": "Show in folder",
+    "libraries.some_offered": "{on} of {all} groups offered",
+    "libraries.stands_on": "Stands on",
+    "libraries.state.away": "Drive not there, last copy used",
+    "libraries.state.reading": "Being read",
+    "libraries.state.unreadable": "Can't be opened",
+    "libraries.state.up_to_date": "Up to date",
+    "libraries.symbol_gone": "That symbol's library is no longer there.",
+    "libraries.the_rest_is_used": "Everything else in the library is used.",
+    "libraries.this_projects_copy": "This project's copy",
+    "libraries.title_with": "{library} with {base}",
+    "libraries.to_pick_from": "To pick from",
+    "libraries.try_again": "Try again",
+    "libraries.update_later": "What is new in a library can't be looked at here yet. The project keeps the copies it has.",
+    "libraries.used_as": "Used as",
+    "libraries.used_here": "Used here",
+    "libraries.what_is_wrong": "What is wrong",
+    "libraries.what_it_holds": "What it holds",
+    "libraries.what_to_write": "What to write",
+    "libraries.where_you_find_it": "Where you find it",
+    "libraries.why.gone": "The file is not there, and there is no copy of it yet.",
+    "libraries.why.said": "This file can't be read: {why}",
+    "libraries.why.same_as": "It has the same ID as {name}, which is open already. Remove one of them."
+  },
+  "de": {
+    "cmd.libraryfiles": "Bibliotheken dieses Computers",
+    "cmd.libraryoffer": "Aus Bibliothek anbieten",
+    "cmd.libraryopen": "Bibliothek öffnen",
+    "cmd.libraryremove": "Bibliothek entfernen",
+    "libraries.a_symbol": "(Symbol)",
+    "libraries.all_offered": "alle angeboten",
+    "libraries.at.pages": "Bibliothek ▸ Schriftfelder, Einstellungen ▸ Blätter",
+    "libraries.at.rules": "Neue Versorgung, Einstellungen ▸ Berechnungen",
+    "libraries.at.terminals": "Klemme, Steckverbinder",
+    "libraries.at.wires": "Draht, Kabel",
+    "libraries.copy_as_taken": "Wie übernommen",
+    "libraries.copy_edited": "In diesem Projekt bearbeitet",
+    "libraries.copy_this_list": "Diese Liste kopieren",
+    "libraries.group.circuits": "Gespeicherte Schaltungen",
+    "libraries.group.rules": "Elektrische Regeln",
+    "libraries.group.tags": "Kennzeichen und Nummerierung",
+    "libraries.group.text": "Texte und Linien",
+    "libraries.in_this_project": "In diesem Projekt",
+    "libraries.in_this_project_later": "Was in diesem Projekt für jede Gruppe gilt, kann hier noch nicht gezeigt werden. Seine Norm steht unter Einstellungen ▸ Norm.",
+    "libraries.iso_stays": "ISO ist Teil des Programms und kann nicht entfernt werden.",
+    "libraries.libraries_n": "Bibliotheken {n}",
+    "libraries.licence": "Lizenz",
+    "libraries.look_at_update": "Aktualisierung ansehen",
+    "libraries.n_cable_types": {
+      "one": "{n} Kabeltyp",
+      "other": "{n} Kabeltypen"
+    },
+    "libraries.n_circuits": {
+      "one": "{n} Schaltung",
+      "other": "{n} Schaltungen"
+    },
+    "libraries.n_colours": {
+      "one": "{n} Farbe",
+      "other": "{n} Farben"
+    },
+    "libraries.n_connector_families": {
+      "one": "{n} Steckverbinderfamilie",
+      "other": "{n} Steckverbinderfamilien"
+    },
+    "libraries.n_core_schemes": {
+      "one": "{n} Satz Aderfarben",
+      "other": "{n} Sätze Aderfarben"
+    },
+    "libraries.n_glands": {
+      "one": "{n} Kabelverschraubung",
+      "other": "{n} Kabelverschraubungen"
+    },
+    "libraries.n_left_out": {
+      "one": "{n} Sache ausgelassen",
+      "other": "{n} Sachen ausgelassen"
+    },
+    "libraries.n_libraries": {
+      "one": "{n} Bibliothek",
+      "other": "{n} Bibliotheken"
+    },
+    "libraries.n_more": "Und {n} weitere.",
+    "libraries.n_not_placed": {
+      "one": "{n} kann noch nicht platziert werden",
+      "other": "{n} können noch nicht platziert werden"
+    },
+    "libraries.n_papers": {
+      "one": "{n} Blattgröße",
+      "other": "{n} Blattgrößen"
+    },
+    "libraries.n_parts": {
+      "one": "{n} Artikel",
+      "other": "{n} Artikel"
+    },
+    "libraries.n_pictures": {
+      "one": "{n} Bild oder Datenblatt",
+      "other": "{n} Bilder und Datenblätter"
+    },
+    "libraries.n_potentials": {
+      "one": "{n} Potenzial",
+      "other": "{n} Potenziale"
+    },
+    "libraries.n_reports": {
+      "one": "{n} Bericht",
+      "other": "{n} Berichte"
+    },
+    "libraries.n_slot_wirings": {
+      "one": "{n} Steckplatzbeschaltung",
+      "other": "{n} Steckplatzbeschaltungen"
+    },
+    "libraries.n_supplies": {
+      "one": "{n} Versorgung",
+      "other": "{n} Versorgungen"
+    },
+    "libraries.n_terminal_types": {
+      "one": "{n} Klemmentyp",
+      "other": "{n} Klemmentypen"
+    },
+    "libraries.n_title_blocks": {
+      "one": "{n} Schriftfeld",
+      "other": "{n} Schriftfelder"
+    },
+    "libraries.n_values": {
+      "one": "{n} Wert",
+      "other": "{n} Werte"
+    },
+    "libraries.n_wire_sizes": {
+      "one": "{n} Leiterquerschnitt",
+      "other": "{n} Leiterquerschnitte"
+    },
+    "libraries.n_wire_types": {
+      "one": "{n} Drahttyp",
+      "other": "{n} Drahttypen"
+    },
+    "libraries.new_from_later": "Eine neue Bibliothek kann hier noch nicht erstellt werden.",
+    "libraries.no_file_window": "Dieses Fenster kann die Dateien des Computers nicht zeigen.",
+    "libraries.no_standard": "Diese Bibliothek baut auf keiner anderen auf. Sie kann keine Norm sein, und aus ihr kann keine Bibliothek gemacht werden.",
+    "libraries.not_picked_yet": "Kann noch nicht aus einer Bibliothek gewählt werden",
+    "libraries.not_shown": "Nicht zur Auswahl gezeigt",
+    "libraries.nothing_offered": "Nichts davon wird angeboten.",
+    "libraries.nothing_used": "Dieses Projekt hat nichts daraus übernommen.",
+    "libraries.offered": "Angeboten",
+    "libraries.on_this_computer": "Bibliotheken auf diesem Computer",
+    "libraries.open_a_library": "Bibliothek öffnen",
+    "libraries.open_file": "Datei öffnen",
+    "libraries.place.cell": "Zeile {row}, Spalte {column}",
+    "libraries.place.column": "Spalte {n}",
+    "libraries.place.line": "Zeile {n}",
+    "libraries.place.row": "Zeile {n}",
+    "libraries.place_it_to_edit": "Das Symbol einer Bibliothek wird hier nicht geändert. Platzieren Sie es und bearbeiten Sie dann die Kopie dieses Projekts.",
+    "libraries.placing_makes_a_copy": "Beim Platzieren entsteht die eigene Kopie dieses Projekts.",
+    "libraries.project_keeps": "Dieses Projekt behält, was es daraus übernommen hat: {what}. Keine Zeichnung ändert sich.",
+    "libraries.removed": "{name} steht nicht mehr in der Liste. Die Datei bleibt, und auch, was Projekte daraus übernommen haben.",
+    "libraries.save_to_library": "In Bibliothek speichern",
+    "libraries.save_to_library_later": "Ein Symbol kann hier noch nicht in einer Bibliothek gespeichert werden. Es bleibt in diesem Projekt.",
+    "libraries.send_out": "Ausgeben",
+    "libraries.send_out_later": "Eine Bibliothek kann hier noch nicht ausgegeben werden. Kopieren Sie ihre Datei: Im Ordner zeigen.",
+    "libraries.show_in_folder": "Im Ordner zeigen",
+    "libraries.some_offered": "{on} von {all} Gruppen angeboten",
+    "libraries.stands_on": "Baut auf",
+    "libraries.state.away": "Laufwerk fehlt, letzte Kopie benutzt",
+    "libraries.state.reading": "Wird gelesen",
+    "libraries.state.unreadable": "Kann nicht geöffnet werden",
+    "libraries.state.up_to_date": "Aktuell",
+    "libraries.symbol_gone": "Die Bibliothek dieses Symbols ist nicht mehr da.",
+    "libraries.the_rest_is_used": "Alles andere in der Bibliothek wird benutzt.",
+    "libraries.this_projects_copy": "Kopie dieses Projekts",
+    "libraries.title_with": "{library} mit {base}",
+    "libraries.to_pick_from": "Zur Auswahl",
+    "libraries.try_again": "Erneut versuchen",
+    "libraries.update_later": "Was in einer Bibliothek neu ist, kann hier noch nicht angesehen werden. Das Projekt behält seine Kopien.",
+    "libraries.used_as": "Benutzt als",
+    "libraries.used_here": "Hier benutzt",
+    "libraries.what_is_wrong": "Was falsch ist",
+    "libraries.what_it_holds": "Was sie enthält",
+    "libraries.what_to_write": "Was zu schreiben ist",
+    "libraries.where_you_find_it": "Wo es zu finden ist",
+    "libraries.why.gone": "Die Datei ist nicht da, und es gibt noch keine Kopie davon.",
+    "libraries.why.said": "Diese Datei kann nicht gelesen werden: {why}",
+    "libraries.why.same_as": "Sie hat dieselbe ID wie {name}, die schon geöffnet ist. Entfernen Sie eine davon."
+  },
+  "fr": {
+    "cmd.libraryfiles": "Bibliothèques de cet ordinateur",
+    "cmd.libraryoffer": "Proposer depuis une bibliothèque",
+    "cmd.libraryopen": "Ouvrir une bibliothèque",
+    "cmd.libraryremove": "Retirer la bibliothèque",
+    "libraries.a_symbol": "(symbole)",
+    "libraries.all_offered": "tout est proposé",
+    "libraries.at.pages": "Bibliothèque ▸ Cartouches, Paramètres ▸ Feuilles",
+    "libraries.at.rules": "Nouvelle alimentation, Paramètres ▸ Calculs",
+    "libraries.at.terminals": "Borne, Connecteur",
+    "libraries.at.wires": "Fil, Câble",
+    "libraries.copy_as_taken": "Telle que prise",
+    "libraries.copy_edited": "Modifiée dans ce projet",
+    "libraries.copy_this_list": "Copier cette liste",
+    "libraries.group.circuits": "Circuits enregistrés",
+    "libraries.group.rules": "Règles électriques",
+    "libraries.group.tags": "Repères et numérotation",
+    "libraries.group.text": "Textes et traits",
+    "libraries.in_this_project": "Dans ce projet",
+    "libraries.in_this_project_later": "Ce qui compte dans ce projet pour chaque groupe ne peut pas encore être montré ici. Sa norme est dans Paramètres ▸ Norme.",
+    "libraries.iso_stays": "ISO fait partie du programme et ne peut pas être retirée.",
+    "libraries.libraries_n": "Bibliothèques {n}",
+    "libraries.licence": "Licence",
+    "libraries.look_at_update": "Voir la mise à jour",
+    "libraries.n_cable_types": {
+      "one": "{n} type de câble",
+      "other": "{n} types de câble"
+    },
+    "libraries.n_circuits": {
+      "one": "{n} circuit",
+      "other": "{n} circuits"
+    },
+    "libraries.n_colours": {
+      "one": "{n} couleur",
+      "other": "{n} couleurs"
+    },
+    "libraries.n_connector_families": {
+      "one": "{n} famille de connecteurs",
+      "other": "{n} familles de connecteurs"
+    },
+    "libraries.n_core_schemes": {
+      "one": "{n} jeu de couleurs de conducteurs",
+      "other": "{n} jeux de couleurs de conducteurs"
+    },
+    "libraries.n_glands": {
+      "one": "{n} presse-étoupe",
+      "other": "{n} presse-étoupes"
+    },
+    "libraries.n_left_out": {
+      "one": "{n} élément laissé de côté",
+      "other": "{n} éléments laissés de côté"
+    },
+    "libraries.n_libraries": {
+      "one": "{n} bibliothèque",
+      "other": "{n} bibliothèques"
+    },
+    "libraries.n_more": "Et {n} de plus.",
+    "libraries.n_not_placed": {
+      "one": "{n} ne peut pas encore être placé",
+      "other": "{n} ne peuvent pas encore être placés"
+    },
+    "libraries.n_papers": {
+      "one": "{n} taille de feuille",
+      "other": "{n} tailles de feuille"
+    },
+    "libraries.n_parts": {
+      "one": "{n} article",
+      "other": "{n} articles"
+    },
+    "libraries.n_pictures": {
+      "one": "{n} image ou fiche technique",
+      "other": "{n} images et fiches techniques"
+    },
+    "libraries.n_potentials": {
+      "one": "{n} potentiel",
+      "other": "{n} potentiels"
+    },
+    "libraries.n_reports": {
+      "one": "{n} rapport",
+      "other": "{n} rapports"
+    },
+    "libraries.n_slot_wirings": {
+      "one": "{n} câblage d'emplacement",
+      "other": "{n} câblages d'emplacement"
+    },
+    "libraries.n_supplies": {
+      "one": "{n} alimentation",
+      "other": "{n} alimentations"
+    },
+    "libraries.n_terminal_types": {
+      "one": "{n} type de borne",
+      "other": "{n} types de borne"
+    },
+    "libraries.n_title_blocks": {
+      "one": "{n} cartouche",
+      "other": "{n} cartouches"
+    },
+    "libraries.n_values": {
+      "one": "{n} valeur",
+      "other": "{n} valeurs"
+    },
+    "libraries.n_wire_sizes": {
+      "one": "{n} section de fil",
+      "other": "{n} sections de fil"
+    },
+    "libraries.n_wire_types": {
+      "one": "{n} type de fil",
+      "other": "{n} types de fil"
+    },
+    "libraries.new_from_later": "Une nouvelle bibliothèque ne peut pas encore être créée ici.",
+    "libraries.no_file_window": "Cette fenêtre ne peut pas montrer les fichiers de l'ordinateur.",
+    "libraries.no_standard": "Cette bibliothèque ne s'appuie sur aucune autre. Elle ne peut pas être une norme, et aucune bibliothèque ne peut en être tirée.",
+    "libraries.not_picked_yet": "Ne peut pas encore être choisi dans une bibliothèque",
+    "libraries.not_shown": "Pas montré au choix",
+    "libraries.nothing_offered": "Rien n'en est proposé.",
+    "libraries.nothing_used": "Ce projet n'en a rien pris.",
+    "libraries.offered": "Proposé",
+    "libraries.on_this_computer": "Bibliothèques de cet ordinateur",
+    "libraries.open_a_library": "Ouvrir une bibliothèque",
+    "libraries.open_file": "Ouvrir un fichier",
+    "libraries.place.cell": "ligne {row}, colonne {column}",
+    "libraries.place.column": "colonne {n}",
+    "libraries.place.line": "ligne {n}",
+    "libraries.place.row": "ligne {n}",
+    "libraries.place_it_to_edit": "Le symbole d'une bibliothèque n'est pas modifié ici. Placez-le, puis modifiez la copie de ce projet.",
+    "libraries.placing_makes_a_copy": "Le placer crée la copie propre à ce projet.",
+    "libraries.project_keeps": "Ce projet garde ce qu'il en a pris : {what}. Aucun dessin ne change.",
+    "libraries.removed": "{name} n'est plus dans la liste. Son fichier reste, comme ce que les projets en ont pris.",
+    "libraries.save_to_library": "Enregistrer dans une bibliothèque",
+    "libraries.save_to_library_later": "Un symbole ne peut pas encore être enregistré dans une bibliothèque ici. Il reste dans ce projet.",
+    "libraries.send_out": "Envoyer",
+    "libraries.send_out_later": "Une bibliothèque ne peut pas encore être envoyée d'ici. Copiez son fichier : Montrer dans le dossier.",
+    "libraries.show_in_folder": "Montrer dans le dossier",
+    "libraries.some_offered": "{on} groupes proposés sur {all}",
+    "libraries.stands_on": "S'appuie sur",
+    "libraries.state.away": "Lecteur absent, dernière copie utilisée",
+    "libraries.state.reading": "Lecture en cours",
+    "libraries.state.unreadable": "Impossible à ouvrir",
+    "libraries.state.up_to_date": "À jour",
+    "libraries.symbol_gone": "La bibliothèque de ce symbole n'est plus là.",
+    "libraries.the_rest_is_used": "Tout le reste de la bibliothèque est utilisé.",
+    "libraries.this_projects_copy": "Copie de ce projet",
+    "libraries.title_with": "{library} avec {base}",
+    "libraries.to_pick_from": "Au choix",
+    "libraries.try_again": "Réessayer",
+    "libraries.update_later": "Les nouveautés d'une bibliothèque ne peuvent pas encore être vues ici. Le projet garde ses copies.",
+    "libraries.used_as": "Utilisée comme",
+    "libraries.used_here": "Utilisé ici",
+    "libraries.what_is_wrong": "Ce qui ne va pas",
+    "libraries.what_it_holds": "Ce qu'elle contient",
+    "libraries.what_to_write": "Ce qu'il faut écrire",
+    "libraries.where_you_find_it": "Où le trouver",
+    "libraries.why.gone": "Le fichier n'est pas là, et il n'en existe pas encore de copie.",
+    "libraries.why.said": "Ce fichier ne peut pas être lu : {why}",
+    "libraries.why.same_as": "Elle a le même identifiant que {name}, déjà ouverte. Retirez l'une des deux."
+  }
+}

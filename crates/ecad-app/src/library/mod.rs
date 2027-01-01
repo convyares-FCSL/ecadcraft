@@ -12,6 +12,7 @@ pub mod builder;
 pub mod details;
 pub mod draft;
 pub mod images;
+pub mod libraries;
 pub mod panel_side;
 pub mod parts;
 pub mod review;
@@ -55,6 +56,8 @@ pub struct Library {
     pub listing: browser::Listing,
     /// Library ▸ Title blocks, the title block and frame editor.
     pub tb: crate::title_blocks::Editor,
+    /// Library ▸ Libraries, with the libraries of this computer.
+    pub libraries: libraries::Libraries,
 }
 
 impl Library {

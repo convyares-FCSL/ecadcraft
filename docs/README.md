@@ -26,7 +26,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Recovery](user/recovery.md): what the next open puts back after a crash.
 - [Pages](user/pages.md): page types, folders, numbering, front pages, frames and title blocks.
 - [Devices](user/devices.md): devices, tags, numbering and renumbering.
-- [Library](user/library.md): the built-in symbols, search and the symbol builder.
+- [Library](user/library.md): library files, the built-in symbols, search and the symbol builder.
 - [Images](user/images.md): the pictures a project keeps, and where each is used.
 - [A background drawing](user/background-drawing.md): a DXF from another program under a page.
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
