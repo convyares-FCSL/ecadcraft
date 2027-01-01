@@ -110,7 +110,9 @@ const PLACES: &[(Part, &[&str])] = &[
         &[
             "cables",
             "checks/check.rs",
+            "checks/drawn_at.rs",
             "checks/key.rs",
+            "circuits/pairs.rs",
             "circuits/subject.rs",
             "connectors",
             "continuations/names.rs",
@@ -118,6 +120,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "images/lost.rs",
             "locations",
             "pages/numbers.rs",
+            "panel/fix.rs",
             "panel/geometry.rs",
             "panel/mod.rs",
             "panel/names.rs",
@@ -183,6 +186,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "plc/draw.rs",
             "plc/drawn_overview.rs",
             "plc/sheets.rs",
+            "properties/view.rs",
             "references",
             "symbols/offers.rs",
             "symbols/proposals.rs",
@@ -205,11 +209,15 @@ const PLACES: &[(Part, &[&str])] = &[
         ],
     ),
     (Part::Panel, &["panel"]),
-    (Part::Book, &["images", "pages", "releases/clouds.rs", "releases/revisions.rs", "terminal_strips/pages.rs", "title_blocks"]),
+    (
+        Part::Book,
+        &["images", "pages", "releases/clouds.rs", "releases/compare.rs", "releases/revisions.rs", "terminal_strips/pages.rs", "title_blocks"],
+    ),
     (
         Part::Checks,
         &[
             "checks",
+            "circuits/rows.rs",
             "panel/checks.rs",
             "releases",
             "required_fields",
