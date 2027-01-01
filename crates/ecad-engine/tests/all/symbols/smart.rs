@@ -197,7 +197,7 @@ use ecad_model::{ConnectionPointId, Document, Pt, RepresentationId, Subject};
 
 /// The one placed symbol of the device with tag `tag`, or the nth of them.
 fn copy_of(doc: &Document, tag: &str, n: usize) -> RepresentationId {
-    let (id, _) = doc.devices().iter().find(|(_, d)| d.tag.text().is_some_and(|t| t.to_string() == tag)).unwrap_or_else(|| panic!("{tag}"));
+    let (id, _) = doc.devices().iter().find(|(_, d)| d.tag.text().is_some_and(|t| t.as_str() == tag)).unwrap_or_else(|| panic!("{tag}"));
     doc.representations_of(Subject::Device(*id)).nth(n).unwrap().0
 }
 

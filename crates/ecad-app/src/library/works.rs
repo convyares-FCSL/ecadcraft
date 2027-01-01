@@ -291,7 +291,7 @@ fn own_points(shape: &Shape) -> (Vec<String>, Vec<[String; 2]>) {
     };
     let of_ways = all.get(all.len().saturating_sub(repeated)..).unwrap_or_default();
     let is_pairs = if shape.repeat.is_some() && in_each > 0 { in_each == 2 } else { all.len() == 2 };
-    let pairs = of_ways.chunks_exact(2).filter_map(|p| <[String; 2]>::try_from(p.to_vec()).ok());
+    let pairs = of_ways.as_chunks::<2>().0.iter().cloned();
     (all.clone(), if is_pairs { pairs.collect() } else { Vec::new() })
 }
 

@@ -32,18 +32,6 @@ pub(crate) fn definition_of_block(name: &str) -> Option<DefinitionId> {
     DefinitionId::parse(of.split_once('_').map_or(of, |(of, _)| of))
 }
 
-/// The block of item `id`, which places `def`: one of its own where it draws something else than its symbol starts with.
-pub(crate) fn block_of(doc: &Document, id: ecad_model::ItemId, def: DefinitionId) -> String {
-    doc.picture_of(id).map_or_else(|| block_name(def), |d| format!("{}_{:016x}", block_name(d.of), d.code))
-}
-
-/// The symbol a block of ours shows, as it is drawn there.
-pub(crate) fn symbol_of_block<'a>(doc: &'a Document, name: &str) -> Option<&'a ecad_model::Definition> {
-    let of = definition_of_block(name)?;
-    let Some((_, code)) = name.strip_prefix(ECAD_PREFIX)?.split_once('_') else { return doc.definitions().get(&of) };
-    doc.kept_pictures().find(|d| d.of == of && format!("{:016x}", d.code) == code).map(|d| &d.definition)
-}
-
 fn v3(p: Pt) -> Vec3 {
     Vec3::new(p.x, p.y, 0.0)
 }
@@ -183,7 +171,7 @@ pub(crate) fn entity_for(doc: &Document, id: Option<ecad_model::ItemId>, item: &
         ItemKind::Symbol(s) => kind_for_symbol(s),
     };
     if let (EntityKind::Insert(i), Some(id), ItemKind::Symbol(s)) = (&mut kind, id, &item.kind) {
-        i.block = block_of(doc, id, s.definition);
+        i.block = format!("{ECAD_PREFIX}{}", doc.picture_key(id, s.definition));
     }
     kind.set_fill(item.fill.map(|f| fill_to(f, item.order > 0)));
     // A free text on a page is drawn in the `Free` text style's font and weight (its

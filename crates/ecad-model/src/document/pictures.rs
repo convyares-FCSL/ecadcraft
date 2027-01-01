@@ -194,6 +194,18 @@ impl Document {
         self.index.pictures.of_item(item)
     }
 
+    /// A short name of what item `item` shows of symbol `of`: the symbol's own, with what is asked behind it where that is something else. Never stored.
+    pub fn picture_key(&self, item: ItemId, of: DefinitionId) -> String {
+        self.picture_of(item).map_or_else(|| format!("{:032x}", of.0), |d| format!("{:032x}_{:016x}", d.of.0, d.code))
+    }
+
+    /// The symbol a [`Document::picture_key`] names, as it is drawn there.
+    pub fn symbol_of_key(&self, key: &str) -> Option<&Definition> {
+        let Some((of, code)) = key.split_once('_') else { return self.definitions.get(&DefinitionId::parse(key)?) };
+        let (of, code) = (DefinitionId::parse(of)?, u64::from_str_radix(code, 16).ok()?);
+        self.kept_pictures().find(|d| d.of == of && d.code == code).map(|d| &d.definition)
+    }
+
     /// Every kept picture.
     pub fn kept_pictures(&self) -> impl Iterator<Item = &Arc<Drawn>> {
         self.index.pictures.kept.values().map(|(d, _)| d)

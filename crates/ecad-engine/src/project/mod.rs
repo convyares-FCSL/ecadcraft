@@ -502,7 +502,7 @@ pub(crate) fn project_page_kept(
     let used: BTreeMap<String, ecad_model::ItemId> = doc
         .items_on(page)
         .filter_map(|(id, i)| match &i.kind {
-            ItemKind::Symbol(s) => Some((crate::convert::block_of(doc, id, s.definition), id)),
+            ItemKind::Symbol(s) => Some((format!("{ECAD_PREFIX}{}", doc.picture_key(id, s.definition)), id)),
             ItemKind::Primitive(_) => None,
         })
         .collect();

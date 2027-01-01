@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use ecad_canvas::doc::{Drawing, Entity, EntityKind, Handle};
 use ecad_model::{CableId, Document, End, Form, ItemId, ItemKind, PageId, Pt, Subject};
 
-use crate::convert::{ECAD_PREFIX, block_of, item_from, kind_for_primitive, marker_position};
+use crate::convert::{ECAD_PREFIX, item_from, kind_for_primitive, marker_position};
 use crate::project::{HandleMap, Mapped, part_entity};
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::laid_out::ReportPages;
@@ -471,7 +471,8 @@ pub fn verify_page_pending(
                 let Some(item) = r.items.first() else { continue };
                 let Some(e) = map.item(*item).and_then(|h| entities.get(&h)) else { continue };
                 let Some(ItemKind::Symbol(inst)) = doc.items().get(item).map(|i| &i.kind) else { continue };
-                if !matches!(&e.kind, EntityKind::Insert(i) if i.block == block_of(doc, *item, inst.definition)) {
+                if !matches!(&e.kind, EntityKind::Insert(i) if i.block.strip_prefix(ECAD_PREFIX) == Some(doc.picture_key(*item, inst.definition).as_str()))
+                {
                     problems.push(format!("symbol of representation {rid} is not an insert of its definition's block"));
                     continue;
                 }
@@ -489,7 +490,7 @@ pub fn verify_page_pending(
 
     // 4. Blocks: one per definition used on the page, with what of its graphics its symbol draws there.
     for (name, b) in drawing.blocks.iter().filter(|(n, _)| n.starts_with(ECAD_PREFIX)) {
-        let Some(def) = crate::convert::symbol_of_block(doc, name) else {
+        let Some(def) = name.strip_prefix(ECAD_PREFIX).and_then(|key| doc.symbol_of_key(key)) else {
             problems.push(format!("block {name} has no definition in the document"));
             continue;
         };

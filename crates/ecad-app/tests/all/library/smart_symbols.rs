@@ -253,7 +253,7 @@ fn a_placed_symbol_is_changed_in_properties() {
     run(&mut h, "place", json!({"symbol": "bank", "at": [180, 150], "tag": "-F91"}));
     let copy = |h: &mut H, tag: &str| {
         let d = doc(h);
-        let (id, _) = d.devices().iter().find(|(_, x)| x.tag.text().is_some_and(|t| t.to_string() == tag)).unwrap();
+        let (id, _) = d.devices().iter().find(|(_, x)| x.tag.text().is_some_and(|t| t.as_str() == tag)).unwrap();
         d.representations_of(ecad_model::Subject::Device(*id)).next().unwrap().0
     };
     let select = |h: &mut H, rep| {
