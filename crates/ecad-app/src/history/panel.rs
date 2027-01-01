@@ -249,6 +249,8 @@ pub struct HistoryPanel {
     pub live: Option<LiveSession>,
     /// Undo session was clicked on a group (run on the next frame).
     pub undo_session: bool,
+    /// Where the window was clicked last: F2 is this panel's only while that is on it.
+    pub(crate) clicked: Option<egui::Pos2>,
     pub dialog: Option<Dialog>,
     /// A refusal or note under the header.
     pub note: Option<String>,
@@ -542,8 +544,8 @@ impl HistoryPanel {
         let (_, next_branch, cur_name, has_file) = self.defaults.clone();
         let s = ecad_widgets::SHELL;
         let r = ui.max_rect();
-        // F2 renames the branch shown.
-        let f2 = ui.input(|i| i.key_pressed(egui::Key::F2)) && self.dialog.is_none();
+        // F2 renames the branch shown, when the panel was clicked last.
+        let f2 = self.clicked.is_some_and(|at| r.contains(at)) && ui.input(|i| i.key_pressed(egui::Key::F2)) && self.dialog.is_none();
         if writable
             && f2
             && let Some(b) = self.graph.branches.iter().find(|b| b.current && b.fork.is_some()).cloned()

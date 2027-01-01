@@ -140,6 +140,7 @@ pub(crate) fn handle(t: &mut App, ctx: &egui::Context, slots: &Slots) {
     drop_held(ctx);
     let of = (t.shell.state.workspace, t.shell.state.workspace.shows_page(t.shell.state.tab()));
     t.shell.active.follow(ctx, slots, of);
+    t.panel.history.clicked = t.shell.active.at;
     // A tool that is started has the page for its answers, wherever it was started from.
     if t.cad.session.prompting() && t.page_in_main() {
         t.shell.active.part = Part::Main;

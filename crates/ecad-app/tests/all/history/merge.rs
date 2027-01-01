@@ -285,7 +285,12 @@ fn now_row_right_click_f2_rename_and_graph_paging() {
     let (_tmp, mut h, _) = opened("menu");
     ok(&mut h, r#"branch {"name":"Option B"}"#);
     h.run_steps(3);
-    // F2 on a branch with the History tab shown: the Rename dialog.
+    // F2 is the History panel's only once it was clicked: then the Rename dialog.
+    h.key_press(egui::Key::F2);
+    h.run_steps(3);
+    assert!(h.state().panel.history.dialog.is_none(), "the page has the keys");
+    let panel = h.state().shell.slots.unwrap().bodies[ecad_app::shell::cards::Card::History.index()].expect("the History panel");
+    crate::common::click(&mut h, panel.left_bottom() + egui::vec2(12.0, -12.0));
     h.key_press(egui::Key::F2);
     h.run_steps(3);
     let dlg = format!("{:?}", h.state().panel.history.dialog);
