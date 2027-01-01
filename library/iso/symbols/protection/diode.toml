@@ -1,0 +1,27 @@
+# Diode
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "diode"
+number = 0x6ab
+version = 1
+name = "Diode"
+search = ["diode", "freewheeling", "flyback", "rectifier", "blocking diode"]
+group = "protection"
+letter = "R"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "A", at = [0, 5] },
+  { key = "K", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, -5] },
+  { shape = [[-1.4, 1.2], [1.4, 1.2], [0, -1.2]] },
+  { line = [-1.4, -1.2, 1.4, -1.2] },
+]

@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "psuok1"
 number = 0x610
-version = 1
+version = 2
 name = "Power supply, two outputs and DC OK"
 search = ["psu", "ac/dc", "power supply unit", "healthy contact", "dc ok", "smps"]
 group = "supplies"
@@ -15,6 +15,9 @@ needs_wire = ["L", "N", "PE", "+1", "-1"]
 part = "head"
 device = { power_supply = { psu = {} } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

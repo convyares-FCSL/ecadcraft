@@ -1,0 +1,32 @@
+# Change-over of two supplies, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slchangeover"
+number = 0x6c5
+version = 1
+name = "Change-over of two supplies, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "change-over of two supplies"]
+group = "supplies"
+letter = "Q"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN1", label = "", at = [-5, 10] },
+  { key = "SL-IN2", label = "", at = [5, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [-5, 10, -5, 4] },
+  { line = [5, 10, 5, 4] },
+  { line = [-5.8, 4, -4.2, 4] },
+  { line = [4.2, 4, 5.8, 4] },
+  { line = [0, -1, -4.6, 3.6] },
+  { line = [0, -1, 0, -10] },
+]

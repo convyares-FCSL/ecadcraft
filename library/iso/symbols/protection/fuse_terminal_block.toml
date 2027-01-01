@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "fuse_terminal_block"
 number = 0x109
-version = 1
+version = 2
 name = "Fuse terminal"
 search = ["fuse", "terminal", "fuse holder", "protection", "fused terminal", "fuse terminal block", "din rail fuse holder"]
 group = "protection"
@@ -13,6 +13,9 @@ letter = "F"
 joins = "device"
 part = "head"
 device = { protection = { fuse_terminal_block = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

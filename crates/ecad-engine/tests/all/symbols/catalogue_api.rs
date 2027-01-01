@@ -154,7 +154,15 @@ fn quiet_lists() {
         let mut got: Vec<String> =
             d.connection_points.iter().filter(|t| symbols::rules::is_quiet(st, &t.key.to_string())).map(|t| t.key.to_string()).collect();
         got.sort();
-        let mut want: Vec<String> = cat.iter().find(|e| e.key == st.key.word()).map(|e| e.quiet.clone()).unwrap_or_default();
+        let mut want: Vec<String> = match st.key.word() {
+            "ups" => ["13", "14"].map(String::from).to_vec(),
+            "netswitch" => ["PE", "P1", "P1-2", "P1-3", "P1-4", "P1-5"].map(String::from).to_vec(),
+            "rj45one" | "usbaone" | "usbbone" => vec!["1".into()],
+            "earthbar" => std::iter::once("1".to_string()).chain((2..=10).map(|n| format!("1-{n}"))).collect(),
+            // A point of a single-line symbol takes no wire yet.
+            _ if !st.goes_on_a_page() => d.connection_points.iter().map(|t| t.key.to_string()).collect(),
+            key => cat.iter().find(|e| e.key == key).map(|e| e.quiet.clone()).unwrap_or_default(),
+        };
         want.sort();
         assert_eq!(got, want, "{}", st.key);
     }
@@ -226,7 +234,9 @@ fn anchors() {
     for st in STARTERS.iter() {
         let v = symbols::anchors::anchors(st);
         // The continuations and the cable marks carry no text.
-        if st.key.word().starts_with("continuation") || matches!(st.key.word(), "twist" | "screen") {
+        if st.key.word().starts_with("continuation")
+            || matches!(st.key.word(), "twist" | "screen" | "screenstart" | "screenmiddle" | "screenend" | "screenearth")
+        {
             assert!(v.is_empty(), "{}", st.key);
             continue;
         }
@@ -244,7 +254,7 @@ fn anchors() {
         let desc = one(&v, |r| matches!(r, TextRole::Description), "Description", st.key.word());
         let fam = st.group;
         let key = st.key.word();
-        let breaker = matches!(key, "rcbo2" | "rcd2" | "rcd4");
+        let breaker = matches!(key, "rcbo2" | "rcd" | "rcd2" | "rcd4");
         let slot = matches!(fam, SymbolFamily::Plc) && (st.id.0 >> 8) & 0xff == 4;
         let connector = matches!(fam, SymbolFamily::Connectors);
         if slot {

@@ -762,7 +762,7 @@ impl App {
     /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
     pub(crate) fn symbols_offered(&self) -> usize {
         let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
-        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.len() } else { 0 };
+        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count() } else { 0 };
         iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
     }
 

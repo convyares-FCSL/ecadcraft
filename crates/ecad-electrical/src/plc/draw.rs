@@ -32,7 +32,7 @@ use ecad_model::{DeviceId, Document, PageId, Placement, Pt, RepresentationId, Su
 
 use crate::plc::node::{self, SlotKind};
 use crate::references::devices::table::{HAlign, Part, Shape, VAlign};
-use crate::symbols::cells::{CELL_TOP, HEADER_BAND, MARK_BAND, NAME_BAND, ROLE_AT, ROLE_H};
+use crate::symbols::cells::{CELL_TOP, HEADER_BAND, MARK_BAND, NAME_BAND, ROLE_DEPTH, ROLE_H};
 pub(crate) mod marks;
 
 use ecad_model::look::Look;
@@ -249,10 +249,10 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
     shapes.extend(marks::lines_of(&crate::symbols::cells::mark(s.key), |p| pl.apply(p)));
     shapes.extend(marks::roles_of(s.key).map(|(name, x)| Shape::Text {
         kind: TextKind::PointLabel,
-        at: pl.apply(Pt::new(x + ROLE_AT.0, CELL_TOP - ROLE_AT.1)),
+        at: pl.apply(Pt::new(x, CELL_TOP - ROLE_DEPTH)),
         value: name.to_string(),
         height: ROLE_H,
-        halign: HAlign::Left,
+        halign: HAlign::Center,
         valign: VAlign::Bottom,
         rotation: pl.rotation.0,
     }));

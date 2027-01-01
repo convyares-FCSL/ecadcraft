@@ -442,7 +442,7 @@ pub(crate) fn about(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut
             return None;
         }
     };
-    let Top { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was } = top;
+    let Top { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was, size_of } = top;
     let Some(group) = SymbolFamily::parse(&group) else {
         let what = format!("`group`: `{}` is not known", clip(&group));
         findings.say(Weight::LeftOut, (file, Place::File), what, format!("Write one of {}", SymbolFamily::WORDS.join(", ")));
@@ -462,7 +462,7 @@ pub(crate) fn about(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut
     }
     let poles = poles.iter().filter_map(|(k, power)| PoleKind::parse(k).map(|k| (k, *power))).collect();
     let names = translated;
-    Some(About { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was })
+    Some(About { key, number, version, name, names, search, group, letter, joins, poles, may_stay_unwired, needs_wire, replaces, was, size_of })
 }
 
 pub(crate) fn symbol(file: &Arc<str>, text: &str, t: &DeTable<'_>, findings: &mut Findings) -> Option<Placed<Symbol>> {

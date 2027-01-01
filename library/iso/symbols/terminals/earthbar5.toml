@@ -11,6 +11,7 @@ search = ["earth rail", "ground bar", "pe bar", "busbar", "earth terminal"]
 group = "terminals"
 letter = "XE"
 joins = "device"
+size_of = "earthbar"
 may_stay_unwired = true
 part = "head"
 bridges = [["1", "2", "3", "4", "5"]]

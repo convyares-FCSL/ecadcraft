@@ -5,14 +5,18 @@ format = 1
 # What it is
 key = "mcb3"
 number = 0x110
-version = 1
+version = 2
 name = "MCB 3-pole"
 search = ["mcb", "breaker", "circuit breaker", "3-pole", "protection", "miniature circuit breaker"]
 group = "protection"
 letter = "Q"
 joins = "device"
+size_of = "mcb1"
 part = "head"
 device = { protection = { mcb = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

@@ -194,10 +194,10 @@ pub fn is_mating(d: &Definition) -> bool {
 }
 
 /// Whether bridge key `k` of definition `d` is one a placement can write:
-/// one of the definition's own terminal keys, a side key on a connector half, or a level
+/// one of the definition's own terminal keys (of one that draws itself, those with the most it may draw), a side key on a connector half, or a level
 /// key of its multi-level terminal type.
 pub fn bridge_key_ok(d: &Definition, k: &PointKey) -> bool {
-    if d.connection_points.iter().any(|t| t.key == *k) {
+    if d.every_key().contains(k) {
         return true;
     }
     match of_definition(d) {
@@ -229,16 +229,27 @@ fn every_word<'a>(q: &str, said: impl Iterator<Item = &'a str>) -> bool {
 
 /// The built-in symbols matching `query`: a substring of the key, name, an alias or the word of its group, or the
 /// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. A query that
-/// finds none so is looked for word by word, each of them in the name, the aliases or the group. An empty query lists
-/// every symbol, in table order.
+/// finds none so is looked for word by word, each of them in the name, the aliases or the group. An empty query finds
+/// all, in table order. Only those that are offered are found ([`Starter::is_offered`]).
 pub fn search(query: &str) -> Vec<&'static Starter> {
+    matching(query, Starter::is_offered)
+}
+
+/// As [`search`], with the symbols that can only be looked at: for the Library.
+pub fn search_library(query: &str) -> Vec<&'static Starter> {
+    matching(query, |s| !s.is_size())
+}
+
+/// The built-in symbols that `query` finds, of those that `offered` takes.
+fn matching(query: &str, offered: impl Fn(&Starter) -> bool) -> Vec<&'static Starter> {
     let q = query_text(query);
     if q.is_empty() {
-        return STARTERS.iter().collect();
+        return STARTERS.iter().filter(|s| offered(s)).collect();
     }
     let bare = q.trim_start_matches('-');
     let mut found: Vec<&'static Starter> = STARTERS
         .iter()
+        .filter(|s| offered(s))
         .filter(|s| {
             s.key.word() == q
                 || s.name.to_lowercase().contains(&q)
@@ -249,7 +260,7 @@ pub fn search(query: &str) -> Vec<&'static Starter> {
         .collect();
     if found.is_empty() {
         let said = |s: &Starter| every_word(&q, [s.name, s.group.word()].into_iter().chain(s.aliases.iter().map(String::as_str)));
-        return STARTERS.iter().filter(|s| said(s)).collect();
+        return STARTERS.iter().filter(|s| offered(s) && said(s)).collect();
     }
     found.sort_by_key(|s| s.key.word() != q);
     found

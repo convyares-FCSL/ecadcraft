@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "lamp"
 number = 0xc
-version = 1
+version = 2
 name = "Indicator lamp"
 search = ["lamp", "light", "pilot", "pilot light", "led", "panel light", "signal lamp"]
 group = "signals"
@@ -13,6 +13,9 @@ letter = "P"
 joins = "device"
 part = "head"
 device = { indicator = { signal = "steady" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
 
 # Where wires join
 terminals = [

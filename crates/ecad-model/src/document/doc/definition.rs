@@ -519,6 +519,14 @@ impl Definition {
         }
     }
 
+    /// The keys of every point it can draw: its own, and those that one which draws itself has with the most it may draw.
+    pub fn every_key(&self) -> Vec<PointKey> {
+        match &self.smart {
+            Some(smart) => smart.every_key(&self.behaviour.main),
+            None => self.connection_points.iter().map(|p| p.key.clone()).collect(),
+        }
+    }
+
     /// The keys bridged to `key` inside the device (not `key` itself), from [`Definition::bridges`].
     pub(crate) fn bridged_with<'a>(&'a self, key: &'a PointKey) -> impl Iterator<Item = &'a PointKey> + 'a {
         self.bridges.iter().filter(move |g| g.contains(key)).flat_map(|g| g.iter()).filter(move |k| *k != key)

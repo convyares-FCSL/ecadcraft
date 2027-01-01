@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "prox3"
 number = 0x201
-version = 1
+version = 2
 name = "Proximity switch, 3-wire PNP"
 search = ["proximity", "prox", "inductive", "sensor", "inductive sensor", "pnp sensor"]
 group = "sensors"
@@ -14,6 +14,9 @@ joins = "device"
 part = "head"
 device = { sensor = { output = "pnp", sensing = "proximity" } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [

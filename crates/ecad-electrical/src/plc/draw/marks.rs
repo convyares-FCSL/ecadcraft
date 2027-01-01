@@ -14,7 +14,7 @@ use ecad_model::{Document, PageId, Primitive, Pt, RepresentationId};
 
 use super::{Channel, ONE_LINE, Run};
 use crate::references::devices::table::{HAlign, Shape, VAlign};
-use crate::symbols::cells::{CELL_TOP, HEADER_BAND, ROLE_AT, ROLE_H};
+use crate::symbols::cells::{CELL_TOP, HEADER_BAND, ROLE_DEPTH, ROLE_H};
 use ecad_model::Word;
 use ecad_model::look::TextKind;
 
@@ -152,18 +152,18 @@ pub(super) fn roles_of(cell: crate::symbols::StarterKey) -> impl Iterator<Item =
     points.into_iter().map(|(role, x)| (role.word(), x))
 }
 
-/// The names of the points of a cell with several, each right of its point.
+/// The names of the points of a cell with several, each in the middle under its point.
 fn roles(run: &Run, c: &Channel, out: &mut Vec<Shape>) {
     // The text's foot is its deeper end, or with the slot turned over its shallower one.
-    let depth = if run.dir < 0.0 { ROLE_AT.1 } else { ROLE_AT.1 - ROLE_H };
+    let depth = if run.dir < 0.0 { ROLE_DEPTH } else { ROLE_DEPTH - ROLE_H };
     for (name, x) in roles_of(c.cell) {
         let x = if c.reversed { -x } else { x };
         out.push(Shape::Text {
             kind: TextKind::PointLabel,
-            at: Pt::new(c.cell_middle + x + ROLE_AT.0, run.top + run.dir * depth),
+            at: Pt::new(c.cell_middle + x, run.top + run.dir * depth),
             value: name.to_string(),
             height: ROLE_H,
-            halign: HAlign::Left,
+            halign: HAlign::Center,
             valign: VAlign::Bottom,
             rotation: 0.0,
         });

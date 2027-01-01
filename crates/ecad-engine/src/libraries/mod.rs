@@ -520,7 +520,7 @@ impl Shelf {
         self.lock().listed.iter().find(|l| l.file.is_none()).is_none_or(|l| !l.off.contains(&Group::Symbols))
     }
 
-    /// The symbols offered, of the opened libraries, that `query` finds; all of them for an empty one. The symbols are gone through once for
+    /// The symbols offered, of the opened libraries, that `query` finds; all of them for an empty one. A ready size of another symbol is not among them. The symbols are gone through once for
     /// a query, until a library changes.
     #[must_use]
     pub fn find(&self, query: &str) -> Found {
@@ -533,8 +533,13 @@ impl Shelf {
             (inner.listed.clone(), inner.serial)
         };
         let offered = listed.iter().filter(|l| l.file.is_some() && l.offers(Group::Symbols)).filter_map(|l| l.read.as_ref());
-        let found: Found =
-            Arc::new(offered.flat_map(|r| r.symbols.iter()).filter(|s| s.placed() && search_finds(&s.definition, q)).cloned().collect());
+        let found: Found = Arc::new(
+            offered
+                .flat_map(|r| r.symbols.iter())
+                .filter(|s| s.about.size_of.is_none() && s.placed() && search_finds(&s.definition, q))
+                .cloned()
+                .collect(),
+        );
         let mut inner = self.lock();
         inner.searches += 1;
         inner.found.retain(|(x, at, _)| x != q && *at == serial);

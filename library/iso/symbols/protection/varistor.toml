@@ -1,0 +1,29 @@
+# Varistor
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "varistor"
+number = 0x6ac
+version = 1
+name = "Varistor"
+search = ["varistor", "mov", "surge", "suppressor", "overvoltage"]
+group = "protection"
+letter = "F"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2.5] },
+  { line = [0, -2.5, 0, -5] },
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+  { path = [[-2.6, -3.4], [-1.6, -3.4], [2.2, 2.8]] },
+  { text = "U", at = [-3, -3.9], height = 1.333, halign = "right" },
+]

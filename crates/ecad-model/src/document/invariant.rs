@@ -1219,10 +1219,11 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
             return bad(format!("definition {id} is not drawn as what it is made of says"));
         }
     }
-    let keys: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
-    if keys.len() != d.connection_points.len() {
+    let drawn: BTreeSet<&PointKey> = d.connection_points.iter().map(|t| &t.key).collect();
+    if drawn.len() != d.connection_points.len() {
         return bad(format!("definition {id} repeats a connection point key"));
     }
+    let keys = d.every_key();
     // A bridge names keys a placement can write.
     if let Some(k) = d.bridges.iter().flatten().find(|k| !keys.contains(k) && !is_placement_key(k)) {
         return bad(format!("definition {id} bridges key {k}, which it has no connection point for and no placement writes"));
@@ -1243,7 +1244,6 @@ fn check_definition(id: DefinitionId, d: &Definition) -> Result<()> {
     {
         return bad(format!("definition {id} is derived from itself"));
     }
-    let keys: Vec<PointKey> = d.connection_points.iter().map(|t| t.key.clone()).collect();
     if let Some(why) = d.behaviour.problem(&keys, &d.device_type).or_else(|| d.states.problem(&d.graphics, &d.behaviour)) {
         return bad(format!("definition {id} does not say well what it does: {why}"));
     }

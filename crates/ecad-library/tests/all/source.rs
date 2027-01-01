@@ -156,6 +156,7 @@ fn a_symbol_with_a_fault_is_left_out_whole_and_its_line_is_named() {
         ("group = \"other\"", "group = \"others\"", "symbols/a.toml: `group`: `others` is not known. Write one of contacts"),
         ("{ line = [0, 0, 0, 5] }", "{ line = [0, 0, 0] }", "symbols/a.toml, line 10: "),
         ("{ line = [0, 0, 0, 5] }", "{ at = [0, 0] }", "symbols/a.toml, line 10: each entry of `drawing` is one line"),
+        ("terminals", "size_of = \"No key\"\nterminals", "symbols/a.toml, line 9: `size_of`: `No key` is not a key"),
         ("terminals", "needs_wire = [\"2\"]\nterminals", "symbols/a.toml: `needs_wire` names `2`, and it has no such terminal."),
         ("}]\ndrawing", "}, { key = \"1\", at = [0, 1] }]\ndrawing", "symbols/a.toml: two terminals have the key `1`."),
     ] {

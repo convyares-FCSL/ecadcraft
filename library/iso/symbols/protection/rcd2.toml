@@ -5,14 +5,18 @@ format = 1
 # What it is
 key = "rcd2"
 number = 0x105
-version = 1
+version = 2
 name = "RCD, 2-pole"
 search = ["rcd", "rccb", "residual current", "protection", "residual current device", "earth leakage", "gfci", "ground fault"]
 group = "protection"
 letter = "Q"
 joins = "device"
+size_of = "rcd"
 part = "head"
 device = { protection = { rcd = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

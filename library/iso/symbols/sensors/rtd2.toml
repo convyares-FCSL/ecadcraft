@@ -1,0 +1,33 @@
+# Resistance thermometer, 2-wire
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rtd2"
+number = 0x6a5
+version = 1
+name = "Resistance thermometer, 2-wire"
+search = ["rtd", "pt100", "temperature", "sensor", "pt1000", "temperature sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "temperature" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5] },
+  { key = "2", at = [5, 5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-3.5, -0.75], [3.5, -0.75], [3.5, 0.75], [-3.5, 0.75]] },
+  { path = [[-3.3, -1.75], [-2, -1.75], [2.7, 1.75]] },
+  { path = [[-5, 5], [-5, 0], [-3.5, 0]] },
+  { path = [[5, 5], [5, 0], [3.5, 0]] },
+  { text = "Pt100", at = [0, -4.2], height = 1.333, halign = "center" },
+]

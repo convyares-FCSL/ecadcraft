@@ -39,7 +39,7 @@ const fn kind_of(joins: Joins) -> Kind {
 fn row(key: StarterKey, listed: Option<&'static About>) -> Starter {
     let Some(from) = listed else {
         let (id, group) = (DefinitionId(0), SymbolFamily::Other);
-        return Starter { key, name: key.word(), aliases: &[], kind: HEAD, id, group, quiet: Quiet::All, poles: &[], version: 0 };
+        return Starter { key, name: key.word(), aliases: &[], kind: HEAD, id, group, quiet: Quiet::All, poles: &[], version: 0, is_size: false };
     };
     let quiet = match (from.may_stay_unwired, from.needs_wire.as_slice()) {
         (_, keys @ [_, ..]) => Quiet::AllBut(keys),
@@ -56,6 +56,7 @@ fn row(key: StarterKey, listed: Option<&'static About>) -> Starter {
         quiet,
         poles: &from.poles,
         version: from.version,
+        is_size: from.size_of.is_some(),
     }
 }
 

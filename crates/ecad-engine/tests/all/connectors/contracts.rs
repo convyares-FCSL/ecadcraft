@@ -2035,10 +2035,10 @@ fn a_bridge_to_an_unknown_key_is_refused() {
     ok.name = "copy".parse().unwrap();
     let id2 = DefinitionId::from(0x7044_00b0_u128 << 64 | 2);
     h.cfg(|p| p.ledger.commit(Author::User, "copy", vec![Op::EmbedDefinition { id: id2, definition: ok }])).expect("a .s/.p bridge is accepted");
-    // Every starter still embeds and places.
+    // Every starter for a schematic still embeds and places.
     let page = h.first_page();
     h.activate(page);
-    for (i, st) in ecad_electrical::symbols::catalogue::STARTERS.iter().enumerate() {
+    for (i, st) in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(|s| s.goes_on_a_page()).enumerate() {
         let x = 20.0 + 30.0 * (i % 12) as f64;
         let y = 40.0 + 40.0 * (i / 12) as f64;
         let mut params = json!({"symbol": st.key, "at": [x, y]});

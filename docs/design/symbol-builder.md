@@ -71,6 +71,17 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 - **Nothing is stored twice.** A symbol's picture is worked out from the above and kept, one for each symbol, number and set of contacts in use. Whoever
   asks what a placed symbol draws is given that one.
 
+## The grid
+
+One drawing of a symbol serves both grids, millimetres and inches.
+
+- Every connection point is a whole number of steps from the symbol's origin.
+- A step is 5 mm in a millimetre project, and 0.2 in (5.08 mm) in an inch project. The whole symbol is then drawn 1.6 % larger there, its texts too.
+- So a symbol's file is written in millimetres with 5 mm for a step, and there is no second file for inches.
+
+**Built:** the built-in symbols keep to the steps, which a test holds, and millimetre projects draw them so. **Settled and not built:** the inch project. It
+places a symbol with the numbers of its file as they are, so nothing is drawn at its right size there yet (SYM-8).
+
 **What working out a picture may cost:**
 
 - It reads that symbol, its number and its contacts, and never goes through pages, devices or other placed symbols.

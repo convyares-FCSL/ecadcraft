@@ -63,7 +63,7 @@ fn embeds(ops: &[Op]) -> usize {
 fn new_keys() -> Vec<&'static symbols::Starter> {
     // PLC channel cells and a slot's terminals join slots (`plc_contracts`).
     let alone = |s: &&symbols::Starter| ecad_electrical::plc::channels::cell_type(s).is_none() && s.kind != symbols::Kind::SlotTerminal;
-    STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5)).filter(alone).collect()
+    STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5)).filter(|s| s.goes_on_a_page()).filter(alone).collect()
 }
 
 #[test]
@@ -817,7 +817,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("flowtx", "B", "flow", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
         sym("leveltx", "B", "level", &[("+", -5.0, 5.0), ("-", -5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
         sym("gastx", "B", "gas", &[("+", -5.0, 5.0), ("-", -5.0, -5.0), ("S", 5.0, -5.0)], Some((20.0, 10.0)), &[], S2),
-        sym("rtd3", "B", "resistance", &[("1", -5.0, 5.0), ("2", 0.0, 5.0), ("3", 5.0, 5.0)], Some((10.165, 6.75)), &[], S2),
+        sym("rtd3", "B", "resistance", &[("1", -5.0, 5.0), ("2", 0.0, 5.0), ("3", 5.0, 5.0)], Some((10.332, 9.2)), &[], S2),
         sym("heater", "E", "heater", &[("1", 0.0, 5.0), ("2", 0.0, -5.0)], Some((2.5, 10.0)), &[], S2),
     ]);
     // Stage 3a: pin i at x = 5(i−1); sockets at y 5, plugs at y −5, bulkheads at y 0.
@@ -997,6 +997,11 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
     }
 }
 
+/// Whether `key` is one of the symbols numbered from 0x680 on.
+fn is_of_the_iso_set(key: &str) -> bool {
+    symbols::catalogue::by_key(key).is_some_and(|s| s.id.0 - DEF_BASE >= 0x680)
+}
+
 /// Every key of [`catalogue`] is in the catalogue with its prefix, points in order, positions on
 /// the 5 mm grid, box, ID block, unique ID and content hash = its origin's.
 #[test]
@@ -1035,7 +1040,12 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
             assert!((gw - w).abs() < 0.05 && (gh - hh).abs() < 0.05, "{}: box {gw}×{gh}, design {w}×{hh}", e.key);
         }
         // Find Symbol's row: prefix and labels.
-        let r = symbol_row(&mut h, &e.key).unwrap_or_else(|| panic!("symbols does not list {}", e.key));
+        let r = symbol_row(&mut h, &e.key);
+        if s.is_size() {
+            assert!(r.is_none(), "{}: a ready size is in no list", e.key);
+            continue;
+        }
+        let r = r.unwrap_or_else(|| panic!("symbols does not list {}", e.key));
         assert_eq!(r["prefix"], json!(format!("-{}", e.prefix)), "{}: {r}", e.key);
         let want: Vec<&str> = e.points.iter().map(|p| p.0.as_str()).collect();
         assert_eq!(r["connection_points"], json!(want), "{}: labels", e.key);
@@ -1058,9 +1068,14 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         // Connector pins and cable marks.
         .filter(|k| !matches!(k.word(), "pinpair" | "pins" | "pinp" | "twist" | "screen"))
         .map(|k| k.word())
+        // The rest of the ISO set and the single-line symbols: `iso_set`, and a row each in `ecad-electrical`'s tests.
+        .filter(|k| !is_of_the_iso_set(k))
         .collect();
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
-    assert_eq!(STARTERS.len(), OLD.len() + cat.len() + 31 + 3 + 2 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count());
+    assert_eq!(
+        STARTERS.len(),
+        OLD.len() + cat.len() + 31 + 3 + 2 + 55 + 29 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count()
+    );
 }
 
 /// Find Symbol finds by family word, prefix and alias.
@@ -1069,11 +1084,11 @@ fn find_symbol_by_family_prefix_and_alias() {
     let mut h = H::new(0x7034_0002);
     let head = h.head();
     let prot = search_keys(&mut h, "protection");
-    for k in ["rcbo2", "rcd2", "rcd4", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"] {
+    for k in ["rcbo2", "rcd", "fuse_terminal_block", "fusebank4", "fusebank6", "fusebank8", "fusebank10", "fusebank12"] {
         assert!(prot.contains(k), "protection finds {k}: {prot:?}");
     }
     let q = search_keys(&mut h, "-Q");
-    for k in ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"] {
+    for k in ["mcb1", "rcbo2", "rcd", "isolator", "mpcb3"] {
         assert!(q.contains(k), "-Q finds {k}: {q:?}");
     }
     let conn = search_keys(&mut h, "connectors");
@@ -1095,10 +1110,10 @@ fn find_symbol_by_family_prefix_and_alias() {
         assert!(act.contains(k), "actuators finds {k}: {act:?}");
     }
     let contacts = search_keys(&mut h, "contacts");
-    for k in ["co", "swco", "power1", "power2", "power4", "ssrout"] {
+    for k in ["co", "swco", "power", "ssrout"] {
         assert!(contacts.contains(k), "contacts finds {k}: {contacts:?}");
     }
-    for (alias, k) in [("change-over", "co"), ("spdt", "co"), ("rccb", "rcd2"), ("profinet", "rj45"), ("io-link", "plciol"), ("sub-d", "dsub9s")] {
+    for (alias, k) in [("change-over", "co"), ("spdt", "co"), ("rccb", "rcd"), ("profinet", "rj45"), ("io-link", "plciol"), ("sub-d", "dsub9s")] {
         assert!(search_keys(&mut h, alias).contains(k), "{alias} finds {k}");
     }
     // Searching never writes.
@@ -1681,22 +1696,22 @@ fn hostile_input_never_panics() {
 #[test]
 fn old_starters_keep_their_content_hash() {
     const PINNED: &[(&str, &str)] = &[
-        ("coil", "9241f915f5d45f3717ba4cf63eaad75babf493b507a470af3ccbbce1a5d74c51"),
+        ("coil", "681a2b9380f45a3408dc673889647a02574ea3e0fa9e1325bcabbfcffa074abe"),
         ("no", "c9f116f1840b6a226401284b3b1cc5861751eb6ef7b695388c5d20eb7a5cab14"),
         ("nc", "c489f5378abab93c3d380009936e7e226ee9d8dbe0fda88af5e2a94773bb84b6"),
         ("power3", "470942847bc5177090e8f0bb743b3d9d2e5c0470efc9b1916fd5e13a80d34b33"),
-        ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
-        ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
-        ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
-        ("psu", "9090cb5961baf543ac2b221e7ca595d78c8712f347ebf4fc6d719bccfef3ebed"),
-        ("pbno", "84aef13b4f3a8f51497c9c4e7374aa121096d8c9488eb907eb724a0f692bb989"),
-        ("pbnc", "daff670723a75b50fb13fdc18c48fa453dcf6fc7d6ad8156ce5b16b693d34319"),
-        ("sel", "6e2527816471ef480c39220a9912e1a210657b4d4a1147cb90b185cfad92e280"),
-        ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
-        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
-        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
-        ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
+        ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
+        ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
+        ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
+        ("psu", "a4892822abe7dc48af87d8dbeb1d6ba36f2de753a6165532d85d25d35ffcc817"),
+        ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),
+        ("pbnc", "3f2612439e6bcb99dce1d6e3eb1eb2143f8bada897ed8b8411ef38f1f682a4da"),
+        ("sel", "3a7f9c6348e0d01c569a8eb2c3e7250de17ecaf0a48569e8fbb0bc0e03895145"),
+        ("lamp", "6ab791bbb9f284108c4a51f34e3ddeebe679afd29509e121d57fa2208a14da31"),
+        ("motor3", "9a25ffbd2709895e1eba9b1537b0232225c5d99cfc929ada96897cd1643dd16b"),
+        ("motor1", "cfeefe7bc01ceb5b5ae55be14a27140453b335f697af1e580bdeca0913ca5dd2"),
+        ("motordc", "f15fbbf6ff109370bd0359d6adca370e05f0ce028814e93c53fe52f01a2cdb89"),
+        ("trafo", "bc6f0ef26c18ee2e22946a38f98a9993905fc063665dd2dd5523c34a92cb5617"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),

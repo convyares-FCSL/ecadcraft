@@ -1,0 +1,29 @@
+# Overload relay, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "sloverload"
+number = 0x6d0
+version = 1
+name = "Overload relay, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "overload relay"]
+group = "protection"
+letter = "F"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 1.4] },
+  { shape = [[-1.6, -1.4], [1.6, -1.4], [1.6, 1.4], [-1.6, 1.4]] },
+  { path = [[0, 1.4], [0, 0.7], [-0.9, 0.7], [-0.9, -0.7], [0, -0.7], [0, -1.4]] },
+  { line = [0, -1.4, 0, -10] },
+]

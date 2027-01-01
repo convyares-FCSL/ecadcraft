@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "plcdq"
 number = 0x404
-version = 1
+version = 2
 name = "PLC digital output slot"
 search = ["plc", "dq", "do", "output", "card", "dq card", "digital output module", "digital output card"]
 group = "plc"
@@ -15,6 +15,9 @@ may_stay_unwired = true
 part = "head"
 device = { plc_slot = { groups = [{ count = 16, signal = { digital_out = "dc24v" } }], plc_type = "digital_out" } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

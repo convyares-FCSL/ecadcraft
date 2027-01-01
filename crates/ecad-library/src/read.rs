@@ -95,6 +95,8 @@ struct File {
     _replaces: Option<IgnoredAny>,
     #[serde(rename = "was")]
     _was: Option<IgnoredAny>,
+    #[serde(rename = "size_of")]
+    _size_of: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
