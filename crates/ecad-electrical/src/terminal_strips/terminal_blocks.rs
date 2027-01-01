@@ -8,7 +8,7 @@
 //!   and W points clamp 1, its S and E points clamp 2; a key that does not start with `.` is level 1, clamp 1
 //!   ([`ecad_model::connectivity::jumper_bars::level_of_key`]). A level drawn with one clamp is a Checks error.
 //! - Types, codes, level counts and bridges are what a part *is*, never defaults. They are rows of the ISO library ([`TYPES`]).
-//!   A project names a type by its library entry, the identity of its whole-terminal starter ([`type_ref`]).
+//!   A project keeps a copy of each type it uses ([`super::type_records`]), and a terminal names its type by that copy ([`type_ref`]).
 //!
 //! Nothing here changes a project.
 
@@ -26,7 +26,8 @@ pub use crate::terminal_strips::positions::{
     Chooser, Position, connection_point_name, highest_number, position_label, positions, rep_type, shown_label,
 };
 pub(crate) use crate::terminal_strips::positions::{
-    dotted_position_words, drawings, dropped_notes, fuse_positions, jumper_bar_names_to_numbers, position_groups, type_of_connection_point,
+    dotted_position_words, drawings, drawn_type, dropped_notes, fuse_positions, jumper_bar_names_to_numbers, position_groups,
+    type_of_connection_point,
 };
 
 /// The `setprop` key prefix of a fuse position's rating: `rating.<p>`. The rating is the
@@ -67,6 +68,10 @@ pub struct BlockType {
     pub breaks: bool,
     /// The level that carries the PE mark.
     pub pe_level: Option<u32>,
+    /// What a project names it by.
+    pub(crate) id: TerminalTypeRef,
+    /// The row of the library it is read from; `None` when the library can't be read.
+    pub(crate) row: Option<&'static TerminalType>,
 }
 
 impl PartialEq for BlockType {
@@ -168,6 +173,8 @@ fn of_row(row: &'static TerminalType) -> Option<BlockType> {
         bridges: &row.bridged,
         breaks: row.breaks,
         pe_level: row.pe_level.map(u32::from),
+        id: TerminalTypeRef::of(ecad_library::ISO, &row.key),
+        row: Some(row),
     })
 }
 
@@ -175,7 +182,20 @@ fn of_row(row: &'static TerminalType) -> Option<BlockType> {
 fn bare() -> BlockType {
     let key = StarterKey::TerminalBlock;
     let (name, word) = (key.word(), key.word());
-    BlockType { key, level_starters: Vec::new(), offer: "", name, word, levels: vec!["1"], decks: 1, bridges: &[], breaks: false, pe_level: None }
+    BlockType {
+        key,
+        level_starters: Vec::new(),
+        offer: "",
+        name,
+        word,
+        levels: vec!["1"],
+        decks: 1,
+        bridges: &[],
+        breaks: false,
+        pe_level: None,
+        id: TerminalTypeRef::of(ecad_library::ISO, name),
+        row: None,
+    }
 }
 
 /// The catalogue, in offer order: the terminal types of the ISO library, made when it is first asked for. There are never more than
@@ -221,14 +241,14 @@ pub fn by_key_word(word: &str) -> Option<&'static BlockType> {
     TYPES.iter().find(|t| t.key_word() == word)
 }
 
-/// A type's library entry: the identity of its whole-terminal starter (what a project stores for it).
+/// What a project names type `t` by.
 pub fn type_ref(t: &BlockType) -> TerminalTypeRef {
-    TerminalTypeRef(crate::symbols::catalogue::starter(t.key).symbol())
+    t.id
 }
 
-/// The type a library entry names, when the catalogue has it.
+/// The type a project means by `r`, when the catalogue has it.
 pub fn by_type_ref(r: TerminalTypeRef) -> Option<&'static BlockType> {
-    TYPES.iter().find(|t| type_ref(t) == r)
+    TYPES.iter().find(|t| t.id == r)
 }
 
 /// The type whose offer code is `code` (case-insensitive; empty: feed-through).
@@ -280,6 +300,12 @@ pub fn of_starter(key: StarterKey) -> Option<(&'static BlockType, Option<u32>)> 
         let i = t.level_starters.iter().position(|k| *k == key)?;
         Some((t, Some(u32::try_from(i).ok()? + 1)))
     })
+}
+
+/// The type and level symbol `d` draws: its own as a built-in one, else those of the built-in one it was drawn from, so a terminal keeps its
+/// type when its symbol is edited in the project.
+pub fn of_symbol(d: &ecad_model::Definition) -> Option<(&'static BlockType, Option<u32>)> {
+    of_starter(crate::symbols::catalogue::drawn_from(d)?.key)
 }
 
 /// Whether `key` is a level starter (a level, a whole terminal block, disconnect, fuse).
@@ -391,7 +417,7 @@ pub fn parse_counts(text: &str) -> Result<Counts, CmdError> {
     Ok(counts)
 }
 
-/// Counts as stored: one entry per type with positions, by its library entry, in catalogue order.
+/// Counts as stored: one entry per type with positions, in catalogue order.
 pub fn count_entries(c: &Counts) -> Vec<TypeCount> {
     TYPES.iter().zip(c.iter()).filter(|(_, n)| **n > 0).map(|(t, n)| TypeCount { terminal_type: type_ref(t), count: *n }).collect()
 }

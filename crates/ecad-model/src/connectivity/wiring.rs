@@ -245,16 +245,6 @@ impl PotentialKind {
 /// standard. A wire's own type is its field [`crate::objects::wire::Wire::wire_type`].
 pub const WIRE_TYPE: &str = "wire.type";
 
-/// A colour as labels write it in `words`: a known colour (any form, any case) in those words;
-/// anything else (free text) as typed.
-pub fn colour_text(words: ColourWords, value: &str) -> String {
-    let v = value.trim();
-    match Colours::parse(v) {
-        Some(c) => c.shown(words),
-        None => v.to_string(),
-    }
-}
-
 crate::word_enum! {
     /// What one wire number counts, the project setting `wiring.number_by`:
     /// every wire of a net shows the net's number (potential numbering), or every wire its own.
@@ -384,11 +374,16 @@ pub struct Numbering {
 }
 
 impl Numbering {
-    /// The project's numbering properties; a value that does not read is absent (off, `columns`).
+    /// The project's numbering properties; where it has none that reads, what its libraries say.
     pub fn of(doc: &Document) -> Numbering {
-        let flag = |k: &str| doc.display.get(k).and_then(|v| crate::naming::words::flag(v.as_str())).unwrap_or(false);
-        let order = doc.display.get(NUMBER_ORDER_KEY).and_then(|v| <NumberOrder as crate::Word>::parse(v.as_str().trim())).unwrap_or_default();
-        Numbering { auto: flag(NUMBER_AUTO_KEY), cores: flag(NUMBER_CORES_KEY), order }
+        let said = &doc.said().settings.numbering;
+        let flag = |k: &str| doc.display.get(k).and_then(|v| crate::naming::words::flag(v.as_str()));
+        let order = doc.display.get(NUMBER_ORDER_KEY).and_then(|v| <NumberOrder as crate::Word>::parse(v.as_str().trim()));
+        Numbering {
+            auto: flag(NUMBER_AUTO_KEY).unwrap_or(said.auto),
+            cores: flag(NUMBER_CORES_KEY).unwrap_or(said.cores),
+            order: order.unwrap_or(said.order),
+        }
     }
 }
 
@@ -397,23 +392,16 @@ pub fn default_potential_id(name: &str) -> crate::naming::id::PotentialId {
     named_id(name, 0)
 }
 
-/// The id made from potential name `name` and `salt` (FNV-1a, 128 bits): [`WiringSettings::new_potential_id`].
+/// The id made from potential name `name` and `salt`: [`WiringSettings::new_potential_id`].
 fn named_id(name: &str, salt: u32) -> crate::naming::id::PotentialId {
-    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
-    let mut h = OFFSET;
-    for b in name.trim().bytes().chain(salt.to_le_bytes()) {
-        h ^= u128::from(b);
-        h = h.wrapping_mul(PRIME);
-    }
-    crate::naming::id::PotentialId(h)
+    crate::naming::id::PotentialId(crate::naming::id::id_of(name.trim().bytes().chain(salt.to_le_bytes())))
 }
 
 /// The potential of a new project that `row` of the table gives; `None` for a name that is only known.
 fn row(row: &PotentialRow) -> Option<PotentialDef> {
     row.order?;
     let name = row.name.clone()?;
-    let said = super::potential_names::said_by(name.as_str());
+    let said = super::potential_names::said_by(super::potential_names::table(), name.as_str());
     Some(PotentialDef {
         id: named_id(name.as_str(), 0),
         name,
@@ -439,7 +427,7 @@ fn row(row: &PotentialRow) -> Option<PotentialDef> {
 pub const PANEL_WIRE: &str = "panel";
 
 /// The potentials of a new project: those of ISO's table that have a place there (`library/iso/potentials.csv`), each with the kind and the
-/// voltage its name says.
+/// voltage its name says. Of the program's table, as settings are made before there is a project.
 pub fn default_potentials() -> Vec<PotentialDef> {
     static ROWS: std::sync::OnceLock<Vec<PotentialDef>> = std::sync::OnceLock::new();
     let read = || {
@@ -503,25 +491,10 @@ impl WiringSettings {
         self.label_height.filter(|h| LABEL_HEIGHTS.contains(h))
     }
 
-    /// `value` as a label writes it ([`colour_text`] in this project's style).
-    pub fn colour(&self, value: &str) -> String {
-        colour_text(self.colour_style(), value)
-    }
-
     /// The table row of potential `name`, case-insensitively.
     pub fn potential(&self, name: &str) -> Option<&PotentialDef> {
         let n = name.trim();
         self.potentials.iter().find(|p| p.name.as_str().eq_ignore_ascii_case(n))
-    }
-
-    /// The colour style: the project's choice, else the built-in ([`crate::naming::builtins`]).
-    pub fn colour_style(&self) -> ColourWords {
-        self.colour_style.unwrap_or_else(|| crate::naming::builtins::builtins().colour_style)
-    }
-
-    /// Digits clamped to 1..=[`MAX_DIGITS`]: the project's choice, else the built-in.
-    pub fn digits(&self) -> usize {
-        usize::from(self.digits.unwrap_or_else(|| crate::naming::builtins::builtins().wire_digits).clamp(1, MAX_DIGITS))
     }
 }
 
@@ -644,7 +617,7 @@ pub fn place(doc: &Document, page: PageId, at: crate::geometry::geom::Pt) -> Opt
 pub fn net_place(doc: &Document, net: &NetData) -> (String, String) {
     let first_column = |page: Option<PageId>| match page {
         Some(p) => crate::document::sheet::Grid::of(doc, p).column_label(1),
-        None => doc.settings.sheet().column_labels.label(1),
+        None => doc.sheet().column_labels.label(1),
     };
     let Some((page, at)) = first_wire(doc, net).and_then(|w| crate::connectivity::derive::wire_start(doc, w)) else {
         return ("1".to_string(), first_column(None));
@@ -923,7 +896,7 @@ pub fn format_in(doc: &Document, scope: &str, n: u64) -> String {
 pub(crate) fn format_digits(doc: &Document, scope: &str, n: u64, digits: Option<usize>) -> String {
     match doc.settings.wiring.scheme {
         Scheme::PageColumn if NumberPattern::of(doc).is_none() => format!("{scope}{n}"),
-        _ => format!("{scope}{n:0width$}", width = digits.unwrap_or_else(|| doc.settings.wiring.digits())),
+        _ => format!("{scope}{n:0width$}", width = digits.unwrap_or_else(|| doc.wire_digits())),
     }
 }
 
@@ -1509,7 +1482,7 @@ pub fn label_numbered(
     let (mut size, mut colour_part) = (None, None);
     if !core {
         size = cross_section.filter(|v| !v.trim().is_empty());
-        colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.settings.wiring.colour(&c));
+        colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.colour_writer().text(&c));
     }
     let error = match (net, number.as_deref()) {
         (Some((id, n)), Some(num)) => match doc.settings.wiring.number_by {

@@ -329,10 +329,7 @@ fn the_offer_gives_spares_and_the_bom_counts_per_terminal_block_type() {
     let before = doc.devices()[&x1].clone();
     let mut after = before.clone();
     if let ecad_model::DeviceType::TerminalStrip(s) = &mut after.device_type {
-        let unknown = ecad_model::objects::devices::TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
-            library: ecad_model::naming::id::LibraryId(0x5eed),
-            definition: ecad_model::naming::id::DefinitionId(0x5eed),
-        });
+        let unknown = ecad_model::objects::devices::TerminalTypeRef::of(ecad_model::LibraryId(0x5eed), "terminal_block");
         s.offer.push(ecad_model::objects::devices::TypeCount { terminal_type: unknown, count: 2 });
     }
     crate::styles::contracts::inject(&mut t.h, vec![Op::ModifyDevice { id: x1, before, after }]);

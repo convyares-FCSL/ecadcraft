@@ -94,10 +94,9 @@ fn a_setting_past_its_limits_is_a_row_and_the_limit_is_used() {
         p.settings.sheet = Some(SheetSpec { width: 1, ..SheetSpec::default() });
     });
     assert_eq!(unread_in(&doc).len(), 3, "{:?}", unread_in(&doc));
-    for (value, used) in [
-        ("200", doc.settings().tag_padding().min(ecad_model::naming::tag::MAX_PADDING).to_string()),
-        ("4000000", doc.settings().page_number_step().to_string()),
-    ] {
+    for (value, used) in
+        [("200", doc.tag_padding().min(ecad_model::naming::tag::MAX_PADDING).to_string()), ("4000000", doc.page_number_step().to_string())]
+    {
         let row = unread_in(&doc).into_iter().find(|c| c.which().contains(value)).unwrap().which();
         assert!(row.contains(&format!("; {used} is used")), "{row}");
     }

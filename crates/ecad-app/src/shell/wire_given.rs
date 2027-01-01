@@ -59,12 +59,12 @@ impl Wire {
 
     pub(crate) fn of(doc: &Document, word: &'static str, kind: Option<PotentialKind>, takes: Takes, by_hand: &ByHand) -> Wire {
         let row = if let Takes::Is(id) = &takes { doc.settings().wiring.by_id(*id) } else { None };
-        let words = doc.settings().wiring.colour_style();
+        let colours = doc.colour_writer();
         Wire {
             word,
             usual_name: "",
             kind,
-            colour: by_hand.colours_on(doc, row.map(|r| r.name.as_str())).map(|c| c.shown(words)),
+            colour: by_hand.colours_on(doc, row.map(|r| r.name.as_str())).map(|c| colours.write(&c)),
             size: by_hand.size.or(row.and_then(|r| r.smallest_size)).map(|s| s.shown()),
             wire_type: row.and_then(|r| r.wire_type.clone()),
             takes,

@@ -295,8 +295,9 @@ pub(crate) fn motor_of(doc: &Document, c: DeviceId) -> Option<&Motor> {
 }
 
 /// Whether a typed supply is 0 V: that potential is a return, which has no voltage of its own.
-pub(crate) fn is_zero(text: &str) -> bool {
-    text.trim_start().starts_with(['0', '+', '-']) && ecad_model::connectivity::potential_names::said_by(text).kind == Some(PotentialKind::Dc0V)
+pub(crate) fn is_zero(doc: &Document, text: &str) -> bool {
+    text.trim_start().starts_with(['0', '+', '-'])
+        && ecad_model::connectivity::potential_names::said_by(doc.known_potentials(), text).kind == Some(PotentialKind::Dc0V)
 }
 
 #[cfg(test)]

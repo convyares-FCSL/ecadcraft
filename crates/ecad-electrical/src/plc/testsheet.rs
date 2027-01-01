@@ -15,7 +15,6 @@ use ecad_model::objects::plc::Direction;
 use ecad_model::objects::report::ChannelColumn;
 use ecad_model::{DeviceId, Document};
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 use crate::defaults::unlisted;
 use crate::language::{Language, Prints};
@@ -33,10 +32,9 @@ pub const POINTS: [&str; 3] = ["0 %", "50 %", "100 %"];
 /// The heading of the signatures at the end, and their columns.
 pub const SIGNATURES: &str = "Signatures";
 pub const SIGN_COLUMNS: [(&str, f64); 4] = [("", 60.0), ("Name", 120.0), ("Signature", 150.0), ("Date", 60.0)];
-/// Who signs, as the libraries say.
-pub fn signed_by() -> &'static [&'static str] {
-    static ALL: OnceLock<Vec<&str>> = OnceLock::new();
-    unlisted::parts(&unlisted::SIGNED_BY, &ALL)
+/// Who signs, as the libraries of `doc` say.
+pub fn signed_by(doc: &Document) -> Vec<&str> {
+    unlisted::parts(doc, &unlisted::SIGNED_BY)
 }
 /// The height of a line to sign on, in rows of one line.
 pub fn sign_row(doc: &Document) -> f64 {
@@ -242,15 +240,20 @@ pub fn slots<'a>(plc: &'a Plc, groups: &[Group]) -> Vec<&'a SlotData> {
     groups.iter().filter_map(|g| plc.slots.get(&g.slot)).collect()
 }
 
-/// The sheets at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`]), a line to sign on `sign` high ([`sign_row`]). The group after the last slot's is the
-/// signatures, one row that is never split.
+/// The height of the signatures' lines, one for each who signs, in rows of one line.
+pub fn signatures_height(doc: &Document) -> f64 {
+    sign_row(doc) * signed_by(doc).len() as f64
+}
+
+/// The sheets at `per` lines a sheet ([`crate::pages::generated::rows_per_sheet`]), the lines to sign on `sign` high together
+/// ([`signatures_height`]). The group after the last slot's is the signatures, one row that is never split.
 pub fn pack(plc: &Plc, groups: &[Group], per: usize, sign: f64) -> Vec<Vec<Seg>> {
     if groups.is_empty() {
         return vec![Vec::new()];
     }
     let slots = slots(plc, groups);
     let mut rows: Vec<Vec<f64>> = groups.iter().map(|g| (0..g.rows.len()).map(|i| g.height(i)).collect()).collect();
-    rows.push(vec![1.0 + sign * signed_by().len() as f64]);
+    rows.push(vec![1.0 + sign]);
     let head = |g: usize, first: bool| match g {
         g if g >= slots.len() => 1.0,
         g if heads_node(&slots, g, first) => 3.0,

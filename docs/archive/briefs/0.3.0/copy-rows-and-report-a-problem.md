@@ -1,0 +1,9 @@
+Historical record (2026-12-27). Not current; see [user/terminal-strips.md](../../../user/terminal-strips.md), [user/workspace.md](../../../user/workspace.md).
+
+# Rows copied as cells, Report a problem, and everyday settings
+
+Roadmap rows: TER-45, UI-13, SET-2.
+
+- **TER-45, copy rows.** Ctrl+C with rows picked in a terminal strip takes them as cells: into a spreadsheet as they stand on screen, and with Ctrl+V into another strip or place as terminals with their labels, types, levels, bridges between the rows picked, and accessories. What belongs to one terminal alone (its wires, its place on the panel) is not copied. Paste is one undo step and says what it did. Use the way Paste takes cells from a spreadsheet today; add no second one. If other tables get Ctrl+C on rows for nothing by the same code, take it; add nothing for them.
+- **UI-13, Report a problem.** In the ? menu. A window shows, before anything leaves the computer, exactly the text that goes: the version and build, the system, the screen size, the last error the app showed, and a box for what happened. NOTHING of the project: no names, paths, tags, pictures. **Open on GitHub** opens a new issue of the public repository in the browser with that text; **Copy** copies it. The app itself sends nothing. A vulnerability goes as SECURITY.md says, one line with its link. No account, no server, no new dependency.
+- **SET-2, everyday settings.** Settings opens on a short list of what a person changes in the first week (judge as an electrical engineer who starts a project: project details, standard, paper, wire numbers and labels, tag scheme, projects folder, theme, language, length unit; at most fifteen), each the same control as in its own section, never a copy with a value of its own. The rest stays as it is, under **Advanced**, and the search in Settings finds everything whichever is open. What is open is remembered.

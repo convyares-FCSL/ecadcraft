@@ -81,11 +81,11 @@ struct Row {
 impl Row {
     fn all(doc: &Document) -> BTreeMap<PotentialId, Row> {
         let wiring = &doc.settings().wiring;
-        let words = wiring.colour_style();
+        let colours = doc.colour_writer();
         let row = |p: &ecad_model::connectivity::wiring::PotentialDef| Row {
             name: p.name.to_string(),
             wire_type: p.wire_type.clone().map(|id| (id.clone(), ecad_model::registry::styles::name(doc, &CATALOGUE, &id))),
-            colour: p.colours.as_ref().map(|c| c.shown(words)),
+            colour: p.colours.as_ref().map(|c| colours.write(c)),
             size: p.smallest_size,
             look: p.look.clone(),
         };

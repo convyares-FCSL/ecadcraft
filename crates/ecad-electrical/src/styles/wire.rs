@@ -13,8 +13,6 @@
 //!
 //! This module draws nothing; `wires`, `draw` and `reports` read [`WireDraws`].
 
-use std::sync::OnceLock;
-
 use ecad_model::objects::fields::FieldId;
 
 use ecad_model::geometry::units::{Celsius, Metres, Mm};
@@ -62,9 +60,8 @@ pub fn offered_sizes(awg: bool) -> Vec<WireSize> {
 }
 
 /// The thicknesses offered for a line, in millimetres, the thinnest first. Any other is typed.
-pub fn offered_thicknesses() -> &'static [f64] {
-    static ALL: OnceLock<Vec<f64>> = OnceLock::new();
-    unlisted::figures(&unlisted::THICKNESSES, &ALL)
+pub fn offered_thicknesses(doc: &Document) -> Vec<f64> {
+    unlisted::figures(doc, &unlisted::THICKNESSES)
 }
 
 /// The dash and the gap of the line type `line` ([`DASHED`], [`DASHDOT`], where the gap stands on both sides of the dot, or
@@ -73,14 +70,12 @@ pub fn offered_thicknesses() -> &'static [f64] {
 /// [`DASHED`]: ecad_model::palette::line::DASHED
 /// [`DASHDOT`]: ecad_model::palette::line::DASHDOT
 /// [`BUSBAR_LINETYPE`]: ecad_model::palette::wire::BUSBAR_LINETYPE
-pub fn dashes_of(line: &str) -> Option<[f64; 2]> {
+pub fn dashes_of(doc: &Document, line: &str) -> Option<[f64; 2]> {
     use ecad_model::palette::{line, wire};
-    static KEPT: [OnceLock<Vec<f64>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
-    let [dashed, dashdot, busbar] = &KEPT;
     Some(match line {
-        line::DASHED => unlisted::dash(&unlisted::DASHED, dashed),
-        line::DASHDOT => unlisted::dash(&unlisted::DASHDOT, dashdot),
-        wire::BUSBAR_LINETYPE => unlisted::dash(&unlisted::BUSBAR, busbar),
+        line::DASHED => unlisted::dash(doc, &unlisted::DASHED),
+        line::DASHDOT => unlisted::dash(doc, &unlisted::DASHDOT),
+        wire::BUSBAR_LINETYPE => unlisted::dash(doc, &unlisted::BUSBAR),
         _ => return None,
     })
 }
@@ -182,7 +177,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    adjust: None,
+    said_by: None,
     set: set_body,
     // Who takes a wire type from a potential is the circuits' to say: `styles::users` asks the wires (`wires::draws`).
     implicit: ecad_model::registry::styles::no_implicit,

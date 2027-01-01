@@ -345,7 +345,7 @@ fn draw_strip(doc: &Document, pen: &mut Pen, s: &StripData, j: usize, avail: f64
         placed.push(Placed { col: *col, x, w: *w });
         x += w;
     }
-    let style = doc.settings().reference_style();
+    let style = doc.reference_style();
     let (half, yc) = (g.body / 2.0, fr.yc);
     // The strip tag box.
     tag_box(Language::of(doc), pen, s, g, fr, lk);

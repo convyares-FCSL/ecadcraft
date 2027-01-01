@@ -226,6 +226,28 @@ An I-0-II selector goes back to its middle when it is let go, from one side or f
 Click a drive that tripped to reset it, and right-click it to trip it. After a trip, or when its safe stop opened, it stays off until its
 enable goes off and comes on again. Check says so.
 
+### A timer
+
+The timers of the Symbol library say what they are: **Timer coil, on-delay** and **Timer coil, off-delay**. Only the time is missing, and until you give it
+it is 1 s.
+
+1. Place the coil and its contacts, all with one tag, and wire them.
+2. Right-click the coil in Simulation, choose **Change its kind…** and type the time. Press **Use**.
+3. Press **Run** and switch the coil on.
+
+| The coil | Its delayed contacts | Its plain NO and NC |
+| --- | --- | --- |
+| **On-delay** | Move when it has been on for its time. They go back at once when it goes off | Move with the coil, both ways |
+| **Off-delay** | Move at once. They go back when it has been off for its time | Move with the coil, both ways |
+
+- **The coil says what the timer does,** and the contacts follow it. Draw the contacts of the same kind as the coil: an off-delay contact on an
+  on-delay coil is tried as an on-delay one.
+- **A pulse:** place the plain coil and **NO contact, pulse**. Give the coil the kind **Timer** that gives a pulse, and its time.
+  The contact closes with the coil and opens when the time is over, or before that when the coil goes off.
+- **A delayed contact on a plain coil** never moves, and **Check** says so: nothing says yet that it is a timer.
+
+`examples/two-pumps` has a circuit to try: its second pump starts 5 s after the first.
+
 ## Operate and Watch
 
 You work the page you see by clicking on it. The cards **Operate** and **Watch** at the right are for what is on other pages: switch something on

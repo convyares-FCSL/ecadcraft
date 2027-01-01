@@ -135,7 +135,7 @@ pub struct PropsView {
 
 /// The Sheet combo's choices for a page: the project's sheet, then the presets.
 pub(crate) fn sheet_choices(doc: &Document) -> Vec<String> {
-    let mut out = vec![format!("Project ({})", doc.settings().sheet().summary())];
+    let mut out = vec![format!("Project ({})", doc.sheet().summary())];
     out.extend(ecad_model::document::papers::presets().iter().map(|p| p.name.clone()));
     out
 }
@@ -180,7 +180,7 @@ pub fn page_section(doc: &Document, registry: &ecad_model::registry::data::Regis
         "Sheet",
         match pg.and_then(|x| x.sheet) {
             Some(t) => t.text(),
-            None => format!("Project ({})", doc.settings().sheet().summary()),
+            None => format!("Project ({})", doc.sheet().summary()),
         },
     );
     sheet.choices = sheet_choices(doc);
@@ -750,7 +750,7 @@ pub fn device_section(
                     ecad_model::ItemKind::Primitive(_) => None,
                 })
                 .or_else(|| r.connection_points.values().next().copied());
-            let (number, style) = (book.number(doc, r.page), doc.settings().reference_style());
+            let (number, style) = (book.number(doc, r.page), doc.reference_style());
             let place = at
                 .and_then(|p| ecad_model::connectivity::derive::place_on(&grid, &number, p))
                 .map_or_else(|| ecad_model::connectivity::derive::page_place(style, &number), |pl| pl.text(style));
@@ -1241,11 +1241,11 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     top.push(potential);
     // What the wire has none of its own comes from its potential.
     let draw = crate::styles::wire::wire_draw(doc, w);
-    let words = doc.settings().wiring.colour_style();
+    let colours = doc.colour_writer();
     let size_default = draw.cross_section.map(|(s, from)| (s.to_string(), from));
-    let colour_default = draw.colour.as_ref().map(|(c, from)| (c.shown(words), *from));
+    let colour_default = draw.colour.as_ref().map(|(c, from)| (colours.write(c), *from));
     let own_size = wire.and_then(|x| x.size).map(|s| s.to_string());
-    let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| c.shown(doc.settings().wiring.colour_style()));
+    let own_colours = wire.and_then(|x| x.colours.as_ref()).map(|c| colours.write(c));
     let rows = [
         (crate::properties::commands::wires::SIZE, FieldId::WireSize.label(), own_size, size_default),
         (crate::properties::commands::wires::COLOURS, "Colour", own_colours, colour_default),
@@ -1253,10 +1253,8 @@ fn wiring_rows(doc: &Document, w: WireId) -> (Vec<Row>, Vec<Row>) {
     for (key, label, stored, default) in rows {
         let mut row = Row::rw(key, label, stored.clone().unwrap_or_default());
         if key == crate::properties::commands::wires::COLOURS {
-            row.choices = ecad_model::geometry::colour::ConductorColour::ALL
-                .iter()
-                .map(|c| c.shown(doc.settings().wiring.colour_style()).to_string())
-                .collect();
+            row.choices =
+                ecad_model::geometry::colour::ConductorColour::ALL.iter().map(|c| colours.table.forms(*c).shown(colours.words).to_string()).collect();
         }
         row.by_hand = stored.is_some() && !wiring::is_core(doc, w);
         if stored.is_none()

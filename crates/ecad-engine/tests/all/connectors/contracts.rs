@@ -2013,7 +2013,7 @@ fn starter_definitions_are_versioned() {
         assert!(ids.insert(d.origin.as_ref().unwrap().definition), "{k}: unique ID");
     }
     for alias in ["pin pair", "mated pin", "socket pin", "plug pin", "male pin", "female pin"] {
-        assert!(!ecad_electrical::symbols::project::search(alias).is_empty(), "search {alias:?}");
+        assert!(!ecad_electrical::symbols::project::search(&ecad_model::Document::default(), alias).is_empty(), "search {alias:?}");
     }
 }
 

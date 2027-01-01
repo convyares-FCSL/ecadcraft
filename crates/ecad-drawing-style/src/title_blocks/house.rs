@@ -3,7 +3,7 @@
 //! Our own arrangement of what a good drawing's title block holds: a revision grid with an ECR
 //! column, a red status field, the function and location, page, next and total counters, the
 //! page title and the drawing number, a logo box with the company under it. Its height is what the libraries give
-//! (`title_block_height`). Columns from the right: counters, drawing (with its Rev box) and project; the revision
+//! (`page.title_block.height`). Columns from the right: counters, drawing (with its Rev box) and project; the revision
 //! table takes the rest, and is left out on a frame too narrow for it. Three rows, the bottom one taking what the two
 //! above leave. The columns' and rows' sizes are defaults ([`Sizes`]).
 //!
@@ -11,7 +11,6 @@
 //! changes them on the built-in.
 
 use ecad_model::document::project::{InfoField, RevField};
-use ecad_model::document::sheet::title_block_height;
 use ecad_model::objects::title_block::{
     Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, MAX_TEXT_MM, MIN_TEXT_MM, Newest, PageField, PrintField, ProjectKey, Rect, RevisionColumn,
     TextDraw, TitleBlockLayout,
@@ -25,6 +24,8 @@ use ecad_model::registry::{Entry, Scope, resolve};
 /// The sizes of the block a project or its standard may set, in millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sizes {
+    /// The height of the block.
+    height: f64,
     /// The two rows from the top; the third takes what they leave of the block's height.
     top: f64,
     middle: f64,
@@ -41,6 +42,7 @@ impl Sizes {
     pub fn of(doc: &Document) -> Sizes {
         let n = |e: &Entry| resolve(doc, e, Scope::project()).number();
         Sizes {
+            height: doc.title_block_height(),
             top: n(&pages::TITLE_TOP_ROW),
             middle: n(&pages::TITLE_MIDDLE_ROW),
             counters: n(&pages::TITLE_PAGE_COLUMN),
@@ -91,7 +93,7 @@ pub fn house(width: f64, text: &FrameText, sizes: &Sizes) -> TitleBlockLayout {
     let share = if table { 1.0 } else { w / columns };
     let [counters, drawing, project, rev] = [sizes.counters, sizes.drawing, sizes.project, sizes.rev].map(|c| c * share);
     let (function, customer) = ((sizes.drawing - sizes.rev) / 2.0 * share, sizes.project * CUSTOMER_SHARE * share);
-    let h = title_block_height();
+    let h = sizes.height;
     let r = w;
     let (xc, xd, xp) = (r - counters, r - counters - drawing, (r - counters - drawing - project).max(0.0));
     let (y1, y2) = (h - sizes.top, h - sizes.top - sizes.middle);

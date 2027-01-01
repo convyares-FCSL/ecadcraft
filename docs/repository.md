@@ -57,6 +57,7 @@ The canvas is under the engine and knows nothing about projects; the widgets are
 | A check, a report or an electrical rule | `crates/ecad-electrical/src/`, in the folder of its subject |
 | What a project file stores | `crates/ecad-model` and `crates/ecad-file` ([File format](reference/file-format.md)) |
 | The demo project | `examples/demo/commands.jsonl` |
+| The example of a timer | `examples/two-pumps/commands.jsonl` |
 | The 3D link | `plugins/solidcraft/` for SolidCraft's side, [Panel exchange file](reference/panel-exchange.md) for what passes between them |
 | What the automatic checks run | `.github/workflows/`, and `tools/xtask/` for the project's own ([Guards](developer/guards.md)) |
 

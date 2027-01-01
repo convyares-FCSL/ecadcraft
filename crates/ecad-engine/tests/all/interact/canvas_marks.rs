@@ -46,18 +46,21 @@ fn colour_codes_are_one_or_two_colours() {
     ] {
         assert_eq!(one(code), want, "{code}");
     }
-    let gnye = ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse("GNYE").unwrap(), &PAPER).unwrap();
+    let gnye = ecad_electrical::cables::words::wire_colours(&Default::default(), &ecad_model::objects::wire::Colours::parse("GNYE").unwrap(), &PAPER)
+        .unwrap();
     assert_eq!(
         (gnye.solid, gnye.dashes),
         (ecad_model::palette::wire::PE.paper.solid, ecad_model::palette::wire::PE.paper.dashes),
         "GNYE is the PE look"
     );
     assert_eq!(
-        ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse("BU").unwrap(), &PAPER).map(|w| w.solid),
+        ecad_electrical::cables::words::wire_colours(&Default::default(), &ecad_model::objects::wire::Colours::parse("BU").unwrap(), &PAPER)
+            .map(|w| w.solid),
         Some(ecad_model::palette::wire::DC_24V.paper.solid)
     );
     assert_eq!(
-        ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse("BK").unwrap(), &PAPER).map(|w| w.solid),
+        ecad_electrical::cables::words::wire_colours(&Default::default(), &ecad_model::objects::wire::Colours::parse("BK").unwrap(), &PAPER)
+            .map(|w| w.solid),
         Some(PAPER.ink),
         "black is ink"
     );
@@ -181,7 +184,9 @@ fn a_gnye_wire_draws_both_colours_and_prints_mono_or_colour() {
 fn a_wire_of_three_colours_draws_and_prints_all_three() {
     let (mut h, w) = colour_page(0x40_0020, "WH/BU/RD");
     let page = h.first_page();
-    let of = ecad_electrical::cables::words::wire_colours(&ecad_model::objects::wire::Colours::parse("WH/BU/RD").unwrap(), &PAPER).unwrap();
+    let of =
+        ecad_electrical::cables::words::wire_colours(&Default::default(), &ecad_model::objects::wire::Colours::parse("WH/BU/RD").unwrap(), &PAPER)
+            .unwrap();
     let [white, blue, red] = of.list().map(|c| Color::True(rgb(c))).collect::<Vec<_>>()[..] else { panic!("three colours: {of:?}") };
     assert!(white != blue && blue != red && white != red);
     assert_eq!(route_colour(&mut h, w), Some(white));

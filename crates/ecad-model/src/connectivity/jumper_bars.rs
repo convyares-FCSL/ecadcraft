@@ -732,7 +732,7 @@ mod tests {
     /// A strip of blocks 1 to 5, block n's item with id n.
     fn strip() -> TerminalStrip {
         use crate::objects::devices::{StripItem, TerminalBlock, TerminalTypeRef};
-        let t = TerminalTypeRef(crate::naming::prefix::SymbolId { library: crate::LibraryId(1), definition: crate::DefinitionId(1) });
+        let t = TerminalTypeRef::of(crate::LibraryId(1), "terminal_block");
         let items =
             (1..=5u128).filter_map(|n| Some(StripItem::block(StripItemId(n), TerminalBlock::new(PositionLabel::new(&n.to_string()).ok()?, t))));
         TerminalStrip { items: items.collect(), ..TerminalStrip::default() }

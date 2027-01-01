@@ -336,9 +336,9 @@ As in [`layout.md`](layout.md), and:
 - Built-in defaults are data: embedded TOML, one file per area, holding values only; each key's kind, range and
   levels stay in code, so a data file cannot widen what is allowed.
 - A project has its own copy of the default values of each layer of its standard (ISO, the base it stands on, and a company's), taken once, in the
-  step that makes the project. So a new version of the program or of a library changes no old drawing.
+  step that makes the project, and is read by it. So a new version of the program or of a library changes no old drawing.
 - "Not set" is stored as not set, and the nearest layer that says a value gives it. A value that no copy says is the program's: a default that came
-  later than the copy.
+  later than the copy, or one whose group is off in every layer that says it.
 - A library is one unit of a project: one op changes it, and a merge asks about it once. A copy is never written again by an edit of something else.
 - A house style is changed in the project, in the company's layer, by the ops that write one value there.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.

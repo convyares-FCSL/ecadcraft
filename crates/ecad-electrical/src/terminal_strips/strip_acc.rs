@@ -309,7 +309,7 @@ pub(crate) fn strip_acc(doc: &Document, strip: &TerminalStrip, rows: &[BlockRow]
         }
     }
     // Jumper bars, lanes and bars.
-    a.bar = bar_of(strip, defaults);
+    a.bar = bar_of(doc, strip, defaults);
     let jumper_part = strip_part(strip, defaults, &StripPart::JumperBar);
     let partitions: Vec<usize> =
         a.after.iter().filter(|(_, v)| v.contains(&Acc::Gap(GapItem::Partition))).filter_map(|(l, _)| index.get(l.as_str()).copied()).collect();

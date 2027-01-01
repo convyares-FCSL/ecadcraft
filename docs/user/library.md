@@ -96,6 +96,7 @@ library** are grey, and say why when you rest on them.
 | Kind | Symbols |
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
+| Timers | The coil of an on-delay and of an off-delay timer; NO and NC contacts for each, and an NO contact that gives a pulse |
 | Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
 | Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
 | Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |
@@ -113,6 +114,12 @@ overload relay and a motor one below the other are joined by straight wires.
 
 **The tag letter** comes with the symbol (a coil `K`, a fuse bank `F`). Change it in **Settings ▸ Text and tags**
 ([Devices](devices.md#tag-settings)).
+
+**The contacts of a timer** are placed with the tag of its coil, as those of a contactor are, and stand in its contact table. Use the delayed ones for what
+waits and the plain NO and NC for what moves with the coil. A delayed contact is numbered 7-8 (NO) or 5-6 (NC) after its place among the
+contacts, as `17/18` and `25/26`; a plain one 3-4 or 1-2. In the table, and in a typed list of contacts, a delayed contact is only NO or NC:
+one placed from **Symbols** in Device properties, or with the mark in the Devices list, is drawn plain. Place a delayed one from the Symbol library.
+How long it waits is in [A timer](simulation.md#a-timer).
 
 **The auxiliary contacts of a motor circuit breaker** or overload relay are NO and NC contacts placed with the same tag (`-Q12`). Each shows where the
 breaker is, and the breaker's contact table lists them.
@@ -254,6 +261,7 @@ its wires.
 - **A copy you leave** shows **update available** in Symbol properties, with **Update** and **Compare**.
 - **An update keeps** the device, its connection points and its wires. The end of a wire follows a point that has moved. A label or a number of wires
   set by hand on the device stays; which points are + and - is always the symbol's.
+- **A terminal keeps its type:** a fuse, a disconnect or a terminal of several levels whose symbol you edit is still that on its strip, in the lists and in the BOM.
 - **Points joined inside** a built-in symbol stay joined: a terminal redrawn with a third clamp is still one piece of metal.
 - A symbol drawn on an empty sheet is a general device.
 

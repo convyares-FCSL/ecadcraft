@@ -12,7 +12,7 @@
 //! - A table of defaults (`static NAME: [Entry; …]`) whose key is a function of a number (`n.show_key()`) declares the key that
 //!   function writes for every number, and is read as one.
 //! - A default whose key is a constant is also read where the constant is named, and one of the model's own
-//!   ([`MODEL_FILE`]) where its field is (`builtins().tag_padding`).
+//!   ([`MODEL_FILE`]) where its field is (`said().settings.tag_padding`).
 //! - Every key of the libraries' default values ([`VALUES`]) must be declared in a way this reads, so that a new way of declaring one cannot pass
 //!   unseen.
 //!
@@ -381,7 +381,7 @@ fn problems(sources: &[(String, String)], values: &[(String, String)]) -> Vec<St
             Key::Text(key) => (key.clone(), false),
             Key::Constant(from, name) => match constant(&files, d.file, from.as_deref(), name) {
                 Some((at, key)) if at.rel == MODEL_FILE => {
-                    let field = format!("builtins().{}", name.to_lowercase());
+                    let field = format!("said().settings.{}", name.to_lowercase());
                     (key, files.iter().any(|f| f.rel != MODEL_FILE && f.code.contains(&field)))
                 }
                 Some((at, key)) => {

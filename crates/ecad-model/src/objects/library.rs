@@ -8,6 +8,8 @@
 //! - **The company's layer** is a standard that stands on another standard ([`crate::Document::company`]). The ops that write at the
 //!   Standard level ([`crate::ObjectRef::Standard`], [`crate::StyleLayer::Standard`]) write there, each only what it changes. Any other copy
 //!   is written by [`crate::Op::SetLibrary`] alone.
+//! - What is **picked** from a library (a terminal type, a ready-made report) is copied when it is first used, and its copy says where it came
+//!   from ([`LibraryOrigin`]). A symbol says it in its own ([`crate::Origin`]).
 //!
 //! Excluded: a library's file and its reader (`ecad-library`), what a value may be ([`crate::registry`]), and which libraries a computer
 //! offers to pick from.
@@ -23,7 +25,7 @@ use crate::naming::words::Word;
 use crate::objects::checks::CheckSwitches;
 use crate::objects::fields::FieldRules;
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleName};
-use crate::{Document, Op, Properties};
+use crate::{ContentHash, Document, Op, Properties};
 
 /// The libraries of a project.
 pub type Libraries = BTreeMap<LibraryId, Library>;
@@ -76,6 +78,58 @@ crate::word_enum! {
     }
 }
 
+impl LibraryGroup {
+    /// The group of the default value `key`; `None` for a key the program does not know, which no group turns off.
+    #[must_use]
+    pub fn of_value(key: &str) -> Option<LibraryGroup> {
+        use LibraryGroup as G;
+        let (area, rest) = key.split_once('.')?;
+        Some(match area {
+            "symbol" | "tags" | "cable" | "busbar" if area != "symbol" || rest.ends_with(".prefix") => G::Tags,
+            "symbol" => G::Symbols,
+            "wiring" if rest == "digits" || rest.starts_with("number_") => G::Tags,
+            "rating" | "power" => G::Rules,
+            "wiring" if rest.starts_with("incoming_") => G::Rules,
+            "wiring" | "wire" => G::Wires,
+            "terminal_block" | "connector" | "strip" => G::Terminals,
+            "bom" => G::Reports,
+            "plc" if rest.starts_with("test_sheet.") => G::Reports,
+            "plc" => G::Plc,
+            "page" if rest == "number_step" => G::Tags,
+            "print" if rest == "reference_style" => G::Tags,
+            "revisions" if rest == "columns" => G::Company,
+            "page" | "print" | "front" | "strippage" | "revisions" | "continuation" => G::Pages,
+            "text" | "line" | "location" => G::Text,
+            "panel" | "underlay" => G::Panel,
+            _ => return None,
+        })
+    }
+
+    /// The group of the styles of `catalogue`.
+    #[must_use]
+    pub fn of_style(catalogue: StyleCatalogue) -> LibraryGroup {
+        match catalogue {
+            StyleCatalogue::Text | StyleCatalogue::Location => LibraryGroup::Text,
+            StyleCatalogue::Frame | StyleCatalogue::Page => LibraryGroup::Pages,
+            StyleCatalogue::Wire | StyleCatalogue::Cable | StyleCatalogue::Gland => LibraryGroup::Wires,
+            StyleCatalogue::RatingTable => LibraryGroup::Rules,
+            StyleCatalogue::Connector | StyleCatalogue::PartType | StyleCatalogue::TerminalType => LibraryGroup::Terminals,
+            StyleCatalogue::HeatTransfer => LibraryGroup::Panel,
+            StyleCatalogue::PlcPart => LibraryGroup::Plc,
+        }
+    }
+
+    /// The group of `list`.
+    #[must_use]
+    pub fn of_list(list: LayerList) -> LibraryGroup {
+        match list {
+            LayerList::ConductorColours | LayerList::CoreSchemes => LibraryGroup::Wires,
+            LayerList::ChannelPoints => LibraryGroup::Plc,
+            LayerList::Potentials => LibraryGroup::Rules,
+        }
+    }
+}
+
 crate::word_enum! {
     /// A list that a drawing is read by, so that a layer's copy has it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +146,17 @@ pub type RowCells = Properties;
 
 /// The key of a row in a list of a library.
 pub type RowKey = Text<64>;
+
+/// Where a copy in the project came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryOrigin {
+    pub library: LibraryId,
+    /// Its key among the things of its kind there.
+    pub key: RowKey,
+    /// The hash of the copy as it was taken, this origin left out. A copy whose hash is another one now was edited in the project.
+    pub hash: ContentHash,
+}
 
 /// What a layer says, as the project keeps it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -199,10 +264,12 @@ impl Document {
         change(self);
         index.company(self.company(), Delta::Add);
         self.index = index;
+        self.libraries_changed();
     }
 
     pub(crate) fn company_mut(&mut self) -> Option<&mut LayerCopy> {
         let (id, _) = self.company_library()?;
+        self.libraries_changed();
         self.libraries.get_mut(&id)?.copy.as_mut()
     }
 }

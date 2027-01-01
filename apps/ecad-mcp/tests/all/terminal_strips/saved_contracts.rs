@@ -51,11 +51,12 @@ fn strip_writes_by_the_agent_then_refused_with_writes_off_on_the_saved_project()
         assert_eq!(terms.len(), 4, "{f}");
         c.exec("bridge", json!({"from": terms[2], "to": terms[3]}));
         assert!(by_agent(&mut c).0.starts_with("Bridge -X01:3"));
-        // The PE terminals' part for the BOM by the agent: one ModifyDevice.
+        // The PE terminals' part for the BOM by the agent: one ModifyDevice, and the PE type copied with it.
         c.exec("strippart", json!({"strip": strip, "item": "PE", "manufacturer_part_no": "PE-4", "manufacturer": "Acme"}));
         let (_, ops) = by_agent(&mut c);
         assert!(
-            matches!(&ops[..], [Op::ModifyDevice { .. }]) && crate::common::changes_strip(&ops, "manufacturer_part_no.terminal_block_pe"),
+            matches!(&ops[..], [Op::ModifyDevice { .. }, copy] if crate::common::copies_a_terminal_type(copy))
+                && crate::common::changes_strip(&ops, "manufacturer_part_no.terminal_block_pe"),
             "{ops:?}"
         );
         c.exec("strip", json!({"strip": strip, "offer": "6+1PE"}));

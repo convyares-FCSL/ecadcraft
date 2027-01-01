@@ -57,7 +57,7 @@ fn enter_on_the_page_takes_the_match_shown() {
     let (_tmp, mut h) = coil_placed_last("search-enter");
     place_tool(&mut h);
     search(&mut h, "fuse");
-    let first = ecad_electrical::symbols::project::search("fuse")[0].key;
+    let first = ecad_electrical::symbols::project::search(&ecad_model::Document::default(), "fuse")[0].key;
     assert_eq!(placed_symbol(&h), Some(first), "the match, not the coil placed last");
     assert_eq!(h.state().placing_step(), Step::Point, "placing goes on to the point");
     assert_eq!(on_the_cursor(&mut h), (true, 1));
@@ -106,7 +106,7 @@ fn enter_in_the_symbol_library_card_takes_the_match_shown() {
     h.get_by_id(ecad_app::shell::symbol_library::SEARCH).focus();
     h.run_steps(2);
     search(&mut h, "fuse");
-    let first = ecad_electrical::symbols::project::search("fuse")[0].key;
+    let first = ecad_electrical::symbols::project::search(&ecad_model::Document::default(), "fuse")[0].key;
     assert_eq!(placed_symbol(&h), Some(first));
     assert_eq!(on_the_cursor(&mut h), (true, 1));
     // No match while a symbol is on the cursor: it is dropped.

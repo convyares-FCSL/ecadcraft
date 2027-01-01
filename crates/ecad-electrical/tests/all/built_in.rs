@@ -28,7 +28,7 @@ fn joined<T: ToString>(all: impl IntoIterator<Item = T>) -> String {
 }
 
 fn now() -> Vec<String> {
-    let mut out = Vec::new();
+    let (doc, mut out) = (Document::default(), Vec::new());
     for f in families() {
         let of = stored(f);
         out.push(format!("family {} | {:?} | {} | pins {:?} | one piece {:?}", f.row.key, f.name, f.group, of.sizes(), of.bulkhead()));
@@ -43,14 +43,14 @@ fn now() -> Vec<String> {
         out.push(format!("family typed {typed:?}: {:?}", read(typed).map(|f| f.word().to_string()).ok()));
     }
     for c in ConductorColour::ALL {
-        let (paper, dark) = (drawn(*c, &PAPER), drawn(*c, &DARK));
+        let (paper, dark) = (drawn(doc.colours(), *c, &PAPER), drawn(doc.colours(), *c, &DARK));
         out.push(format!("colour {} {:?} | on paper {paper:?} | on the dark sheet {dark:?}", c.key(), c.forms()));
     }
-    out.push(format!("colours offered first {}", joined(usual_colours())));
+    out.push(format!("colours offered first {}", joined(usual_colours(&doc))));
     for s in <CoreScheme as Word>::ALL {
         for earth in [true, false] {
             for n in (0..8).chain([35, 36, 37, 38, 60, 61, 62, MAX_CORES]) {
-                let cores = scheme_colours(*s, n, earth).map(joined::<Colours>);
+                let cores = scheme_colours(&doc, *s, n, earth).map(joined::<Colours>);
                 out.push(format!("scheme {} {n}{} {}", s.word(), if earth { "G" } else { "X" }, cores.as_deref().unwrap_or("none")));
             }
         }
@@ -58,16 +58,15 @@ fn now() -> Vec<String> {
     out.extend(usual().iter().map(|s| format!("supply {} | {}", s.supply, s.source)));
     out.push(format!("supplies of a trial {}", joined(for_a_trial())));
     for w in Wiring::ALL {
-        out.push(format!("channel {} {}", w.word(), joined(w.points().iter().map(|r| r.word()))));
+        out.push(format!("channel {} {}", w.word(), joined(w.points(&doc).iter().map(|r| r.word()))));
     }
     out.extend(default_potentials().iter().map(|p| format!("potential {}", serde_json::to_string(p).unwrap())));
     for name in ["L", "L1", "L2", "L3", "N", "PE", "FE", "PEN", "l1", " pen ", "L4", "N1", "24V", "0V", "-10V", "230V", "X", "GND", ""] {
-        out.push(format!("name {name:?} {:?}", said_by(name)));
+        out.push(format!("name {name:?} {:?}", said_by(doc.known_potentials(), name)));
     }
     out.push(format!("sizes {} | {}", joined(offered_sizes(false)), joined(offered_sizes(true))));
-    let doc = Document::default();
     out.push(format!("letters {} {}", cable_prefix(&doc), busbar_prefix(&doc)));
-    out.push(format!("jumper bar {}", bar_of(&Default::default(), &Default::default())));
+    out.push(format!("jumper bar {}", bar_of(&doc, &Default::default(), &Default::default())));
     out
 }
 

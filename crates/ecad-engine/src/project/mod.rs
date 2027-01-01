@@ -301,6 +301,12 @@ pub(crate) fn symbol_link_entity(part: &ecad_electrical::devices::commands::symb
     }
 }
 
+/// An empty document, for what is drawn and shown with no project at hand: it is read by the program's own libraries.
+pub fn no_project() -> &'static Document {
+    static EMPTY: std::sync::LazyLock<Document> = std::sync::LazyLock::new(Document::default);
+    &EMPTY
+}
+
 pub(crate) fn base_drawing() -> Drawing {
     let mut d = Drawing::new_metric();
     if d.layer(MARKER_LAYER).is_none() {
@@ -444,6 +450,7 @@ pub(crate) fn project_page_kept(
     extras: Extras, kept: Option<&ReportPages>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let mut d = base.clone();
+    crate::locations::draw::add_linetype(doc, &mut d);
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
             // A box or an outline drawn by two corners stays upright when a grip of it is dragged.
@@ -470,7 +477,7 @@ pub(crate) fn project_page_kept(
     if d.layer(ecad_electrical::pages::frames::LAYER).is_none() {
         d.layers.push(crate::pages::frame::layer());
     }
-    crate::locations::draw::add_linetype(&mut d);
+    crate::locations::draw::add_linetype(no_project(), &mut d);
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
     }

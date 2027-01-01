@@ -874,6 +874,9 @@ The columns of each:
   `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`. A copy of a built-in one takes
   its family unless it is given one.
 - `place` with a project symbol's key places its newest version.
+- `libraries {}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on) and the
+  groups that are `off`; and under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
+  there and whether it was `edited` in the project.
 
 ## Images and background drawings
 

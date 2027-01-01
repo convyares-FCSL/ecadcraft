@@ -1,0 +1,14 @@
+Historical record (2026-12-29). Not current; see [user/references.md](../../../user/references.md), [user/properties.md](../../../user/properties.md), [user/pages.md](../../../user/pages.md).
+
+# The contact table's fixed place, and a tick for each text
+
+Roadmap rows: DRW-55.
+
+The owner has approved the printed look. Do not change where a text stands.
+
+1. **The contact table always stands in the same spot.** Below: its heading starts 10 mm under the coil's lower connection point, at the same place across as today, so the 0 V wire that runs from coil to coil just under them has room. It looks for no free space, moves for nothing and drops nothing; where it lies on something, the drafter moves it, and a table placed by hand stays where it was put. The distance is a project setting, typed in Settings ▸ References and contacts beside where tables go, in the project's length unit; 10 mm when nothing is stored. Right keeps its fixed place too. **Auto** and the search for space go, with their code, words, guide and tests: nothing is kept for older files. The check for a table over the title block now holds for every table, not only one placed by hand. Heads that are not coils (a breaker, a switch with contacts) follow the same rule from their lowest point.
+2. **The ticks:** every text beside a symbol can be turned on or off in Symbol properties, Page properties and the project's Settings, each level saying where its value comes from, as the panels do for other fields. Tag or Full tag is there too. Function and location show by themselves only where they differ from the page or the box; the person can turn them on. A symbol linked by a dotted line shows only its terminal labels until a text is turned on for it.
+3. **The commands** for a symbol and for a page set every one of these (manufacturer, location and function are missing), so an agent can do what a person can.
+4. **What the page tests hold now that texts have fixed places.** `pages::page_faults::faults_of_the_sample_pages` expects that no text ever lies on another. The owner has decided otherwise for texts with a fixed place (a symbol's own, a reference arrow's, a contact table): they do not move, and an overrun is the drafter's to solve. So the test counts the two apart, by whose text it is: what ECAD places itself (wire numbers, sizes, colours, cable names) stays at 0 as now, and lines and symbols too; the faults of fixed texts must be exactly those Checks lists, no more and no fewer. No number is raised to make it pass, and no fault goes uncounted.
+- Reuse the shared defaults and field rows; no second way of asking where a value comes from. Record version 17 is open: a new stored field is part of it, the inspector's Raw and Readable views tested. No other version number.
+- An edit costs what it reaches: a tick on one symbol redraws that symbol's page only.

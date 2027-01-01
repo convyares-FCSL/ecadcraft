@@ -87,7 +87,7 @@ fn closed_word_sets_are_listed() {
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
         (
             "setstyle",
-            r#"catalogue: "cable"|"connector"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#,
+            r#"catalogue: "cable"|"connector"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"terminal_type"|"text"|"wire""#,
         ),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"connector"|"frame""#),
@@ -501,7 +501,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -513,13 +513,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -537,6 +537,7 @@ fn the_style_commands_keep_their_rule_words() {
         ("standard", json!({"remove": true}), STANDARD_FIRST),
         ("standard", json!({"new": " "}), NEEDS_NAME),
         ("setstyle", json!({"catalogue": "nope", "id": "tag"}), "`catalogue` must be one of \"cable\", \"connector\", \"frame\""),
+        ("setstyle", json!({"catalogue": "terminal_type", "id": "x", "fields": {}}), "No catalogue \"terminal_type\"; the catalogues are"),
         ("setstyle", json!({"catalogue": "text"}), "Name the style: `id` or `name`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag"}), "Give `fields` to set, `rename`, or `new: true`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 3}}), STANDARD_FIRST),

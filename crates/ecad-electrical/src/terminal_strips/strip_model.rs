@@ -626,7 +626,7 @@ fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) 
     let t = cond.end(far);
     let comp = doc.connection_points().get(&t).and_then(|x| x.device());
     let cell = o.end_cell_of(doc, Some(t), None, cx);
-    (cell.text(doc.settings().reference_style()), comp)
+    (cell.text(doc.reference_style()), comp)
 }
 
 /// The potential of the net connection point `t` is on; where a jumper bar or wire joins several, all of them.

@@ -468,13 +468,16 @@ fn connector(key: String, word: &'static str, points: Vec<(String, f64, f64)>) -
 }
 
 /// Every symbol beyond the basic starters, the PLC slots, the connector pins and the multi-level
-/// terminal blocks, by stage (66 keys).
+/// terminal blocks, by stage (73 keys).
 pub(crate) fn catalogue() -> Vec<Sym> {
     const S1: u128 = 0x100;
     const S2: u128 = 0x200;
     const S6: u128 = 0x600;
     const NO: [(&str, f64, f64); 2] = [("13", 0.0, 5.0), ("14", 0.0, -5.0)];
     const NC: [(&str, f64, f64); 2] = [("11", 0.0, 5.0), ("12", 0.0, -5.0)];
+    const COIL: [(&str, f64, f64); 2] = [("A1", 0.0, 5.0), ("A2", 0.0, -5.0)];
+    const LATE_NO: [(&str, f64, f64); 2] = [("17", 0.0, 5.0), ("18", 0.0, -5.0)];
+    const LATE_NC: [(&str, f64, f64); 2] = [("15", 0.0, 5.0), ("16", 0.0, -5.0)];
     let co = [("11", 0.0, 5.0), ("12", 5.0, -5.0), ("14", 0.0, -5.0)];
     let rcd = [("1", 0.0, 10.0), ("2", 0.0, -10.0), ("N1", 5.0, 10.0), ("N2", 5.0, -10.0)];
     let mut v = vec![
@@ -795,6 +798,13 @@ pub(crate) fn catalogue() -> Vec<Sym> {
             &[],
             S6,
         ),
+        sym("coil_on_delay", "K", "timer", &COIL, Some((5.0, 10.0)), &[], S6),
+        sym("coil_off_delay", "K", "timer", &COIL, Some((5.0, 10.0)), &[], S6),
+        sym("no_on_delay", "K", "on-delay", &LATE_NO, Some((3.0, 10.0)), &[], S6),
+        sym("nc_on_delay", "K", "on-delay", &LATE_NC, Some((5.0, 10.0)), &[], S6),
+        sym("no_off_delay", "K", "off-delay", &LATE_NO, Some((3.0, 10.0)), &[], S6),
+        sym("nc_off_delay", "K", "off-delay", &LATE_NC, Some((5.0, 10.0)), &[], S6),
+        sym("no_pulse", "K", "pulse", &LATE_NO, Some((2.0, 10.0)), &[], S6),
     ]);
     // Stage 2.
     v.extend([
@@ -1002,7 +1012,7 @@ fn the_21_old_starters_keep_their_ids_and_prefixes() {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 100, "the test table");
+    assert_eq!(cat.len(), 107, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));

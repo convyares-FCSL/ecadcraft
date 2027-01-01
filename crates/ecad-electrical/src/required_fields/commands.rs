@@ -83,7 +83,7 @@ fn rows(doc: &ecad_model::Document, fields: impl Iterator<Item = FieldId>) -> Ve
     let held = if fields.iter().any(|f| f.user_no().is_some()) { crate::user_fields::held(doc) } else { Default::default() };
     let of = |f: FieldId| f.user_no().map(|_| held.get(&f).copied().unwrap_or_default());
     let user_field = |f: FieldId| {
-        let (kind, from) = fields::kind(doc.company().map(|s| &s.fields), &doc.settings().fields, f);
+        let (kind, from) = fields::kind(Some(doc.standard_fields()), &doc.settings().fields, f);
         let choices = if let UserFieldKind::List(all) = kind { all.iter().map(ToString::to_string).collect() } else { Vec::new() };
         let prints = crate::user_fields::prints(doc, f);
         Some(UserFieldRow { kind: KindWord::of(kind), choices, kind_from: source_word(from).into(), prints, misfits: of(f)?.misfits })

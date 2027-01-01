@@ -14,6 +14,8 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::objects::library::LibraryOrigin;
+
 pub mod cable;
 pub mod connector;
 pub mod frame;
@@ -22,6 +24,7 @@ pub mod heat;
 pub(crate) mod location;
 pub mod page;
 pub mod rating;
+pub mod terminal;
 pub mod text;
 pub mod wire;
 pub mod wire_sizes;
@@ -35,6 +38,7 @@ pub use heat::HeatTransferEntry;
 pub use location::LocationStyle;
 pub use page::PageType;
 pub use rating::RatingTable;
+pub use terminal::TerminalType;
 pub use text::{StyleColour, TextStyle};
 pub use wire::WireType;
 
@@ -104,6 +108,7 @@ crate::word_enum! {
         PlcPart,
         #[strum(serialize = "ratingtable")]
         RatingTable,
+        TerminalType,
         Text,
         Wire,
     }
@@ -223,6 +228,9 @@ pub struct StyleRecord {
     /// Whose it is; left out of the file for a type on the lists.
     #[serde(default, skip_serializing_if = "RecordKind::is_listed")]
     pub kind: RecordKind,
+    /// The library it came from; left out for one made in the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<LibraryOrigin>,
     pub body: StyleBody,
 }
 
@@ -252,17 +260,17 @@ pub type StyleName = crate::naming::text::Text<MAX_NAME_CHARS>;
 impl StyleRecord {
     /// A record with `name` (none when empty or not a valid name) and `body`.
     pub fn new(name: impl AsRef<str>, body: StyleBody) -> StyleRecord {
-        StyleRecord { name: StyleName::new(name.as_ref()).ok(), kind: RecordKind::Listed, body }
+        StyleRecord { name: StyleName::new(name.as_ref()).ok(), kind: RecordKind::Listed, origin: None, body }
     }
 
     /// An unnamed record of `catalogue` that sets nothing.
     pub fn empty(catalogue: StyleCatalogue) -> StyleRecord {
-        StyleRecord { name: None, kind: RecordKind::Listed, body: StyleBody::empty(catalogue) }
+        StyleRecord { name: None, kind: RecordKind::Listed, origin: None, body: StyleBody::empty(catalogue) }
     }
 
     /// A **Custom** record holding `body`.
     pub fn custom(body: StyleBody) -> StyleRecord {
-        StyleRecord { name: None, kind: RecordKind::Custom, body }
+        StyleRecord { name: None, kind: RecordKind::Custom, origin: None, body }
     }
 
     /// Its name's text, empty when it has none.
@@ -288,6 +296,7 @@ impl StyleRecord {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
         }
@@ -315,6 +324,8 @@ pub enum StyleBody {
     PlcPart(PlcPart),
     #[serde(rename = "ratingtable")]
     RatingTable(RatingTable),
+    /// A terminal type the project uses.
+    TerminalType(TerminalType),
     Text(TextStyle),
     Wire(WireType),
 }
@@ -333,6 +344,7 @@ impl StyleBody {
             StyleCatalogue::PlcPart => StyleBody::PlcPart(PlcPart::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
             StyleCatalogue::HeatTransfer => StyleBody::HeatTransfer(HeatTransferEntry::default()),
+            StyleCatalogue::TerminalType => StyleBody::TerminalType(TerminalType::default()),
             StyleCatalogue::Text => StyleBody::Text(TextStyle::default()),
             StyleCatalogue::Wire => StyleBody::Wire(WireType::default()),
         }
@@ -351,6 +363,7 @@ impl StyleBody {
             StyleBody::PlcPart(_) => StyleCatalogue::PlcPart,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
             StyleBody::HeatTransfer(_) => StyleCatalogue::HeatTransfer,
+            StyleBody::TerminalType(_) => StyleCatalogue::TerminalType,
             StyleBody::Text(_) => StyleCatalogue::Text,
             StyleBody::Wire(_) => StyleCatalogue::Wire,
         }
@@ -367,6 +380,7 @@ impl StyleBody {
             StyleBody::PlcPart(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::HeatTransfer(h) => h.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::TerminalType(t) => t.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Location(l) => l.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Text(t) => t.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Frame(f) => f.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -385,6 +399,7 @@ impl StyleBody {
             StyleBody::PlcPart(p) => *p == PlcPart::default(),
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
             StyleBody::HeatTransfer(h) => *h == HeatTransferEntry::default(),
+            StyleBody::TerminalType(t) => *t == TerminalType::default(),
             StyleBody::Location(l) => *l == LocationStyle::default(),
             StyleBody::Text(t) => *t == TextStyle::default(),
             StyleBody::Frame(f) => *f == FrameStyle::default(),
@@ -410,6 +425,7 @@ impl StyleBody {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
         }
@@ -428,6 +444,7 @@ impl StyleBody {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
         }
@@ -446,6 +463,7 @@ impl StyleBody {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Text(_)
             | StyleBody::Wire(_) => None,
         }
@@ -465,6 +483,7 @@ impl StyleBody {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Wire(_) => None,
         }
     }
@@ -472,6 +491,11 @@ impl StyleBody {
     /// Its PLC part, if it is one.
     pub fn plc_part(&self) -> Option<&PlcPart> {
         if let StyleBody::PlcPart(p) = self { Some(p) } else { None }
+    }
+
+    /// Its terminal type, if it is one.
+    pub fn terminal_type(&self) -> Option<&TerminalType> {
+        if let StyleBody::TerminalType(t) = self { Some(t) } else { None }
     }
 
     /// Its saved connector, if it is one.
@@ -493,6 +517,7 @@ impl StyleBody {
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
+            | StyleBody::TerminalType(_)
             | StyleBody::Text(_) => None,
         }
     }

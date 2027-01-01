@@ -159,6 +159,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripposition",
     "setdefault",
     "restoredefaults",
+    // What the project has of each library.
+    "libraries",
     // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",

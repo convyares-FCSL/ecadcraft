@@ -129,7 +129,7 @@ pub fn columns(doc: &Document) -> Vec<Column> {
     use crate::defaults::print;
     use ecad_model::registry::{Scope, resolve};
     let stored = resolve(doc, &print::REVISION_COLUMNS, Scope::project()).text();
-    let specs = parse_columns(&stored).ok().filter(|c| !c.is_empty()).unwrap_or_else(builtin_specs);
+    let specs = parse_columns(&stored).ok().filter(|c| !c.is_empty()).unwrap_or_else(|| builtin_specs(doc));
     columns_of(doc, specs)
 }
 
@@ -152,11 +152,11 @@ pub enum ColumnEdit<'a> {
 pub fn edit_columns(doc: &Document, edit: ColumnEdit<'_>) -> Result<Vec<(ecad_model::registry::Level, String)>, CmdError> {
     use ecad_model::registry::Level;
     let own = doc.display().get(COLUMNS_KEY).map(|t| parse_columns(t)).transpose()?;
-    let standard = doc.company().map(|s| s.values.get(COLUMNS_KEY).map_or_else(|| Ok(builtin_specs()), |t| parse_columns(t))).transpose()?;
+    let standard = doc.company().map(|s| s.values.get(COLUMNS_KEY).map_or_else(|| Ok(builtin_specs(doc)), |t| parse_columns(t))).transpose()?;
     let mut lists: Vec<(Level, Vec<ColumnSpec>)> = Vec::new();
     lists.extend(standard.map(|l| (Level::Standard, l)));
     if own.is_some() || lists.is_empty() {
-        lists.push((Level::Project, own.unwrap_or_else(builtin_specs)));
+        lists.push((Level::Project, own.unwrap_or_else(|| builtin_specs(doc))));
     }
     let shown = columns(doc);
     let header = match edit {
@@ -245,9 +245,9 @@ pub fn page_columns(doc: &Document) -> Vec<Column> {
     }
 }
 
-/// The built-in column list.
-fn builtin_specs() -> Vec<ColumnSpec> {
-    match crate::defaults::print::REVISION_COLUMNS.builtin() {
+/// The column list the project's libraries give.
+fn builtin_specs(doc: &Document) -> Vec<ColumnSpec> {
+    match ecad_model::registry::default_of(doc, &crate::defaults::print::REVISION_COLUMNS) {
         ecad_model::registry::Value::Text(t) => parse_columns(t).unwrap_or_default(),
         _ => Vec::new(),
     }
@@ -257,7 +257,7 @@ fn builtin_specs() -> Vec<ColumnSpec> {
 /// field, `revisions.custom_width` for a custom one).
 fn columns_of(doc: &Document, specs: Vec<ColumnSpec>) -> Vec<Column> {
     use ecad_model::registry::{Scope, resolve};
-    let builtin = builtin_specs();
+    let builtin = builtin_specs(doc);
     let custom = resolve(doc, &crate::defaults::print::REVISION_CUSTOM_WIDTH, Scope::project()).number();
     specs
         .into_iter()

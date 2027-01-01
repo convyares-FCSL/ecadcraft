@@ -241,7 +241,7 @@ pub fn sheets_of(doc: &Document, page: PageId, reports: Option<&ReportPages>) ->
                     &o.rows.plc,
                     &o.rows.test_sheet.groups(doc, &o.rows.plc, narrow(doc, page)),
                     per,
-                    crate::plc::testsheet::sign_row(doc),
+                    crate::plc::testsheet::signatures_height(doc),
                 )
                 .len()
                 .max(1)
@@ -828,7 +828,7 @@ fn name_carried_cables(lang: Language, rows: &mut [TRow], sheets: &[(usize, usiz
 /// The terminal plan's rows of `page`: per strip a heading, then one line per position and
 /// conductor (a second conductor on one side on its own sub-row, labelled `3′`).
 fn terminal_block_rows(doc: &Document, page: PageId, o: &ReportPages) -> Vec<TRow> {
-    let style = doc.settings().reference_style();
+    let style = doc.reference_style();
     let lang = Language::of(doc);
     let mut rows = Vec::new();
     for s in strips_shown(doc, page, o) {

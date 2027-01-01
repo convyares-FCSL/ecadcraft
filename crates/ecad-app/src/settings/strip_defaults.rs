@@ -111,6 +111,8 @@ struct Snapshot {
     names: Names,
     bar: Option<u32>,
     card: Option<u32>,
+    /// How long a bar is when none is said: the project's libraries say it.
+    usual_bar: usize,
 }
 
 fn read(t: &mut App) -> Option<Snapshot> {
@@ -119,7 +121,13 @@ fn read(t: &mut App) -> Option<Snapshot> {
         let doc = p.ledger.document();
         let rows = parts::project_slots(doc).into_iter().map(|s| (s.clone(), parts::own(doc, Owner::Project, &s))).collect();
         let d = &doc.settings().strips;
-        Snapshot { rows, names: ecad_electrical::required_fields::renamed(doc), bar: d.bar_length, card: d.marker_card }
+        Snapshot {
+            rows,
+            names: ecad_electrical::required_fields::renamed(doc),
+            bar: d.bar_length,
+            card: d.marker_card,
+            usual_bar: ecad_electrical::terminal_strips::accessories::usual_bar(doc),
+        }
     })
     .ok()
 }
@@ -497,7 +505,7 @@ pub(crate) fn sizes(t: &mut App, ui: &mut egui::Ui) {
     let view = &mut t.settings.strip_defaults;
     let mut todo = None;
     let s = ecad_widgets::SHELL;
-    let default_bar = ecad_electrical::terminal_strips::accessories::usual_bar().to_string();
+    let default_bar = snap.usual_bar.to_string();
     ui.scope(|ui| {
         for (size, label, unit, now, hint) in [
             (Size::BarLength, tr!("settings.strip_defaults.bar_length"), tr!("settings.strip_defaults.positions"), snap.bar, default_bar.as_str()),
