@@ -172,6 +172,7 @@ impl After {
             self.power.note(doc, effect, phase == Phase::After);
             self.checks.note(doc, effect);
         }
+        self.checks.note_joined(doc);
     }
 
     fn extend(&mut self, other: After) {

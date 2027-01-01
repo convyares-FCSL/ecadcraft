@@ -19,7 +19,16 @@ pub(crate) fn touched(doc: &Document, effects: &ecad_model::document::effect::Ef
     use Effect as E;
     let clear = std::cell::RefCell::new(BTreeSet::new());
     let looked_up = |e: &Effect<'_>| {
-        matches!(e, E::Device { .. } | E::DeviceDefinition { .. } | E::ConnectionPoint { .. } | E::Rep { .. } | E::Item { .. } | E::Wire { .. })
+        matches!(
+            e,
+            E::Device { .. }
+                | E::DeviceDefinition { .. }
+                | E::ConnectionPoint { .. }
+                | E::Rep { .. }
+                | E::Item { .. }
+                | E::Wire { .. }
+                | E::Route { .. }
+        )
     };
     effects.iter().filter(|e| !looked_up(e)).any(|e| touches(doc, e, &clear))
         || effects.iter().filter(|e| looked_up(e)).any(|e| touches(doc, e, &clear))
@@ -47,6 +56,9 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         Effect::Rep { before, after, .. } => before.iter().chain(after.iter()).any(|r| drawn(r)),
         Effect::Item { id, .. } => doc.representation_of_item(*id).is_some_and(|(_, r)| drawn(r)),
         Effect::Wire { before: Some(b), after: Some(a), .. } if b.ends == a.ends => false,
+        // A line joins what it ends on with no wire made for it: a point alone on its net gets company.
+        Effect::Route { before: Some(b), after: Some(a), .. } if b.ends == a.ends => false,
+        Effect::Route { id, .. } => on_net(ecad_model::Node::Route(*id)),
         Effect::Wire { before, after, .. } => before.iter().chain(after.iter()).flat_map(|w| w.ends.iter()).any(|t| at(*t)),
         Effect::Aid { id, before, after } => {
             let named = before.iter().chain(after.iter()).filter_map(|a| a.continuation_name());
@@ -68,7 +80,6 @@ fn touches(doc: &Document, effect: &Effect<'_>, clear: &std::cell::RefCell<BTree
         }
         Effect::Prop { .. }
         | Effect::Layer { .. }
-        | Effect::Route { .. }
         | Effect::Cable { .. }
         | Effect::Version { .. }
         | Effect::FieldRule { .. }

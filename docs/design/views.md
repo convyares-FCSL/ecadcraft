@@ -100,6 +100,8 @@ view's module doc lists its own update map.
   ecad-electrical ends in a wildcard, so a new effect kind needs a decision in every view.
 - The same guard refuses a direct full build of a view type outside `Views` and the view's own
   module; the files allowed to build one are listed with their reasons, no counts.
+- With `ECAD_HOLD_CHECKS=1` the tests hold the kept Checks list against one made afresh after every commit
+  ([testing](../developer/testing.md#where-tests-go)): run them so after a change to what a check reads.
 - No view note routes a property key by its prefix: a key's meaning belongs in its definition.
 - `Document` is `Sync` (checked at compile time), so notes and updates can run in parallel later
   without a change of design; they run in order today.

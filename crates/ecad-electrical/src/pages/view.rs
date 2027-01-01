@@ -409,13 +409,8 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         }
         // The pages of the wires that take from a potential changed so are added by what follows them ([`crate::wires::given`]).
         Effect::Settings { before, after } if before.rewired(after).is_some() => {}
-        // A title block may show a page's user field, and one that prints stands beside a connector's or a PLC slot's symbol or on
-        // a location's box: any page may have one.
-        Effect::FieldRule { field, .. }
-            if field.user_no().is_some() && matches!(field.object(), Object::Page | Object::Connector | Object::Plc | Object::Designation) =>
-        {
-            *out = PageSet::All;
-        }
+        // Any page may have one.
+        Effect::FieldRule { field, .. } if is_drawn_field(*field) => *out = PageSet::All,
         // The other user fields are columns of the reports.
         Effect::FieldRule { field, .. } if field.user_no().is_some() => extend(out, report_pages(doc)),
         Effect::Report => extend(out, report_pages(doc)),
@@ -431,6 +426,12 @@ fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effec
         | Effect::Version { .. }
         | Effect::Folder { .. } => *out = PageSet::All,
     }
+}
+
+/// Whether `field` may be drawn on a page: a title block may show a page's user field, and one that prints stands beside a
+/// connector's or a PLC slot's symbol or on a location's box.
+pub(crate) fn is_drawn_field(field: ecad_model::objects::fields::FieldId) -> bool {
+    field.user_no().is_some() && matches!(field.object(), Object::Page | Object::Connector | Object::Plc | Object::Designation)
 }
 
 /// The pages of the reports.
