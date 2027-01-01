@@ -152,10 +152,11 @@ pub fn definition_for(doc: &Document, ids: &mut ecad_model::IdAllocator, s: &Sta
     if let Some(d) = embedded(doc, s) {
         return Ok(d);
     }
-    if let Some(d) = ops.iter().find_map(|o| match o {
-        Op::EmbedDefinition { id, definition } if of_definition(definition).is_some_and(|x| x.key == s.key) => Some(*id),
-        _ => None,
-    }) {
+    let made = ops.iter().find_map(|o| {
+        let Op::EmbedDefinition { id, definition } = o else { return None };
+        of_definition(definition).is_some_and(|x| x.key == s.key).then_some(*id)
+    });
+    if let Some(d) = made {
         return Ok(d);
     }
     let d: DefinitionId = ids.fresh();
