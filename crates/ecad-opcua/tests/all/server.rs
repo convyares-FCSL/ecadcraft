@@ -44,6 +44,8 @@ pub(crate) struct Server {
 pub(crate) struct Set {
     pub(crate) trusts_clients: bool,
     pub(crate) only_open: bool,
+    /// Nobody gets in without a login.
+    pub(crate) wants_login: bool,
     /// Another namespace comes before that of the program.
     pub(crate) shifted: bool,
     /// How many nodes it takes in one request. 0: it does not say.
@@ -90,7 +92,7 @@ impl Plc {
 }
 
 async fn serve(pki: &Path, port: u16, set: Set) -> (ServerHandle, Arc<SimpleNodeManager>) {
-    let who = &[ANONYMOUS_USER_TOKEN_ID, USER] as &[&str];
+    let who: &[&str] = if set.wants_login { &[USER] } else { &[ANONYMOUS_USER_TOKEN_ID, USER] };
     let space = |uri: &str, name| simple_node_manager(NamespaceMetadata { namespace_uri: uri.into(), ..Default::default() }, name);
     let mut builder = ServerBuilder::new()
         .application_name("PLC_1 OPC UA Server")

@@ -133,6 +133,14 @@ impl Server {
                     _ => None,
                 };
             }
+            // While it is joined the address is only shown.
+            if self.is_joined {
+                let copy = ui.add(Button::new(tr!("commands.actions.copy")));
+                prim::author_id(&copy, "ecad.simulation.plc.setup.copy.url");
+                if copy.clicked() {
+                    ui.ctx().copy_text(setup.url.trim().to_owned());
+                }
+            }
             let wrong = (!setup.url.trim().is_empty() && !is_whole).then(|| tr!("simulation.plc.opcua.no_such_url"));
             let width = ui.available_width().max(URL_W);
             let url = TextEntry::new(&mut setup.url, tr!("simulation.plc.opcua.where")).code(true).placeholder(EXAMPLE).width(width);

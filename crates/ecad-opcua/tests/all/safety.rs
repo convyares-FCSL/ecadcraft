@@ -60,6 +60,20 @@ fn a_password_opens_and_never_goes_over_as_it_is_typed() {
     assert!(!door.saw_password.load(SeqCst));
 }
 
+/// As TwinCAT's server is once it is set up.
+#[test]
+fn a_server_that_wants_a_login_says_so() {
+    let plc = Plc::new();
+    let _server = plc.start(Set { trusts_clients: true, wants_login: true, ..Set::default() });
+    let kept = Arc::new(Kept::default());
+    let look = |login: Login| driver(Security::SignedAndEncrypted, login, &kept).look(plc.at()).map(|mut plc| plc.state());
+    let Some(Trouble::UnknownServer(shown)) = look(user(PASSWORD)).err() else { panic!("it is asked") };
+    kept.trusted.lock().unwrap().push(shown.sha256);
+    assert_eq!(look(Login::Nobody).err(), Some(Trouble::WantsLogin));
+    assert!(Trouble::WantsLogin.needs_a_person(), "it is not tried again by itself");
+    assert_eq!(look(user(PASSWORD)).ok(), Some(Ok(PlcState::Running)));
+}
+
 #[test]
 fn a_server_without_that_protection_says_what_it_has() {
     let plc = Plc::new();

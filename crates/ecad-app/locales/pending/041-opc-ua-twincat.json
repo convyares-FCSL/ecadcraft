@@ -1,0 +1,11 @@
+{
+  "en": {
+    "simulation.plc.trouble.wants_login": "The server wants a login. Pick User name, type the name and its password, then connect again."
+  },
+  "fr": {
+    "simulation.plc.trouble.wants_login": "Le serveur demande une identification. Choisissez Nom d'utilisateur, tapez le nom et son mot de passe, puis reconnectez."
+  },
+  "de": {
+    "simulation.plc.trouble.wants_login": "Der Server verlangt eine Anmeldung. Wählen Sie Benutzername, geben Sie Name und Passwort ein, und verbinden Sie dann erneut."
+  }
+}
