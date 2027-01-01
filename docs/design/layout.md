@@ -115,7 +115,8 @@ ecad-electrical/src/
   phrases.rs       small pieces of a sentence: a text cut to a length, a list of names
   defaults/        built-in data, one file per feature
 
-  devices/         devices, their connection points, kinds, traits, place rules, device links, the device list and its view,
+  devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
+                   device links, the device list and its view,
                    ratings/ (each device type's rating reader, the rating tables' dataset)
   symbols/         the rules for symbols (the built-in ones are in `library/`, read by `ecad-library`), the symbol builder, reps, proposals
   wires/           wires, nets, wire numbers, connect, joining, labels
@@ -126,7 +127,7 @@ ecad-electrical/src/
   terminal_strips/ terminal strips, strip pages, terminal blocks and levels, accessories, jumper bars, the
                    strip checks and their fixes
   plc/             nodes, slots, channels, signals, the I/O list, a slot's runs on a page (runs), draw
-  circuits/        wire and cable sizing and circuit maths: subject (what is rated), circuit (sizing and volt drop), trace, poles, protection,
+  circuits/        wire and cable sizing and circuit maths: subject (what is rated), circuit (sizing and volt drop), trace, load_points, protection,
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
                    rows. Future power budget, short circuit and selectivity go here, nothing else
   locations/       locations, functions, location boxes, designations

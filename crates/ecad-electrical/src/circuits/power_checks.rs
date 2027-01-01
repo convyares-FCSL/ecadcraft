@@ -28,6 +28,7 @@ use crate::checks::{About, Check, Fill, Fix, KNOWN_LOADS_ONLY, Key, Kind, Object
 use crate::circuits::budget::{self, Budget, CurrentFrom, SourceBudget};
 use crate::circuits::links::Links;
 use crate::circuits::load_tree::{self, LoadTree, SourceKey, SourceType, Unreached};
+use crate::circuits::paths::Paths;
 use crate::panel::heat::{EnclosureBudget, Temperatures};
 
 /// Whether `effect` may change every Power and Heat row (the slot's update map): what they are worded, placed or limited by.
@@ -472,7 +473,8 @@ impl Rows<'_> {
         let mut unfed = self.tree.unfed.clone();
         // The nets with a load are counted there; these have only breakers and supplies.
         let conn = doc.connectivity();
-        let with_load = |n: ecad_model::NetKey| conn.net(n).is_some_and(|net| net.connection_points.iter().any(|t| load_tree::draws_at(doc, *t)));
+        let paths = Paths::new(doc);
+        let with_load = |n: ecad_model::NetKey| conn.net(n).is_some_and(|net| net.connection_points.iter().any(|t| load_tree::draws_at(&paths, *t)));
         for ((_, start), why) in &self.tree.not_given {
             if let Unreached::Potential(name) = why
                 && !with_load(*start)

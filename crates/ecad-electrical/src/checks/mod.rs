@@ -440,6 +440,11 @@ impl Scope {
         // The set of pages with checks off may change (then everything is checked
         // again).
         self.all |= crate::pages::page_types::checks_changed(doc, effect);
+        if let Some(c) = crate::devices::poles::told_anew(doc, effect) {
+            for (t, _) in doc.connection_points_of(c) {
+                self.node(doc, Node::ConnectionPoint(t));
+            }
+        }
         match effect {
             Effect::Wire { id, before: Some(before), after: Some(after) } => {
                 self.node(doc, Node::Wire(*id));

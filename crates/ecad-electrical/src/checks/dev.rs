@@ -3,20 +3,21 @@
 
 use ecad_model::{ConnectionPointId, DeviceId, Document};
 
+use crate::circuits::{paths::Paths, trace};
+use crate::devices::poles::Poles;
+
 /// The poles and contacts of device `c` as the wiring checks read them: the line or common point of each, and the points across.
 pub fn poles_checked(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Vec<ConnectionPointId>)> {
-    super::miswired::poles(doc, c).into_iter().map(|p| (p.a, p.others)).collect()
+    super::miswired::contacts(&Poles::of(doc, c)).map(|p| (p.a, p.others.clone())).collect()
 }
 
-/// The contacts of device `c` as its symbols draw them, and as the check of test pulses follows them: the points of each, the common
-/// of a change-over first.
-pub fn contacts_drawn(doc: &Document, c: DeviceId) -> Vec<Vec<ConnectionPointId>> {
-    crate::references::devices::classify::contacts(doc, c).into_iter().map(|x| x.points).collect()
+/// The contacts of device `c` as the check of test pulses follows them: the points of each, the common of a change-over first.
+pub fn contacts_followed(doc: &Document, c: DeviceId) -> Vec<Vec<ConnectionPointId>> {
+    super::pulses::contacts(&Paths::new(doc), c).iter().map(|p| p.points().collect()).collect()
 }
 
 /// The points that the trace of what protects a wire goes on to from point `t`; none where it ends.
 pub fn followed_from(doc: &Document, t: ConnectionPointId) -> Vec<ConnectionPointId> {
-    use crate::circuits::{paths::Paths, trace};
     match trace::step(&Paths::new(doc), t) {
         trace::Step::Cross(to) => to,
         trace::Step::Found(..) | trace::Step::Stop => Vec::new(),

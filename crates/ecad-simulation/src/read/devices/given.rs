@@ -284,7 +284,7 @@ impl<'s> Drawn<'s, '_> {
     }
 
     fn drawn_ways(&self, is: FunctionKind, unknown: &mut Vec<Unknown>) -> Vec<Way> {
-        let stored = self.stored_poles();
+        let stored = self.main_poles();
         let poles = if stored.is_empty() { self.pairs() } else { stored };
         let (poles_move, contacts_move) = moves_of(is);
         let mut ways = self.poles(poles, poles_move == Moves::Never, poles_move);

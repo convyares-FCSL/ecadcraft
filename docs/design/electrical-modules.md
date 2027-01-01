@@ -73,8 +73,8 @@ calculation.
    properties; strips, reports, pages, styles and defaults. A pair that crosses from one group to another mostly goes with them: whoever has the file that
    gives something up moves it, leaves a `pub use` behind, and so touches no file of anyone else.
 3. **The pairs that are left,** nine by the count of today, by one person. Seven of them are of the exchange with 3D and wait until that work agrees.
-4. **What is worked out in several ways, once,** each with a test first, as a result can change: which points make a pole or a contact (five readings), what
-   a wire is called, whether a line crosses a box.
+4. **What is worked out in several ways, once,** each with a test first, as a result can change: which points make a pole or a contact (built:
+   `devices/poles.rs`, where there were five readings), what a wire is called, whether a line crosses a box.
 5. **The crate `ecad-library`.**
 
 **What the first of these gave,** counted by the check's own reader:

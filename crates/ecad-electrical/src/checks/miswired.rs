@@ -38,8 +38,9 @@ use super::joined::joined_on_strips;
 use super::places::connection_point_place;
 use super::*;
 
-pub(crate) use crate::circuits::poles::{label, load_points, poles, sides_of_load};
+pub(crate) use crate::circuits::load_points::{label, load_points, sides_of_load};
 pub(crate) use crate::devices::points::supplied_at;
+use crate::devices::poles::{Pole, Poles, Use};
 
 /// The side of a coil, or of a solid-state relay's input, across from its bare point `t`, when something is drawn to it.
 pub(super) fn coil_wired_at(doc: &Document, t: ConnectionPointId) -> Option<ConnectionPointId> {
@@ -157,9 +158,9 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
         let (page, at) = connection_point_place(doc, a);
         out.push(Check { kind: Kind::SupplyShorted, page, at, object: Object::ConnectionPoint(a), said, fix: None });
     }
-    let poles = poles(doc, c);
+    let poles = Poles::of(doc, c);
     let points = load_points(doc, c, &poles);
-    if poles.is_empty() && points.len() < 2 {
+    if poles.iter().next().is_none() && points.len() < 2 {
         return out;
     }
     let tag = || crate::devices::tags::tag_words(doc, c);
@@ -191,7 +192,7 @@ pub(super) fn device_shorts(doc: &Document, c: DeviceId) -> Vec<Check> {
             out.push(row(Kind::LoadShorted, a, said));
         }
     }
-    for p in &poles {
+    for p in contacts(&poles) {
         for b in p.others.iter().filter(|b| joined(doc, c, p.a, **b) && !left_out(doc, p.a)) {
             let said = Sentence::new("{tag}:{a}-{b} is bypassed: both sides are on one net")
                 .with("tag", Fill::own(tag()))
@@ -279,6 +280,11 @@ fn reach(doc: &Document, start: NetKey) -> Reach {
     r
 }
 
+/// The poles and contacts of `poles`: an output that electronics switch is none.
+pub(super) fn contacts(poles: &Poles) -> impl Iterator<Item = &Pole> {
+    poles.iter().filter(|p| p.used != Use::Electronic)
+}
+
 /// Whether a wire lands on point `t`'s net.
 fn wired(doc: &Document, t: ConnectionPointId) -> bool {
     net_of(doc, t).is_some_and(|(_, n)| !n.wires.is_empty())
@@ -292,7 +298,8 @@ fn bare(doc: &Document, t: ConnectionPointId) -> bool {
 /// The poles of device `c` with a wire on one side and nothing on the other, as the wired point, the bare ones and whether it
 /// is a main pole, while another pole of it is wired through. A device with no pole wired through is still being drawn, or is a spare.
 fn half_wired(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Vec<ConnectionPointId>, bool)> {
-    let poles = poles(doc, c);
+    let all = Poles::of(doc, c);
+    let poles: Vec<&Pole> = contacts(&all).collect();
     if poles.len() < 2 || !poles.iter().any(|p| wired(doc, p.a) && p.others.iter().any(|t| wired(doc, *t))) {
         return Vec::new();
     }
@@ -300,10 +307,10 @@ fn half_wired(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Vec<Connec
     for p in poles {
         if wired(doc, p.a) {
             if p.others.iter().all(|t| bare(doc, *t)) {
-                out.push((p.a, p.others, p.main));
+                out.push((p.a, p.others.clone(), p.used == Use::Main));
             }
         } else if bare(doc, p.a) {
-            out.extend(p.others.iter().filter(|t| wired(doc, **t)).map(|t| (*t, vec![p.a], p.main)));
+            out.extend(p.others.iter().filter(|t| wired(doc, **t)).map(|t| (*t, vec![p.a], p.used == Use::Main)));
         }
     }
     out

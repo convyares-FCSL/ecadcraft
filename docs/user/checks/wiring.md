@@ -45,7 +45,8 @@ net** to see what joins them: often a T drawn on the wrong line, or an arrow wit
 **What it means.** Both sides of one pole are joined, so opening the contact, breaker or fuse changes nothing: what is
 after it stays live.
 
-**The rule.** Each pole of a contact, a switch, a breaker, a fuse or an overload relay is taken by itself. It has a row
+**The rule.** Each pole of a contact, a switch, a breaker, a fuse or an overload relay is taken by itself
+([which points are one](../power.md#which-points-are-a-contact)). It has a row
 when its two sides are on one net; a change-over when its common is on the net of either way out. Two outputs of a fuse
 bank or of an electronic circuit protector are no pole.
 
@@ -96,7 +97,7 @@ was forgotten.
   supply, a fuse or a breaker;
 - for an auxiliary contact: that line feeds no load anywhere else either.
 
-A main pole (marked with one digit, or a letter and a digit such as `L1`) has the row whatever else its line feeds, as
+A main pole (a breaker's or a contactor's) has the row whatever else its line feeds, as
 the main poles of a device switch together and one left open is a lost phase.
 
 **What it leaves out.**
@@ -238,7 +239,7 @@ contacts between them close.
 
 **The rule.** Each pulse is followed from the point or PLC channel that **gives** it. It goes along wires, cable cores and
 arrows, through terminals, jumper bars, fuse terminals and plugs, and through every drawn contact, open or closed: an
-emergency stop, a gate switch, a contactor's feedback. A row comes when it meets another pulse. Two pulses are different when
+emergency stop, a gate switch, a contactor's feedback, a switch-disconnector. A row comes when it meets another pulse. Two pulses are different when
 their names are, or the devices they come from: `T1` of -K3 and `T1` of -K5 are two.
 
 The row names both sources. It says where they are joined: the jumper bar, or the middle of the way between them, which is
@@ -257,7 +258,8 @@ one device, which are never closed together.
   joins two potentials](nets.md#net-joins-two-potentials).
 - A potential's own pulse, on a net where an output that gives one is drawn.
 - A net on a potential left out of the checks, and what is past it.
-- Contacts on a page whose type has checks off, and contacts drawn as a plain box.
+- Contacts on a page whose type has checks off, and contacts drawn as a plain box. The poles of a breaker, an RCD and an
+  overload relay.
 - What lies past 256 nets, for a pulse that goes to more.
 
 **Fine.** -K3 gives `T1` at `S11` and `T2` at `S21`. `S11` goes through contact 11-12 of -S1 to `S12`, and `S21` through 21-22

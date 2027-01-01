@@ -25,7 +25,7 @@ use super::miswired::{coil_sides, sides_of_load, supplied_at};
 use super::places::connection_point_place;
 use super::*;
 use crate::circuits::paths::Paths;
-use crate::circuits::trace::{MAX_TRACE_NETS, across_pole};
+use crate::circuits::trace::MAX_TRACE_NETS;
 use crate::devices::traits::Protects;
 use crate::plc::points::{Wiring, wiring_of};
 
@@ -76,7 +76,7 @@ fn passes(doc: &Paths<'_>, n: NetKey) -> Vec<NetKey> {
                 let fuse = strip.as_ref().and_then(|s| s.positions.get(&s.fuses.get(t)?.0));
                 to.extend(fuse.into_iter().flatten().map(|(x, _)| *x));
             }
-            Some((c, DeviceType::Protection(p))) if p.overcurrent() && !p.kind().by_output() => to.extend(across_pole(doc, c, *t)),
+            Some((c, DeviceType::Protection(p))) if p.overcurrent() && !p.kind().by_output() => to.extend(doc.poles(c).across_main(*t)),
             _ => {}
         }
     }
