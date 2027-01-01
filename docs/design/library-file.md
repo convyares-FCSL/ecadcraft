@@ -20,7 +20,7 @@ symbol the program draws comes out of such a file, [inside the program](#6-iso-i
 | ISO inside the program | [6](#6-iso-in-the-program) |
 | Names, layers, updates | [7](#7-the-header-and-names), [8](#8-layers), [9](#9-what-a-project-stores-and-updates) |
 | What still has to leave the code | [12](#12-what-still-has-to-leave-the-code) |
-| The order of building, and one question | [13](#13-the-order-of-building), [14](#14-question-for-the-owner) |
+| The order of building, and who decides what is offered | [13](#13-the-order-of-building), [14](#14-who-decides-what-a-library-offers) |
 
 ## 1. The groups
 
@@ -530,13 +530,13 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 Steps 1 to 3 store nothing in a project. After these come parts and their terminals (0.5.1), the US and company libraries (0.5.2) and the makers'
 (0.6.0). Each fills groups that are read by then.
 
-## 14. Question for the owner
+## 14. Who decides what a library offers
 
-**Who decides what a library offers: each person, or the project?** Turning a group off so that it leaves the lists to pick from changes no drawing, so
+**Settled by the owner: each computer (A).** The question was whether each person decides, or the project. Turning a group off so that it leaves the lists to pick from changes no drawing, so
 it can be kept in either place. (What does change a drawing is always the project's: see [chapter 2](#2-on-and-off).)
 
 | Option | Cost |
 | --- | --- |
-| **A. Each computer** (recommended) | Set once, for every project. Two people on one project can be offered different parts |
+| **A. Each computer** (chosen) | Set once, for every project. Two people on one project can be offered different parts |
 | B. The project | All who work on it pick from the same list. It has to be set in every project, and a newly opened library turned on in each |
 | C. Each computer, and a project can narrow it further | Both wishes met. Two places to look when something is missing from a list; can be added to A later |
