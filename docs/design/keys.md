@@ -7,7 +7,8 @@ The keys go to one place at a time, the first of these that applies:
 
 1. **A text box** that is being typed in.
 2. **A dialog** or a window in front, while it is open. Nothing behind it gets a key.
-3. **The part clicked last:** a list or the canvas. Starting a drawing tool makes the canvas active.
+3. **The part clicked last:** a list or the canvas. Starting a drawing tool makes the canvas active, and it stays so while the
+   tool runs.
 
 The pointer alone decides nothing but where the wheel scrolls.
 
@@ -22,6 +23,9 @@ The active place is marked on the screen, so that nobody has to guess.
 | The whole program | Save As, Undo, Redo, Ctrl and a number | Everywhere but behind a dialog; a text box keeps its own undo |
 | What is picked | Copy, Paste, Delete, Duplicate | On the active place, or not at all |
 | Drawing | Wire, Place, Rotate | On the canvas, when it is active |
+
+Three keys stand outside this: the one that stops the agent works behind a dialog too, `[` and `]` fold the side panels whichever part is
+active, and Undo works in Settings, which change the project as well.
 
 A drawing key pressed in a list does not jump to the canvas to do its work there: that changes what nobody was looking at.
 
@@ -39,5 +43,5 @@ The window in front has the keys, and the same order holds in it. It has no canv
 window. The question Undo asks names the window too.
 
 ## What is built
-Undo works from every screen without asking, and the active place has no mark (UI-86). Ctrl+C in the window of the PLC connection still
-reaches the drawing behind it (UI-85). A test tries every shortcut on every screen once both are in.
+One part has the keys, and nothing behind a dialog gets one (UI-85, [in the guide](../user/drawing.md#other-keys)). Tests press the keys in every tab without a page,
+behind a dialog, and with a side panel clicked last. Still to come (UI-86): the mark on the active place, and the question Undo asks.
