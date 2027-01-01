@@ -127,7 +127,7 @@ page too; type in it in the pending row. Right-click its title for **Rename colu
 kept, and shows again when you add one of the name it was first given. A table has at most 10 columns; Rev and Description always stay.
 
 A column belongs to the project's standard, so a project that starts on that standard has it too. In a project with no standard of its own (it uses
-the built-in IEC) the column is this project's alone; the box that asks its name says which.
+the built-in ISO) the column is this project's alone; the box that asks its name says which.
 
 ### Revisions page
 

@@ -10,7 +10,7 @@ why. How to use the Standard page, text styles and wire types is in
 
 - A **standard** is a named, shareable house style: values for registry entries at the standard
   level, plus the standard's own style records. A project holds at most one. With none, the project
-  uses **IEC (built in)**, the built-in values.
+  uses the library it picked as its standard, ISO in a new project.
 - A **catalogue** is one kind of style: text styles, location box styles and frames (the look's,
   in `ecad-drawing-style`), and wire types, page styles, cable types and rating tables (the rules',
   in `ecad-electrical`). A catalogue declares its fields and ships built-in styles.
@@ -116,7 +116,7 @@ project as a whole, handled with the project's own properties and settings (see
 
 ## Commands
 
-`standard` (make, rename, copy from another project, back to IEC), `setstyle`, `deletestyle`,
+`standard` (make, rename, copy from another project, back to the picked standard), `setstyle`, `deletestyle`,
 `promote` (move a project-only style, or the project's own value of a default, into the standard), `setdefault` and `defaults` (registry values
 at a level), `styles` (read a catalogue) and `textstyle`. All are generic commands, so the Standards
 screen, scripts and agents use the same ones.

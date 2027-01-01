@@ -1,6 +1,6 @@
 # Library
 
-The symbols you place: the built-in IEC symbols, those you draw yourself, and those of library files you open. A project keeps a copy of
+The symbols you place: the built-in ISO symbols, those you draw yourself, and those of library files you open. A project keeps a copy of
 every symbol it uses, so it never depends on another file, and a drawing does not change when ECAD does.
 
 | To | Do this |
@@ -88,8 +88,24 @@ needs the library to open it, and a newer file changes no drawing.
 - **Show in folder**, in Properties, opens the folder the file is in.
 
 **Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
-The tab shows how many it holds and says so. **In this project**, **New from this**, **Send out**, **Look at update** and **Save to
+The tab shows how many it holds and says so. **New from this**, **Send out**, **Look at update** and **Save to
 library** are grey, and say why when you rest on them.
+
+## In this project
+
+One library is the project's **standard**, picked in [Settings ▸ Standard](styles.md#pick-the-standard). What it stands on comes with it: a company's library,
+then ISO, then the base. **Library ▸ Libraries ▸ In this project** shows them side by side, the nearest first, with a row for each group.
+
+- **You get** names the libraries the project gets a group from. Where two have the same thing, the one further left counts.
+- **The switch** turns a group of one library off in this project, and the next library answers. Before it is done, a question shows what changes, with a
+  place of your drawing now and after. It is one step of undo, and symbols already drawn stay. The lowest library is always on.
+- **Pick a row** to see in Properties what the project gets, library by library: each value, those this project sets itself, and the symbols, terminal
+  types and reports of the group that were edited here.
+- **Change standard…** goes to Settings ▸ Standard.
+
+**A symbol that replaces another** is the one you place. A company's own coil is placed wherever you pick **Contactor / relay coil**, and the first one
+makes this project's copy. Contacts, terminals and PLC channels are always the built-in ones. If the library is not open on this computer and the project has no copy
+yet, the built-in symbol is placed and the command line says so.
 
 ## Built-in symbols
 

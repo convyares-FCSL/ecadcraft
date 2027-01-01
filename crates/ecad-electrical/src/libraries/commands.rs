@@ -7,21 +7,26 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::registry::data::Registry;
 use ecad_model::{DefinitionId, Document, LibraryGroup, LibraryId, Origin, StyleCatalogue, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::{report_edited, style_edited};
+use super::{report_edited, says, style_edited};
 use crate::commands::run::{Access, Cx, Generic, Outcome, Pages, Reply, Request};
 use crate::error::CmdError;
 use crate::symbols::project;
 
-/// The libraries the project uses, with their versions, layers and the groups that are off, and the symbols, terminal types and reports that
-/// came from each, edited in the project or not. Read only.
+/// The libraries the project uses, with their versions, layers, what each layer says by group and the groups that are off, and the symbols,
+/// terminal types and reports that came from each, edited in the project or not. Read only.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("properties" = {}))]
-pub struct LibrariesParams {}
+pub struct LibrariesParams {
+    /// Also each thing that counts of this group, and which layer says it: `symbols`, `tags`, `rules`, `wires`, `terminals`, `plc`, `pages`,
+    /// `text`, `panel`, `reports` or `company`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
 
 /// What `libraries` answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -30,6 +35,9 @@ pub struct LibrariesReply {
     pub libraries: Vec<LibraryRow>,
     /// What came from a library: symbols, then terminal types, then reports, each by name.
     pub things: Vec<ThingRow>,
+    /// What counts of the group asked for, by key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<ValueRow>,
 }
 
 impl Reply for LibrariesReply {}
@@ -52,9 +60,24 @@ pub struct LibraryRow {
     /// The ID of the library below it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands_on: Option<String>,
+    /// How many things its copy says of each group; none for one that is no layer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub says: BTreeMap<String, usize>,
     /// Its groups that are off in the project.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub off: Vec<String>,
+}
+
+/// A thing that the layers of the standard say, as it counts in the project.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ValueRow {
+    /// `symbol.coil.prefix`, `styles.text.tag.height`, `potentials.L1`.
+    pub key: String,
+    /// What the project goes by.
+    pub value: String,
+    /// The ID of the layer that says it; left out where the project itself does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 /// What a thing is.
@@ -64,6 +87,18 @@ pub enum Thing {
     Symbol,
     TerminalType,
     Report,
+}
+
+impl Thing {
+    /// The group of a library it stands in.
+    #[must_use]
+    pub fn group(self) -> LibraryGroup {
+        match self {
+            Thing::Symbol => LibraryGroup::Symbols,
+            Thing::TerminalType => LibraryGroup::Terminals,
+            Thing::Report => LibraryGroup::Reports,
+        }
+    }
 }
 
 /// A thing of the project that came from a library.
@@ -83,7 +118,9 @@ pub struct ThingRow {
 /// The libraries of `doc`.
 fn libraries(doc: &Document) -> Vec<LibraryRow> {
     let layers: BTreeMap<LibraryId, usize> = doc.standard_layers().zip(1..).map(|((id, _), n)| (id, n)).collect();
-    let row = |(id, l): (&LibraryId, &ecad_model::Library)| LibraryRow {
+    let mut held: BTreeMap<LibraryId, BTreeMap<LibraryGroup, usize>> = says::held(doc).into_iter().collect();
+    let mut row = |(id, l): (&LibraryId, &ecad_model::Library)| LibraryRow {
+        says: held.remove(id).unwrap_or_default().into_iter().map(|(g, n)| (g.word().to_string(), n)).collect(),
         id: id.hex(),
         name: l.name.to_string(),
         short: l.short.as_ref().map(ToString::to_string),
@@ -92,13 +129,25 @@ fn libraries(doc: &Document) -> Vec<LibraryRow> {
         stands_on: l.stands_on.map(|b| b.hex()),
         off: l.off.iter().map(|g: &LibraryGroup| g.word().to_string()).collect(),
     };
-    let mut out: Vec<LibraryRow> = doc.libraries().iter().map(row).collect();
+    let mut out: Vec<LibraryRow> = doc.libraries().iter().map(&mut row).collect();
     out.sort_by(|a, b| a.layer.unwrap_or(usize::MAX).cmp(&b.layer.unwrap_or(usize::MAX)).then_with(|| a.name.cmp(&b.name)));
     out
 }
 
+/// What counts of `group` in `doc`: the project's own word where it has one.
+fn values(doc: &Document, registry: &Registry, group: LibraryGroup) -> Vec<ValueRow> {
+    let mut said = says::counts(doc);
+    said.retain(|what, _| what.group() == Some(group));
+    let mut own = says::own(doc, registry, said.keys());
+    let row = |(what, s): (says::What, says::Said)| match own.remove(&what) {
+        Some(value) => ValueRow { key: what.key(), value, from: None },
+        None => ValueRow { key: what.key(), value: s.value, from: Some(s.from.hex()) },
+    };
+    said.into_iter().map(row).collect()
+}
+
 /// What of `doc` came from a library.
-fn things(doc: &Document) -> Vec<ThingRow> {
+pub fn things(doc: &Document) -> Vec<ThingRow> {
     let used = |id: DefinitionId| !doc.items_using(id).is_empty() || !doc.components_using(id).is_empty();
     let symbol = |name: &str, o: &Origin, edited: bool| ThingRow {
         kind: Thing::Symbol,
@@ -140,7 +189,9 @@ impl Generic for Libraries {
     const PAGES: Pages = Pages::Any;
     const ACCESS: Access = Access::Reads;
 
-    fn run(_: LibrariesParams, cx: &mut Cx<'_>) -> Result<Outcome<LibrariesReply>, CmdError> {
-        Ok(Outcome::answer(LibrariesReply { libraries: libraries(cx.doc), things: things(cx.doc) }))
+    fn run(params: LibrariesParams, cx: &mut Cx<'_>) -> Result<Outcome<LibrariesReply>, CmdError> {
+        let group = params.group.map(|g| LibraryGroup::parse(&g).ok_or_else(|| CmdError::input(format!("There is no group {g:?}."))));
+        let values = group.transpose()?.map(|g| values(cx.doc, cx.registry, g)).unwrap_or_default();
+        Ok(Outcome::answer(LibrariesReply { libraries: libraries(cx.doc), things: things(cx.doc), values }))
     }
 }

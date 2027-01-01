@@ -16,6 +16,7 @@
 
 pub mod commands;
 mod read;
+pub mod standard;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ use crate::cables::views::Settings;
 
 pub use ecad_library::contents::Header;
 pub use ecad_library::findings::{Finding, Place};
-pub use read::{Group, Holds, LibrarySymbol, Read};
+pub use read::{Group, Holds, Layer, LibrarySymbol, Read};
 
 /// The file in the settings folder that says which libraries were opened.
 pub const FILE_NAME: &str = "libraries.json";
@@ -386,6 +387,33 @@ impl Shelf {
             }
             self.found(Some(file), stamp.ok(), state, read);
         }
+        self.check_with_below();
+    }
+
+    /// Reads each library again that stands on another opened one, when that is not the one it was checked with: what it may say depends on
+    /// what is below it.
+    fn check_with_below(&self) {
+        for l in self.listed().iter() {
+            let (Some(file), Some(read)) = (&l.file, &l.read) else { continue };
+            let below = self.below(read);
+            if read.checked_with.iter().eq(below.iter().map(|b| &b.hash)) {
+                continue;
+            }
+            let (state, again) = match read::with_below(read, &below) {
+                Ok(read) => (l.state.clone(), Some(Arc::new(read))),
+                Err(why) => (State::Unreadable(why), None),
+            };
+            self.lock().taken_apart += 1;
+            self.found(Some(file), None, state, again);
+        }
+    }
+
+    /// The opened libraries that `read` stands on, the nearest first.
+    fn below(&self, read: &Read) -> Vec<Arc<Read>> {
+        let listed = self.listed();
+        let at = |id: LibraryId| listed.iter().filter(|l| l.file.is_some()).filter_map(|l| l.read.clone()).find(|r| r.header.id == id);
+        let chain = std::iter::successors(read.header.stands_on.and_then(at), |r| r.header.stands_on.and_then(at));
+        chain.take(ecad_model::objects::library::MAX_LAYERS).collect()
     }
 
     /// The library before `file` on the shelf that has the ID `id`.

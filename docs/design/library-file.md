@@ -349,6 +349,9 @@ stands beside, and is only picked from.
 | A symbol, type, title block or report | A whole one that says `replaces = "coil"`. It must have the points of the one it replaces |
 | Something new | A key of its own, with no `replaces` |
 
+- **A standard with a symbol of its own for a built-in key** (a second standard's `coil`) draws that one, as one that replaces it. Only devices and parts do so:
+  contacts are numbered by the program, and terminals and channels are not placed from a library yet.
+- **The project notes which symbols replace which,** and copies a symbol when it is first placed.
 - **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
 - **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
   library and version on its tile and in Properties.
@@ -584,7 +587,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the title block and the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, its values (built); reading the values from the copy; an origin on the copy of a terminal type and of a report, and what the project has of each library told by `libraries` (built). Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used (built for the symbols of devices and parts; the other groups are shown and not offered yet, and the shared drive is not yet tried between two computers) | SYM-31, in part |
-| 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
+| 7 | Layers, with **In this project** for each group. Tested with a made-up second standard (built for values, styles, lists and symbols; types, title blocks and reports that replace one below are not read yet) | A house style works from a file | SYM-5 |
 | 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |
 | 9 | **New from this**, **Save to library**, **Send out…** | A person's own things serve every project | SYM-31 |
 | 10 | Saved circuits, and reports of one's own | The rest of what a project starts from | SYM-13, REP-31 |

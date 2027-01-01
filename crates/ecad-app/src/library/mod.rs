@@ -12,10 +12,12 @@ pub mod builder;
 pub mod details;
 pub mod draft;
 pub mod images;
+pub mod in_project;
 pub mod libraries;
 pub mod parts;
 pub mod review;
 pub mod search;
+pub mod standard_change;
 pub(crate) mod view;
 
 use crate::AppError;

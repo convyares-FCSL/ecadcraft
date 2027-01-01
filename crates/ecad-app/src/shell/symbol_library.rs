@@ -275,7 +275,7 @@ fn library_entry(s: &LibrarySymbol) -> Entry<'_> {
 fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
     Entry {
         name: crate::text::label(s.name),
-        source: tr!("library.browser.iec_built_in").to_string(),
+        source: tr!("library.browser.iso_built_in").to_string(),
         def: s.definition().ok(),
         item: Item::Symbol(Tile::Builtin(s.key)),
         group: s.group,

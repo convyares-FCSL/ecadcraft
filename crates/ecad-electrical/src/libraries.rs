@@ -11,6 +11,7 @@
 //! Excluded: what a library of a project is ([`ecad_model::objects::library`]), and the values themselves (`library/`).
 
 pub mod commands;
+pub mod says;
 
 use std::collections::BTreeSet;
 
@@ -75,7 +76,9 @@ pub fn layer(registry: &Registry, contents: &Contents) -> Result<(LibraryId, Lib
     copy.lists = contents.copied_lists();
     for s in contents.symbols.iter().filter(|s| matches!(s.is.about.joins, Joins::Device | Joins::Part)) {
         let about = &s.is.about;
-        let Some(below) = &about.replaces else { continue };
+        // One with the key of a built-in symbol is that symbol of this standard, where it stands on no other that has one.
+        let built_in = || crate::symbols::catalogue::by_key(&about.key).map(|_| &about.key);
+        let Some(below) = about.replaces.as_ref().or_else(built_in) else { continue };
         let key = |text: &str| Text::new(text).map_err(|e| bad(e.to_string()));
         copy.replaces.insert(key(below)?, StandIn { key: key(&about.key)?, symbol: taken::identity(h.id, about.number) });
     }

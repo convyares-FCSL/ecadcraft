@@ -13,7 +13,7 @@ use ecad_app::shell::symbol_library::{MENU, TILE as PANEL_TILE};
 use ecad_app::shell::{Tab, Workspace};
 use ecad_electrical::symbols::project::project_symbols;
 use ecad_engine::cables::views::Settings;
-use ecad_engine::dev::test_library::MadeUp;
+use ecad_engine::dev::test_library::{MadeUp, ON_ISO};
 use ecad_engine::libraries::{Group, Shelf, State};
 use ecad_model::naming::prefix::SymbolId;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -272,7 +272,7 @@ fn the_pictures_of_the_tab() {
         d.tab(Tab::Libraries);
         save_both(&mut d.h, &d.deltas, &format!("03-iso-alone-{w}"));
         let company =
-            MadeUp { id: 'c', short: "house", name: "Example House Style", version: "2.1", symbols: 4, stands_on_iso: true, ..MadeUp::default() };
+            MadeUp { id: 'c', short: "house", name: "Example House Style", version: "2.1", symbols: 4, stands_on: ON_ISO, ..MadeUp::default() };
         d.open("house.ecadlib", &company);
         save_both(&mut d.h, &d.deltas, &format!("02-company-{w}"));
         d.open("example.ecadlib", &MadeUp { symbols: 38, parts: 420, ..MadeUp::default() });

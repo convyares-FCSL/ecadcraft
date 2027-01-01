@@ -19,13 +19,32 @@ pub struct MadeUp {
     pub parts: usize,
     /// Two symbols with one number, which the check leaves out.
     pub faults: bool,
-    /// It stands on ISO, so that it can be a standard.
-    pub stands_on_iso: bool,
+    /// The ID of the library it stands on, so that it can be a standard; blank for one that is only picked from.
+    pub stands_on: &'static str,
+    /// Other files of its folder, each with its text.
+    pub files: Vec<(&'static str, String)>,
 }
+
+/// The ID of ISO.
+pub const ON_ISO: &str = "0000ecad00185ea10000000000000001";
+/// The ID of the base, which ISO stands on too.
+pub const ON_BASE: &str = "0000ecad00185ea10000000000000002";
+/// The ID of [`MadeUp::second_standard`].
+pub const ON_SECOND: &str = "dddddddddddddddddddddddddddddddd";
 
 impl Default for MadeUp {
     fn default() -> Self {
-        MadeUp { id: 'a', short: "example", name: "Example Works", version: "1.4", symbols: 3, parts: 0, faults: false, stands_on_iso: false }
+        MadeUp {
+            id: 'a',
+            short: "example",
+            name: "Example Works",
+            version: "1.4",
+            symbols: 3,
+            parts: 0,
+            faults: false,
+            stands_on: "",
+            files: Vec::new(),
+        }
     }
 }
 
@@ -37,6 +56,53 @@ fn symbol(n: usize, number: usize) -> String {
          terminals = [{{ key = \"L\", at = [0, 5] }}, {{ key = \"N\", at = [0, -5] }}]\n\
          drawing = [{{ shape = [[-2.5, -2.5], [2.5, -2.5], [2.5, 2.5], [-2.5, 2.5]] }}, {{ line = [0, 2.5, 0, 5] }}, {{ line = [0, -2.5, 0, -5] }}]\n"
     )
+}
+
+/// A coil with the key `key` and the tag letter `letter`, a wider one than ISO's; `more` is what else it says at the top.
+fn coil(key: &str, name: &str, number: usize, letter: &str, more: &str) -> String {
+    format!(
+        "format = 1\nkey = \"{key}\"\nnumber = {number}\nversion = 1\nname = \"{name}\"\nsearch = [\"gadget\"]\ngroup = \"actuators\"\n\
+         letter = \"{letter}\"\njoins = \"device\"\n{more}part = \"head\"\ndevice = {{ switching = {{ operator = {{ coil = {{}} }} }} }}\n\
+         terminals = [{{ key = \"A1\", at = [0, 5] }}, {{ key = \"A2\", at = [0, -5] }}]\n\
+         drawing = [{{ shape = [[-5, -2.5], [5, -2.5], [5, 2.5], [-5, 2.5]] }}, {{ line = [0, 2.5, 0, 5] }}, {{ line = [0, -2.5, 0, -5] }}]\n"
+    )
+}
+
+impl MadeUp {
+    /// A made-up standard beside ISO: it stands on the base, and has a coil, sheets and sizes of its own.
+    #[must_use]
+    pub fn second_standard() -> MadeUp {
+        let values = "[values]\n\"page.sheet\" = \"A4\"\n\"print.reference_style\" = \"page-column\"\n\"cable.prefix\" = \"CB\"\n\"tags.dash\" = \"no\"\n\"wiring.digits\" = 4\n\
+                      \n[styles.text.tag]\nheight = 3\n";
+        let coil = coil("coil", "Northern coil", 101, "CR", "");
+        MadeUp {
+            id: 'd',
+            short: "north",
+            name: "Northern Standard",
+            version: "1.0",
+            symbols: 2,
+            stands_on: ON_BASE,
+            files: vec![("defaults.toml", values.into()), ("symbols/actuators/coil.toml", coil)],
+            ..MadeUp::default()
+        }
+    }
+
+    /// A made-up company's library on the library `stands_on`: a coil in the place of the one below, and values that it says otherwise.
+    #[must_use]
+    pub fn house(stands_on: &'static str) -> MadeUp {
+        let values = "[values]\n\"wiring.digits\" = 5\n\"page.sheet\" = \"A2\"\n\n[styles.text.tag]\nheight = 4\n";
+        let coil = coil("wide_coil", "House coil", 102, "KR", "replaces = \"coil\"\n");
+        MadeUp {
+            id: 'e',
+            short: "house",
+            name: "Example House Style",
+            version: "2.0",
+            symbols: 1,
+            stands_on,
+            files: vec![("defaults.toml", values.into()), ("symbols/actuators/wide_coil.toml", coil)],
+            ..MadeUp::default()
+        }
+    }
 }
 
 /// The text of a library's source folder, kept in memory.
@@ -64,7 +130,7 @@ impl MadeUp {
     /// It can't be written.
     pub fn write(&self, file: &Path) -> io::Result<()> {
         let id = self.id.to_string().repeat(32);
-        let stands_on = if self.stands_on_iso { "stands_on = \"0000ecad00185ea10000000000000001\"\n" } else { "" };
+        let stands_on = if self.stands_on.is_empty() { String::new() } else { format!("stands_on = \"{}\"\n", self.stands_on) };
         let header = format!(
             "format = 1\nid = \"{id}\"\nshort = \"{}\"\nname = \"{}\"\nversion = \"{}\"\nmade_by = \"{}\"\nlanguage = \"english\"\n{stands_on}\
              licence = \"CC0-1.0\"\n\n[source]\nfrom = \"Made up\"\nmay_be_shared = \"yes\"\n",
@@ -80,6 +146,7 @@ impl MadeUp {
             let table = format!("manufacturer,manufacturer_part_no,description,device_type\n{}", rows.collect::<String>());
             files.insert("parts/example.csv".into(), table);
         }
+        files.extend(self.files.iter().map(|(at, text)| ((*at).to_string(), text.clone())));
         if disk::exists(file) {
             disk::remove_file(file)?;
         }

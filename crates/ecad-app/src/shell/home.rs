@@ -158,7 +158,7 @@ pub struct NewDraft {
     pub missing: Option<String>,
     /// What it starts from.
     pub start: StartFrom,
-    /// The standard it starts on, when it starts from nothing: the built-in IEC, or a copy of another project's.
+    /// The standard it starts on, when it starts from nothing: ISO, or a copy of another project's.
     pub standard: StartStandard,
     /// The project file whose standard is copied (with [`StartStandard::FromProject`]).
     pub standard_from: String,
@@ -215,7 +215,7 @@ impl StartFrom {
 /// The standard a new project starts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StartStandard {
-    /// The built-in IEC standard.
+    /// ISO, which comes with the program.
     #[default]
     Iec,
     /// A copy of another project's standard (`standard {"from": …}` once the project is made).
@@ -635,7 +635,7 @@ fn side_list(t: &mut App, ui: &mut egui::Ui, rect: Rect, todo: &mut Vec<Do>) {
         ui,
         foot.left() + space::L,
         foot.top() + space::M + ui_type::SMALL.line / 2.0,
-        tr!("shell.home.standard_iec"),
+        tr!("shell.home.standard_iso"),
         ui_type::SMALL,
         col(s.text_3),
     );

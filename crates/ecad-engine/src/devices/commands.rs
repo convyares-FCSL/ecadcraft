@@ -241,6 +241,19 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
     };
+    // One that the project's standard draws otherwise. Where neither the project nor this computer has that symbol, the built-in one is placed.
+    let replaced = in_project(s, |p, _pg, _page| {
+        Ok(ecad_electrical::symbols::taken::stands_in(p.ledger.document(), &key).map(|(l, by)| (l.name.to_string(), by.key.to_string())))
+    })?;
+    if let Some((library, by)) = replaced.filter(|_| params.pin.is_none()) {
+        if params.contacts.is_some() {
+            return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
+        }
+        if let Some(x) = crate::symbols::commands::place_project_key(s, &params, &key)? {
+            return Ok(PlaceReply::ProjectSymbol(Box::new(x)));
+        }
+        s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
+    }
     let at = params.at.0;
     if !(at.is_finite() && at.x.abs() <= ecad_electrical::commands::input::MAX_COORD && at.y.abs() <= ecad_electrical::commands::input::MAX_COORD) {
         return Err(CmdError::refused(ecad_electrical::commands::input::OUT_OF_RANGE));

@@ -295,13 +295,7 @@ fn body_of(t: &mut App, ui: &mut egui::Ui, rect: Rect, card: Card) {
         h.name.is_some() && !h.read_only && t.panel.revision.is_none()
     };
     let standard = match placing {
-        Some(_) => {
-            let words = t.standard_words();
-            tr!(
-                "inspector.words_built_in",
-                words = (words.trim_start_matches(tr!("inspector.standard")).trim_end_matches(tr!("inspector.built_in"))).to_string()
-            )
-        }
+        Some(_) => t.standard_name(),
         None => String::new(),
     };
     let nothing = t.settings.inspector.device.is_none();
