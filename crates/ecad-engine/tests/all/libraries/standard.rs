@@ -69,7 +69,7 @@ fn a_standard_from_a_file_comes_with_what_it_stands_on_and_one_undo_brings_iso_b
     assert_eq!(layers(&mut h), [HOUSE, NORTH, ecad_library::BASE], "ISO is not below it");
     assert!(!h.doc().libraries().contains_key(&ecad_library::ISO));
     assert_eq!(counts(&mut h, "pages", "page.sheet"), ("A2".into(), Some(HOUSE.hex())));
-    assert_eq!(counts(&mut h, "pages", "print.reference_style").1.or(Some(NORTH.hex())), Some(NORTH.hex()));
+    assert_eq!(counts(&mut h, "tags", "print.reference_style"), ("page-column".into(), Some(NORTH.hex())));
     h.run("undo", json!({})).unwrap();
     assert_eq!(h.doc(), before);
 }
@@ -102,14 +102,13 @@ fn a_page_a_symbol_a_wire_and_a_print_have_its_values() {
     assert!(tag.starts_with("CR"), "its letter, and no dash: {tag}");
     h.points_at(&[(100.0, 100.0), (150.0, 100.0)]);
     h.run("wire", json!({"points": [[100, 100], [150, 100]]})).unwrap();
-    h.run("wirenumber", json!({})).unwrap();
+    h.run("renumber", json!({"kind": "wires", "scope": "all"})).unwrap();
     let texts = printed(&mut h);
     assert!(texts.contains(&(tag.clone(), 3.0)), "{tag} in {texts:?}");
     assert!(texts.iter().any(|(t, _)| t == "0001"), "four digits: {texts:?}");
-    for _ in 0..4 {
+    while layers(&mut h).contains(&NORTH) {
         h.run("undo", json!({})).unwrap();
     }
-    h.run("undo", json!({})).unwrap();
     assert_eq!(layers(&mut h), [ecad_library::ISO, ecad_library::BASE]);
     h.run("place", json!({"symbol": "coil", "at": [60, 60]})).unwrap();
     assert!(project_symbols(&h.doc()).is_empty() && printed(&mut h).contains(&("-K01".into(), 2.5)));
