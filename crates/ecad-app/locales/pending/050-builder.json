@@ -111,7 +111,8 @@
     "library.panel.down": "down",
     "library.panel.left": "left",
     "library.panel.right": "right",
-    "library.panel.wire_leaves": "Wire at {terminal} leaves"
+    "library.panel.wire_leaves": "Wire at {terminal} leaves",
+    "library.smart.contacts_bring_theirs": "The contacts bring their own. Connection point (C) adds one more."
   },
   "fr": {
     "library.sides.symbol": "Symbole",
@@ -225,7 +226,8 @@
     "library.panel.down": "bas",
     "library.panel.left": "gauche",
     "library.panel.right": "droite",
-    "library.panel.wire_leaves": "Le fil en {terminal} part"
+    "library.panel.wire_leaves": "Le fil en {terminal} part",
+    "library.smart.contacts_bring_theirs": "Les contacts apportent les leurs. Point de connexion (C) en ajoute un."
   },
   "de": {
     "library.sides.symbol": "Symbol",
@@ -339,6 +341,7 @@
     "library.panel.down": "unten",
     "library.panel.left": "links",
     "library.panel.right": "rechts",
-    "library.panel.wire_leaves": "Leiter an {terminal} geht ab"
+    "library.panel.wire_leaves": "Leiter an {terminal} geht ab",
+    "library.smart.contacts_bring_theirs": "Die Kontakte bringen ihre eigenen mit. Anschlusspunkt (C) fügt einen hinzu."
   }
 }

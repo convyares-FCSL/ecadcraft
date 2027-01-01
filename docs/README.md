@@ -108,6 +108,6 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
   [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md), [the link to a PLC](design/plc-link.md),
-  [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [styles](design/styles.md),
+  [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [styles](design/styles.md), [the symbol builder](design/symbol-builder.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
   [wires and potentials](design/wires.md).

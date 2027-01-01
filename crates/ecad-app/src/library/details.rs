@@ -239,7 +239,12 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
 
     section(ui, tr!("library.details.connection_points"));
     if b.draft.shape.points.is_empty() {
-        ui.label(RichText::new(tr!("library.details.none_yet_connection_point_c_adds")).small().color(c32(s.text_3)));
+        let words = if b.draft.shape.contacts.is_some() {
+            tr!("library.smart.contacts_bring_theirs")
+        } else {
+            tr!("library.details.none_yet_connection_point_c_adds")
+        };
+        ui.label(RichText::new(words).small().color(c32(s.text_3)));
     }
     if !b.draft.is_arrow() {
         let r = ecad_widgets::control::switch_row(ui, &mut b.draft.has_polarity, tr!("inspector.points.has_polarity"), true)
@@ -410,7 +415,7 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<Act> {
     // Before it can be placed: the rules' Missing list as a checklist.
     section(ui, tr!("library.details.before_it_can_be_placed"));
     let has = |item: ProblemItem| info.missing.iter().any(|m| m.item == item);
-    let points = b.draft.shape.points.len();
+    let points = b.draft.made().points.len();
     let mut go: Option<&'static str> = None;
     if need(
         ui,

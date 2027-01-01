@@ -308,6 +308,7 @@ fn contact_fields(ui: &mut egui::Ui, b: &mut Builder) {
                         turned = Some(i);
                     }
                 } else {
+                    ui.add_space(space::S);
                     says(ui, &works::closed_words(contact, &names));
                 }
             });
@@ -537,7 +538,7 @@ fn groups() -> [(&'static str, &'static str, &'static [Is]); 5] {
 /// The row under the card: what it is.
 fn kinds(ui: &mut egui::Ui, row: Rect, b: &mut Builder) {
     ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal_centered(|ui| {
             prim::body(ui, tr!("library.works.it_is"), false);
             for (id, words, all) in groups() {
                 let is_on = b.draft.shape.works.is.is_some_and(|is| all.contains(&is));
@@ -563,7 +564,7 @@ fn works_side(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
     let has_contacts = b.draft.shape.contacts.is_some();
     if b.draft.shape.works.is.is_some() && has_contacts {
         ui.scope_builder(egui::UiBuilder::new().max_rect(positions), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_centered(|ui| {
                 prim::body(ui, tr!("library.works.position"), false);
                 let words: Vec<&str> = names.iter().map(String::as_str).collect();
                 let r = Segmented::new(&mut b.position, &words).name(tr!("library.works.position")).show(ui);

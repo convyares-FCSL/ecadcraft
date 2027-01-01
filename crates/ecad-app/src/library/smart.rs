@@ -407,7 +407,8 @@ pub fn contact_graphics(contacts: &Contacts, stands: Stands<'_>) -> Vec<Primitiv
         if has_scale && !at_rest && contacts.worked_by == WorkedBy::Turn {
             let closed: Vec<&str> = contact.closed_in.iter().filter_map(|p| stands.names.get(*p)).map(String::as_str).collect();
             if !closed.is_empty() {
-                out.push(name(&closed.join(" "), x + 1.0, -2.2, TextHAlign::Left));
+                // At the left of its lead: its terminal's label stands at the right.
+                out.push(name(&closed.join(" "), x - 0.8, -4.4, TextHAlign::Right));
             }
         }
     }

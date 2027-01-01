@@ -114,6 +114,36 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
 **The builder keeps your draft** when you leave Library or ECAD stops. It stands under **Drafts**, with **Resume** and **Discard**. Nothing is in the
 project until you save.
 
+### Smart options: contacts, and what repeats
+
+Under **Smart options** in **Details**. Leave them out for a plain symbol.
+
+**+ Contacts** puts in a contact that is ready drawn, with its terminals numbered (`13 14`). **+ Add at the end** adds the next (`23 24`), and
+**− Remove the last** takes one away. Each is **open** or **closed** at rest. **Worked by** draws the sign of a push button or of a handle that turns.
+
+**+ Repeat** draws a part of your own drawing many times. Draw it once, as one fuse with its busbar to the next, pick what repeats, and press it:
+
+1. The colours show what each part does: **Repeats**, **Between**, **Stretches** or **Goes to the end**. What has no colour is drawn once. Where that is
+   wrong, click the part and change it at **Picked part**.
+2. Set **Goes** (across or down), **Spacing**, **How many** there may be (`1-12`, or only `9, 15, 25`), and how its terminals are numbered.
+3. **What comes of it**, under the drawing, shows it with few, some and many. **Starts with** is how many it is saved with.
+
+**Not built yet:** changing the number once the symbol is saved. Until then save one symbol for each number.
+
+### How it works
+
+Needed only for the [simulation](simulation.md). Pick the tab **How it works** and say what it is: a switch or button, a breaker, a coil, a load or a
+sensor. For a switch, pick a ready set of positions, such as **1 - 0 - 2**. Then pick a position above the drawing and **click a contact** to close
+or open it there. The position **at rest** is the one pages and prints show. A position can spring back when it is let go.
+
+It is stored when you save, as a step of its own: undoing a new symbol takes two steps. What this form has no field for, as a timer's time, is set with
+[Give it a kind…](simulation.md#tell-it-what-your-own-symbols-are).
+
+### Panel
+
+The tab **Panel** has the real size of the front, how it is mounted, and where each terminal is. **Not built yet:** it stays in the draft, and is not
+saved with the symbol.
+
 ### What a connection point says
 
 In **Details** each point has a row:

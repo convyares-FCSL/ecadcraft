@@ -46,7 +46,38 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
 - A breaker has off, on and tripped; a coil and a sensor have at rest and worked. Their positions are fixed.
 - The position at rest is stored as position 0, and the others follow in the order they stand in.
 
-## What is not stored yet
+## What is stored, and where
 
-A project keeps the symbol as it is drawn with the number it was saved with. That it is smart, and its panel side, are kept in the draft only, and
-the builder says so. Changing the number of a placed symbol needs both in the file.
+**Agreed, not built yet.** Until it is, a symbol is saved as it is drawn with the number it starts with, its panel side stays in the draft, and the builder says so.
+
+| Where | What | Left out |
+| --- | --- | --- |
+| The symbol | What was drawn once; the repeat with its direction, spacing, numbers allowed, number it starts with and how terminals are numbered | A plain symbol |
+| Each graphic and connection point of it | What it does when there are more | It is drawn once |
+| The symbol | Its ready contacts: where the first stands, their spacing, what works them | It has none |
+| The symbol's behaviour | The positions each contact is closed in (`closed_in`, the one way to say it); the names of the positions, or how many there are, never both; which is at rest | At rest is 0 |
+| The symbol | Its panel side: size, mounting, door hole and depth behind, in the types of a device's datasheet, and a seat for each terminal | Nobody said it |
+| A placed symbol | The number of its repeats, and which contacts are drawn there, by contact number | As the symbol says |
+| The device's behaviour | The positions a contact is closed in | As the symbol says |
+
+- **Which contacts are drawn is the placed symbol's, as one relay can show three poles on one page and two contacts on another.** Where a contact closes is the
+  device's, as it is the same contact wherever it is drawn.
+- **Of the panel side the device's own values come first, then its part's, then its symbol's.**
+- **Nothing is stored twice.** A symbol's picture is worked out from the above and kept, one for each symbol, number and set of contacts in use. Whoever
+  asks what a placed symbol draws is given that one.
+
+**What working out a picture may cost:**
+
+- It reads that symbol, its number and its contacts, and never goes through pages, devices or other placed symbols.
+- A kept picture is found directly by symbol, number and contacts.
+- A change to one placed symbol works out one picture at most. An edit to a symbol redoes the pictures of that symbol that are in use. Where a device says
+  otherwise in which positions a contact is closed, those of its own placed symbols are redone. Any other edit works out none.
+
+What tests hold:
+
+1. A key that place gives can't be typed by a person: `2-2` is refused where the repeat would make it.
+2. The same symbol placed twice on one device has points of its own each time.
+3. A lower number is refused while a wire is on a terminal that would go, and says which.
+4. The pictures worked out are counted on a small project and on one ten times its size: the same edit gives the same count on both.
+5. Every new field goes through the project file, the library file and its text folder, a merge, and the inspector's Raw and Readable views.
+6. Saving a symbol with how it works is one step to undo.
