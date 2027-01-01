@@ -147,6 +147,11 @@ pub(crate) fn show(ui: &mut egui::Ui, cx: &mut Cx<'_>, out: &mut Vec<InspectorAc
                 out.push(InspectorAction::RunLine(Ok(format!("locksymbols {}", serde_json::json!({"symbols": [rep.hex()], "locked": locked})))));
             }
         });
+        if let (Some(shown), Some(rep)) = (&d.draws, d.rep) {
+            w::section(ui, &mut folded, full, "draws", tr!("inspector.draws.title"), "", false, |ui| {
+                super::draws::rows(ui, shown, rep, cx.writable, out);
+            });
+        }
         // Texts: each with its tick and its size, the tag's position.
         let insp = &mut *cx.insp;
         let (writable, unit) = (cx.writable, d.unit);

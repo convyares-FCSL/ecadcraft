@@ -197,6 +197,8 @@ fn of_device(cx: &mut Cx<'_>, id: DeviceId, on_part: bool, kind: Option<GivenFor
             new.main.as_mut().ok_or_else(|| CmdError::input(format!("{name} has no part yet. Choose one, or say it of the device itself.")))?;
         part.behaviour = (!said.is_empty()).then(|| Box::new(said));
     } else {
+        // Where its contacts are closed is said apart from its kind, and stays.
+        said.main.closed_in = old.behaviour.as_ref().map(|b| b.main.closed_in.clone()).unwrap_or_default();
         said.main.figures = put(std::mem::take(&mut said.main.figures), &mut new.device_type);
         if let Some(why) = said.problem_on(&new.device_type) {
             return Err(CmdError::input(format!("Nothing was stored: {why}.")));
@@ -217,7 +219,7 @@ fn of_device(cx: &mut Cx<'_>, id: DeviceId, on_part: bool, kind: Option<GivenFor
 }
 
 /// What the symbol that `c` is drawn with says: of several the one that says a kind.
-fn symbol_of(doc: &Document, c: DeviceId) -> Option<&Behaviour> {
+pub(crate) fn symbol_of(doc: &Document, c: DeviceId) -> Option<&Behaviour> {
     let says = |(_, r)| rep_definition(doc, r).map(|(d, _)| &*d.behaviour);
     let mut all = doc.representations_of(Subject::Device(c)).filter_map(says);
     let first = all.next()?;
@@ -243,12 +245,13 @@ fn as_said(form: &GivenKind, has_kind: bool, symbol: &Behaviour) -> Result<Said,
             "Nothing was stored: a device says its kind and figures alone, as its points and contacts are its symbol's. Give those with `symbol`, or for one trial in `kinds` of its `setup`.",
         ));
     }
-    let mut said = Said { main: SaidFunction { kind: has_kind.then_some(form.is), figures: form.figures() }, ..Said::default() };
+    let mut said =
+        Said { main: SaidFunction { kind: has_kind.then_some(form.is), figures: form.figures(), closed_in: Default::default() }, ..Said::default() };
     for also in &form.also {
         let is_free = |key: &ecad_model::objects::behaviour::FunctionKey| !said.further.contains_key(key);
         let key = symbol.further.iter().find(|(key, f)| f.kind == Some(also.is) && is_free(key)).map(|(key, _)| key.clone());
         let key = key.ok_or_else(|| CmdError::input(format!("Nothing was stored: its symbol has no {} in it.", also.is.name().to_lowercase())))?;
-        said.further.insert(key, SaidFunction { kind: None, figures: also.figures() });
+        said.further.insert(key, SaidFunction { figures: also.figures(), ..SaidFunction::default() });
     }
     Ok(said)
 }

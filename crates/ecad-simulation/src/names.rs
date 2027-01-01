@@ -24,6 +24,7 @@ use ecad_model::connectivity::wiring;
 use ecad_model::objects::plc::{ChannelKind, Signal};
 use ecad_model::{DeviceId, Document, WireId};
 
+use super::give::symbol_of;
 use super::held::{Held, Kept};
 use super::model::{Device, Hand, Kind, Moves, Names, Part, Thing};
 use super::read::Read;
@@ -48,7 +49,13 @@ impl PositionNames {
             Some(Kind::Hand(Hand::Stays)) => 2,
             _ => return PositionNames::default(),
         };
-        PositionNames::said(&tags::description(doc, device.id), count)
+        let said = PositionNames::said(&tags::description(doc, device.id), count);
+        if !said.is_empty() {
+            return said;
+        }
+        // Where the device says none, its symbol's.
+        let of_symbol = symbol_of(doc, device.id).map(|b| b.main.figures.position_names.iter().map(ToString::to_string).collect::<Vec<_>>());
+        PositionNames(of_symbol.filter(|names| u32::try_from(names.len()) == Ok(count)).unwrap_or_default())
     }
 
     /// Those that a description gives a selector with `count` positions.

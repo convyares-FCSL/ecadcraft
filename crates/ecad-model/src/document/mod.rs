@@ -10,6 +10,7 @@ pub mod ledger;
 pub mod op;
 pub mod page;
 pub mod papers;
+pub mod pictures;
 pub mod project;
 pub mod rev;
 pub mod sheet;

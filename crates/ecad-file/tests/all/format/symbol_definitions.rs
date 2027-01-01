@@ -141,3 +141,88 @@ fn a_symbols_family_is_a_known_word_on_read() {
     let e = ecad_file::record::decode_tx(&v).unwrap_err();
     assert!(format!("{e:?}").contains("gadgets"), "{e:?}");
 }
+
+/// A symbol that draws itself: a fuse that repeats, and two ready contacts.
+fn smart() -> Definition {
+    use ecad_model::objects::behaviour::{Behaviour, Function, FunctionWay, WayMoves};
+    use ecad_model::objects::devices::PoleKind;
+    use ecad_model::objects::smart::{Contacts, Once, Repeat, Role, Smart, WorkedBy, contact_key};
+    let line = |x: f64| ecad_model::Graphic::from(Primitive::Line { a: Pt::new(x, 5.0), b: Pt::new(x, -5.0) });
+    let point = ecad_model::ConnectionPointDef {
+        key: "1".parse().unwrap(),
+        label: None,
+        at: Pt::new(0.0, -5.0),
+        accepts: Default::default(),
+        polarity: None,
+        role: None,
+    };
+    let way = |i: usize, pole: PoleKind| FunctionWay {
+        pole,
+        points: vec![contact_key(i, false), contact_key(i, true)],
+        power: false,
+        moves: WayMoves::WithDevice,
+        closed_in: Vec::new(),
+    };
+    let ways = vec![way(0, PoleKind::No), way(1, PoleKind::Nc)];
+    let made_of = Smart {
+        graphics: vec![Once { piece: line(0.0), more: Some(Role::Repeats) }, Once { piece: line(-5.0), more: None }],
+        points: vec![Once { piece: point, more: Some(Role::Repeats) }],
+        repeat: Some(Repeat { count: 4, ..Repeat::default() }),
+        contacts: Some(Contacts { at: Pt::new(60.0, 0.0), spacing: 10.0, worked_by: WorkedBy::Push }),
+    };
+    let mut d = Definition {
+        behaviour: Box::new(Behaviour { main: Function { ways, ..Function::default() }, ..Behaviour::default() }),
+        smart: Some(Box::new(made_of)),
+        ..Definition::new("Smart".parse().unwrap())
+    };
+    d.draw_itself();
+    d
+}
+
+/// Only what was drawn once is in the file, and the whole of it comes back.
+#[test]
+fn a_symbol_that_draws_itself_is_stored_as_it_was_drawn_once() {
+    let d = smart();
+    assert_eq!((d.connection_points.len(), d.graphics.len() > 10), (4 + 4, true), "it is drawn whole");
+    let record = ecad_file::records::Definition::from(&d);
+    assert_eq!((record.graphics.len(), record.connection_points.len()), (2, 1));
+    let text = serde_json::to_string(&record).unwrap();
+    assert!(!text.contains("\"1-2\""), "no key that a place gives: {text}");
+    let back: ecad_file::records::Definition = serde_json::from_str(&text).unwrap();
+    let back = Definition::from(back);
+    assert_eq!(back, d);
+    assert_eq!((&back.graphics, &back.connection_points), (&d.graphics, &d.connection_points), "the picture comes back the same");
+}
+
+/// The hash and the comparison are of what it was drawn of, never of what comes of it.
+#[test]
+fn what_comes_of_a_symbol_counts_for_nothing() {
+    let d = smart();
+    let mut undrawn = d.clone();
+    (undrawn.graphics, undrawn.connection_points) = (Vec::new(), Vec::new());
+    assert_eq!(undrawn, d);
+    let hash = |d: &Definition| ecad_file::definition_hash(d).unwrap();
+    assert_eq!(hash(&undrawn), hash(&d));
+    let mut more = d.clone();
+    if let Some(repeat) = more.smart.as_mut().and_then(|s| s.repeat.as_mut()) {
+        repeat.count = 5;
+    }
+    assert!(more != d && hash(&more) != hash(&d), "it starts with one more, though it is not drawn again yet");
+}
+
+/// A plain symbol is written as it always was.
+#[test]
+fn a_plain_symbol_says_nothing_of_it() {
+    let text = serde_json::to_string(&ecad_file::records::Definition::from(&symbol())).unwrap();
+    assert!(!text.contains("smart") && !text.contains("\"more\""), "{text}");
+}
+
+#[test]
+fn a_symbol_that_is_not_drawn_as_it_says_is_refused() {
+    let mut f = fixture();
+    let id = DefinitionId(0x481);
+    let mut stale = smart();
+    stale.graphics.pop();
+    assert!(f.ledger.commit_at(Author::User, "Symbol", vec![Op::EmbedDefinition { id, definition: stale }], None).is_err());
+    f.commit("Symbol", vec![Op::EmbedDefinition { id, definition: smart() }]);
+}

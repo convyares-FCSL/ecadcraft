@@ -175,6 +175,7 @@ pub(crate) fn scene(scale: Scale) -> (Document, BTreeMap<AssetHash, Asset>) {
                 items: Vec::new(),
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             };
             p.representations.insert(rep(d.n), footprint);
         }

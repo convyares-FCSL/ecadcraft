@@ -39,6 +39,7 @@ fn fixture(syms: &[(u128, u128, &str, usize, f64, f64, &str)]) -> Document {
                 items: vec![item],
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             };
             parts.representations.insert(RepresentationId(*rid), rep);
         }

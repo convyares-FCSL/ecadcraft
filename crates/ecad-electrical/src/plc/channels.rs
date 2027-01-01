@@ -467,6 +467,7 @@ pub fn plan_cell(
             items: vec![item],
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok(Cell { index: j.index, connection_points, representation, item })

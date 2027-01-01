@@ -101,6 +101,7 @@ pub(crate) fn plan(ids: &mut IdAllocator, page: PageId, style: Style, node: Devi
         items: vec![item],
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     };
     let ops = vec![
         Op::CreateAid { id: aid, aid: Aid::Overview(NodeOverview { node }) },

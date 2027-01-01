@@ -237,6 +237,13 @@ fn tell(kind: &mut GivenKind, told: Told, value: &Value) -> Result<(), Wrong> {
         Told::RatedAmps => kind.rated_amps = Some(value.as_f64().ok_or_else(no)?),
         Told::Curve => kind.curve = Some(one_of::<TripCurve>(text()?, "curve")?),
         Told::Positions => kind.positions = Some(whole()?),
+        Told::PositionNames => {
+            let all = value.as_array().and_then(|all| all.iter().map(point).collect::<Option<Vec<String>>>());
+            kind.position_names = all.ok_or_else(no)?;
+            // As many as have names, where nothing else is said.
+            kind.positions = kind.positions.or(u32::try_from(kind.position_names.len()).ok());
+        }
+        Told::Rest => kind.rest = Some(whole()?),
         Told::Springs => kind.springs = Some(serde_json::from_value(value.clone()).map_err(|_| no())?),
         Told::Timing => kind.timing = Some(one_of::<TimerFunction>(text()?, "timing")?),
         Told::TimeMs => kind.time_ms = Some(whole()?),
@@ -308,6 +315,8 @@ impl GivenKind {
                 Told::RatedAmps => self.rated_amps.map_or(Value::Null, plain),
                 Told::Curve => self.curve.map(Word::word).into(),
                 Told::Positions => self.positions.into(),
+                Told::PositionNames => json!(self.position_names),
+                Told::Rest => self.rest.into(),
                 Told::Springs => json!(self.springs),
                 Told::Timing => self.timing.map(Word::word).into(),
                 Told::TimeMs => self.time_ms.into(),
@@ -411,7 +420,11 @@ pub(in super::super) fn schema() -> Value {
             Told::Watts => above("What it draws, in W. Or give `amps`."),
             Told::RatedAmps => above("What a breaker is made or set for, or the most a power supply gives, in A."),
             Told::Curve => json!({"enum": TripCurve::WORDS, "description": "Left out: it trips only after a time."}),
-            Told::Positions => json!({"type": "integer", "minimum": 2, "maximum": 64, "description": needs}),
+            Told::Positions => {
+                json!({"type": "integer", "minimum": 2, "maximum": 64, "description": "How many positions it has. Left out: as many as have names."})
+            }
+            Told::PositionNames => json!({"type": "array", "items": {"type": "string", "maxLength": 12}, "description": needs}),
+            Told::Rest => json!({"type": "integer", "minimum": 0, "description": format!("{needs}. Left out: the lowest it stays in.")}),
             Told::Springs => json!({
                 "description": "Of a selector: the positions it goes back from when it is let go, each `to` one it stays in, or `all_stay` over a \
                     symbol that springs. Left out: as its symbol, its part and the device say.",

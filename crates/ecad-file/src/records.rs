@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model as m;
+use ecad_model::objects::smart;
 use ecad_model::{
     CableId, ConnectionPointId, DefinitionId, DeviceId, FolderId, ItemId, LayerId, LibraryId, PageId, RepresentationId, RouteId, TxId, WireId,
 };
@@ -166,7 +167,7 @@ pub enum Primitive {
     },
 }
 
-/// A graphic of a symbol: its shape alone, or with the states it is hidden in.
+/// A graphic of a symbol: its shape alone, or with the states it is hidden in and what it does when there are more.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Graphic {
@@ -178,13 +179,36 @@ pub enum Graphic {
 #[serde(deny_unknown_fields)]
 pub struct HiddenGraphic {
     pub graphic: Primitive,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_in: Vec<m::objects::behaviour::StateKey>,
+    /// Of a symbol that draws itself; left out for what is drawn once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<smart::Role>,
+}
+
+impl Graphic {
+    /// What it does when there are more.
+    pub fn more(&self) -> Option<smart::Role> {
+        match self {
+            Graphic::Shape(_) => None,
+            Graphic::Hidden(h) => h.more,
+        }
+    }
+
+    /// `g` with what it does when there are more.
+    pub fn once(g: &m::Graphic, more: Option<smart::Role>) -> Self {
+        let graphic = Primitive::from(&g.shape);
+        if g.hidden_in.is_empty() && more.is_none() {
+            Graphic::Shape(graphic)
+        } else {
+            Graphic::Hidden(HiddenGraphic { graphic, hidden_in: g.hidden_in.clone(), more })
+        }
+    }
 }
 
 impl From<&m::Graphic> for Graphic {
     fn from(g: &m::Graphic) -> Self {
-        let shape = Primitive::from(&g.shape);
-        if g.hidden_in.is_empty() { Graphic::Shape(shape) } else { Graphic::Hidden(HiddenGraphic { graphic: shape, hidden_in: g.hidden_in.clone() }) }
+        Graphic::once(g, None)
     }
 }
 
@@ -532,6 +556,9 @@ pub struct Representation {
     /// A symbol locked in place; left out when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// How many a symbol that draws itself draws here, and which of its contacts; left out when it is as it starts.
+    #[serde(default, skip_serializing_if = "m::objects::smart::Draws::is_empty")]
+    pub draws: m::objects::smart::Draws,
 }
 
 /// A wire: its net, its conductor id, its place in the net's order, its two
@@ -725,6 +752,47 @@ pub struct ConnectionPointDef {
     /// The side of its device it is on (`supply`, `output`); left out when the symbol does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// What it does when there are more, in a symbol that draws itself; left out for one that is there once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<smart::Role>,
+}
+
+/// How a symbol draws itself. Its `graphics` and `connection_points` are then what was drawn once, and the rest is worked out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Smart {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<smart::Repeat>,
+    /// Its ready contacts. Which there are is said by the ways of its behaviour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contacts: Option<SmartContacts>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SmartContacts {
+    pub at: Pt,
+    pub spacing: f64,
+    #[serde(default, skip_serializing_if = "by_nothing")]
+    pub worked_by: smart::WorkedBy,
+}
+
+fn by_nothing(w: &smart::WorkedBy) -> bool {
+    *w == smart::WorkedBy::Nothing
+}
+
+impl Smart {
+    /// Its ready contacts.
+    pub fn contacts(&self) -> Option<smart::Contacts> {
+        self.contacts.as_ref().map(|c| smart::Contacts { at: mpt(c.at), spacing: c.spacing, worked_by: c.worked_by })
+    }
+}
+
+impl From<&smart::Smart> for Smart {
+    fn from(s: &smart::Smart) -> Self {
+        let contacts = s.contacts.map(|c| SmartContacts { at: pt(c.at), spacing: c.spacing, worked_by: c.worked_by });
+        Smart { repeat: s.repeat.clone(), contacts }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -759,6 +827,9 @@ pub struct Definition {
     /// The states it can be drawn in. Left out while it has none.
     #[serde(default, skip_serializing_if = "SymbolStates::is_empty")]
     pub states: SymbolStates,
+    /// How it draws itself. Left out for a symbol that is as it is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart: Option<Smart>,
 }
 
 /// A text slot of a definition.
@@ -1744,6 +1815,7 @@ impl From<&m::Representation> for Representation {
             texts: r.texts.clone(),
             description: r.description.clone(),
             locked: r.locked,
+            draws: r.draws.clone(),
         }
     }
 }
@@ -1850,24 +1922,24 @@ impl From<&m::Cable> for Cable {
     }
 }
 
+fn point_def(t: &m::ConnectionPointDef, more: Option<smart::Role>) -> ConnectionPointDef {
+    ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role, more }
+}
+
 impl From<&m::Definition> for Definition {
     fn from(d: &m::Definition) -> Self {
+        // Of one that draws itself what was drawn once, and not what comes of it.
+        let (graphics, connection_points) = match &d.smart {
+            Some(s) => {
+                (s.graphics.iter().map(|g| Graphic::once(&g.piece, g.more)).collect(), s.points.iter().map(|p| point_def(&p.piece, p.more)).collect())
+            }
+            None => (d.graphics.iter().map(Into::into).collect(), d.connection_points.iter().map(|t| point_def(t, None)).collect()),
+        };
         Definition {
             name: d.name.clone(),
             origin: d.origin.as_ref().map(origin),
-            graphics: d.graphics.iter().map(Into::into).collect(),
-            connection_points: d
-                .connection_points
-                .iter()
-                .map(|t| ConnectionPointDef {
-                    key: t.key.clone(),
-                    label: t.label.clone(),
-                    at: pt(t.at),
-                    accepts: t.accepts,
-                    polarity: t.polarity,
-                    role: t.role,
-                })
-                .collect(),
+            graphics,
+            connection_points,
             bridges: d.bridges.clone(),
             texts: d.texts.iter().map(|t| TextSlot { text: t.text.clone(), at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
             defaults: d.defaults.clone(),
@@ -1879,6 +1951,7 @@ impl From<&m::Definition> for Definition {
                 list: d.states.list.clone(),
                 only_in: d.states.only_in.iter().map(|o| OnlyIn { states: o.states.clone(), graphic: (&o.shape).into() }).collect(),
             },
+            smart: d.smart.as_deref().map(Into::into),
         }
     }
 }
@@ -2242,6 +2315,7 @@ impl From<Representation> for m::Representation {
             texts: r.texts,
             description: r.description,
             locked: r.locked,
+            draws: r.draws.clone(),
         }
     }
 }
@@ -2312,15 +2386,29 @@ impl From<Cable> for m::Cable {
 
 impl From<Definition> for m::Definition {
     fn from(d: Definition) -> Self {
-        m::Definition {
+        let point = |t: ConnectionPointDef| smart::Once {
+            more: t.more,
+            piece: m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role },
+        };
+        let graphics = d.graphics.into_iter().map(|g| smart::Once { more: g.more(), piece: m::Graphic::from(g) });
+        let points = d.connection_points.into_iter().map(point);
+        let (graphics, points) = (graphics.collect::<Vec<_>>(), points.collect::<Vec<_>>());
+        // A piece that says what it does when there are more is never read as if it said nothing.
+        let says_more = graphics.iter().any(|g| g.more.is_some()) || points.iter().any(|p| p.more.is_some());
+        let smart = d.smart.or_else(|| says_more.then_some(Smart { repeat: None, contacts: None }));
+        let (graphics, connection_points, smart) = match smart {
+            None => (graphics.into_iter().map(|g| g.piece).collect(), points.into_iter().map(|p| p.piece).collect(), None),
+            Some(s) => {
+                let contacts = s.contacts();
+                let once = smart::Smart { graphics, points, repeat: s.repeat, contacts };
+                (Vec::new(), Vec::new(), Some(Box::new(once)))
+            }
+        };
+        let mut made = m::Definition {
             name: d.name,
             origin: d.origin.map(morigin),
-            graphics: d.graphics.into_iter().map(Into::into).collect(),
-            connection_points: d
-                .connection_points
-                .into_iter()
-                .map(|t| m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role })
-                .collect(),
+            graphics,
+            connection_points,
             bridges: d.bridges,
             texts: d.texts.into_iter().map(|t| m::TextSlot { text: t.text, at: mpt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
             defaults: d.defaults,
@@ -2329,7 +2417,10 @@ impl From<Definition> for m::Definition {
             part_role: d.part_role,
             behaviour: d.behaviour,
             states: Box::new(d.states.into()),
-        }
+            smart,
+        };
+        made.draw_itself();
+        made
     }
 }
 

@@ -46,6 +46,7 @@ fn base() -> Ledger {
                     items: Vec::new(),
                     connection_points: Default::default(),
                     locked: false,
+                    draws: Default::default(),
                 },
             );
         }

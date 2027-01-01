@@ -393,7 +393,7 @@ impl Project {
         let doc = self.ledger.document();
         let device = trial.run().circuit().devices.get(part.0)?;
         let (count, at, springs, turns) = match (device.kind.as_ref()?, trial.run().state(part)?) {
-            (Kind::Hand(Hand::Turns { positions, springs }), State::At { position }) => (*positions, position, springs.clone(), true),
+            (Kind::Hand(Hand::Turns { positions, springs, .. }), State::At { position }) => (*positions, position, springs.clone(), true),
             (Kind::Hand(Hand::Stays), state) => (2, u32::from(state == State::On), Springs::AllStay, false),
             _ => return None,
         };

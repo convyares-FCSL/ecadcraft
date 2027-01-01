@@ -217,6 +217,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "symboledit",
     "symbolimpact",
     "symbolupdate",
+    "symboldraws",
     "symboldelete",
     "starterupdate",
     "makesymbol",

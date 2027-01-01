@@ -86,6 +86,7 @@ mod items {
                 items: Vec::new(),
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             };
             p.representations.insert(RepresentationId(0x60), r);
         });

@@ -13,10 +13,14 @@ pub mod details;
 pub mod draft;
 pub mod images;
 pub mod libraries;
+pub mod panel_side;
 pub mod parts;
 pub mod review;
 pub mod search;
+pub mod sides;
+pub mod smart;
 pub(crate) mod view;
+pub mod works;
 
 use crate::AppError;
 use ecad_electrical::commands::input::Bounded;

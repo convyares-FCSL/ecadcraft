@@ -118,6 +118,7 @@ fn contact_ops(fx: &mut Fx, definition: DefinitionId, at: Pt, labels: [&str; 2],
                 items: vec![item],
                 connection_points,
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

@@ -203,10 +203,10 @@ An I-0-II selector goes back to its middle when it is let go, from one side or f
 5. To have both hands free, right-click it and choose **Turn to position 2 and hold**. It stays there until you choose **Let go**.
 
 - **Every position stays** is for one device whose symbol has a spring and which has none itself. **As the symbol** leaves it to the symbol.
-- **The circuit begins** in the lowest position that stays.
-- **The positions have the drawing's names** wherever you read them, where the description of the selector has one for each, from position 0 on,
-  with a stroke between: `Down / Stop / Up`. Operate, Watch, the tip, the right-click list, the mark on the page (`at Up`) and the steps and
-  results of a test have them. Without them they are numbers from 0.
+- **The circuit begins** in the position the symbol rests in, and where it does not say, in the lowest that stays.
+- **The positions have the drawing's names** wherever you read them. Write them in the description of the selector, one for each from position 0 on, with
+  a stroke between: `Down / Stop / Up`. Where that says none, they are those of the symbol. Operate, Watch, the tip, the right-click list, the mark on
+  the page (`at Up`) and the steps and results of a test have them. Without them they are numbers from 0.
 - **In a step of a test** type the name or the number. The test keeps the number, so a name that you change later breaks no test.
 - **In a test** it is turned and then let go: **Add step** has both.
 - The symbol on the page doesn't show the spring.

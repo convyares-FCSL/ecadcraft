@@ -366,6 +366,7 @@ pub fn plan_convert(ids: &mut IdAllocator, page: PageId, items: Vec<ItemId>) -> 
                 items,
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

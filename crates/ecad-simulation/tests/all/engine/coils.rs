@@ -206,7 +206,7 @@ fn a_switch_that_turns_closes_what_its_position_says() {
     let mut d = Drawing::default();
     d.one_phase();
     let ways = [("L", "a", at(&[1])), ("L", "b", at(&[2])), ("L", "c", at(&[0, 2]))];
-    let switch = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, springs: Springs::AllStay })), &ways);
+    let switch = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, rest: 0, springs: Springs::AllStay })), &ways);
     let mut b = d.tried();
     for (position, closed) in [(0, [false, false, true]), (1, [true, false, false]), (2, [false, true, true])] {
         b.act(Act::Turn { device: switch, position });
@@ -226,8 +226,11 @@ fn a_switch_with_a_spring_goes_back_when_it_is_let_go() {
     let mut d = Drawing::default();
     d.one_phase();
     let springs = |all: &[(u32, u32)]| Springs::Back(all.iter().map(|(from, to)| Spring { from: *from, to: *to }).collect());
-    let both = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, springs: springs(&[(0, 1), (2, 1)]) })), &[("L", "a", at(0)), ("L", "b", at(2))]);
-    let one = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, springs: springs(&[(2, 1)]) })), &[("L", "c", at(0))]);
+    let both = d.device(
+        Some(Kind::Hand(Hand::Turns { positions: 3, rest: 1, springs: springs(&[(0, 1), (2, 1)]) })),
+        &[("L", "a", at(0)), ("L", "b", at(2))],
+    );
+    let one = d.device(Some(Kind::Hand(Hand::Turns { positions: 3, rest: 0, springs: springs(&[(2, 1)]) })), &[("L", "c", at(0))]);
     let mut b = d.tried();
     let stands = |b: &Bench| [both, one].map(|s| b.state(s));
     let positions = |of: [u32; 2]| of.map(|position| State::At { position });

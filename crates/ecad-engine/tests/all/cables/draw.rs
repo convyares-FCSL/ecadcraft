@@ -192,6 +192,7 @@ fn reference_end(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128) -> (I
                 items: vec![item],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];
@@ -701,6 +702,7 @@ fn hostile_geometry_never_panics() {
                 items: vec![item],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         );
     });
@@ -1037,6 +1039,7 @@ fn reference_end_cores(h: &mut H, page: PageId, cable: CableId, at: Pt, n: u128)
                 items: vec![item],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

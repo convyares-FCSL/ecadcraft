@@ -6,6 +6,7 @@ mod cables;
 mod connector_types;
 mod consumables;
 mod devices;
+mod draws;
 mod every_op;
 mod glands;
 mod image;

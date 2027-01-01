@@ -1228,6 +1228,7 @@ fn copy_batch(
                 items,
                 connection_points: cps,
                 locked: false,
+                draws: r.draws.clone(),
             },
         });
         counts[3] += 1;
@@ -1294,6 +1295,7 @@ fn copy_batch(
                 items,
                 connection_points: BTreeMap::new(),
                 locked: false,
+                draws: Default::default(),
             },
         });
     }

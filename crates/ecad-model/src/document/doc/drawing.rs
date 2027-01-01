@@ -615,6 +615,9 @@ pub struct Representation {
     /// A symbol locked in place: moving, turning and lining up leave it where it is; left out of records when it is not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// Symbol form, of a symbol that draws itself: how many and which contacts are drawn here, where that is not what the symbol starts with.
+    #[serde(default, skip_serializing_if = "crate::objects::smart::Draws::is_empty")]
+    pub draws: crate::objects::smart::Draws,
 }
 
 /// Most characters of a reference's description.

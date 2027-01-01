@@ -715,6 +715,32 @@ impl Op {
     }
 
     fn apply_with(&self, doc: &mut Document, checked: bool) -> Result<()> {
+        self.change(doc, checked)?;
+        self.redraw(doc);
+        Ok(())
+    }
+
+    /// Works out the pictures of the placed symbols this op touched, and of no other ([`crate::document::pictures`]).
+    #[allow(clippy::wildcard_enum_match_arm)]
+    fn redraw(&self, doc: &mut Document) {
+        let said = |d: &Device| d.behaviour.as_ref().map(|s| (s.main.closed_in.clone(), s.main.figures.position_names.clone()));
+        let of_device = |doc: &mut Document, id: DeviceId| {
+            for rep in crate::document::index::referrers(&doc.index.subject_reps, &crate::Subject::Device(id)).collect::<Vec<_>>() {
+                doc.redraw(rep);
+            }
+        };
+        match self {
+            Op::AddItem { id, .. } | Op::ModifyItem { id, .. } | Op::RemoveItem { id, .. } => doc.redraw_item(*id),
+            Op::CreateDevice { id, device } | Op::DeleteDevice { id, device } if said(device).is_some() => of_device(doc, *id),
+            Op::ModifyDevice { id, before, after } if said(before) != said(after) => of_device(doc, *id),
+            Op::LinkRepresentation { rep, .. } | Op::UnlinkRepresentation { rep, .. } => rep.items.iter().for_each(|i| doc.redraw_item(*i)),
+            Op::ModifyRepresentation { before, after, .. } => before.items.iter().chain(&after.items).for_each(|i| doc.redraw_item(*i)),
+            Op::EmbedDefinition { id, definition } | Op::RemoveDefinition { id, definition } if definition.smart.is_some() => doc.redraw_symbol(*id),
+            _ => {}
+        }
+    }
+
+    fn change(&self, doc: &mut Document, checked: bool) -> Result<()> {
         match self {
             Op::AddPage { id, page, index } => {
                 absent(&doc.pages, *id, "page")?;

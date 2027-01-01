@@ -85,6 +85,7 @@ fn footprint(device: DeviceId, page: PageId, face: Face, rail: Option<PanelItemI
         items: Vec::new(),
         connection_points: Default::default(),
         locked: false,
+        draws: Default::default(),
     }
 }
 

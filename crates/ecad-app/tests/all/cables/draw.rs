@@ -118,6 +118,7 @@ fn reference_end(h: &mut Harness<'static, App>, cable: &str, at: (f64, f64)) {
                 items: vec![item],
                 connection_points: Default::default(),
                 locked: false,
+                draws: Default::default(),
             },
         },
     ];

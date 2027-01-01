@@ -39,7 +39,7 @@ fn no_figure_can_stand_in_two_places_on_one_object() {
     for t in types {
         let typed = Figures::typed_as(&t);
         assert_ne!(typed, Figures::default(), "{t:?} has figures of its own");
-        let said = Said { main: SaidFunction { kind: None, figures: typed.clone() }, ..Said::default() };
+        let said = Said { main: SaidFunction { kind: None, figures: typed.clone(), closed_in: Default::default() }, ..Said::default() };
         assert!(said.problem_on(&t).is_some(), "refused beside {t:?}");
         let on_symbol = Behaviour { main: Function { figures: typed.clone(), ..Function::default() }, ..Behaviour::default() };
         assert!(on_symbol.problem(&[], &t).is_some());
@@ -47,7 +47,7 @@ fn no_figure_can_stand_in_two_places_on_one_object() {
         assert_eq!((typed.clone().type_into(&mut blank), Figures::typed_as(&blank)), (Figures::default(), typed.clone()), "it goes where it is read");
         assert_eq!(typed.without_typed(&t), Figures::default(), "each of them has its field in {t:?}");
     }
-    let said = Said { main: SaidFunction { kind: Some(FunctionKind::Timer), figures: figures() }, ..Said::default() };
+    let said = Said { main: SaidFunction { kind: Some(FunctionKind::Timer), figures: figures(), closed_in: Default::default() }, ..Said::default() };
     assert_eq!(said.problem_on(&DeviceType::General), None, "a type with no fields for them");
 }
 

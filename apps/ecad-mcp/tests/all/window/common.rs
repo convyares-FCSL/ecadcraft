@@ -208,6 +208,7 @@ pub(crate) fn points_at(t: &mut App, at: &[(f64, f64)]) -> Vec<ecad_model::Conne
                 items: Vec::new(),
                 connection_points: cps,
                 locked: false,
+                draws: Default::default(),
             },
         });
         p.ledger.commit(Author::User, "points", ops).unwrap();

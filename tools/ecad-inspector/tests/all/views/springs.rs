@@ -17,7 +17,7 @@ fn the_springs_of_a_selector_are_shown_raw_and_readable() {
     let springs = [Some(Springs::Back(vec![Spring { from: 0, to: 1 }, Spring { from: 2, to: 1 }])), Some(Springs::AllStay), None];
     let ops = springs.map(|springs| {
         let figures = Figures { positions: Some(3), springs, ..Figures::default() };
-        let said = Said { main: SaidFunction { kind: Some(FunctionKind::Selector), figures }, ..Said::default() };
+        let said = Said { main: SaidFunction { kind: Some(FunctionKind::Selector), figures, ..SaidFunction::default() }, ..Said::default() };
         Op::CreateDevice { id: ids.fresh(), device: Device { behaviour: Some(Box::new(said)), ..Device::default() } }
     });
     l.commit(Author::User, "selectors", ops.into()).unwrap();

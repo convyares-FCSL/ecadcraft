@@ -4,10 +4,13 @@
 //! - A word that is not known is an error, at any depth, with its place in the file.
 //! - `dashed` is a link drawn as short lines from its first point to its second: each `dash` long with `gap` between, 0.75 and 0.5 mm
 //!   when nothing is said.
+//! - `repeat`, `contacts` and `more` make a symbol that draws itself: its `drawing` and `terminals` are then what is drawn once, and the whole is worked
+//!   out of them when it is read.
 //! - A terminal's printed name is its key unless `label` says another; an empty one prints none.
 
 use ecad_model::geometry::units::Radians;
 use ecad_model::objects::behaviour::{Behaviour, Function, FunctionKey};
+use ecad_model::objects::smart::{Contacts, Once, Repeat, Role, Smart, WorkedBy};
 use ecad_model::{
     Accepts, Bulges, ConnectionPointDef, Definition, DefinitionName, DeviceType, PartRole, PointKey, PointLabel, PointRole, Polarity, Primitive, Pt,
     SlotText, SymbolDefaults, TextHAlign, TextSlot, TextVAlign,
@@ -50,6 +53,8 @@ struct File {
     #[serde(default)]
     terminals: Vec<Terminal>,
     drawing: Vec<Spanned<Drawn>>,
+    repeat: Option<Repeat>,
+    contacts: Option<Ready>,
     #[serde(default)]
     texts: Vec<Text>,
     #[serde(default)]
@@ -97,6 +102,17 @@ struct Terminal {
     accepts: Accepts,
     polarity: Option<Polarity>,
     role: Option<PointRole>,
+    more: Option<Role>,
+}
+
+/// The ready contacts of a symbol. Which there are is said by `works`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ready {
+    at: [f64; 2],
+    spacing: f64,
+    #[serde(default)]
+    worked_by: WorkedBy,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +149,7 @@ struct Drawn {
     #[serde(default)]
     valign: TextVAlign,
     width: Option<f64>,
+    more: Option<Role>,
 }
 
 const fn pt([x, y]: [f64; 2]) -> Pt {
@@ -198,17 +215,36 @@ pub(crate) fn definition(file: &str, text: &str) -> Result<Definition, ReadError
     let mut graphics = Vec::new();
     for d in read.drawing {
         let at = d.span();
-        graphics.extend(d.into_inner().into_graphics().map_err(|e| fail(Some(at), e.to_string()))?.into_iter().map(Into::into));
+        let d = d.into_inner();
+        let more = d.more;
+        let drawn = d.into_graphics().map_err(|e| fail(Some(at), e.to_string()))?;
+        graphics.extend(drawn.into_iter().map(|g| Once { piece: g.into(), more }));
     }
     let mut connection_points = Vec::new();
     for t in read.terminals {
         let printed = t.label.unwrap_or_else(|| t.key.to_string());
         let label = (!printed.is_empty()).then(|| PointLabel::new(&printed)).transpose().map_err(|e| fail(None, format!("{}: {e}", t.key)))?;
-        connection_points.push(ConnectionPointDef { key: t.key, label, at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role });
+        let piece = ConnectionPointDef { key: t.key, label, at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role };
+        connection_points.push(Once { piece, more: t.more });
     }
-    Ok(Definition {
+    let contacts = read.contacts.map(|c| Contacts { at: pt(c.at), spacing: c.spacing, worked_by: c.worked_by });
+    let smart = Smart { graphics, points: connection_points, repeat: read.repeat, contacts };
+    // One that says nothing of it is as it is drawn.
+    let says_more = smart.graphics.iter().any(|g| g.more.is_some()) || smart.points.iter().any(|p| p.more.is_some());
+    let draws_itself = smart.repeat.is_some() || smart.contacts.is_some() || says_more;
+    if let Some(why) = smart.problem().filter(|_| draws_itself) {
+        return Err(fail(None, why));
+    }
+    let (graphics, connection_points, smart) = if draws_itself {
+        (Vec::new(), Vec::new(), Some(Box::new(smart)))
+    } else {
+        let Smart { graphics, points, .. } = smart;
+        (graphics.into_iter().map(|g| g.piece).collect(), points.into_iter().map(|p| p.piece).collect(), None)
+    };
+    let mut made = Definition {
         graphics,
         connection_points,
+        smart,
         bridges: read.bridges,
         texts: read.texts.into_iter().map(|t| TextSlot { text: t.text, at: pt(t.at), h: t.h, v: t.v, rotation: t.rotation }).collect(),
         defaults: read.defaults,
@@ -216,5 +252,7 @@ pub(crate) fn definition(file: &str, text: &str) -> Result<Definition, ReadError
         part_role: read.part,
         behaviour: Box::new(Behaviour { main: read.works, further: read.also_works }),
         ..Definition::new(read.name)
-    })
+    };
+    made.draw_itself();
+    Ok(made)
 }

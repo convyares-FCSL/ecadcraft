@@ -208,7 +208,7 @@ pub(super) fn worked(device: &Device) -> Worked {
     match &device.kind {
         Some(Kind::Hand(Hand::SpringsBack)) => Worked::SpringsBack,
         Some(Kind::Hand(Hand::Stays)) => Worked::Stays,
-        Some(Kind::Hand(Hand::Turns { positions, springs })) => Worked::Turns { positions: *positions, springs: !springs.back().is_empty() },
+        Some(Kind::Hand(Hand::Turns { positions, springs, .. })) => Worked::Turns { positions: *positions, springs: !springs.back().is_empty() },
         Some(Kind::Disconnect) => Worked::Switched { trips: false },
         Some(Kind::Breaker(_)) if device.ways.iter().any(|w| w.moves == Moves::WithDevice) => Worked::Switched { trips: true },
         Some(Kind::Breaker(_)) => Worked::TripsOnly,

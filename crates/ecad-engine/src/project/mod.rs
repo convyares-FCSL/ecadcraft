@@ -26,7 +26,7 @@ use ecad_store::MemoryBackend;
 use serde_json::{Value, json};
 
 pub use crate::cables::views::View;
-use crate::convert::{ECAD_PREFIX, MARKER_LAYER, block_name, entity_for, kind_for_primitive, marker_entity};
+use crate::convert::{ECAD_PREFIX, MARKER_LAYER, entity_for, kind_for_primitive, marker_entity};
 use crate::translate;
 use ecad_electrical::pages::frames::AsOf;
 use ecad_electrical::pages::laid_out::ReportPages;
@@ -506,20 +506,19 @@ pub(crate) fn project_page_kept(
         d.bump_handseed(h);
     }
     // Blocks for the definitions shown on this page.
-    let used: BTreeSet<_> = doc
+    let used: BTreeMap<String, ecad_model::ItemId> = doc
         .items_on(page)
-        .filter_map(|(_, i)| match &i.kind {
-            ItemKind::Symbol(s) => Some(s.definition),
+        .filter_map(|(id, i)| match &i.kind {
+            ItemKind::Symbol(s) => Some((format!("{ECAD_PREFIX}{}", doc.picture_key(id, s.definition)), id)),
             ItemKind::Primitive(_) => None,
         })
         .collect();
-    d.blocks.retain(|name, _| !name.starts_with(ECAD_PREFIX) || crate::convert::definition_of_block(name).is_some_and(|id| used.contains(&id)));
-    for def_id in &used {
-        let name = block_name(*def_id);
+    d.blocks.retain(|name, _| !name.starts_with(ECAD_PREFIX) || used.contains_key(name));
+    for (name, item) in used {
         if d.blocks.contains_key(&name) {
             continue;
         }
-        let def = doc.definitions().get(def_id).ok_or_else(|| format!("definition {def_id} is missing")).map_err(ProjectError::refused)?;
+        let def = doc.drawn_symbol(item).ok_or_else(|| format!("the symbol of item {item} is missing")).map_err(ProjectError::refused)?;
         let mut b = Block::new(&name);
         for g in ecad_electrical::symbols::catalogue::on_page(def) {
             let h = d.new_handle();
@@ -559,7 +558,7 @@ pub(crate) fn project_page_kept(
     }
     for (id, item) in doc.items_on(page).filter(|(id, _)| !hidden.contains(id)) {
         let h = prev.item(id).unwrap_or_else(|| d.new_handle());
-        let mut e = entity_for(doc, item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
+        let mut e = entity_for(doc, Some(id), item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
         if let Some(path) = bent.get(&id) {
             e.kind = piece_kind((*path).clone());
         }

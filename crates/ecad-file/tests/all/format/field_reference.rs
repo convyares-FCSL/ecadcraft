@@ -177,8 +177,19 @@ fn not_in_the_fixture(notes: &mut Stored) {
     );
     note::<o::behaviour::Said>(notes, json!({"main": {"kind": "timer", "figures": {"time_ms": 5000}}}));
     note::<o::behaviour::Said>(notes, json!({"main": {"kind": "selector", "figures": {"springs": [{"from": 2, "to": 1}]}}}));
+    let figures = json!({"position_names": ["1", "0", "2"], "rest": 1});
+    note::<o::behaviour::Said>(notes, json!({"main": {"kind": "selector", "figures": figures}}));
+    note::<o::behaviour::Said>(notes, json!({"main": {"closed_in": {"1": [0, 2]}}}));
+    note::<o::smart::Draws>(notes, json!({"count": 5, "contacts": [1, 3]}));
     let shape = json!({"Line": {"a": {"x": 0.0, "y": 0.0}, "b": {"x": 1.0, "y": 0.0}}});
     note::<ecad_model::Graphic>(notes, json!({"graphic": shape, "hidden_in": ["on"]}));
+    let repeat = json!({"direction": "down", "spacing": 10.0, "allowed": {"fewest": 1, "most": 12}, "count": 2, "numbers": "by_tens"});
+    let contacts = json!({"at": {"x": 0.0, "y": 0.0}, "spacing": 10.0, "worked_by": "turn"});
+    let graphics = json!([{"piece": shape, "more": "repeats"}]);
+    note::<o::smart::Smart>(notes, json!({"graphics": graphics, "points": [], "repeat": repeat, "contacts": contacts}));
+    let mut drawn = serde_json::to_value(ecad_model::Definition::new("x".parse().unwrap())).unwrap();
+    drawn["smart"] = json!({"graphics": [], "points": []});
+    note::<ecad_model::Definition>(notes, drawn);
     note::<o::behaviour::SymbolStates>(
         notes,
         json!({"list": [{"key": "on", "name": "On", "when": "worked"}], "only_in": [{"states": ["on"], "graphic": shape}]}),

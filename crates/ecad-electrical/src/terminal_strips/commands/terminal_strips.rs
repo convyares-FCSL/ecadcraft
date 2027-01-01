@@ -220,6 +220,7 @@ pub fn level_symbol(
             items: vec![item],
             connection_points: cps,
             locked: false,
+            draws: Default::default(),
         },
     });
     Ok(out)
