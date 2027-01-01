@@ -1,0 +1,27 @@
+# Fuse, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slfuse"
+number = 0x6c9
+version = 1
+name = "Fuse, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "fuse"]
+group = "protection"
+letter = "F"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, -10] },
+  { shape = [[-1.2, -3], [1.2, -3], [1.2, 3], [-1.2, 3]] },
+]

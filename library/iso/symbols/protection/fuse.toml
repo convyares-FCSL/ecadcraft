@@ -5,23 +5,26 @@ format = 1
 # What it is
 key = "fuse"
 number = 0x7
-version = 1
+version = 2
 name = "Fuse"
-search = ["fuse", "fuse holder", "fuse link", "cartridge fuse"]
+search = ["fuse", "fuse holder", "fuse link", "cartridge fuse", "1-pole", "2-pole", "3-pole", "4-pole"]
 group = "protection"
 letter = "F"
 joins = "device"
 part = "head"
 device = { protection = { fuse = {} } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, spacing = 5 }
+
 # Where wires join
 terminals = [
-  { key = "1", at = [0, 5] },
-  { key = "2", at = [0, -5] },
+  { key = "1", at = [0, 5], more = "repeats" },
+  { key = "2", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { shape = [[-1, -2], [1, -2], [1, 2], [-1, 2]] },
-  { line = [0, 5, 0, -5] },
+  { shape = [[-1, -2], [1, -2], [1, 2], [-1, 2]], more = "repeats" },
+  { line = [0, 5, 0, -5], more = "repeats" },
 ]

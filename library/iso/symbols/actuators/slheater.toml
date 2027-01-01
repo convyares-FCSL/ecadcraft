@@ -1,0 +1,29 @@
+# Heater, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slheater"
+number = 0x6d7
+version = 1
+name = "Heater, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "heater"]
+group = "actuators"
+letter = "E"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-P", label = "", at = [0, 10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 4] },
+  { shape = [[-1.6, -4], [1.6, -4], [1.6, 4], [-1.6, 4]] },
+  { line = [-1.6, -2, 1.6, -2] },
+  { line = [-1.6, 0, 1.6, 0] },
+  { line = [-1.6, 2, 1.6, 2] },
+]

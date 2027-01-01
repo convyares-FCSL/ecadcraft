@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "twist"
 number = 0x31f
-version = 1
+version = 2
 name = "Twisted pair"
 search = ["twisted pair", "twist", "pair", "cable"]
 group = "connectors"
@@ -13,6 +13,6 @@ joins = "cable"
 
 # What is drawn
 drawing = [
-  { line = [-2.5, -3, 2.5, 3] },
-  { line = [2.5, -3, -2.5, 3] },
+  { path = [[-2.5, 6], [2.5, 0], [-2.5, -6]] },
+  { path = [[2.5, 6], [-2.5, 0], [2.5, -6]] },
 ]

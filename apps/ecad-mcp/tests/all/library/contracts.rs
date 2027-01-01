@@ -34,8 +34,10 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
     let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
     // Not the catalogue's first block or the level terminal blocks (0x500), which have their own tests.
     // Channel cells join slots, so they are left out here (`plc_contracts` places them).
-    for (i, s) in
-        STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none()).enumerate()
+    for (i, s) in STARTERS
+        .iter()
+        .filter(|s| s.goes_on_a_page() && !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none())
+        .enumerate()
     {
         let at = json!([80.0 * (i % 8) as f64, -80.0 * (i / 8) as f64]);
         let n = c.log().len();
@@ -71,6 +73,8 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         if s.key == StarterKey::Chterm {
             // It begins a slot, which has a tag of its own.
             *next.entry("A").or_insert(0) += 2;
+            // It has no letter, so those counted for it above are the next symbol without one.
+            *next.get_mut(s.prefix()).unwrap() -= 2;
         }
         if starts_a_node {
             *next.get_mut("N").unwrap() += 1;

@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "flownc"
 number = 0x20f
-version = 1
+version = 2
 name = "Flow switch, NC"
 search = ["flow", "sensor", "flow sensor", "paddle switch"]
 group = "sensors"
@@ -14,23 +14,30 @@ joins = "contact that opens"
 part = "contact"
 device = { sensor = { output = "contact", sensing = "flow" } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
 # Where wires join
 terminals = [
-  { key = "11", at = [0, 5] },
-  { key = "12", at = [0, -5] },
+  { key = "11", at = [0, 5], more = "repeats" },
+  { key = "12", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { line = [0, 5, 0, 2] },
-  { line = [0, -5, 0, -2] },
-  { line = [0, 2, 1.5, 2] },
-  { line = [0, -2, 2, 2.75] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, 2, 1.5, 2], more = "repeats" },
+  { line = [0, -2, 2, 2.75], more = "repeats" },
   { dashed = [-4, 0.25, 0.5, 0.25] },
   { shape = [[-6.5, -1], [-4, -1], [-4, 1.5], [-6.5, 1.5]] },
   { text = "F", at = [-5.75, -0.5], height = 1.5 },
+  { dashed = [1.45, 0.25, 10.95, 0.25], more = "between" },
 ]
 
 # How it works in the simulation
 [works]
-ways = [{ points = ["11", "12"], pole = "nc" }]
+ways = [{ points = ["11", "12"], pole = "nc" }, { points = ["11-2", "12-2"], pole = "nc" }, { points = ["11-3", "12-3"], pole = "nc" }, { points = ["11-4", "12-4"], pole = "nc" }]

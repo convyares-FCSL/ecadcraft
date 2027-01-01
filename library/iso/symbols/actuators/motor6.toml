@@ -1,0 +1,43 @@
+# Motor, 3-phase, 6 terminals
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "motor6"
+number = 0x69b
+version = 1
+name = "Motor, 3-phase, 6 terminals"
+search = ["motor", "star-delta", "wye-delta", "star delta", "two voltage", "three phase motor", "induction motor"]
+group = "actuators"
+letter = "M"
+joins = "device"
+part = "head"
+device = { motor = { kind = "three_phase" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "U1", at = [-5, 10] },
+  { key = "V1", at = [0, 10] },
+  { key = "W1", at = [5, 10] },
+  { key = "PE", at = [10, 10] },
+  { key = "W2", at = [-5, -10] },
+  { key = "U2", at = [0, -10] },
+  { key = "V2", at = [5, -10] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 6] },
+  { line = [-5, 10, -3, 5.196] },
+  { line = [-5, -10, -3, -5.196] },
+  { line = [0, 10, 0, 6] },
+  { line = [0, -10, 0, -6] },
+  { line = [5, 10, 3, 5.196] },
+  { line = [5, -10, 3, -5.196] },
+  { path = [[10, 10], [10, 0], [6, 0]] },
+  { text = "M", at = [0, -0.1], height = 2.963, halign = "center" },
+  { text = "3~", at = [0, -3.4], height = 1.704, halign = "center" },
+]

@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "rcbo2"
 number = 0x104
-version = 1
+version = 2
 name = "RCBO, 1P+N"
 search = ["rcbo", "residual current", "breaker", "protection", "combined rcd mcb", "residual current breaker", "gfci breaker", "earth leakage breaker"]
 group = "protection"
@@ -13,6 +13,9 @@ letter = "Q"
 joins = "device"
 part = "head"
 device = { protection = { rcbo = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

@@ -182,29 +182,67 @@ fn every_built_in_symbol_is_in_one_group_and_none_is_lost() {
     h.run_steps(4);
     let mut shown = tiles(&h);
     shown.sort();
-    let mut all: Vec<String> = STARTERS.iter().map(|s| s.key.to_string()).collect();
+    let mut all: Vec<String> = STARTERS.iter().filter(|s| s.is_offered()).map(|s| s.key.to_string()).collect();
     all.sort();
     assert_eq!(shown, all);
     assert!(h.query_by_id(&heading(SymbolFamily::Other)).is_none(), "no built-in is of no kind");
 }
 
 #[test]
-fn a_group_has_the_same_count_here_and_in_library() {
+fn a_group_has_the_same_count_here_and_in_library_but_for_what_goes_on_no_page() {
     let (_tmp, mut h) = demo();
     make(&mut h, "Float switch", "float1", Some("sensors"));
     make(&mut h, "Odd thing", "odd1", None);
     right_click_copy_of_lamp(&mut h);
     let d = doc(&mut h);
     let listing = Listing::read(Some(&d), &[], &h.state().library.libraries.shelf, "");
+    let placeable = |e: &&ecad_app::library::browser::Entry| e.def.as_ref().is_some_and(|d| d.drawn_for.is_schematic());
+    let count = |g: SymbolFamily| listing.entries.iter().filter(|e| e.group == Some(g)).filter(placeable).count();
     for (g, name) in GROUPS {
-        let n = listing.group_count(g);
+        let n = count(g);
         assert_eq!(says(&h, &heading(g)), format!("{name}, {n} symbol{}", if n == 1 { "" } else { "s" }));
     }
-    let all: usize = GROUPS.iter().map(|(g, _)| listing.group_count(*g)).sum();
+    let all: usize = GROUPS.iter().map(|(g, _)| count(*g)).sum();
     assert_eq!(ecad_app::shell::left::summary(h.state(), LeftTab::SymbolLibrary), all.to_string(), "the panel's title counts them all");
     let built_in = |g| STARTERS.iter().filter(|s| s.group == g).count();
     assert_eq!(listing.group_count(SymbolFamily::Sensors), built_in(SymbolFamily::Sensors) + 1, "the project's own is counted");
     assert_eq!(listing.group_count(SymbolFamily::Signals), built_in(SymbolFamily::Signals) + 1, "a copy is with what it was copied from");
+}
+
+/// A symbol for a single-line drawing is found in the Library, by its text too, and nowhere that a symbol is picked for a page. A ready size of a
+/// symbol that draws itself is found in neither.
+#[test]
+fn a_single_line_symbol_is_found_in_the_library_alone() {
+    use ecad_app::library::browser::Browser;
+    let (_tmp, mut h) = demo();
+    let listing = Listing::read(Some(&doc(&mut h)), &[], &h.state().library.libraries.shelf, "");
+    let found = |query: &str| -> Vec<Tile> {
+        let b = Browser { query: query.into(), ..Browser::default() };
+        listing.shown(&b).iter().map(|e| e.tile).collect()
+    };
+    for s in STARTERS.iter().filter(|s| s.is_size()) {
+        for q in ["", s.name] {
+            assert!(!found(q).contains(&Tile::Builtin(s.key)), "{}: a size has no tile", s.key);
+        }
+    }
+    let single: Vec<_> = STARTERS.iter().filter(|s| !s.goes_on_a_page()).collect();
+    assert_eq!(single.len(), 29);
+    for s in &single {
+        for q in ["", s.name, "single-line"] {
+            assert!(found(q).contains(&Tile::Builtin(s.key)), "{}: {q:?} in the Library", s.key);
+        }
+    }
+    assert!(found("fuse").contains(&Tile::Builtin(StarterKey::Fuse)), "the everyday ones are still found");
+    h.state_mut().shell.tools.symbol_library.open = GROUPS.iter().map(|(g, _)| Heading::Group(*g)).collect();
+    for q in ["", "fuse", "single-line"] {
+        h.state_mut().shell.tools.symbol_library.query = q.into();
+        h.run_steps(4);
+        let shown = tiles(&h);
+        assert!(
+            STARTERS.iter().filter(|s| s.is_size()).chain(single.iter().copied()).all(|s| !shown.contains(&s.key.to_string())),
+            "{q:?} in the list: {shown:?}"
+        );
+    }
 }
 
 fn right_click_copy_of_lamp(h: &mut H) {

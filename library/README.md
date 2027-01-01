@@ -56,6 +56,7 @@ says why.
 | `name`, `search`, `group` | What a list shows, the other words that find it, and where it is listed |
 | `names` | Its name in other languages: `{ german = "Spule" }` |
 | `replaces`, `was` | The key of the symbol of the library below whose place it takes, and keys it had before. Not for the built-in library |
+| `size_of` | The key of the smart symbol of this library that draws the same when it is told its number: `"mcb1"` for an MCB with 3 poles. Such a ready size is in no list, no search and no tile. A project that has it keeps it, and it can be placed by its key. Not for one whose ways differ, as NO and NC |
 | `letter` | What its tag starts with; left out for one with no tag |
 | `joins` | How it joins a device: see below |
 | `poles` | The contacts it draws: `"no"`, `"nc"`, `"co"`, and `"no power"` for a main one. Left out for a single contact |
@@ -81,7 +82,10 @@ Each entry of `drawing` is one of these:
 | `{ dashed = [x1, y1, x2, y2] }` | A link, level or upright. `dash` and `gap` set its lengths, 0.75 and 0.5 when left out |
 | `{ text = "M", at = [x, y], height = 1.5 }` | A text |
 
-`drawn_for` says which drawing the symbol is made for: `schematic` (left out), `single_line` or `panel`. Only one for a schematic can be placed on a page.
+There are no fills, colours or line weights. A filled area is drawn as shapes inside one another, 0.12 mm apart, and a dot as three circles.
+
+`drawn_for` says which drawing the symbol is made for: `schematic` (left out), `single_line` or `panel`. Only one for a schematic can be placed on a page. The built-in ones for a
+single line have keys that begin with `sl`, and their points have keys of their own (`SL-IN`, `SL-OUT`), which no schematic symbol has.
 
 `panel` is how its device stands on a panel. Each part is left out while nobody has said it; lengths are in mm, and a device's own values come first.
 
@@ -107,6 +111,12 @@ worked out.
 | `contacts` | `{ at = [0, 0], spacing = 10, worked_by = "turn" }`: contacts that are ready drawn, beside one another. Which there are is said by `ways` of `works`: the points of the first are `c1-1` and `c1-2`, those of the second `c2-1` and `c2-2` |
 
 In the third of what repeats, terminal `2` has the key `2-3`. Such a key can't be given to another terminal.
+
+- **What it does is said for the most it can have.** `ways` and `bridges` name the points of every repeat that `allowed` has (`11`, `11-2`, `11-3`), and those that
+  are not drawn count for nothing. So a contact that is added works in the simulation as the first does.
+- **Repeat or contacts?** `repeat` is for a symbol that starts with one contact or pole and can have more of the same. `contacts` is for a fixed set that can be of
+  different kinds, closed in different positions; a placed symbol draws all of it or a part.
+- **A box that grows** starts as wide as one repeat and `stretches`; what stands at its far side goes to the `end`.
 
 ## Tables
 

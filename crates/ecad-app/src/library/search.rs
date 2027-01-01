@@ -242,6 +242,7 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
             let own = ecad_model::naming::tag::parse(tag).map(|(px, _)| px).unwrap_or_default();
             let mut found: Vec<(u8, Choice)> = symbols::catalogue::STARTERS
                 .iter()
+                .filter(|s| s.is_offered())
                 // A head is drawn again by placing it with the device's tag (an additional main symbol), not offered here.
                 .filter(|s| !ecad_electrical::devices::placing::joins_as_additional(doc, c, s))
                 .filter_map(|s| {
@@ -495,20 +496,20 @@ mod tests {
     fn rows_without_a_project_list_symbols() {
         let (r, more, nothing) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "");
         assert_eq!(r.len(), MAX_ROWS);
-        assert_eq!(more, symbols::catalogue::STARTERS.len() - MAX_ROWS);
+        assert_eq!(more, symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count() - MAX_ROWS);
         assert!(nothing.is_none());
         let (r, _, _) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "-Q");
         assert_eq!(
             r.iter().map(|x| x.pick.clone()).collect::<Vec<_>>(),
             [
                 Pick::Symbol(K::Mcb1),
-                Pick::Symbol(K::Mcb2),
                 Pick::Symbol(K::Rcbo2),
-                Pick::Symbol(K::Rcd2),
-                Pick::Symbol(K::Rcd4),
-                Pick::Symbol(K::Isolator3),
-                Pick::Symbol(K::Mcb3),
-                Pick::Symbol(K::Mpcb3)
+                Pick::Symbol(K::Mpcb3),
+                Pick::Symbol(K::Mcb1n),
+                Pick::Symbol(K::Mccb),
+                Pick::Symbol(K::Isolator),
+                Pick::Symbol(K::Isolatorfuse),
+                Pick::Symbol(K::Rcd)
             ]
         );
         let (r, _, nothing) = rows(None, &Shelf::new(ecad_engine::cables::views::Settings::none()), "xyz");

@@ -1,0 +1,50 @@
+# RCD
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rcd"
+number = 0x691
+version = 1
+name = "RCD"
+search = ["rcd", "rccb", "residual current", "protection", "residual current device", "earth leakage", "gfci", "ground fault", "2-pole", "4-pole"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { protection = { rcd = {} } }
+
+# What repeats, and how many there may be
+repeat = { allowed = [1, 3], count = 1, spacing = 5 }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 10], more = "repeats" },
+  { key = "2", at = [0, -10], more = "repeats" },
+  { key = "N1", at = [5, 10], more = "end" },
+  { key = "N2", at = [5, -10], more = "end" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 4], more = "repeats" },
+  { line = [0, -10, 0, -4], more = "repeats" },
+  { line = [0, -4, -2, 5], more = "repeats" },
+  { dashed = [-1, 0.5, 4, 0.5], more = "between" },
+  { shape = [[6.5, -7], [5.964, -6.25], [4.5, -5.701], [2.5, -5.5], [0.5, -5.701], [-0.964, -6.25], [-1.5, -7], [-0.964, -7.75], [0.5, -8.299], [2.5, -8.5], [4.5, -8.299], [5.964, -7.75]], more = "stretches" },
+  { dashed = [-1, 0.5, 3.5, 0.5], more = "end" },
+  { line = [5, 10, 5, 4], more = "end" },
+  { line = [5, -10, 5, -4], more = "end" },
+  { line = [5, -4, 3, 5], more = "end" },
+  { line = [6.5, -7, 8, -7], more = "end" },
+  { shape = [[8, -8.5], [9.5, -8.5], [9.5, -5.5], [8, -5.5]], more = "end" },
+  { dashed = [8.75, -5.5, 8.75, 0.5], dash = 1.5, gap = 1, more = "end" },
+  { dashed = [4, 0.5, 8.5, 0.5], more = "end" },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["1-2", "2-2"], pole = "no", power = true }, { points = ["1-3", "2-3"], pole = "no", power = true }, { points = ["N1", "N2"], pole = "no", power = true }]

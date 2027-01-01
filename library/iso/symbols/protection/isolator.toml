@@ -1,0 +1,41 @@
+# Switch-disconnector
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "isolator"
+number = 0x68f
+version = 1
+name = "Switch-disconnector"
+search = ["isolator", "main isolator", "main switch", "switch-disconnector", "switch disconnector", "disconnector", "rotary isolator", "load break switch", "3-pole", "1-pole", "2-pole", "4-pole"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { switching = { operator = "manual" } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 3, spacing = 5 }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5], more = "repeats" },
+  { key = "2", at = [-5, -5], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-12.5, -1, -12.5, 1.5] },
+  { line = [-12.5, 0.25, -11, 0.25] },
+  { dashed = [-11, 0.25, -6, 0.25] },
+  { line = [-5, 5, -5, 2], more = "repeats" },
+  { line = [-5, -5, -5, -2], more = "repeats" },
+  { line = [-5, -2, -7, 2.5], more = "repeats" },
+  { line = [-5.75, 2, -4.25, 2], more = "repeats" },
+  { dashed = [-6, 0.25, -1, 0.25], more = "between" },
+]
+
+# How it works in the simulation
+[works]
+kind = "disconnect"
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["1-2", "2-2"], pole = "no", power = true }, { points = ["1-3", "2-3"], pole = "no", power = true }, { points = ["1-4", "2-4"], pole = "no", power = true }]

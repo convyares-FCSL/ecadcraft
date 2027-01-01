@@ -1,0 +1,43 @@
+# Resistance thermometer, 4-wire
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rtd4"
+number = 0x6a6
+version = 1
+name = "Resistance thermometer, 4-wire"
+search = ["rtd", "pt100", "temperature", "sensor", "pt1000", "temperature sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "temperature" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5] },
+  { key = "2", at = [0, 5] },
+  { key = "3", at = [5, 5] },
+  { key = "4", at = [10, 5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-0.9, -0.75], [5.9, -0.75], [5.9, 0.75], [-0.9, 0.75]] },
+  { path = [[-0.7, -1.75], [0.6, -1.75], [5.1, 1.75]] },
+  { path = [[-5, 5], [-5, 0], [-0.9, 0]] },
+  { path = [[0, 5], [0, 2.5], [-5, 2.5]] },
+  { circle = [-5, 2.5, 0.2] },
+  { circle = [-5, 2.5, 0.132] },
+  { circle = [-5, 2.5, 0.066] },
+  { path = [[10, 5], [10, 0], [5.9, 0]] },
+  { path = [[5, 5], [5, 2.5], [10, 2.5]] },
+  { circle = [10, 2.5, 0.2] },
+  { circle = [10, 2.5, 0.132] },
+  { circle = [10, 2.5, 0.066] },
+  { text = "Pt100", at = [2.5, -4.2], height = 1.333, halign = "center" },
+]

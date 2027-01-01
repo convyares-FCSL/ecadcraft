@@ -175,6 +175,9 @@ pub struct About {
     pub replaces: Option<String>,
     /// The keys it had before.
     pub was: Vec<String>,
+    /// The key of the symbol of this library that draws the same when it is told its number. Such a ready size is in no list and no search, and is
+    /// found by its key.
+    pub size_of: Option<String>,
 }
 
 /// A symbol.

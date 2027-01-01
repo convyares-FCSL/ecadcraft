@@ -1,0 +1,32 @@
+# Buzzer
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "buzzer"
+number = 0x69f
+version = 1
+name = "Buzzer"
+search = ["buzzer", "sounder", "alarm", "audible", "beeper"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+device = { indicator = { signal = "audible" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# Where wires join
+terminals = [
+  { key = "X1", at = [0, 5], polarity = "plus" },
+  { key = "X2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2.6] },
+  { line = [0, -2.6, 0, -5] },
+  { line = [0, -2.6, 0, 2.6] },
+  { path = [[0, 2.6], [0.451, 2.561], [0.889, 2.443], [1.3, 2.252], [1.671, 1.992], [1.992, 1.671], [2.252, 1.3], [2.443, 0.889], [2.561, 0.451], [2.6, 0], [2.561, -0.451], [2.443, -0.889], [2.252, -1.3], [1.992, -1.671], [1.671, -1.992], [1.3, -2.252], [0.889, -2.443], [0.451, -2.561], [0, -2.6]] },
+]

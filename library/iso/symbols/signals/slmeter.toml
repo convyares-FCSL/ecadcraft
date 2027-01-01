@@ -1,0 +1,27 @@
+# Meter, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slmeter"
+number = 0x6dd
+version = 1
+name = "Meter, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "meter"]
+group = "signals"
+letter = "P"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-P", label = "", at = [0, 10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 3] },
+  { circle = [0, 0, 3] },
+  { text = "A", at = [0, -0.9], height = 1.926, halign = "center" },
+]

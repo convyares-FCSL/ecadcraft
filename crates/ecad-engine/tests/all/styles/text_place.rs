@@ -396,7 +396,7 @@ fn no_built_in_symbol_prints_a_points_number_across_its_own_drawing() {
     use ecad_electrical::symbols::{Kind, catalogue::STARTERS};
     let (mut across, mut read) = (Vec::new(), 0);
     // An arrow and a cable mark have no numbers.
-    for s in STARTERS.iter().filter(|s| !matches!(s.kind, Kind::Tagless | Kind::CableMark)) {
+    for s in STARTERS.iter().filter(|s| s.goes_on_a_page() && !matches!(s.kind, Kind::Tagless | Kind::CableMark)) {
         let mut h = H::new(SEED);
         let page = h.first_page();
         for (n, (rotation, mirror)) in [0, 90, 180, 270].into_iter().flat_map(|r| [(r, false), (r, true)]).enumerate() {

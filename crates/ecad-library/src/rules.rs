@@ -115,6 +115,7 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "joins",
     "replaces",
     "was",
+    "size_of",
     "poles",
     "may_stay_unwired",
     "needs_wire",
@@ -333,6 +334,7 @@ pub(crate) struct Top {
     pub(crate) needs_wire: Vec<String>,
     pub(crate) replaces: Option<String>,
     pub(crate) was: Vec<String>,
+    pub(crate) size_of: Option<String>,
 }
 
 /// The top of the symbol's file `t`, whose file name without its ending is `file`.
@@ -393,8 +395,9 @@ pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
     }
     let was = words("was")?;
     let replaces = t.get("replaces").map(|_| word("replaces")).transpose()?;
-    if let Some(k) = was.iter().map(String::as_str).chain(replaces).find(|k| !is_key(k)) {
-        let of = if replaces == Some(k) { "replaces" } else { "was" };
+    let size_of = t.get("size_of").map(|_| word("size_of")).transpose()?;
+    if let Some(k) = was.iter().map(String::as_str).chain(replaces).chain(size_of).find(|k| !is_key(k)) {
+        let of = [("replaces", replaces), ("size_of", size_of)].into_iter().find(|(_, x)| *x == Some(k)).map_or("was", |(of, _)| of);
         return Err(out(at(of), format!("`{of}`: `{}` is not a key", clip(k)), &format!("Write the key of a symbol: {KEY_WORDS}")));
     }
     Ok(Top {
@@ -412,6 +415,7 @@ pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
         needs_wire: words("needs_wire")?,
         replaces: replaces.map(str::to_string),
         was,
+        size_of: size_of.map(str::to_string),
     })
 }
 

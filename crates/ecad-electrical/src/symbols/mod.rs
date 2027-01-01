@@ -373,6 +373,90 @@ ecad_model::word_enum! {
         CoilPulse,
         CoilLatching,
         CoilAc,
+        Estop,
+        Latchno,
+        Latchnc,
+        Latchnonc,
+        Selnc,
+        Selnonc,
+        Keyno,
+        Keynonc,
+        Sel3back,
+        Sel3back2,
+        Power,
+        Otripnc,
+        Otripno,
+        Mcb1n,
+        Mccb,
+        Isolator,
+        Isolatorfuse,
+        Rcd,
+        Ups,
+        Battery,
+        Dcdc,
+        Trafoct,
+        Trafo3,
+        Trafotap,
+        Filter1,
+        Filter3,
+        Outlet,
+        Motor6,
+        Fan1,
+        Fan3,
+        Horn,
+        Buzzer,
+        Beacon,
+        Prox2,
+        Photo4,
+        Lightemitter,
+        Lightreceiver,
+        Rtd2,
+        Rtd4,
+        Temptx,
+        Tempno,
+        Tempnc,
+        Resistor,
+        Diode,
+        Varistor,
+        Ptc,
+        Rj45one,
+        Usbaone,
+        Usbbone,
+        Screenstart,
+        Screenmiddle,
+        Screenend,
+        Screenearth,
+        Earthbar,
+        Netswitch,
+        Slsupply,
+        Slbusbar,
+        Sltrafo,
+        Slgenerator,
+        Slchangeover,
+        Slsurge,
+        Slisolator,
+        Slisolatorfuse,
+        Slfuse,
+        Slmcb,
+        Slmccb,
+        Slrcd,
+        Slrcbo,
+        Slmpcb,
+        Slcontactor,
+        Sloverload,
+        Slstarter,
+        Slreversing,
+        Slstardelta,
+        Slsoftstarter,
+        Sldrive,
+        Slmotor,
+        Slheater,
+        Sloutlet,
+        Slpsu,
+        Slups,
+        Slload,
+        Slct,
+        Slmeter,
     }
 }
 
@@ -556,6 +640,68 @@ impl StarterKey {
             | K::Chiol
             | K::Chterm => DeviceGroup::PlcSlot,
             K::Continuation | K::ContinuationFilled | K::ContinuationHexagon => DeviceGroup::General,
+            K::Estop
+            | K::Latchno
+            | K::Latchnc
+            | K::Latchnonc
+            | K::Selnc
+            | K::Selnonc
+            | K::Keyno
+            | K::Keynonc
+            | K::Sel3back
+            | K::Sel3back2
+            | K::Power
+            | K::Isolator
+            | K::Isolatorfuse => DeviceGroup::Switching,
+            K::Mcb1n | K::Mccb | K::Rcd | K::Otripnc | K::Otripno => DeviceGroup::Protection,
+            K::Ups | K::Dcdc | K::Trafoct | K::Trafo3 | K::Trafotap => DeviceGroup::PowerSupply,
+            K::Motor6 | K::Fan1 | K::Fan3 => DeviceGroup::Motor,
+            K::Horn | K::Buzzer | K::Beacon => DeviceGroup::Indicator,
+            K::Prox2 | K::Photo4 | K::Lightreceiver | K::Rtd2 | K::Rtd4 | K::Temptx | K::Tempno | K::Tempnc | K::Ptc => DeviceGroup::Sensor,
+            K::Rj45one | K::Usbaone | K::Usbbone => DeviceGroup::Connector,
+            K::Battery
+            | K::Filter1
+            | K::Filter3
+            | K::Outlet
+            | K::Lightemitter
+            | K::Resistor
+            | K::Diode
+            | K::Varistor
+            | K::Screenstart
+            | K::Screenmiddle
+            | K::Screenend
+            | K::Screenearth
+            | K::Earthbar
+            | K::Netswitch
+            | K::Slsupply
+            | K::Slbusbar
+            | K::Sltrafo
+            | K::Slgenerator
+            | K::Slchangeover
+            | K::Slsurge
+            | K::Slisolator
+            | K::Slisolatorfuse
+            | K::Slfuse
+            | K::Slmcb
+            | K::Slmccb
+            | K::Slrcd
+            | K::Slrcbo
+            | K::Slmpcb
+            | K::Slcontactor
+            | K::Sloverload
+            | K::Slstarter
+            | K::Slreversing
+            | K::Slstardelta
+            | K::Slsoftstarter
+            | K::Sldrive
+            | K::Slmotor
+            | K::Slheater
+            | K::Sloutlet
+            | K::Slpsu
+            | K::Slups
+            | K::Slload
+            | K::Slct
+            | K::Slmeter => DeviceGroup::General,
             // What feeds a motor through a drive is not followed: its inside is its own.
             K::Drive3 | K::Drive1 | K::Drivectl | K::Earth | K::Earthpe | K::Earthbar5 | K::Earthbar10 | K::Earthbar20 | K::Blackbox => {
                 DeviceGroup::General
@@ -746,7 +892,91 @@ impl StarterKey {
             | K::Chrtd
             | K::Chtc
             | K::Chiol
-            | K::Chterm => None,
+            | K::Chterm
+            | K::Estop
+            | K::Latchno
+            | K::Latchnc
+            | K::Latchnonc
+            | K::Selnc
+            | K::Selnonc
+            | K::Keyno
+            | K::Keynonc
+            | K::Sel3back
+            | K::Sel3back2
+            | K::Power
+            | K::Otripnc
+            | K::Otripno
+            | K::Mcb1n
+            | K::Mccb
+            | K::Isolator
+            | K::Isolatorfuse
+            | K::Rcd
+            | K::Ups
+            | K::Battery
+            | K::Dcdc
+            | K::Trafoct
+            | K::Trafo3
+            | K::Trafotap
+            | K::Filter1
+            | K::Filter3
+            | K::Outlet
+            | K::Motor6
+            | K::Fan1
+            | K::Fan3
+            | K::Horn
+            | K::Buzzer
+            | K::Beacon
+            | K::Prox2
+            | K::Photo4
+            | K::Lightemitter
+            | K::Lightreceiver
+            | K::Rtd2
+            | K::Rtd4
+            | K::Temptx
+            | K::Tempno
+            | K::Tempnc
+            | K::Resistor
+            | K::Diode
+            | K::Varistor
+            | K::Ptc
+            | K::Rj45one
+            | K::Usbaone
+            | K::Usbbone
+            | K::Screenstart
+            | K::Screenmiddle
+            | K::Screenend
+            | K::Screenearth
+            | K::Earthbar
+            | K::Netswitch
+            | K::Slsupply
+            | K::Slbusbar
+            | K::Sltrafo
+            | K::Slgenerator
+            | K::Slchangeover
+            | K::Slsurge
+            | K::Slisolator
+            | K::Slisolatorfuse
+            | K::Slfuse
+            | K::Slmcb
+            | K::Slmccb
+            | K::Slrcd
+            | K::Slrcbo
+            | K::Slmpcb
+            | K::Slcontactor
+            | K::Sloverload
+            | K::Slstarter
+            | K::Slreversing
+            | K::Slstardelta
+            | K::Slsoftstarter
+            | K::Sldrive
+            | K::Slmotor
+            | K::Slheater
+            | K::Sloutlet
+            | K::Slpsu
+            | K::Slups
+            | K::Slload
+            | K::Slct
+            | K::Slmeter => None,
         }
     }
 }
@@ -776,7 +1006,7 @@ pub(crate) const PE_POINT: &str = "PE";
 pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> bool {
     let of_symbol = |s: &Starter| {
         s.key == K::TerminalBlockPe
-            || matches!(s.key, K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
+            || matches!(s.key, K::Earthbar | K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
             || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
     };
     key.as_def() == Some(PE_POINT) || catalogue::drawn_from(def).is_some_and(of_symbol)
@@ -847,6 +1077,8 @@ pub struct Starter {
     pub poles: &'static [(ecad_model::objects::devices::PoleKind, bool)],
     /// The version of its definition.
     version: u64,
+    /// Whether another symbol draws the same when it is told its number.
+    is_size: bool,
 }
 
 /// Which connection points of a symbol are quiet.
@@ -930,13 +1162,30 @@ impl Starter {
         }
     }
 
+    /// Whether it can be put on a page: one for a single-line drawing can only be looked at.
+    pub fn goes_on_a_page(&self) -> bool {
+        self.definition().is_ok_and(|d| d.drawn_for.is_schematic())
+    }
+
+    /// Whether it is a ready size of a symbol that draws itself: in no list and no search, and placed by its key.
+    pub fn is_size(&self) -> bool {
+        self.is_size
+    }
+
+    /// Whether a person who picks a symbol for a page is shown it.
+    pub fn is_offered(&self) -> bool {
+        !self.is_size && self.goes_on_a_page()
+    }
+
     /// Whether it can join an existing device (every starter symbol can, within the joining rules).
     pub fn joinable(&self) -> bool {
         true
     }
 
-    /// The labels of its terminals as the definition gives them. The four sides of a terminal's circle are one terminal, named once.
+    /// The labels of its terminals as the definition gives them. The four sides of a terminal's circle are one terminal, named once. In a symbol
+    /// that draws itself a key says the place of a terminal (`11-2`), and what is printed there is its label (`21`).
     pub fn labels(&self) -> Vec<String> {
+        let draws_itself = self.definition().is_ok_and(|d| d.smart.is_some());
         let mut out: Vec<String> = Vec::new();
         for point in self.definition().map(|d| d.connection_points.as_slice()).unwrap_or_default() {
             match (&point.key, &point.label) {
@@ -945,6 +1194,7 @@ impl Starter {
                         out.push(label.to_string());
                     }
                 }
+                (PointKey::Def(_), Some(label)) if draws_itself => out.push(label.to_string()),
                 (key, _) => out.push(key.to_string()),
             }
         }

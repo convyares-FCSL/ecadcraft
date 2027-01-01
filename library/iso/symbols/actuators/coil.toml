@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "coil"
 number = 0x1
-version = 1
+version = 2
 name = "Contactor / relay coil"
 search = ["coil", "relay", "contactor"]
 group = "actuators"
@@ -13,6 +13,9 @@ letter = "K"
 joins = "device"
 part = "head"
 device = { switching = { operator = { coil = {} } } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

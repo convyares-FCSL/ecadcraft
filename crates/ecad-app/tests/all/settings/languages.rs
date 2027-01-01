@@ -583,6 +583,13 @@ fn demo_data() -> Vec<String> {
         .collect();
     // The pictures of the project, by the names it gave them. One word, `Logo`, would take every row about logos out of the check.
     let pictures = d.images().values().map(|i| i.name.to_string()).filter(|n| n.contains(' '));
+    // What the program's own libraries say of themselves: the name with the version, who made it, its licence and its language by its own name.
+    let shelf = ecad_engine::libraries::Shelf::new(ecad_engine::cables::views::Settings::none());
+    let listed = shelf.listed();
+    let libraries = listed.iter().filter_map(|l| l.header()).flat_map(|h| {
+        let said = [h.made_by.clone(), h.licence.clone()].into_iter().flatten();
+        said.chain([format!("{} {}", h.name, h.version), "English".to_string()]).collect::<Vec<_>>()
+    });
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
     let built_in = ["ecad-demo", "main", "Title", "Description", "Sheet"].map(String::from);
     pages
@@ -596,6 +603,7 @@ fn demo_data() -> Vec<String> {
         .chain(wire_types)
         .chain(fields)
         .chain(pictures)
+        .chain(libraries)
         .filter(|w| !w.is_empty())
         .collect()
 }

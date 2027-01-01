@@ -21,7 +21,8 @@ pub struct CablemarkParams {
     /// The cable: an ID or a tag (`-W70`); default: the cable whose core is drawn nearest `at`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<String>,
-    /// `twist` (the cores cross) or `screen` (a ring round them).
+    /// `twist` (the cores cross), `screen` (a ring round them), or a piece of a long screen round two cores:
+    /// `screenstart`, `screenmiddle`, `screenend`, `screenearth` (its end, earthed).
     pub symbol: MarkSymbol,
     /// Where on the cores: between the two it sits on.
     #[schemars(with = "[f64; 2]")]
@@ -71,6 +72,10 @@ impl Generic for Cablemark {
             (MarkSymbol::Screen, false) => Takes::Group,
             (MarkSymbol::Twist, false) => Takes::Two,
             (MarkSymbol::Twist, true) => return Err(CmdError::refused("A twist crosses two cores; `all` is for a screen.")),
+            (MarkSymbol::ScreenStart | MarkSymbol::ScreenMiddle | MarkSymbol::ScreenEnd | MarkSymbol::ScreenEarth, false) => Takes::Two,
+            (MarkSymbol::ScreenStart | MarkSymbol::ScreenMiddle | MarkSymbol::ScreenEnd | MarkSymbol::ScreenEarth, true) => {
+                return Err(CmdError::refused("A piece of a screen goes round two cores; `all` is for the screen's ring."));
+            }
         };
         let mut f = fit(cx.doc, page, k, p.at.0, p.degrees, takes, cx.tolerance)?;
         let starter: &Starter = crate::symbols::catalogue::starter(p.symbol.key());
@@ -115,6 +120,7 @@ impl Generic for Cablemark {
         let label = match p.symbol {
             MarkSymbol::Twist => "Twisted pair mark",
             MarkSymbol::Screen => "Screen mark",
+            MarkSymbol::ScreenStart | MarkSymbol::ScreenMiddle | MarkSymbol::ScreenEnd | MarkSymbol::ScreenEarth => "Piece of a screen",
         };
         Ok(Outcome::edit(label, ops, CablemarkReply { representation: rep.hex(), cores }))
     }

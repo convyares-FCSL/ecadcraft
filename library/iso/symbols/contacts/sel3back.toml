@@ -1,0 +1,38 @@
+# Selector switch, 3-position, springs back
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "sel3back"
+number = 0x688
+version = 1
+name = "Selector switch, 3-position, springs back"
+search = ["selector", "switch", "1-0-2", "hand-off-auto", "spring return", "momentary selector", "jog", "three position"]
+group = "contacts"
+letter = "S"
+joins = "part"
+poles = ["no", "no"]
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# Its contacts, which are ready drawn
+contacts = { at = [0, 0], spacing = 10, worked_by = "turn" }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# What is drawn
+drawing = [
+  { shape = [[-7.3, 2.9], [-6.5, 2.5], [-7.3, 2.1]] },
+  { shape = [[-7.18, 2.706], [-6.768, 2.5], [-7.18, 2.294]] },
+  { shape = [[-7.06, 2.512], [-7.037, 2.5], [-7.06, 2.488]] },
+  { shape = [[-4.7, 2.9], [-5.5, 2.5], [-4.7, 2.1]] },
+  { shape = [[-4.82, 2.706], [-5.232, 2.5], [-4.82, 2.294]] },
+  { shape = [[-4.94, 2.512], [-4.963, 2.5], [-4.94, 2.488]] },
+]
+
+# How it works in the simulation
+[works]
+figures = { position_names = ["1", "0", "2"], rest = 1, springs = [{ from = 0, to = 1 }, { from = 2, to = 1 }] }
+kind = "selector"
+ways = [{ closed_in = [0], points = ["c1-1", "c1-2"], pole = "no" }, { closed_in = [2], points = ["c2-1", "c2-2"], pole = "no" }]

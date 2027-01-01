@@ -294,7 +294,8 @@ networkcable {"cable": "-W12", "to": null}
 - `setprop {"cable":"-W01","key":"colour.<core>","value":"WH/BU/RD"}`; `group.<core>` has the number of its pair and `drain.<core>` `yes` or `no`.
 - Where the shield is earthed: `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}` (`none`,
   `overall`, `pairs`, `overall+pairs`; null: not said).
-- `cablemark {"cable": "-W01", "symbol": "twist", "at": [x, y]}` (or `screen`), with `degrees` and `all`.
+- `cablemark {"cable": "-W01", "symbol": "twist", "at": [x, y]}` (or `screen`, or a piece of a long screen: `screenstart`, `screenmiddle`, `screenend`, `screenearth`),
+  with `degrees` and `all`.
 - `cableview {"cable":"-W01","view":"fan"}` (`traditional`, `text`); `cableview {}` lists them. Fan and traditional are not changes to the project.
   `cablefan {"cable":"-W01","end":"A","at":0.25}` moves a join: a point, a share of the way along, or null for the middle.
 - The length of a cable drawn as text: `showtext {"kind": "cable_length", "show": "no", "cable": "<id>"}` and

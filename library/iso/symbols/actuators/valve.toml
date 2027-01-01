@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "valve"
 number = 0x208
-version = 1
+version = 2
 name = "Solenoid valve"
 search = ["valve", "solenoid", "actuator", "valve coil", "sov", "pneumatic valve"]
 group = "actuators"
@@ -13,6 +13,9 @@ letter = "MB"
 joins = "device"
 part = "head"
 device = { load = {} }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [
