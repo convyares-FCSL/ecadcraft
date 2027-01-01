@@ -94,3 +94,39 @@ fn a_key_is_there_once() {
     assert!(said[0].starts_with("left out: wire_sizes.csv, row 2: a library below has the wire size `2.5`, which stays in use."), "{said:?}");
     assert_eq!(over("2.5"), (1, Vec::new()));
 }
+
+#[test]
+fn a_wrong_paper_is_named() {
+    let of = |row: &str| said("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order", row);
+    assert_eq!(of("Ex 1,600,300,6,4,iso_a,,ex_1,1"), Vec::<String>::new());
+    for (row, want) in [
+        ("Ex 1,300,600,6,4,iso_a,,ex_1,1", "row 2: "),
+        ("Ex 1,600,300,0,4,iso_a,,ex_1,1", "row 2, column 4: columns: `0` can't be read."),
+        ("Ex 1,600,300,6,4,b,,ex_1,1", "row 2, column 6: series: `b` can't be read."),
+        ("Ex 1,600,300,6,4,iso_a,,,1", "row 2: "),
+    ] {
+        let found = of(row);
+        assert!(found[0].starts_with(&format!("left out: papers.csv, {want}")), "{row}: {found:?}");
+    }
+}
+
+#[test]
+fn a_wrong_report_is_named_with_its_line() {
+    let report = |key: &str, lists: &str, columns: &str| {
+        format!("format = 1\nkey = \"{key}\"\nname = \"Made up\"\norder = 1\nin_release = false\nlists = \"{lists}\"\ncolumns = [{columns}]\n")
+    };
+    let of = |text: &str| lines(&read("reports/fuses.toml", text));
+    assert_eq!(of(&report("fuses", "fuses", "\"fuse\"")), Vec::<String>::new());
+    for (text, want) in [
+        (report("fuses", "pumps", "\"fuse\""), ", line 6: `pumps` is nothing a report can list"),
+        (report("fuses", "fuses", "\"fuse\", \"potential\""), ", line 7: `potential` is no column of a report of fuses"),
+        (report("fuses", "fuses", "\"fuse\", \"fuse\""), ", line 7: the column `fuse` is there twice"),
+        (report("fuses", "fuses", ""), ", line 7: it has no columns"),
+        (report("wires", "fuses", "\"fuse\""), ": its key is `wires`, and the file is named after it"),
+    ] {
+        let found = of(&text);
+        assert!(matches!(found.as_slice(), [one] if one.starts_with(&format!("left out: reports/fuses.toml{want}"))), "{text}: {found:?}");
+    }
+    let own = lines(&read("reports/pumps.toml", &report("pumps", "fuses", "\"fuse\"")));
+    assert_eq!(own, ["note: reports/pumps.toml: the program offers no report of this key yet."]);
+}

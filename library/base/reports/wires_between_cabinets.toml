@@ -1,0 +1,10 @@
+format = 1
+key = "wires_between_cabinets"
+name = "Wires between cabinets"
+order = 9
+in_release = false
+
+lists = "wires"
+place = "between_cabinets"
+columns = ["wire_number", "from_location", "from", "to_location", "to", "cross_section", "colour", "wire_type", "page"]
+sort = ["from_location", "from", "to"]

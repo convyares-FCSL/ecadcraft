@@ -1,0 +1,12 @@
+name,long (mm),short (mm),columns,rows,series,also,print_name,order
+A4,297,210,6,4,iso_a,,iso_a4_210x297mm,1
+A3,420,297,8,6,iso_a,,iso_a3_297x420mm,2
+A2,594,420,12,8,iso_a,,iso_a2_420x594mm,3
+A1,841,594,16,12,iso_a,,iso_a1_594x841mm,4
+A0,1189,841,24,16,iso_a,,iso_a0_841x1189mm,5
+Letter,279.4,215.9,6,4,us,ANSI A,na_letter_8.5x11in,6
+Legal,355.6,215.9,8,4,us,,na_legal_8.5x14in,7
+Tabloid,431.8,279.4,8,6,us,ANSI B,na_ledger_11x17in,8
+ANSI C,558.8,431.8,12,8,us,,na_c_17x22in,9
+ANSI D,863.6,558.8,16,12,us,,na_d_22x34in,10
+ANSI E,1117.6,863.6,24,16,us,,na_e_34x44in,11

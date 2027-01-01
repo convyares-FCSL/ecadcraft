@@ -5,8 +5,8 @@
 //!   list on as the type of its rows, so reading, checking, building and writing out are written once for all of them.
 //! - Each row has a key, its own in the list, and may have a place in it and the key of the row below that it stands in for ([`Listing`]).
 //! - A row that can't be what it says (a connector family with no pins, a supply of 0 V) is left out whole and named.
-//! - The words of a cell are read by the types of `ecad-model`. Conductor colours and potentials are read by the model's own
-//!   [`ColourRow`] and [`PotentialRow`], as it reads the same tables itself.
+//! - The words of a cell are read by the types of `ecad-model`. Conductor colours, potentials and papers are read by the model's
+//!   own [`ColourRow`], [`PotentialRow`] and [`PaperRow`], as it reads the same tables itself.
 //!
 //! Excluded: what a list is for, and whether there is a row for everything the program knows (`ecad-electrical`).
 
@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use ecad_model::connectivity::potential_names::PotentialRow;
 use ecad_model::connectivity::supply::Supply;
+use ecad_model::document::papers::PaperRow;
 use ecad_model::geometry::colour::ColourRow;
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::naming::csv::WrongCell;
@@ -38,10 +39,11 @@ pub(crate) enum Listed {
     CoreSchemes,
     WireSizes,
     ChannelPoints,
+    Papers,
 }
 
 impl Listed {
-    pub(crate) const ALL: [Listed; 8] = [
+    pub(crate) const ALL: [Listed; 9] = [
         Listed::TerminalTypes,
         Listed::ConnectorFamilies,
         Listed::Supplies,
@@ -50,6 +52,7 @@ impl Listed {
         Listed::CoreSchemes,
         Listed::WireSizes,
         Listed::ChannelPoints,
+        Listed::Papers,
     ];
 
     /// The file it stands in, at the top of a library.
@@ -63,6 +66,7 @@ impl Listed {
             Listed::CoreSchemes => "core_schemes.csv",
             Listed::WireSizes => "wire_sizes.csv",
             Listed::ChannelPoints => "channel_points.csv",
+            Listed::Papers => "papers.csv",
         }
     }
 
@@ -77,6 +81,7 @@ impl Listed {
             Listed::CoreSchemes => "core_scheme",
             Listed::WireSizes => "wire_size",
             Listed::ChannelPoints => "channel_points",
+            Listed::Papers => "paper",
         }
     }
 
@@ -101,6 +106,7 @@ macro_rules! each_list {
             $crate::lists::Listed::CoreSchemes => $crate::lists::each_list!(@ $T = $crate::lists::Scheme, $do),
             $crate::lists::Listed::WireSizes => $crate::lists::each_list!(@ $T = $crate::lists::ListedSize, $do),
             $crate::lists::Listed::ChannelPoints => $crate::lists::each_list!(@ $T = $crate::lists::ChannelPoints, $do),
+            $crate::lists::Listed::Papers => $crate::lists::each_list!(@ $T = $crate::lists::Paper, $do),
         }
     };
     (@ $T:ident = $is:ty, $do:expr) => {{
@@ -176,6 +182,7 @@ listing!(Colour, ConductorColours, conductor_colours);
 listing!(Scheme, CoreSchemes, core_schemes);
 listing!(ListedSize, WireSizes, wire_sizes);
 listing!(ChannelPoints, ChannelPoints, channel_points);
+listing!(Paper, Papers, papers);
 
 impl Listing for TerminalType {
     const IS: Listed = Listed::TerminalTypes;
@@ -204,6 +211,28 @@ impl Listing for TerminalType {
 impl Row {
     fn named(&self) -> Result<(), Wrong> {
         if self.key.is_empty() { Wrong::new("there is no key", "Fill it in") } else { Ok(()) }
+    }
+
+    /// Takes in the cell of column `word` of a row that the model reads (`set`) and whose key is its name. A figure goes there in its
+    /// column's own unit.
+    fn set(&mut self, word: &str, value: Value<'_>, set: impl FnOnce(&str, &str) -> Result<(), WrongCell>) -> Result<(), Wrong> {
+        let wrong = |t: &str, WrongCell(what): WrongCell| Wrong(format!("`{}` can't be read", clip(t)), format!("Write {what}"));
+        if let Value::Figure { x, unit, own } = value {
+            let text = unit.to(x, own).unwrap_or(x).to_string();
+            set(word, &text).map_err(|what| wrong(&text, what))?;
+            self.written.insert(word.to_string(), Written { text: x.to_string(), unit: Some(unit) });
+            return Ok(());
+        }
+        let t = words(value);
+        if word == "replaces" {
+            self.replaces = Some(t.to_string());
+            return Ok(());
+        }
+        set(word, t).map_err(|what| wrong(t, what))?;
+        if word == "name" {
+            self.key = t.to_string();
+        }
+        Ok(())
     }
 }
 
@@ -416,23 +445,7 @@ impl Record for Potential {
     }
 
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
-        let wrong = |t: &str, WrongCell(what): WrongCell| Wrong(format!("`{}` can't be read", clip(t)), format!("Write {what}"));
-        if let Value::Figure { x, unit, own } = value {
-            let text = unit.to(x, own).unwrap_or(x).to_string();
-            self.is.set(word, &text).map_err(|what| wrong(&text, what))?;
-            self.row.written.insert(word.to_string(), Written { text: x.to_string(), unit: Some(unit) });
-            return Ok(());
-        }
-        let t = words(value);
-        if word == "replaces" {
-            self.row.replaces = Some(t.to_string());
-            return Ok(());
-        }
-        self.is.set(word, t).map_err(|what| wrong(t, what))?;
-        if word == "name" {
-            self.row.key = t.to_string();
-        }
-        Ok(())
+        self.row.set(word, value, |word, text| self.is.set(word, text))
     }
 
     fn written(&mut self) -> Option<&mut Cells> {
@@ -624,5 +637,36 @@ impl Record for ChannelPoints {
     fn named(&self) -> Result<(), Wrong> {
         self.row.named()?;
         if self.points.is_empty() { Wrong::new("it has no points", "Fill in points") } else { Ok(()) }
+    }
+}
+
+/// A paper, and the two sheets it is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Paper {
+    /// Its key is the name.
+    pub row: Row,
+    pub is: PaperRow,
+}
+
+impl Record for Paper {
+    const COLUMNS: &'static [&'static str] = &["name", "long", "short", "columns", "rows", "series", "also", "print_name", "order", "replaces"];
+
+    fn column(word: &str) -> Option<Is> {
+        match word {
+            "long" | "short" => Some(Is::Figure("mm")),
+            _ => Self::COLUMNS.contains(&word).then_some(Is::Words),
+        }
+    }
+
+    fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
+        self.row.set(word, value, |word, text| self.is.set(word, text))
+    }
+
+    fn written(&mut self) -> Option<&mut Cells> {
+        Some(&mut self.row.written)
+    }
+
+    fn named(&self) -> Result<(), Wrong> {
+        self.is.problem().map_or(Ok(()), |why| Wrong::new(why, "Correct it"))
     }
 }

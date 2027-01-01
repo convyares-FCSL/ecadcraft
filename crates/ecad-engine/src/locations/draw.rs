@@ -85,13 +85,14 @@ pub(crate) fn style_boxes(
 /// canvas's standard linetypes.
 pub(crate) fn add_linetype(d: &mut ecad_canvas::doc::Drawing) {
     use ecad_canvas::doc::Linetype;
-    use ecad_model::palette::line::{DASHDOT, DASHDOT_DASH_MM, DASHDOT_GAP_MM, DASHED, DASHED_OFF_MM, DASHED_ON_MM};
-    use ecad_model::palette::wire::{BUSBAR_DASH_OFF_MM, BUSBAR_DASH_ON_MM, BUSBAR_LINETYPE};
-    let own = [
-        Linetype::simple(BUSBAR_LINETYPE, "Busbar", &[BUSBAR_DASH_ON_MM, -BUSBAR_DASH_OFF_MM]),
-        Linetype::simple(DASHED, "ECAD dashed", &[DASHED_ON_MM, -DASHED_OFF_MM]),
-        Linetype::simple(DASHDOT, "ECAD dash-dot", &[DASHDOT_DASH_MM, -DASHDOT_GAP_MM, 0.0, -DASHDOT_GAP_MM]),
-    ];
+    use ecad_electrical::styles::wire::dashes_of;
+    use ecad_model::palette::line::{DASHDOT, DASHED};
+    use ecad_model::palette::wire::BUSBAR_LINETYPE;
+    let own = [(BUSBAR_LINETYPE, "Busbar"), (DASHED, "ECAD dashed"), (DASHDOT, "ECAD dash-dot")].into_iter().filter_map(|(name, says)| {
+        let [dash, gap] = dashes_of(name)?;
+        let dot = if name == DASHDOT { &[dash, -gap, 0.0, -gap][..] } else { &[dash, -gap] };
+        Some(Linetype::simple(name, says, dot))
+    });
     for lt in own {
         if d.linetype(&lt.name).is_none() {
             d.linetypes.push(lt);

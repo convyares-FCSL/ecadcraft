@@ -1,0 +1,12 @@
+format = 1
+key = "connector_plan"
+name = "Connector plan"
+order = 7
+in_release = true
+
+lists = "connector_pins"
+columns = [
+    "socket_from", "socket_cable", "socket_core", "socket_size", "socket_colour", "socket_wire_number", "pin", "pin_description",
+    "plug_wire_number", "plug_colour", "plug_size", "plug_core", "plug_cable", "plug_to",
+]
+group = "connector"

@@ -67,7 +67,7 @@ pub(crate) fn every_kind(deltas: &Deltas) -> (tempfile::TempDir, H) {
     run(&mut h, "jumperbar", json!({"strip": strip, "positions": "1-2"}));
     for kind in GenKind::WORDS {
         if *kind == "report" {
-            for report in ecad_model::objects::report::READY_MADE {
+            for report in ecad_model::objects::report::all_ready_made() {
                 run(&mut h, "newpage", json!({"report": report.hex()}));
             }
         } else if !doc(&mut h).pages().values().any(|p| p.kind.generated_kind().is_some_and(|k| k.word() == *kind)) {

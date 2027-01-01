@@ -6,8 +6,12 @@
 "busbar.prefix" = "WB"
 "cable.prefix" = "W"
 
+# The thicknesses offered for a line (ISO 128), 0.13 mm the thinnest.
+"line.thicknesses" = "0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2"
+
 # Pages, the title block and the rows of reports.
 "page.sheet" = "A3"  # A3 landscape, columns 1–8, rows A–F
+"page.title_block.text_sizes" = "1.8, 2.5, 3.5, 5, 7"  # the text sizes offered (ISO 3098)
 
 # Panel layout.
 "panel.enclosure.size" = "600x800x250"
@@ -25,6 +29,9 @@
 
 # Tags.
 "tags.dash" = "yes"  # tags start with `-`
+
+# The scales a drawing under a page is placed at: the steps from one A size to the next, then those a thing drawn at its full size is shown at.
+"underlay.scales" = "1, 0.8, 0.7071067811865476, 0.5, 0.3536, 0.25, 0.1768, 0.1, 0.05, 0.02, 0.01"
 
 # Wire numbers and labels, and how cables are drawn.
 "wiring.colour_style" = "code2"  # IEC 60757 two-letter codes (BN, BU, GN/YE); code3, name

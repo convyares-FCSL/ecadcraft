@@ -1,0 +1,12 @@
+format = 1
+key = "terminal_list"
+name = "Terminal list"
+order = 6
+in_release = true
+
+lists = "terminals"
+columns = [
+    "clamp1_target", "clamp1_cable", "clamp1_core", "clamp1_wire", "terminal", "jumper_bars", "clamp2_wire", "clamp2_core", "clamp2_cable",
+    "clamp2_target", "potential", "page",
+]
+group = "strip"

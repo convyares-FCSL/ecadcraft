@@ -285,7 +285,7 @@ impl FrameInput {
     /// (the built-in's 40 mm), never more than the frame's height. As
     /// `ecad_model::document::sheet::keep_out`.
     pub fn keep_out(&self) -> f64 {
-        let h = self.block.layout.height().unwrap_or(ecad_model::document::sheet::TITLE_BLOCK_MM);
+        let h = self.block.layout.height().unwrap_or_else(ecad_model::document::sheet::title_block_height);
         let m = self.draw.margins;
         h.min((f64::from(self.sheet.height) - m.bottom - m.top).max(0.0))
     }

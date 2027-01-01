@@ -136,7 +136,7 @@ pub struct PropsView {
 /// The Sheet combo's choices for a page: the project's sheet, then the presets.
 pub(crate) fn sheet_choices(doc: &Document) -> Vec<String> {
     let mut out = vec![format!("Project ({})", doc.settings().sheet().summary())];
-    out.extend(ecad_model::document::sheet::PRESETS.iter().map(|p| p.0.to_string()));
+    out.extend(ecad_model::document::papers::presets().iter().map(|p| p.name.clone()));
     out
 }
 

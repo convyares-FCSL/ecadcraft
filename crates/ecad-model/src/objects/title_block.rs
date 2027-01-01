@@ -44,8 +44,6 @@ pub const MAX_BLOCK_HEIGHT_MM: f64 = 400.0;
 pub const MAX_TABLE_ROWS: u8 = 20;
 /// Longest "If empty" text, in characters.
 pub const MAX_IF_EMPTY_TEXT: usize = 32;
-/// Text sizes the editor offers (cap height, mm).
-pub const SIZES: [f64; 5] = [1.8, 2.5, 3.5, 5.0, 7.0];
 /// Smallest and largest text size a block accepts, in millimetres.
 pub const MIN_TEXT_MM: f64 = 1.0;
 pub const MAX_TEXT_MM: f64 = 20.0;

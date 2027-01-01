@@ -1,0 +1,8 @@
+format = 1
+key = "wire_types"
+name = "Wire types"
+order = 10
+in_release = true
+
+lists = "wire_types"
+columns = ["wire_type", "description", "manufacturer", "manufacturer_part_no", "size", "colour", "wires", "run_length", "estimate"]

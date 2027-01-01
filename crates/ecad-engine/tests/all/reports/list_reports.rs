@@ -7,7 +7,7 @@ use ecad_electrical::pages::generated::{Laid, too_many_columns};
 use ecad_electrical::releases::release::{LISTS, page_table};
 use ecad_electrical::reports::Table;
 use ecad_electrical::reports::kept::Listed;
-use ecad_model::objects::report::{DEVICE_LIST, IO_LIST, READY_MADE, TERMINAL_LIST, shipped_name};
+use ecad_model::objects::report::{DEVICE_LIST, IO_LIST, TERMINAL_LIST, all_ready_made, shipped_name};
 use ecad_model::{DeviceId, GenKind, PageId, ReportId, Word as _};
 use serde_json::json;
 
@@ -132,7 +132,7 @@ fn a_page_with_more_columns_than_fit_says_which_to_untick_and_cuts_no_text() {
     h.run("setprop", json!({"device": lamp.hex(), "key": "description", "value": far})).unwrap();
     h.run("wire", json!({"points": [[100, 255], [100, 100]]})).unwrap();
     // Every report fits its sheet as it comes.
-    for id in READY_MADE {
+    for id in all_ready_made() {
         let (page, ..) = page_of(&mut h, shipped_name(id).unwrap());
         assert_eq!(too_many_columns(&h.doc(), page), [0usize; 0], "{:?}", shipped_name(id));
     }

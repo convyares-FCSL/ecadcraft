@@ -34,7 +34,7 @@ use toml::{Spanned, Table, Value};
 
 use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
-use crate::lists::{self, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Potential, Scheme};
+use crate::lists::{self, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Paper, Potential, Scheme};
 use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
 
@@ -549,6 +549,8 @@ lists! {
     wire_sizes: ListedSize,
     /// The points of a PLC channel, by how it is wired.
     channel_points: ChannelPoints,
+    /// The papers, and the sheets they are.
+    papers: Paper,
 }
 
 /// The header `rows` have.

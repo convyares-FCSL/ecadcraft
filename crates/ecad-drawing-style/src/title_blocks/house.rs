@@ -2,8 +2,8 @@
 //!
 //! Our own arrangement of what a good drawing's title block holds: a revision grid with an ECR
 //! column, a red status field, the function and location, page, next and total counters, the
-//! page title and the drawing number, a logo box with the company under it. 40 mm high, as the standard block,
-//! so nothing on a page moves. Columns from the right: counters, drawing (with its Rev box) and project; the revision
+//! page title and the drawing number, a logo box with the company under it. Its height is what the libraries give
+//! (`title_block_height`). Columns from the right: counters, drawing (with its Rev box) and project; the revision
 //! table takes the rest, and is left out on a frame too narrow for it. Three rows, the bottom one taking what the two
 //! above leave. The columns' and rows' sizes are defaults ([`Sizes`]).
 //!
@@ -11,7 +11,7 @@
 //! changes them on the built-in.
 
 use ecad_model::document::project::{InfoField, RevField};
-use ecad_model::document::sheet::TITLE_BLOCK_MM;
+use ecad_model::document::sheet::title_block_height;
 use ecad_model::objects::title_block::{
     Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, MAX_TEXT_MM, MIN_TEXT_MM, Newest, PageField, PrintField, ProjectKey, Rect, RevisionColumn,
     TextDraw, TitleBlockLayout,
@@ -91,7 +91,7 @@ pub fn house(width: f64, text: &FrameText, sizes: &Sizes) -> TitleBlockLayout {
     let share = if table { 1.0 } else { w / columns };
     let [counters, drawing, project, rev] = [sizes.counters, sizes.drawing, sizes.project, sizes.rev].map(|c| c * share);
     let (function, customer) = ((sizes.drawing - sizes.rev) / 2.0 * share, sizes.project * CUSTOMER_SHARE * share);
-    let h = TITLE_BLOCK_MM;
+    let h = title_block_height();
     let r = w;
     let (xc, xd, xp) = (r - counters, r - counters - drawing, (r - counters - drawing - project).max(0.0));
     let (y1, y2) = (h - sizes.top, h - sizes.top - sizes.middle);

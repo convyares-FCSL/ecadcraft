@@ -47,7 +47,7 @@ pub struct WireTypeColors {
     pub dark: WireColors,
 }
 
-/// Power: ink at 0.6 mm ([`crate::palette::line::POWER_WIRE_MM`]).
+/// Power: ink.
 pub const POWER: WireTypeColors =
     WireTypeColors { paper: WireColors::one(crate::palette::sheet::PAPER.ink), dark: WireColors::one(crate::palette::sheet::DARK.ink) };
 
@@ -65,9 +65,5 @@ pub const DASH_ON_MM: f32 = 2.0;
 /// A wire or core of two or three colours: how much of its first colour shows between the dashes, in mm.
 pub const DASH_OFF_MM: f32 = 2.0;
 
-/// A busbar run's dashes, on, in mm: short enough to show between breakers 5 mm apart.
-pub const BUSBAR_DASH_ON_MM: f64 = 3.0;
-/// The gap between a busbar run's dashes, in mm.
-pub const BUSBAR_DASH_OFF_MM: f64 = 1.5;
 /// The linetype a busbar run is drawn in.
 pub const BUSBAR_LINETYPE: &str = "ECAD_BUSBAR";

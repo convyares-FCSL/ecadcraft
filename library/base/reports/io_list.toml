@@ -1,0 +1,13 @@
+format = 1
+key = "io_list"
+name = "I/O list"
+order = 12
+in_release = true
+
+lists = "plc_channels"
+form = "ruled"
+columns = [
+    "channel", "address", "output_address", "plc_variable", "description", "signal", "range", "safe_state", "safety", "terminal", "wire", "goes_to",
+    "page",
+]
+group = "slot_tag"

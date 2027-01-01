@@ -53,6 +53,11 @@
 "front.cover.symbol_width" = 18  # a length on an A3 sheet
 "front.cover.wire_colours" = "yes"
 
+# Line types: a dash and the gap after it, in millimetres. A dash-dot line has the gap on both sides of its dot.
+"line.busbar" = "3, 1.5"
+"line.dashdot" = "1.2, 0.4"
+"line.dashed" = "2, 0.8"
+
 # The box of a location.
 "location.style" = "box"
 
@@ -62,7 +67,8 @@
 "page.report.line_weight" = 0.25
 "page.report.row_height" = 5  # ecad.table-row: rows per A3 sheet are computed from these
 "page.title_block.drawing_column" = 90
-"page.title_block.middle_row" = 12.5  # the bottom row takes what is left of the 40 mm
+"page.title_block.height" = 40
+"page.title_block.middle_row" = 12.5  # the bottom row takes what is left of the height
 "page.title_block.page_column" = 30
 "page.title_block.project_column" = 80
 "page.title_block.rev_box" = 25
@@ -114,6 +120,7 @@
 "plc.slots" = 32
 "plc.spare.text" = "Spare"
 "plc.test.spares" = "yes"
+"plc.test_sheet.signed_by" = "Tested by, Checked by, Accepted by"
 "plc.text.address.show" = "yes"
 "plc.text.caption.show" = "yes"
 "plc.text.channel.rotation" = "90"

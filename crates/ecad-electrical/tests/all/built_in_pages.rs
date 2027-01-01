@@ -1,18 +1,19 @@
 //! Every sheet, paper, line pattern, scale and report that the program brings, and the sizes it offers, held to `built_in_pages.txt`: a line
 //! for each, as the program gives it. A default value that has a row in Settings is in the record of `ecad-drawing-style`.
 
-use ecad_electrical::panel::underlay::SCALES;
-use ecad_electrical::plc::testsheet::SIGNED_BY;
-use ecad_electrical::styles::wire::offered_thicknesses;
+use ecad_electrical::panel::underlay::scales;
+use ecad_electrical::plc::testsheet::signed_by;
+use ecad_electrical::styles::wire::{dashes_of, offered_thicknesses};
+use ecad_electrical::title_blocks::text_sizes;
 use ecad_model::SheetSpec;
-use ecad_model::document::sheet::{MARGIN_MM, Margins, PRESETS, TITLE_BLOCK_MM, margins_text, paper_for, paper_media, paper_mm};
-use ecad_model::objects::report::{IN_A_RELEASE, READY_MADE, ready_made, shipped_name};
-use ecad_model::objects::title_block::SIZES;
+use ecad_model::document::papers::{Preset, presets};
+use ecad_model::document::sheet::{Margins, margins_text, paper_for, paper_media, paper_mm, title_block_height};
+use ecad_model::objects::report::{all_ready_made, in_a_release, ready_made, shipped_name};
 use ecad_model::palette::{line, wire};
 
 fn now() -> Vec<String> {
     let mut out = Vec::new();
-    for (name, ..) in PRESETS {
+    for Preset { name, .. } in presets() {
         let s = SheetSpec::preset(name).unwrap();
         let paper = s.size_name();
         out.push(format!("sheet {name} {s:?} | {} | {} | {:?} {}", s.text(), s.summary(), paper_mm(&paper), paper_media(&paper)));
@@ -24,17 +25,17 @@ fn now() -> Vec<String> {
         out.push(format!("paper for {w} x {h}: {:?}", paper_for(w, h)));
     }
     out.push(format!("no such paper {:?} {}", paper_mm("B4"), paper_media("B4")));
-    out.push(format!("margins {} | {MARGIN_MM} | title block {TITLE_BLOCK_MM}", margins_text(&Margins::default())));
-    out.push(format!("scales of a drawing under a page {SCALES:?}"));
-    out.push(format!("text sizes {SIZES:?}"));
+    out.push(format!("margins {} | {} | title block {}", margins_text(&Margins::default()), Margins::default().left, title_block_height()));
+    out.push(format!("scales of a drawing under a page {:?}", scales()));
+    out.push(format!("text sizes {:?}", text_sizes()));
     out.push(format!("thicknesses {:?}", offered_thicknesses()));
-    out.push(format!("signed by {SIGNED_BY:?}"));
-    out.push(format!("dashed {:?}", [line::DASHED_ON_MM, line::DASHED_OFF_MM]));
-    out.push(format!("dash-dot {:?}", [line::DASHDOT_DASH_MM, line::DASHDOT_GAP_MM]));
-    out.push(format!("busbar {:?}", [wire::BUSBAR_DASH_ON_MM, wire::BUSBAR_DASH_OFF_MM]));
-    for id in READY_MADE {
+    out.push(format!("signed by {:?}", signed_by()));
+    out.push(format!("dashed {:?}", dashes_of(line::DASHED).unwrap()));
+    out.push(format!("dash-dot {:?}", dashes_of(line::DASHDOT).unwrap()));
+    out.push(format!("busbar {:?}", dashes_of(wire::BUSBAR_LINETYPE).unwrap()));
+    for id in all_ready_made() {
         let name = shipped_name(id).unwrap();
-        let (released, report) = (IN_A_RELEASE.contains(&id), serde_json::to_string(&ready_made(id).unwrap()).unwrap());
+        let (released, report) = (in_a_release(id), serde_json::to_string(&ready_made(id).unwrap()).unwrap());
         out.push(format!("report {} {name:?} | released {released} | {report}", id.0));
     }
     out

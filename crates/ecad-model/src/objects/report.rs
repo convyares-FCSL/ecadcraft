@@ -24,6 +24,7 @@ use crate::naming::id::{LocationId, ReportId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::fields::FieldId;
+use crate::objects::shipped_reports::{Shipped, shipped};
 
 /// What a cell says where its column does not apply to its row. A blank cell is one still to be filled.
 pub const NOT_APPLICABLE: &str = "- - -";
@@ -851,16 +852,16 @@ impl Lists {
     /// The same list with every column it has, every row and no order of its own.
     pub fn whole(&self) -> Lists {
         match self {
-            Lists::Wires(_) => Lists::Wires(plain(Word::ALL, &[])),
-            Lists::CableTypes(_) => Lists::CableTypes(plain(Word::ALL, &[])),
-            Lists::WireTypes(_) => Lists::WireTypes(plain(Word::ALL, &[])),
-            Lists::Fuses(_) => Lists::Fuses(plain(Word::ALL, &[])),
-            Lists::Cables(_) => Lists::Cables(plain(Word::ALL, &[])),
-            Lists::Parts(_) => Lists::Parts(plain(Word::ALL, &[])),
-            Lists::ConnectorPins(_) => Lists::ConnectorPins(plain(Word::ALL, &[])),
-            Lists::Devices(_) => Lists::Devices(plain(Word::ALL, &[])),
-            Lists::Terminals(_) => Lists::Terminals(plain(Word::ALL, &[])),
-            Lists::PlcChannels(_) => Lists::PlcChannels(plain(Word::ALL, &[])),
+            Lists::Wires(_) => Lists::Wires(every(Word::ALL)),
+            Lists::CableTypes(_) => Lists::CableTypes(every(Word::ALL)),
+            Lists::WireTypes(_) => Lists::WireTypes(every(Word::ALL)),
+            Lists::Fuses(_) => Lists::Fuses(every(Word::ALL)),
+            Lists::Cables(_) => Lists::Cables(every(Word::ALL)),
+            Lists::Parts(_) => Lists::Parts(every(Word::ALL)),
+            Lists::ConnectorPins(_) => Lists::ConnectorPins(every(Word::ALL)),
+            Lists::Devices(_) => Lists::Devices(every(Word::ALL)),
+            Lists::Terminals(_) => Lists::Terminals(every(Word::ALL)),
+            Lists::PlcChannels(_) => Lists::PlcChannels(every(Word::ALL)),
         }
     }
 }
@@ -915,14 +916,14 @@ pub struct Report {
 }
 
 impl Report {
-    /// Whether a release writes report `id`, which this is: as ticked, else those of [`IN_A_RELEASE`].
+    /// Whether a release writes report `id`, which this is: as ticked, else as it is shipped ([`in_a_release`]).
     pub fn released(&self, id: ReportId) -> bool {
-        self.release.unwrap_or_else(|| IN_A_RELEASE.contains(&id))
+        self.release.unwrap_or_else(|| in_a_release(id))
     }
 
     /// Tick report `id`, which this is, for a release, or take its tick off.
     pub fn set_released(&mut self, id: ReportId, on: bool) {
-        self.release = (on != IN_A_RELEASE.contains(&id)).then_some(on);
+        self.release = (on != in_a_release(id)).then_some(on);
     }
 }
 
@@ -954,147 +955,39 @@ pub const TERMINAL_LIST: ReportId = ReportId(11);
 /// The ready-made I/O list: every channel under its slot.
 pub const IO_LIST: ReportId = ReportId(12);
 /// Every ready-made report, in the order they are offered.
-pub const READY_MADE: [ReportId; 12] = [
-    PARTS_LIST,
-    PURCHASE_LIST,
-    DEVICE_LIST,
-    CABLE_LIST,
-    CABLE_TYPES,
-    TERMINAL_LIST,
-    CONNECTOR_PLAN,
-    WIRE_LIST,
-    BETWEEN_CABINETS,
-    WIRE_TYPES,
-    FUSES,
-    IO_LIST,
-];
+pub fn all_ready_made() -> impl Iterator<Item = ReportId> {
+    shipped().iter().map(|(id, _)| *id)
+}
 
-/// The ready-made reports a release writes until their tick is taken off. Any other report is written once it is ticked.
-pub const IN_A_RELEASE: [ReportId; 8] = [PARTS_LIST, DEVICE_LIST, WIRE_LIST, WIRE_TYPES, CABLE_LIST, TERMINAL_LIST, CONNECTOR_PLAN, IO_LIST];
+/// Report `id` of the libraries, if it is a ready-made one.
+fn shipped_as(id: ReportId) -> Option<&'static Shipped> {
+    shipped().iter().find(|(of, _)| *of == id).map(|(_, s)| s)
+}
+
+/// Whether `id` is the number of a ready-made report.
+pub fn is_ready_made(id: ReportId) -> bool {
+    shipped_as(id).is_some()
+}
+
+/// Whether a release writes report `id` until its tick is taken off: as the libraries say of a ready-made one. Any other is written once it
+/// is ticked.
+pub fn in_a_release(id: ReportId) -> bool {
+    shipped_as(id).is_some_and(|s| s.in_release)
+}
 
 /// The name the ready-made report `id` is shipped with.
 pub fn shipped_name(id: ReportId) -> Option<&'static str> {
-    match id {
-        CABLE_LIST => Some("Cable schedule"),
-        CABLE_TYPES => Some("Cable types"),
-        WIRE_LIST => Some("Wire list"),
-        BETWEEN_CABINETS => Some("Wires between cabinets"),
-        WIRE_TYPES => Some("Wire types"),
-        FUSES => Some("Fuses"),
-        PARTS_LIST => Some("Parts list"),
-        PURCHASE_LIST => Some("Purchase list"),
-        CONNECTOR_PLAN => Some("Connector plan"),
-        DEVICE_LIST => Some("Device list"),
-        TERMINAL_LIST => Some("Terminal list"),
-        IO_LIST => Some("I/O list"),
-        _ => None,
-    }
+    shipped_as(id).map(|s| s.report.name.as_str())
 }
 
-/// The choices of `columns`, each under its own heading, sorted by `sort`.
-fn plain<C: Copy>(columns: &[C], sort: &[C]) -> Choices<C> {
-    Choices {
-        columns: columns.iter().map(|c| ReportColumn { field: *c, heading: None }).collect(),
-        filter: Vec::new(),
-        sort: sort.iter().map(|field| SortLine { field: *field, descending: false }).collect(),
-        group: None,
-    }
+/// Every column of `all`, each under its own heading, and nothing else chosen.
+fn every<C: Copy>(all: &[C]) -> Choices<C> {
+    Choices { columns: all.iter().map(|c| ReportColumn { field: *c, heading: None }).collect(), filter: Vec::new(), sort: Vec::new(), group: None }
 }
 
 /// The ready-made report `id` as it is shipped.
 pub fn ready_made(id: ReportId) -> Option<Report> {
-    let (place, lists) = match id {
-        CABLE_LIST => {
-            use CableColumn as C;
-            let part = [C::Tag, C::Type, C::Description, C::Manufacturer, C::ManufacturerPartNo];
-            let columns = [&part[..], &[C::Cores, C::Used, C::Spare, C::From, C::To, C::Length]].concat();
-            (Place::Project, Lists::Cables(plain(&columns, &[])))
-        }
-        CABLE_TYPES => {
-            use CableTypeColumn as C;
-            (
-                Place::Project,
-                Lists::CableTypes(plain(&[C::Type, C::Description, C::Manufacturer, C::ManufacturerPartNo, C::UsedLength, C::Cables], &[])),
-            )
-        }
-        WIRE_LIST | BETWEEN_CABINETS => {
-            use WireColumn as W;
-            const SORT: [W; 3] = [W::FromLocation, W::From, W::To];
-            if id == BETWEEN_CABINETS {
-                let columns = [W::WireNumber, W::FromLocation, W::From, W::ToLocation, W::To, W::CrossSection, W::Colour, W::WireType, W::Page];
-                (Place::BetweenCabinets, Lists::Wires(plain(&columns, &SORT)))
-            } else {
-                let columns = [
-                    W::WireNumber,
-                    W::Potential,
-                    W::FromLocation,
-                    W::From,
-                    W::ToLocation,
-                    W::To,
-                    W::CrossSection,
-                    W::Colour,
-                    W::WireType,
-                    W::Length,
-                    W::Cable,
-                    W::Core,
-                    W::Ferrule,
-                    W::Page,
-                ];
-                (Place::Project, Lists::Wires(plain(&columns, &SORT)))
-            }
-        }
-        WIRE_TYPES => (Place::Project, Lists::WireTypes(plain(WireTypeColumn::ALL, &[]))),
-        FUSES => {
-            use FuseColumn as F;
-            let columns = [F::Item, F::Fuse, F::Description, F::DeviceType, F::Rating, F::Manufacturer, F::ManufacturerPartNo, F::Location];
-            (Place::Project, Lists::Fuses(plain(&columns, &[])))
-        }
-        PARTS_LIST => {
-            use PartColumn as P;
-            let columns = [P::Item, P::Tags, P::Description, P::Qty, P::OrderQty, P::Manufacturer, P::ManufacturerPartNo];
-            let group = Some(GroupLine { field: P::Location, new_sheet: false });
-            (Place::Project, Lists::Parts(Choices { group, ..plain(&columns, &[]) }))
-        }
-        PURCHASE_LIST => {
-            use PartColumn as P;
-            let part = [P::Item, P::Manufacturer, P::ManufacturerPartNo, P::Description, P::Supplier, P::SupplierPartNo];
-            let columns = [&part[..], &[P::Qty, P::OrderQty]].concat();
-            (Place::Project, Lists::Parts(plain(&columns, &[])))
-        }
-        CONNECTOR_PLAN => {
-            use ConnectorColumn as C;
-            // Mirrored about the pin, so a wire is traced straight across.
-            let socket = [C::SocketFrom, C::SocketCable, C::SocketCore, C::SocketSize, C::SocketColour, C::SocketWireNumber];
-            let plug = [C::PlugWireNumber, C::PlugColour, C::PlugSize, C::PlugCore, C::PlugCable, C::PlugTo];
-            let columns = [&socket[..], &[C::Pin, C::PinDescription], &plug].concat();
-            let group = Some(GroupLine { field: C::Connector, new_sheet: false });
-            (Place::Project, Lists::ConnectorPins(Choices { group, ..plain(&columns, &[]) }))
-        }
-        DEVICE_LIST => {
-            use DeviceColumn as D;
-            let columns = [D::Tag, D::Description, D::Location, D::Function, D::Manufacturer, D::ManufacturerPartNo, D::Rating, D::Page];
-            (Place::Project, Lists::Devices(plain(&columns, &[])))
-        }
-        TERMINAL_LIST => {
-            use TerminalColumn as T;
-            let above = [T::Clamp1Target, T::Clamp1Cable, T::Clamp1Core, T::Clamp1Wire];
-            let below = [T::Clamp2Wire, T::Clamp2Core, T::Clamp2Cable, T::Clamp2Target];
-            let columns = [&above[..], &[T::Terminal, T::JumperBars], &below, &[T::Potential, T::Page]].concat();
-            let group = Some(GroupLine { field: T::Strip, new_sheet: false });
-            (Place::Project, Lists::Terminals(Choices { group, ..plain(&columns, &[]) }))
-        }
-        IO_LIST => {
-            use ChannelColumn as C;
-            let channel = [C::Channel, C::Address, C::OutputAddress, C::PlcVariable, C::Description, C::Signal, C::Range, C::SafeState, C::Safety];
-            let columns = [&channel[..], &[C::Terminal, C::Wire, C::GoesTo, C::Page]].concat();
-            let group = Some(GroupLine { field: C::SlotTag, new_sheet: false });
-            (Place::Project, Lists::PlcChannels(Choices { group, ..plain(&columns, &[]) }))
-        }
-        _ => return None,
-    };
-    // Drawn as a drawing pack has them, each cell boxed.
-    let form = if matches!(id, CABLE_LIST | IO_LIST) { Form::Ruled } else { Form::List };
-    Some(Report { name: ReportName::new(shipped_name(id)?).ok()?, lists, place, roll_up: RollUp::All, form, release: None, join: false })
+    shipped_as(id).map(|s| s.report.clone())
 }
 
 /// Report `id` of `doc`: the project's own record, else the ready-made one, with a column more for each user field of what

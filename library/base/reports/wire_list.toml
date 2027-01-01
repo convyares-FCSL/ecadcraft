@@ -1,0 +1,12 @@
+format = 1
+key = "wire_list"
+name = "Wire list"
+order = 8
+in_release = true
+
+lists = "wires"
+columns = [
+    "wire_number", "potential", "from_location", "from", "to_location", "to", "cross_section", "colour", "wire_type", "length", "cable", "core",
+    "ferrule", "page",
+]
+sort = ["from_location", "from", "to"]

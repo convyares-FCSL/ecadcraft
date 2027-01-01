@@ -11,7 +11,7 @@
 
 use ecad_text_macros::tr;
 
-use ecad_electrical::panel::underlay::{SCALES, check_page, scale_words};
+use ecad_electrical::panel::underlay::{check_page, scale_words, scales};
 use ecad_model::{PageId, Underlay};
 use ecad_widgets::control::Select;
 use ecad_widgets::tokens::space;
@@ -104,16 +104,16 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, v: &BackgroundView, writable:
     w::section(ui, &mut folded, full, BACKGROUND, tr!("inspector.background.title"), &scale_words(u.scale), false, |ui| {
         let source = u.source.as_ref().map_or_else(|| tr!("inspector.background.placed_from_data").to_string(), ToString::to_string);
         w::read(ui, tr!("developer.debugger.file"), &source, SOURCE);
-        let mut words: Vec<String> = SCALES.iter().map(|s| scale_words(*s)).collect();
-        let mut k = SCALES.iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
+        let mut words: Vec<String> = scales().iter().map(|s| scale_words(*s)).collect();
+        let mut k = scales().iter().position(|s| (s - u.scale).abs() < 1e-9).unwrap_or_else(|| {
             words.insert(0, scale_words(u.scale));
             0
         });
-        let shift = words.len() - SCALES.len();
+        let shift = words.len() - scales().len();
         let opts: Vec<&str> = words.iter().map(String::as_str).collect();
         let label = tr!("publish.scale");
         if w::row(ui, label, |ui| Select::new(&mut k, &opts, label).author_id(SCALE).read_only(!writable).show(ui).changed())
-            && let Some(s) = k.checked_sub(shift).and_then(|i| SCALES.get(i))
+            && let Some(s) = k.checked_sub(shift).and_then(|i| scales().get(i))
         {
             todo = Some(("modifyunderlay", json!({"page": page, "scale": s})));
         }

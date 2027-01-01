@@ -365,11 +365,15 @@ fn every_built_in_lives_in_exactly_one_place() {
             mb::SHEET => b.sheet.text(),
             mb::PAGE_NUMBER_STEP => b.page_number_step.to_string(),
             mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
+            mb::TITLE_BLOCK_HEIGHT => b.title_block_height.to_string(),
             other => panic!("{other} is not compared here"),
         };
         let e = ecad_drawing_style::REGISTRY.sets().flat_map(|s| s.valued()).find(|e| e.key == *key).unwrap_or_else(|| panic!("{key} has no entry"));
         assert_eq!(resolve(&doc, e, Scope::project()).text(), of_model, "{key}");
     }
+    // A frame that says no margins has those of a frame style that says none.
+    let margins = ecad_drawing_style::REGISTRY.catalogues().flat_map(|c| c.fields).find(|f| f.key == "margins").map(|f| f.builtin());
+    assert_eq!(margins, Some(ecad_model::registry::Value::Text(&ecad_model::document::sheet::margins_text(&b.margins))));
     // And they are today's values: nothing moves.
     assert_eq!((b.tag_padding, b.wire_digits, b.page_number_step), (2, 2, 1));
     assert_eq!(b.sheet, ecad_model::SheetSpec::default());

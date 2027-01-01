@@ -113,3 +113,20 @@ fn a_wrong_colour_family_and_supply_of_the_program_are_named() {
         assert!(said.iter().any(|f| f.starts_with(&at)), "{at}\n{said:#?}");
     }
 }
+
+/// So are a value of a page, a paper and a ready-made report.
+#[test]
+fn a_wrong_line_paper_and_report_of_the_program_are_named() {
+    for (file, from, to, at, want) in [
+        ("base/defaults.toml", "\"line.dashed\" = \"2, 0.8\"", "\"line.dashed\" = \"2\"", "line.dashed", ", line {}: "),
+        ("base/defaults.toml", "\"page.title_block.height\" = 40", "\"page.title_block.height\" = 30", "title_block.height", ", line {}: "),
+        ("iso/defaults.toml", "0.13, 0.18, 0.25", "0.18, 0.13, 0.25", "line.thicknesses", ", line {}: "),
+        ("iso/defaults.toml", "1, 0.8, 0.7071067811865476", "0.8, 1, 0.7071067811865476", "underlay.scales", ", line {}: "),
+        ("base/papers.csv", "A3,420,297,", "A3,297,420,", "A3,", ", row {}"),
+        ("base/reports/fuses.toml", "lists = \"fuses\"", "lists = \"pumps\"", "lists", ", line {}: `pumps` is nothing a report can list"),
+    ] {
+        let said = found(file, from, to);
+        let at = format!("{file}{}", want.replace("{}", &line(file, at).to_string()));
+        assert!(said.iter().any(|f| f.starts_with(&at)), "{at}\n{said:#?}");
+    }
+}

@@ -97,7 +97,7 @@ fn constants() -> BTreeMap<String, Vec<String>> {
 #[test]
 fn every_drawing_style_row_equals_its_constant() {
     let rows = doc_rows(checked_part(DOC));
-    assert!(rows.len() >= 37, "the Drawing style tables were found ({} rows)", rows.len());
+    assert!(rows.len() >= 25, "the Drawing style tables were found ({} rows)", rows.len());
     let expected = constants();
     let mut seen = BTreeMap::new();
     let mut problems = Vec::new();

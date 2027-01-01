@@ -372,25 +372,13 @@ second, a dash of the third and then the first showing, each `wire.dash_on` or `
 
 ## Line weights on the page
 
-Canvas lines in mm on paper, scaling with zoom with a floor of `line.screen_floor` on screen
-(`ecad_model::palette::line`).
+Lines that the screen alone draws over a page, in mm on paper, scaling with zoom with a floor of `line.screen_floor` on screen
+(`ecad_model::palette::line`). The weights of what a page prints are values: those of a wire type, a frame and a symbol.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `line.symbol` | `0.35 mm` | Symbol outline |
-| `line.control_wire` | `0.4 mm` | Control wire |
-| `line.power_wire` | `0.6 mm` | Power wire, PE |
-| `line.frame` | `0.5 mm` | Frame |
-| `line.rule` | `0.2 mm` | Title block and table rules |
-| `line.mechanical_link` | `0.25 mm` | Mechanical link |
-| `line.mechanical_link_dash` | `1.2 mm` | Mechanical link dash |
-| `line.mechanical_link_gap` | `1 mm` | Mechanical link gap |
-| `line.cable_slash` | `0.5 mm` | Cable slash |
-| `line.jumper_bar` | `0.6 mm` | Jumper bar |
-| `line.jumper_bar_dash` | `1.8 mm` | Jumper bar dash |
-| `line.jumper_bar_gap` | `1.4 mm` | Jumper bar gap |
+| `line.symbol` | `0.35 mm` | Symbol outline in the simulation |
 | `line.selection` | `0.5 mm` | Selection outline |
-| `line.agent_write` | `0.6 mm` | Agent's last write outline |
 
 # Canvas tokens (`ecad.*`)
 

@@ -29,7 +29,7 @@ both         --LibraryFile--> values(), as text, kept   --> the registry of ecad
 ## Contents
 - `build.rs`: makes the library files.
 - `src/lib.rs`: `libraries`, `library`, `symbols`, `symbol`, `values`, and the lists: `terminal_types`, `connector_families`, `supplies`, `core_schemes`,
-  `wire_sizes` and `channel_points`. `ecad-model` reads the conductor colours and the potentials itself, from the text, as it stands below this crate; a test
+  `wire_sizes` and `channel_points`. `ecad-model` reads the conductor colours, the potentials, the papers and the ready-made reports itself, from the text, as it stands below this crate; a test
   here holds them to the files.
 - `tests/all/`: the files held to the text they were made of.
 
