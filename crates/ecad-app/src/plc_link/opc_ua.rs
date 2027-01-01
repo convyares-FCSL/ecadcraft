@@ -11,6 +11,7 @@
 //! - Any change of these lets go of what is connected.
 
 use chrono::NaiveDate;
+use ecad_engine::simulation::plc::channels::is_of_system;
 use ecad_engine::simulation::tests::write_bytes;
 use ecad_plc_link::access::{NotKept, Password, ServerCertificate};
 use ecad_plc_link::plc::{Trouble, VariableKind};
@@ -55,6 +56,8 @@ pub(super) struct Server {
     kept: Kept,
     seen: Option<Seen>,
     own: Option<Result<OwnCertificate, NotKept>>,
+    /// The address of the server that answers on this computer.
+    found: Option<String>,
     password: String,
     /// What the login lacks.
     lacks: Option<Lacks>,
@@ -68,6 +71,7 @@ impl Server {
         Server {
             seen: plc.seen.clone(),
             own: plc.looking.own.clone(),
+            found: plc.looking.server.clone(),
             lacks: kept.access(password.clone()).err(),
             password: password.reveal().to_owned(),
             is_joined: plc.is_joined(),
@@ -101,38 +105,17 @@ impl Server {
         numbered(ui, number + 2, |ui| {
             text(ui, tr!("simulation.plc.opcua.how_safe"), ui_type::BODY_EMPHASIS, ecad_widgets::SHELL.text);
             asked = self.safety(ui, setup).map(InSetup::OpcUa).or(asked.take());
+            ui.add_space(space::S);
+            asked = self.connect(ui).or(asked.take());
         });
         asked
     }
 
-    /// The address, with the button that connects to it.
+    /// The address.
     fn place(&self, ui: &mut egui::Ui, setup: &mut Setup) -> Option<InSetup> {
         let mut asked = None;
         let is_whole = self.kept.address().is_some();
-        let connecting = matches!(self.seen.as_ref().map(|seen| &seen.standing), Some(Standing::Connecting));
-        let (waits, connect) = (tr!("simulation.plc.opcua.connecting"), tr!("commands.actions.connect"));
-        let (button, id) = if self.unknown().is_some() {
-            (Button::new(waits).disabled(tr!("simulation.plc.opcua.answer_first")), "waits")
-        } else if self.is_connected && connecting {
-            (Button::new(waits).disabled(tr!("simulation.plc.testing")), "waits")
-        } else if self.is_connected {
-            (Button::new(tr!("agent.banner.disconnect")), "disconnect")
-        } else {
-            let why = if is_whole { self.lacks.map(words::lacks) } else { Some(tr!("simulation.plc.opcua.no_such_url")) };
-            let button = Button::new(connect).kind(Kind::Primary);
-            (if let Some(why) = why { button.disabled(why) } else { button }, "connect")
-        };
         from_right(ui, |ui| {
-            let is_ready = is_whole && self.lacks.is_none();
-            let r = ui.add(button);
-            prim::author_id(&r, &format!("ecad.simulation.plc.setup.{id}"));
-            if r.clicked() {
-                asked = match id {
-                    "connect" if is_ready => Some(InSetup::Connect),
-                    "disconnect" => Some(InSetup::Disconnect),
-                    _ => None,
-                };
-            }
             // While it is joined the address is only shown.
             if self.is_joined {
                 let copy = ui.add(Button::new(tr!("commands.actions.copy")));
@@ -150,7 +133,54 @@ impl Server {
         });
         if self.is_joined {
             prim::note(ui, tr!("simulation.plc.setup.disconnect_first"), Tone::Neutral);
+        } else {
+            // Its room is kept: a server found later, or an address typed, moves nothing under the pointer.
+            from_right(ui, |ui| {
+                ui.set_min_height(size::CONTROL);
+                let Some(found) = self.found.as_ref().filter(|_| setup.url.trim().is_empty()) else { return };
+                let take = ui.add(Button::new(tr!("simulation.plc.opcua.use_found")));
+                prim::author_id(&take, "ecad.simulation.plc.setup.use_found");
+                if take.clicked() {
+                    setup.url.clone_from(found);
+                    asked = Some(InSetup::OpcUa(Asked::Url));
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    text(ui, &tr!("simulation.plc.opcua.found_here", address = found.clone()), ui_type::BODY, ecad_widgets::SHELL.text);
+                });
+            });
         }
+        asked
+    }
+
+    /// The button that connects, or ends the connection. It comes last, as it needs all that is asked over it.
+    fn connect(&self, ui: &mut egui::Ui) -> Option<InSetup> {
+        let is_whole = self.kept.address().is_some();
+        let connecting = matches!(self.seen.as_ref().map(|seen| &seen.standing), Some(Standing::Connecting));
+        let (waits, connect) = (tr!("simulation.plc.opcua.connecting"), tr!("commands.actions.connect"));
+        let (button, id) = if self.unknown().is_some() {
+            (Button::new(waits).disabled(tr!("simulation.plc.opcua.answer_first")), "waits")
+        } else if self.is_connected && connecting {
+            (Button::new(waits).disabled(tr!("simulation.plc.testing")), "waits")
+        } else if self.is_connected {
+            (Button::new(tr!("agent.banner.disconnect")), "disconnect")
+        } else {
+            let why = if is_whole { self.lacks.map(words::lacks) } else { Some(tr!("simulation.plc.opcua.no_such_url")) };
+            let button = Button::new(connect).kind(Kind::Primary);
+            (if let Some(why) = why { button.disabled(why) } else { button }, "connect")
+        };
+        let mut asked = None;
+        from_right(ui, |ui| {
+            let is_ready = is_whole && self.lacks.is_none();
+            let r = ui.add(button);
+            prim::author_id(&r, &format!("ecad.simulation.plc.setup.{id}"));
+            if r.clicked() {
+                asked = match id {
+                    "connect" if is_ready => Some(InSetup::Connect),
+                    "disconnect" => Some(InSetup::Disconnect),
+                    _ => None,
+                };
+            }
+        });
         asked
     }
 
@@ -308,7 +338,10 @@ impl Server {
     /// The variables that can tell that the program runs: all with a value that can be read.
     fn usable(&self) -> Vec<TreeItem> {
         let names = self.seen.as_ref().and_then(|seen| seen.names.as_ref());
-        let usable = names.into_iter().flat_map(|names| names.iter()).filter(|v| !v.constant && matches!(v.kind, VariableKind::Usable(_)));
+        let usable = names
+            .into_iter()
+            .flat_map(|names| names.iter())
+            .filter(|v| !v.constant && !is_of_system(&v.name) && matches!(v.kind, VariableKind::Usable(_)));
         let item = |name: &str| {
             let own = words::short(name);
             let above = name.strip_suffix(own).unwrap_or_default().to_owned();

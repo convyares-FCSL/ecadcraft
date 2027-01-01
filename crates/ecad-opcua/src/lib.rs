@@ -21,6 +21,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod connection;
+mod here;
 mod identity;
 mod names;
 mod own_thread;
@@ -28,5 +29,6 @@ mod pulse;
 mod trouble;
 
 pub use connection::{Keeper, OpcUaDriver};
+pub use here::{greets, here};
 pub use identity::Identity;
 pub use pulse::STANDS_STILL;

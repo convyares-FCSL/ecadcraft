@@ -60,6 +60,20 @@ fn a_password_opens_and_never_goes_over_as_it_is_typed() {
     assert!(!door.saw_password.load(SeqCst));
 }
 
+/// A server on this computer is known by its greeting. What is no server, or says nothing, is not taken for one.
+#[test]
+fn a_server_on_this_computer_is_known_by_its_greeting() {
+    let plc = Plc::new();
+    let url = format!("opc.tcp://localhost:{}", plc.port);
+    assert!(!ecad_opcua::greets(plc.port, &url), "nothing is there yet");
+    let server = plc.start(Set::default());
+    assert!(ecad_opcua::greets(plc.port, &url));
+    drop(server);
+    let silent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let began = std::time::Instant::now();
+    assert!(!ecad_opcua::greets(silent.local_addr().unwrap().port(), &url) && began.elapsed().as_secs() < 5);
+}
+
 /// As TwinCAT's server is once it is set up.
 #[test]
 fn a_server_that_wants_a_login_says_so() {

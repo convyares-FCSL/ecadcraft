@@ -283,6 +283,7 @@ impl App {
     pub(super) fn plc_setup(&mut self, ctx: &egui::Context) {
         let Some(mut setup) = self.plc_link.setup.take() else { return };
         self.ask_this_computer();
+        self.ask_server_here(self.plc_link.kept.protocol == Protocol::OpcUa && setup.url.trim().is_empty());
         self.follow_own_certificate();
         // Values are Simulation's alone, and so is the yes to write them.
         let is_for_names = !self.simulation_shown();
