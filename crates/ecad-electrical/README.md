@@ -35,10 +35,8 @@ row it belongs to; the last column says when it is in the wrong one.
 | 9 | **Checks** | What is wrong, and where | The command that puts it right |
 | 10 | **Commands** | What a person or an agent does | |
 
-**What is still in the way.** `cargo xtask layers` knows the part of every file and refuses a use of a later part. 11 pairs of files still have one (TOOL-67
-in the [roadmap](../../docs/roadmap.md)); they are on its list, which only gets shorter. A name whose place moved can often still be reached by its old path,
-through a `pub use`: put new code, and new uses, where the thing now stands. Why it is divided so, and in what order the rest goes:
-[How `ecad-electrical` is divided](../../docs/design/electrical-modules.md).
+`cargo xtask layers` knows the part of every file and refuses a use of a later part ([how it is divided](../../docs/design/electrical-modules.md)). A name can
+often be reached by an older path too, through a `pub use`: put new code, and new uses, where the thing stands.
 
 ## How it works together
 **An edit.** Someone picks another wire type in the list of wires, or an agent asks for it:
@@ -68,7 +66,7 @@ it looks on the sheet, its commands). The crate doc in `src/lib.rs` gives one li
 | Folders | What they hold | Parts they reach |
 | --- | --- | --- |
 | `devices/`, `symbols/`, `locations/`, `numbering/` | Devices and tags, kinds and ratings, the rules for symbols (the built-in ones are in `ecad-library`), locations and designations, renumbering; where a symbol's texts go is `devices/text_place.rs` | Library, Equipment, Circuits, On the sheet, Lists, Commands |
-| `wires/`, `cables/`, `terminal_strips/`, `connectors/` | Wires and routes, cables and cable slash, strips with their terminal blocks and jumper bars, connectors | Library, Equipment, Circuits (what a wire takes), On the sheet, Lists (the plan of a strip), Commands |
+| `wires/`, `cables/`, `terminal_strips/`, `connectors/` | Wires and routes, cables and cable slash, strips with their terminal blocks and jumper bars, connectors | Library, Equipment, Circuits (what a wire takes), On the sheet, Lists (the plan of a strip), Book (the sheets of a strip), Commands |
 | `plc/` | Nodes, slots and channels, the I/O list and tag tables, and the checks of them | Library, Equipment, On the sheet, Lists, Checks, Commands |
 | `references/`, `continuations/` | Device and cable references, continuation arrows | On the sheet, Commands |
 | `circuits/` | What feeds what, load, the size of a wire or cable, volt drop, the power budget | Equipment (what is rated, which points make a pole), Circuits, Checks (the rows of a rating), Commands |
