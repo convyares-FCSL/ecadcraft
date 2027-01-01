@@ -209,6 +209,8 @@ longest frame of the window for a wire a person draws, with its parts: the edit,
 rest of its own frame, and the frame after it with the checks in it. `ecad-bench --part calls <file>` and `--part window
 <file>` measure them alone on a project written with `ecad-bench --write large lean <file>`; `calls` runs the `ecad-mcp` beside
 the program, so build that first (`cargo xtask bench` does).
+`--part follow <file>` times what follows an edit apart from the edit itself: the checks and the loads, which the window waits
+for after a value, a symbol or a PLC channel's text is given.
 
 **Growth, without a clock.** `growth` in `ecad-bench`'s tests runs the same edits (a wire drawn, moved and undone,
 a device moved, a command refused, a list of devices brought in) on two small generated projects, one four times the other, and counts what each edit
