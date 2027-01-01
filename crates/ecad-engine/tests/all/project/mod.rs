@@ -4,6 +4,7 @@ pub(crate) mod damaged_history;
 pub(crate) mod experiment;
 pub(crate) mod files;
 pub(crate) mod journal;
+mod libraries;
 mod network_drive;
 pub(crate) mod pack_rerun_fixes;
 pub(crate) mod pages;

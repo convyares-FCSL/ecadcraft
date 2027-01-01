@@ -137,13 +137,13 @@ fn read(doc: &ecad_model::Document, seen: (u64, u64)) -> Snapshot {
     };
     let row = |f: FieldId| Row {
         project: name(Some(&doc.settings().fields), f),
-        standard: name(doc.standard().map(|s| &s.fields), f),
+        standard: name(doc.company().map(|s| &s.fields), f),
         values: held.get(&f).map_or(0, |h| h.values),
         more: Of::read(doc, f),
     };
     Snapshot {
         seen,
-        standard: doc.standard().map(|s| s.header.name.to_string()),
+        standard: doc.company_library().map(|(_, l)| l.name.to_string()),
         rows: FieldId::ALL.into_iter().filter(|f| f.user_no().is_some()).map(|f| (f, row(f))).collect(),
     }
 }

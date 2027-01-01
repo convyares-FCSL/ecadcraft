@@ -502,7 +502,7 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
         p.read(&mut t.cad.session, |p, _| {
             let doc = p.ledger.document();
             let (v, n) = ecad_electrical::styles::commands::styles::standard_counts(doc);
-            (doc.standard().map(|s| s.header.name.to_string()), v, n)
+            (doc.company_library().map(|(_, l)| l.name.to_string()), v, n)
         })
         .ok()
     });
@@ -621,7 +621,11 @@ fn header_ui(t: &mut App, ui: &mut egui::Ui, writable: bool) {
             } else if t.settings.standards.header != HeaderMode::Idle {
                 let fresh = if look {
                     match ecad_engine::file::read_standard(path.trim()) {
-                        Ok(s) => Some((s.header.name.to_string(), s.values.len(), s.styles.values().map(|m| m.len()).sum())),
+                        Ok(layers) => layers.first().map(|(_, l)| {
+                            let of = l.copy.as_ref();
+                            let styles = of.map_or(0, |c| c.styles.values().map(|m| m.len()).sum());
+                            (l.name.to_string(), of.map_or(0, |c| c.values.len()), styles)
+                        }),
                         Err(e) => {
                             t.settings.standards.header_error = Some(e.to_string());
                             None

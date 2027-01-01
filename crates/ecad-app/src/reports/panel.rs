@@ -193,7 +193,7 @@ impl Reports {
             let count = p.change_count();
             self.cables.sync_colours(p.ledger.document(), count);
         }
-        self.has_standard = p.ledger.document().standard().is_some();
+        self.has_standard = p.ledger.document().company().is_some();
     }
 
     /// Bring the PLC list up to date: it reads the PLC model alone, so it follows an edit in the frame after it.

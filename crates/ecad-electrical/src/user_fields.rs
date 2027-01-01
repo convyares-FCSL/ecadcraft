@@ -63,7 +63,7 @@ pub fn offered<C: Word + PartialEq>(names: &BTreeMap<FieldId, String>, chosen: &
 
 /// The kind of user field `field`, as `doc` resolves it.
 pub fn kind(doc: &Document, field: FieldId) -> &UserFieldKind {
-    ecad_model::objects::fields::kind(doc.standard().map(|s| &s.fields), &doc.settings().fields, field).0
+    ecad_model::objects::fields::kind(doc.company().map(|s| &s.fields), &doc.settings().fields, field).0
 }
 
 /// Whether user field `field` prints without being picked, as `doc` resolves it: a device's is the default `text.user_1.show`,
@@ -71,10 +71,10 @@ pub fn kind(doc: &Document, field: FieldId) -> &UserFieldKind {
 pub fn prints(doc: &Document, field: FieldId) -> Option<bool> {
     if field.object() == Object::Device {
         let key = field.user_no()?.show_key();
-        let said = doc.display().get(key).or_else(|| doc.standard()?.values.get(key));
+        let said = doc.display().get(key).or_else(|| doc.company()?.values.get(key));
         return Some(said.and_then(|v| ecad_model::naming::words::flag(v)).unwrap_or(false));
     }
-    let rule = || ecad_model::objects::fields::prints(doc.standard().map(|s| &s.fields), &doc.settings().fields, field).0;
+    let rule = || ecad_model::objects::fields::prints(doc.company().map(|s| &s.fields), &doc.settings().fields, field).0;
     ecad_model::objects::fields::rule_has_prints(field).then(rule)
 }
 

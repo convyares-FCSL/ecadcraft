@@ -96,8 +96,9 @@ fn pages_of(doc: &Document, o: ObjectRef, out: &mut BTreeSet<PageId>) {
 /// for an op this module does not cover, and for a catalogue `registry` does not declare.
 pub fn pages_touched(doc: &Document, registry: &Registry, op: &Op) -> Option<BTreeSet<PageId>> {
     match op {
-        // The header shows on the Standard page only.
-        Op::SetStandard { .. } => Some(BTreeSet::new()),
+        Op::SetStandard { before, after } => (before == after).then(BTreeSet::new),
+        // A name and a version show on the Standard page only.
+        Op::SetLibrary { before: Some(before), after: Some(after), .. } => (before.copy == after.copy).then(BTreeSet::new),
         Op::SetStyle { catalogue, id, .. } => {
             let cat = registry.catalogue(*catalogue)?;
             if *catalogue == StyleCatalogue::Wire {

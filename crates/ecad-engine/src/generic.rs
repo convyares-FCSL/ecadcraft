@@ -180,7 +180,7 @@ fn read_file(path: &str, what: Reads) -> Result<Got, Unread> {
             let n = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
             ecad_store::disk::read_up_to(std::path::Path::new(path), n).map(Got::Bytes).map_err(|e| Unread(e.to_string()))
         }
-        Reads::Standard => crate::file::read_standard(path).map(|s| Got::Standard(Box::new(s))).map_err(|e| Unread(e.to_string())),
+        Reads::Standard => crate::file::read_standard(path).map(Got::Standard).map_err(|e| Unread(e.to_string())),
     }
 }
 

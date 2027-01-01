@@ -21,13 +21,13 @@ use crate::connectivity::wiring::PotentialDef;
 use crate::naming::id::*;
 use crate::naming::tag::HighWater;
 use crate::objects::devices::{StripItem, TerminalBlock, TerminalStrip};
+use crate::objects::library::Library;
 use crate::objects::loose_part::LoosePart;
 use crate::objects::panel::{Datasheet, Enclosure};
 use crate::objects::parts::{Accessory, PartLine};
 use crate::objects::plc::{PlcNode, PlcSlot};
 use crate::objects::power::{EnclosureHeat, PowerValues};
 use crate::objects::route::Route;
-use crate::objects::styles::Standard;
 use crate::{Cable, Core, Device, DeviceType, Document, Folder, ListEntry, Page, Project, ProjectSettings, Wire};
 
 /// The object of every record here.
@@ -541,7 +541,7 @@ fn a_report() {
 }
 
 #[test]
-fn the_project_its_settings_and_its_standard() {
+fn the_project_its_settings_and_its_libraries() {
     // The target's own marks, which no merge brings across.
     let marks = json!({"K": {"mark": 1, "was": 2, "generation": 3}});
     let place = |n: u128, tag: &str| json!({"id": id(n), "tag": tag});
@@ -603,18 +603,23 @@ fn the_project_its_settings_and_its_standard() {
         get: |d| &d.settings,
     }
     .check();
-    let header = |name: &str| json!({"id": id(2), "name": name, "based_on": "iec"});
+    // A library is one unit, its copy with it: whatever changes on both sides is one question.
     Record {
-        unset: json!({"header": header("IEC")}),
+        unset: json!({"name": "Ours"}),
         set: json!({
-            "header": header("Ours"), "values": {"tags.coil.prefix": "K"}, "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
-            "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false}
+            "name": "Theirs", "short": "them", "version": "2", "stands_on": id(3), "off": ["panel"],
+            "copy": {
+                "values": {"tags.coil.prefix": "K"}, "field_values": {"text": {"height": "3.5"}},
+                "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
+                "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
+                "lists": {"potentials": {"L1": {"name": "L1"}}}
+            }
         }),
         same: &[],
-        asks: &[],
+        asks: &["name", "short", "version", "stands_on", "off", "copy"],
         object: Obj::Project,
-        put: |d, v: Standard| d.standard = Some(v),
-        get: |d| d.standard.as_ref().unwrap(),
+        put: |d, v: Library| drop(d.libraries.insert(LibraryId(2), v)),
+        get: |d| &d.libraries[&LibraryId(2)],
     }
     .check();
 }

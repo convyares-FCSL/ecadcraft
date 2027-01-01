@@ -1,22 +1,18 @@
-//! Standards and style records.
+//! Style records.
 //!
-//! A **standard** is a named, shareable house style that a project holds a copy of: a header,
-//! registry values at the Standard level, and standard-layer style records. A **style record** is
+//! A **style record** is
 //! what a standard or a project stores about one style of a catalogue: its name and the fields it
 //! sets. A **style reference** ([`StyleRef`]) names a style by a stable ID: a built-in word
 //! (`tag`, `box`, `panel`) or an own style's `#<32 hex>`.
 //!
 //! This module holds only stored data and its shape rules. What a catalogue's fields mean, its
-//! built-in styles and how a field resolves live in `ecad-engine` (`styles`). Excluded: library
-//! origins (2.1; [`StandardHeader::origin`] is reserved and always `None`).
+//! built-in styles and how a field resolves live in `ecad-engine` (`styles`). Excluded: the
+//! standard whose layer a record may be in ([`crate::objects::library`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-use crate::Properties;
-use crate::naming::id::{LibraryId, StandardId};
 
 pub mod cable;
 pub mod connector;
@@ -510,61 +506,6 @@ pub struct ListedPartType {}
 /// A layer's style records: catalogue → style → record.
 pub type StyleCatalogues = BTreeMap<StyleCatalogue, BTreeMap<StyleRef, StyleRecord>>;
 
-/// Where a standard came from (reserved for a later release, `.ecadlib`; always `None` today).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StandardOrigin {
-    pub library: LibraryId,
-}
-
-/// A standard's header: changed as one unit by [`crate::Op::SetStandard`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StandardHeader {
-    /// Kept when a project copies the standard, so 2.1 can match it with a library's.
-    pub id: StandardId,
-    /// A label, 1–64 characters.
-    pub name: StyleName,
-    /// The built-in it starts from.
-    pub based_on: BasedOn,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<StandardOrigin>,
-}
-
-crate::word_enum! {
-    /// The built-in base a standard starts from (only IEC today).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-    pub enum BasedOn {
-        #[default]
-        Iec,
-    }
-}
-
-/// A project's copy of a standard.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Standard {
-    pub header: StandardHeader,
-    /// Registry values at the Standard level, by registry key (`tags.coil.prefix` → `K`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub values: Properties,
-    /// Standard-layer style records.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub styles: StyleCatalogues,
-    /// The company's required-field rules and display names.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub fields: crate::objects::fields::FieldRules,
-    /// The checks the company switches on or off.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub checks: crate::objects::checks::CheckSwitches,
-}
-
-impl Standard {
-    /// A standard with `header`, no values, no styles, no field rules and no check switches.
-    pub fn new(header: StandardHeader) -> Self {
-        Standard { header, values: Properties::new(), styles: StyleCatalogues::new(), fields: BTreeMap::new(), checks: BTreeMap::new() }
-    }
-}
-
 /// The record `layer` holds for `(catalogue, id)` in `doc`, if any.
 pub fn record<'a>(doc: &'a crate::Document, layer: StyleLayer, catalogue: StyleCatalogue, id: &StyleRef) -> Option<&'a StyleRecord> {
     layer_of(doc, layer)?.get(&catalogue)?.get(id)
@@ -581,11 +522,11 @@ pub(crate) fn bounded_record<'a>(doc: &'a crate::Document, layer: StyleLayer, ca
     Some(r)
 }
 
-/// The style records of `layer` in `doc` (`None` for the standard layer without a standard).
+/// The style records of `layer` in `doc` (`None` for the standard layer of a project whose standard is no company's).
 pub fn layer_of(doc: &crate::Document, layer: StyleLayer) -> Option<&StyleCatalogues> {
     match layer {
         StyleLayer::Project => Some(&doc.styles),
-        StyleLayer::Standard => doc.standard.as_ref().map(|s| &s.styles),
+        StyleLayer::Standard => doc.company().map(|s| &s.styles),
     }
 }
 

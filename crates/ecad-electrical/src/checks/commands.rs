@@ -31,7 +31,7 @@ pub struct CheckRuleRow {
 }
 
 fn row(doc: &ecad_model::Document, check: Kind) -> CheckRuleRow {
-    let (on, from) = check_on(doc.standard().map(|s| &s.checks), &doc.settings().checks, check);
+    let (on, from) = check_on(doc.company().map(|s| &s.checks), &doc.settings().checks, check);
     CheckRuleRow {
         check: check.name().into(),
         label: check.words().into(),

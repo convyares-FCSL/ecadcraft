@@ -149,10 +149,14 @@ fn dates_go_through_chrono() {
     assert_eq!(date_of_ms(u64::MAX), None);
 }
 
-fn standard() -> ecad_model::Standard {
-    use ecad_model::objects::styles::{BasedOn, Standard, StandardHeader, StyleName};
-    let header = StandardHeader { id: ecad_model::StandardId(1), name: StyleName::new("House").unwrap(), based_on: BasedOn::default(), origin: None };
-    Standard { header, values: Default::default(), styles: Default::default(), fields: Default::default(), checks: Default::default() }
+/// The ID of the company's standard in these tests.
+const HOUSE: ecad_model::LibraryId = ecad_model::LibraryId(0x50);
+
+/// Gives `doc` a company's standard that says nothing.
+fn give_standard(doc: &mut Document) {
+    for op in ecad_model::objects::library::fixture(HOUSE, "House".parse().unwrap()) {
+        op.apply(doc).unwrap();
+    }
 }
 
 /// A column of a person's own is added, renamed and taken out in the standard's list, and in the project's when it has one.
@@ -164,7 +168,7 @@ fn an_own_column_is_added_renamed_and_taken_out() {
         doc.edit_parts(|parts| {
             for (level, text) in lists {
                 match level {
-                    Level::Standard => parts.standard.as_mut().unwrap().values.insert(COLUMNS_KEY.into(), text),
+                    Level::Standard => parts.libraries.get_mut(&HOUSE).unwrap().copy.as_mut().unwrap().values.insert(COLUMNS_KEY.into(), text),
                     _ => parts.display.insert(COLUMNS_KEY.into(), text),
                 };
             }
@@ -185,7 +189,7 @@ fn an_own_column_is_added_renamed_and_taken_out() {
     assert_eq!(columns(&doc)[..first.len()], columns(&Document::default())[..]);
 
     // With one it is the standard's, and the project's list has it too.
-    doc.edit_parts(|parts| parts.standard = Some(standard()));
+    give_standard(&mut doc);
     let made = edit_columns(&doc, ColumnEdit::Add("Auftrag-Nr. für")).unwrap();
     assert_eq!(levels(&made), [Level::Standard, Level::Project]);
     put(&mut doc, made);

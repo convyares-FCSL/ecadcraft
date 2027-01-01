@@ -13,7 +13,7 @@ device, cable and panel part editors' labels
 ([Checks](../user/checks.md#required-fields) lists which columns).
 
 Each field's rule (Required, display name, either or both) is kept at two levels: the company's, in the project's
-standard (`Standard.fields`), and the project's own over it, in its settings (`ProjectSettings.fields`); a level with
+standard (`LayerCopy.fields` of its library), and the project's own over it, in its settings (`ProjectSettings.fields`); a level with
 no rule for a field takes the one below, down to the built-in below. **Apply company defaults** (`applyfielddefaults`)
 removes the project's rules in one step. Fields are named by a fixed word (`part.supplier_part_no`; `fieldrules` lists
 them).
@@ -889,16 +889,30 @@ Stored as `Layer`.
 
 ## Standard and styles
 
-A company's standard, copied into the project.
+A library the project uses. ISO and its base are taken when the project is made, and a company's standard is one more that
+stands on ISO.
 
-Stored as `Standard`.
+Stored as `Library`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Its name and where it came from | `header` | typed | identity |
-| Values of the settings | `values` | typed | no |
-| Styles and types | `styles` | typed | no |
-| Required fields and display names, checks turned on or off | `fields`, `checks` | typed | no |
+| Name | `name` | taken with it, or typed for a standard made here | identity |
+| The word its own files call it by, and its version | `short`, `version` | taken with it | no |
+| The library it stands on | `stands_on` | taken with it | no |
+| Its groups that are turned off here | `off` | set | no |
+| What it says as a layer of the standard | `copy` | taken with it | a layer: yes |
+
+What a layer of the standard says, as the project keeps it.
+
+Stored as `LayerCopy`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Values of the settings | `values` | taken; typed in a company's | no |
+| What a field of a style is when no style says it | `field_values` | taken | no |
+| Styles and types | `styles` | taken; typed in a company's | no |
+| Required fields and display names, checks turned on or off | `fields`, `checks` | taken; typed in a company's | no |
+| Conductor colours, core schemes, points of a channel, potentials | `lists` | taken | no |
 
 A style or a type on one of the project's or the standard's lists.
 
@@ -1034,7 +1048,8 @@ Stored as `Document`.
 | --- | --- | --- | --- |
 | Every object of a kind above, by its id | `aids`, `attachments`, `cables`, `connection_points`, `definitions`, `device_links`, `devices`, `enclosures`, `folders`, `images`, `items`, `layers`, `loose_parts`, `output_sets`, `pages`, `panel_items`, `placed_images`, `reports`, `representations`, `routes`, `styles`, `underlays`, `wires` | — | — |
 | The order of its pages and of its folders | `page_order`, `folder_order` | typed | — |
-| Its details, settings and standard | `project`, `settings`, `standard` | typed | — |
+| Its details and settings | `project`, `settings` | typed | — |
+| The libraries it uses, and the one that is its standard | `libraries`, `standard` | set when it is made | — |
 | Order qty typed on rows of the BOM | `bom_orders` | typed | no |
 | Groups of the parts list, each with its name and its place among them | `bom_groups` | typed | no |
 | Where a part stands in the parts list, and its group | `bom_places` | typed or dragged | no |
@@ -1129,8 +1144,8 @@ What a field above holds, where that is more than one word or number.
 | A symbol, by its library | `SymbolId` | `library`, `definition` |
 | A tag prefix of one symbol | `PrefixRow` | `library`, `definition`, `prefix` |
 | Where a symbol came from | `Origin` | `library`, `definition`, `library_seq`, `content_hash` |
-| Where a standard came from | `StandardHeader` | `id`, `name`, `based_on`, `origin` |
-| The library a standard came from | `StandardOrigin` | `library` |
+| A library the project uses | `Library` | `name`, `short`, `version`, `stands_on`, `off`, `copy` |
+| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists` |
 | A CPU | `Cpu` | `family` |
 | A drive | `Drive` | `kind`, `axes` |
 | A slot's attributes | `SlotAttributes` | `safety_rated`, `intrinsically_safe`, `calibration_certificate` |

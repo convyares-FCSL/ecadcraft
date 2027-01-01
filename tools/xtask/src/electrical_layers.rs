@@ -87,6 +87,7 @@ const PLACES: &[(Part, &[&str])] = &[
             "devices/ratings/parse.rs",
             "devices/typed_supply.rs",
             "language",
+            "libraries.rs",
             "locations/aspects.rs",
             "plc/points.rs",
             "plc/slot_kind.rs",

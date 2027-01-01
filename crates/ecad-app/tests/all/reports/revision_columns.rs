@@ -55,8 +55,8 @@ fn own_columns_are_shown_added_named_and_taken_out() {
     assert!(h.state().dialogs.name_box.is_none());
     assert_eq!(headers(&mut h).last().unwrap(), "Order No");
     let d = doc(&mut h);
-    assert_eq!(d.standard().is_some(), before.standard().is_some());
-    match d.standard() {
+    assert_eq!(d.company().is_some(), before.company().is_some());
+    match d.company() {
         Some(s) => assert!(s.values.get(COLUMNS_KEY).is_some_and(|v| v.contains("Order No")), "it is the standard's"),
         None => assert!(d.display().get(COLUMNS_KEY).is_some_and(|v| v.contains("Order No")), "it is the project's"),
     }

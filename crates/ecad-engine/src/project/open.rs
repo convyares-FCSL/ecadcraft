@@ -1,5 +1,9 @@
 //! Creating and opening a project.
 
+use std::sync::OnceLock;
+
+use ecad_model::{Library, LibraryId};
+
 use crate::ProjectError;
 use crate::project::*;
 
@@ -11,6 +15,13 @@ pub(crate) struct Fresh {
     pub(crate) id: ProjectId,
     pub(crate) layer: LayerId,
     pub(crate) baseline: u64,
+}
+
+/// The libraries a new project starts with, as it takes them: made once.
+fn of_program() -> Result<&'static [(LibraryId, Library)], ProjectError> {
+    static TAKEN: OnceLock<Result<Vec<(LibraryId, Library)>, ecad_electrical::CmdError>> = OnceLock::new();
+    let taken = TAKEN.get_or_init(|| ecad_electrical::libraries::of_program(&ecad_drawing_style::REGISTRY));
+    taken.as_deref().map_err(|e| ProjectError::refused(e.to_string()))
 }
 
 impl Project {
@@ -32,22 +43,19 @@ impl Project {
         let mut ids = IdAllocator::seeded(seed);
         let mut ledger = Ledger::new(seed.rotate_left(32));
         let (page, layer): (PageId, LayerId) = (ids.fresh(), ids.fresh());
-        ledger.commit_at(
-            Author::User,
-            "New project",
-            vec![
-                // The first page is numbered 1: stored, so moving pages never
-                // renumbers it.
-                Op::AddPage { id: page, page: first_page()?, index: 0 },
-                Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
-                // The length unit is recorded at creation.
-                Op::SetProjectSettings {
-                    before: ProjectSettings::default(),
-                    after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
-                },
-            ],
-            now_ms(),
-        )?;
+        let mut ops = ecad_electrical::libraries::taking(ledger.document(), of_program()?);
+        ops.extend([
+            // The first page is numbered 1: stored, so moving pages never
+            // renumbers it.
+            Op::AddPage { id: page, page: first_page()?, index: 0 },
+            Op::AddLayer { id: layer, layer: Layer { name: ecad_model::text!(ecad_model::LayerName, "0") } },
+            // The length unit is recorded at creation.
+            Op::SetProjectSettings {
+                before: ProjectSettings::default(),
+                after: ProjectSettings { length_unit: LengthUnit::Millimetre, ..ProjectSettings::default() },
+            },
+        ]);
+        ledger.commit_at(Author::User, "New project", ops, now_ms())?;
         let baseline = ledger.head();
         let id: ProjectId = ids.fresh();
         Self::assemble(s, name, Fresh { ledger, ids, id, layer, baseline }, persistence, &[page])

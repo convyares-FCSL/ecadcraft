@@ -197,10 +197,10 @@ pub fn read(t: &mut App) -> Option<Snapshot> {
         Snapshot {
             head: p.ledger.head(),
             rows,
-            standard: doc.standard().map(|s| s.header.name.to_string()),
+            standard: doc.company_library().map(|(_, l)| l.name.to_string()),
             project_rules: own.keys().filter(|f| f.user_no().is_none()).count(),
             project_checks: doc.settings().checks.clone(),
-            standard_checks: doc.standard().map(|s| s.checks.clone()),
+            standard_checks: doc.company().map(|s| s.checks.clone()),
         }
     })
     .ok()

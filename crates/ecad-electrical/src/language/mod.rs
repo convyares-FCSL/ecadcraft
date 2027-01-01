@@ -183,7 +183,7 @@ impl Tongue for Language {
 pub fn touched(effects: &Effects<'_>) -> bool {
     effects.iter().any(|e| match e {
         Effect::Prop { object: ObjectRef::Project | ObjectRef::Standard, key, .. } => key.raw == LANGUAGE.key,
-        Effect::Standard { before, after } => before != after,
+        Effect::Standard { changed } => *changed,
         Effect::Page { .. }
         | Effect::Layer { .. }
         | Effect::Item { .. }

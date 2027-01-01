@@ -201,7 +201,7 @@ pub enum Target {
 /// # Errors
 /// A level the entry does not allow, the standard level, or a missing target, in words.
 pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: Option<String>) -> Result<Vec<Op>, CmdError> {
-    if level == Level::Standard && doc.standard().is_none() {
+    if level == Level::Standard && doc.company().is_none() {
         return Err(CmdError::refused(STANDARD_READ_ONLY));
     }
     if level == Level::Object && crate::properties::commands::plc::is_typed_default(entry.key) {
@@ -215,7 +215,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
         return Err(CmdError::refused(level_refused(entry, level)));
     }
     // Turned off is as if never turned on, unless the standard has it on.
-    let is_box = entry.key == defaults::wires::WIRING_LABEL_BOX.key && doc.standard().is_none();
+    let is_box = entry.key == defaults::wires::WIRING_LABEL_BOX.key && doc.company().is_none();
     let value = value.filter(|v| !is_box || ecad_model::naming::words::flag(v) != Some(false));
     let property = |object: ObjectRef, props: Option<&ecad_model::Properties>, key: String| -> Result<Vec<Op>, CmdError> {
         let props = props.ok_or(CmdError::NotFound(Noun::Object))?;
@@ -264,7 +264,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
         (Level::Object, Target::Wire(c)) => property(ObjectRef::Wire(c), doc.wires().get(&c).map(|c| &c.display), entry.key.to_string()),
         (Level::Object, _) => Err(CmdError::refused(NEEDS_OBJECT)),
         (Level::Page, _) => Err(CmdError::refused("The page level needs a `page`.")),
-        (Level::Standard, _) => property(ObjectRef::Standard, doc.standard().map(|s| &s.values), entry.key.to_string()),
+        (Level::Standard, _) => property(ObjectRef::Standard, doc.company().map(|s| &s.values), entry.key.to_string()),
     }
 }
 

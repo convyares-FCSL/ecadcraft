@@ -9,8 +9,8 @@ use std::time::Duration;
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::{
     Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Folder, Form, IdAllocator, Item, ItemKind,
-    Layer, LayerId, Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, StandardHeader,
-    Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
+    Layer, LayerId, Ledger, LengthUnit, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt, Representation, Style, StyleLayer,
+    StyleRecord, StyleRef, Subject, SymbolInstance, Wire,
 };
 use serde_json::{Value, json};
 
@@ -364,12 +364,7 @@ EOF
     let moved = line(page, layer, 7.0);
     let mut rep_after = rep_wire_v.clone();
     rep_after.role = ecad_model::Role::Drawn;
-    let header = StandardHeader {
-        id: ids.fresh(),
-        name: ecad_model::objects::styles::StyleName::new("S").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    };
+    let house = ecad_model::objects::library::fixture(ids.fresh(), "House".parse().unwrap());
     let lists = ledger.document().project().clone();
     let spare = lists.locations.iter().find(|l| l.id != cp1 && l.id != cp2).cloned().unwrap();
     let cp9 = ecad_model::Location { parent: Some(cp1), ..ecad_model::Location::new(ids.fresh(), ecad_model::ListTag::new("+CP9").unwrap()) };
@@ -460,7 +455,6 @@ EOF
             before: None,
             after: Some(StyleRecord::new("Thin", ecad_model::objects::styles::StyleBody::empty(ecad_model::StyleCatalogue::Wire))),
         },
-        Op::SetStandard { before: None, after: Some(header) },
         // A project rule for a field: required, under the project's own name.
         Op::SetFieldRule {
             at: ecad_model::objects::fields::RuleLevel::Project,
@@ -565,7 +559,8 @@ EOF
         Op::ModifyPlacedImage { id: placed_id, before: on_page(30.0), after: on_page(60.0) },
         Op::DeletePlacedImage { id: placed_id, placed: on_page(30.0) },
     ];
-    for op in ops {
+    // The libraries of a company's standard, and the pick of it.
+    for op in ops.into_iter().chain(house) {
         let name = op.name();
         let back = op.inverse();
         ledger.commit(Author::User, name, vec![op, back]).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -574,7 +569,8 @@ EOF
 }
 
 /// The ops recorded with an old and a new value: each sets one value, not an object.
-const ONE_VALUE: [&str; 7] = ["SetBomGroup", "SetBomOrder", "SetBomPlace", "SetCheckSwitch", "SetDeviceDefinition", "SetIgnore", "SetProperty"];
+const ONE_VALUE: [&str; 8] =
+    ["SetBomGroup", "SetBomOrder", "SetBomPlace", "SetCheckSwitch", "SetDeviceDefinition", "SetIgnore", "SetProperty", "SetStandard"];
 
 /// Whatever kind of object an op changes, its record holds the fields that changed and not the object, and reads back
 /// whole. A new op that records an object before and after fails here.
@@ -598,7 +594,7 @@ fn every_change_of_an_object_is_recorded_by_its_fields() {
     }
     assert_eq!(&doc, ledger.document());
     let modify = all_ops().into_iter().filter(|n| n.starts_with("Modify")).map(String::from);
-    let set = ["SetFieldRule", "SetOutputPage", "SetProjectSettings", "SetStandard", "SetStyle"].map(String::from);
+    let set = ["SetFieldRule", "SetLibrary", "SetOutputPage", "SetProjectSettings", "SetStyle"].map(String::from);
     assert_eq!(changed, modify.chain(set).collect());
 }
 

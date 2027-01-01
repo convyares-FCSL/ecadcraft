@@ -41,7 +41,8 @@ One folder per area (the crate docs say the same):
   revisions, comparing two states (`diff`), and the `Ledger` (`Transaction`s applied with rollback, linear undo and
   redo, unsaved state), which reads a stored transaction (`RecordedTx`) back whole from the state it applies to.
 - `objects`: the objects on pages: devices and their types and ratings, PLC, networks, wires, routes, panels, parts and loose parts,
-  images, drawing aids, title blocks, reports with the ready-made ones of the base library, styles and user fields.
+  images, drawing aids, title blocks, reports with the ready-made ones of the base library, styles, user fields, and the
+  libraries a project uses with its copies of the layers of its standard (`library`).
 - `connectivity`: nets (kept up to date by every op), wire order and wire numbers, jumper bars, a potential's typed
   supply (voltage, AC or DC, phases, frequency), and results worked out from the document.
 - `naming`: typed ids, tags, prefixes, renumbering by rule, property keys, words and checked text.

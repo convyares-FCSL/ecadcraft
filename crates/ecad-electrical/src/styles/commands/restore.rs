@@ -253,13 +253,13 @@ fn values(doc: &Document, registry: &'static Registry, entries: &[&'static Entry
                 }
             }
             OwnSetting::Checks => {
-                let standard = doc.standard().map(|s| &s.checks);
+                let standard = doc.company().map(|s| &s.checks);
                 for check in ecad_model::objects::checks::CheckKind::ALL {
                     add(check.name(), yes(ecad_model::objects::checks::check_on(standard, &settings.checks, check).0));
                 }
             }
             OwnSetting::RequiredFields => {
-                let standard = doc.standard().map(|s| &s.fields);
+                let standard = doc.company().map(|s| &s.fields);
                 for field in ecad_model::objects::fields::FieldId::ALL {
                     add(field.word(), yes(ecad_model::objects::fields::required(standard, &settings.fields, field).0));
                 }

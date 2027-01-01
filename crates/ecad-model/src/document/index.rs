@@ -224,11 +224,16 @@ impl Index {
         for (id, l) in &doc.device_links {
             rest.device_link(*id, l, Delta::Add);
         }
-        let layers = doc.standard.iter().map(|s| (crate::StyleLayer::Standard, &s.styles)).chain([(crate::StyleLayer::Project, &doc.styles)]);
-        for (layer, cats) in layers {
-            for (id, r) in cats.get(&crate::StyleCatalogue::PlcPart).into_iter().flatten() {
-                rest.style(layer, id, r, Delta::Add);
-            }
+        rest.company(doc.company(), Delta::Add);
+        for (id, r) in doc.styles.get(&crate::StyleCatalogue::PlcPart).into_iter().flatten() {
+            rest.style(crate::StyleLayer::Project, id, r, Delta::Add);
+        }
+    }
+
+    /// The PLC parts that the company's layer `copy` has.
+    pub(crate) fn company(&mut self, copy: Option<&crate::objects::library::LayerCopy>, delta: Delta) {
+        for (id, r) in copy.and_then(|c| c.styles.get(&crate::StyleCatalogue::PlcPart)).into_iter().flatten() {
+            self.style(crate::StyleLayer::Standard, id, r, delta);
         }
     }
 

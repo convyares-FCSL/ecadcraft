@@ -106,7 +106,7 @@ fn style_model_writes_by_the_agent_then_refused_with_writes_off() {
         assert_eq!(c.log().len(), n, "reads record nothing");
 
         let (_, ops) = one_by_agent_then_undo(&mut c, "standard", json!({"new": "House"}));
-        assert_eq!(ops.iter().map(Op::name).collect::<Vec<_>>(), ["SetStandard"]);
+        assert_eq!(ops.iter().map(Op::name).collect::<Vec<_>>(), ["SetLibrary", "SetStandard"]);
         one_by_agent_then_undo(&mut c, "standard", json!({"name": "House 2026"}));
         let (_, ops) = one_by_agent_then_undo(&mut c, "setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "Q"}));
         assert!(matches!(ops.as_slice(), [Op::SetProperty { object: ecad_model::ObjectRef::Standard, .. }]), "{ops:?}");
@@ -247,9 +247,8 @@ fn the_same_style_on_both_branches_is_one_conflict_named_by_the_style() {
     assert!(ks.iter().any(|k| words(k).contains("Tag") && !words(k).contains("large")), "the built-in's by its name Tag: {ks:?}");
 }
 
-/// Different styles, a style and a concurrent drawing edit, and different standard values merge
-/// with no conflict; the same standard value changed differently is one conflict (values merge
-/// per key, like project properties).
+/// Different styles, a style and a concurrent drawing edit, and a value of the standard and one of the project merge
+/// with no conflict; the standard changed on both branches is one conflict, whichever of its values changed.
 #[test]
 fn different_styles_values_and_edits_merge_cleanly() {
     let dir = TempDir::new("t050-merge-clean");
@@ -260,7 +259,7 @@ fn different_styles_values_and_edits_merge_cleanly() {
     to_main(&mut c);
     c.exec("setstyle", json!({"catalogue": "frame", "id": "sheet", "fields": {"border_weight": 0.7}}));
     c.exec("wire", json!({"points": [[100, 40], [160, 40]]}));
-    c.exec("setdefault", json!({"key": "wiring.label_rule", "level": "standard", "value": "each"}));
+    c.exec("setdefault", json!({"key": "wiring.label_rule", "level": "project", "value": "each"}));
     let pv = merge_preview(&mut c, "Option B");
     assert_eq!(pv["conflicts"], json!([]), "{pv}");
     let r = c.exec("merge", json!({"from": "Option B"}));
@@ -270,14 +269,14 @@ fn different_styles_values_and_edits_merge_cleanly() {
     assert!(styles(&mut c, "location").iter().any(|r| s(&r["id"]) == own));
     let d = c.doc();
     assert_eq!(d.routes().len(), 1, "main's wire kept");
-    let std = d.standard().unwrap();
+    let std = d.company().unwrap();
     assert_eq!(std.values.get("symbol.coil.prefix").map(String::as_str), Some("Q"));
-    assert_eq!(std.values.get("wiring.label_rule").map(String::as_str), Some("each"));
-    // The same key on both branches: one conflict.
+    assert!(d.settings().wiring.label_rule.is_some(), "and its own value");
+    // The standard changed on both branches, in different values: it is one unit, so one conflict.
     c.exec("branch", json!({"name": "Option C"}));
     c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "R"}));
     to_main(&mut c);
-    c.exec("setdefault", json!({"key": "symbol.coil.prefix", "level": "standard", "value": "S"}));
+    c.exec("setdefault", json!({"key": "wiring.label_rule", "level": "standard", "value": "each"}));
     let pv = merge_preview(&mut c, "Option C");
     assert_eq!(pv["conflicts"].as_array().map(Vec::len), Some(1), "{pv}");
     c.ok("save", json!({}));
@@ -303,12 +302,12 @@ fn the_standard_header_is_one_unit() {
     c.exec("branch", json!({"name": "Std"}));
     c.exec("standard", json!({"new": "From branch"}));
     c.exec("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 4}}));
-    let want = c.doc().standard().cloned();
+    let want = c.doc().company().cloned();
     to_main(&mut c);
-    assert!(c.doc().standard().is_none());
+    assert!(c.doc().company().is_none());
     let r = c.exec("merge", json!({"from": "Std"}));
     assert_eq!(r["merged"], json!(true), "{r}");
-    assert!(c.doc().standard().cloned() == want, "header, values and records arrive together");
+    assert!(c.doc().company().cloned() == want, "values and records arrive together");
 }
 
 // ---------------------------------------------------------------------------- wire types

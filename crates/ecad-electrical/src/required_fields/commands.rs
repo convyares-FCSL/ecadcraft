@@ -83,7 +83,7 @@ fn rows(doc: &ecad_model::Document, fields: impl Iterator<Item = FieldId>) -> Ve
     let held = if fields.iter().any(|f| f.user_no().is_some()) { crate::user_fields::held(doc) } else { Default::default() };
     let of = |f: FieldId| f.user_no().map(|_| held.get(&f).copied().unwrap_or_default());
     let user_field = |f: FieldId| {
-        let (kind, from) = fields::kind(doc.standard().map(|s| &s.fields), &doc.settings().fields, f);
+        let (kind, from) = fields::kind(doc.company().map(|s| &s.fields), &doc.settings().fields, f);
         let choices = if let UserFieldKind::List(all) = kind { all.iter().map(ToString::to_string).collect() } else { Vec::new() };
         let prints = crate::user_fields::prints(doc, f);
         Some(UserFieldRow { kind: KindWord::of(kind), choices, kind_from: source_word(from).into(), prints, misfits: of(f)?.misfits })
@@ -264,7 +264,7 @@ fn device_prints(doc: &ecad_model::Document, at: RuleLevel, field: FieldId, p: &
     let key = n.show_key().to_string();
     let (object, before) = match at {
         RuleLevel::Project => (ecad_model::ObjectRef::Project, doc.display().get(&key).cloned()),
-        RuleLevel::Standard => (ecad_model::ObjectRef::Standard, doc.standard().and_then(|s| s.values.get(&key).cloned())),
+        RuleLevel::Standard => (ecad_model::ObjectRef::Standard, doc.company().and_then(|s| s.values.get(&key).cloned())),
     };
     Ok(if before == after { Vec::new() } else { vec![Op::SetProperty { object, key, before, after }] })
 }
@@ -322,7 +322,7 @@ impl Generic for Fieldrule {
         let at = level_of(p.level.as_deref())?;
         let rules = match at {
             RuleLevel::Project => &cx.doc.settings().fields,
-            RuleLevel::Standard => match cx.doc.standard() {
+            RuleLevel::Standard => match cx.doc.company() {
                 Some(s) => &s.fields,
                 None => {
                     return Err(CmdError::refused(

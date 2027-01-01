@@ -15,7 +15,7 @@ type Result<T> = std::result::Result<T, CompactError>;
 /// A number that is not finite, or a type that JSON cannot say. `names` is then as it was.
 pub fn write<T: ?Sized + Serialize>(value: &T, names: &mut Names, seq: u64) -> Result<Vec<u8>> {
     let known = names.len();
-    let mut w = Writer { out: Vec::with_capacity(256), names, seq, count: 0, key: false };
+    let mut w = Writer { out: Vec::with_capacity(256), names, seq, count: 0, key: false, once: false };
     match value.serialize(&mut w) {
         Ok(()) => Ok(w.out),
         Err(e) => {
@@ -25,6 +25,15 @@ pub fn write<T: ?Sized + Serialize>(value: &T, names: &mut Names, seq: u64) -> R
     }
 }
 
+/// The newtype that [`Once`] is to this serializer; any other serializer writes only what is in it.
+const ONCE: &str = "ecad-once";
+
+/// A value that is written once and not again: a name in it that is not known stays text, so it takes no number from the names that
+/// every later step uses.
+#[derive(serde::Serialize)]
+#[serde(rename = "ecad-once")]
+pub struct Once<'a, T>(pub &'a T);
+
 struct Writer<'n> {
     out: Vec<u8>,
     names: &'n mut Names,
@@ -33,6 +42,8 @@ struct Writer<'n> {
     count: u64,
     /// An object's key comes next: a name, or a number as text.
     key: bool,
+    /// In a [`Once`].
+    once: bool,
 }
 
 impl Writer<'_> {
@@ -61,7 +72,7 @@ impl Writer<'_> {
     fn name(&mut self, name: &str) {
         if let Some(n) = self.names.number_of(name) {
             self.head(kind::NAME, n);
-        } else if name.len() > MAX_NAME {
+        } else if self.once || name.len() > MAX_NAME {
             self.text(name);
         } else {
             let n = self.names.add(NewName::Name(name.into()), self.seq);
@@ -259,8 +270,12 @@ impl<'w, 'n> ser::Serializer for &'w mut Writer<'n> {
         Ok(())
     }
 
-    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _: &'static str, v: &T) -> Result<()> {
-        v.serialize(self)
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, name: &'static str, v: &T) -> Result<()> {
+        let within = self.once;
+        self.once |= name == ONCE;
+        let written = v.serialize(&mut *self);
+        self.once = within;
+        written
     }
 
     fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _: &'static str, _: u32, word: &'static str, v: &T) -> Result<()> {

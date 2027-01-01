@@ -235,7 +235,7 @@ the drawing commands, the picture and the page view. It holds no electrical rule
 The ops in `ecad_model::document::op` name what the document holds: pages and folders, layers, items (one
 drawn primitive or one symbol instance), devices and their connection points, embedded definitions,
 representations, wires and their routes, drawing aids (continuation arrows, location boxes), loose parts,
-cables, device links, project settings, styles and the project's standard, and named versions.
+cables, device links, project settings, styles, the libraries the project uses, and named versions.
 
 - **Representations.** A representation depicts one subject (a device, wire, cable, route or aid) on one page.
   It has one of two forms. The **drawn** form is page items in page coordinates, with each connection point's

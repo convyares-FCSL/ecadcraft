@@ -4,10 +4,11 @@ use crate::objects::bom::BomOrders;
 use crate::objects::checks::{CheckSwitches, Ignored};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::naming::id::DeviceId;
+use crate::naming::id::{DeviceId, LibraryId};
 use crate::naming::tag::{self};
+use crate::objects::library::{LayerCopy, Library, RowCells, RowKey};
 use crate::objects::panel::{PanelItem, PanelPlacement};
-use crate::objects::styles::{Standard, StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
+use crate::objects::styles::{StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
 
 use super::fields::{Fields, Merge3, Shown};
@@ -832,71 +833,109 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
     out
 }
 
-/// The standard and the style records: the standard's header is
-/// one unit, its values merge per key like project properties, and each style record
-/// `(layer, catalogue, id)` is one unit. A standard removed on one side and changed in any part
-/// on the other is one removed conflict; removed on one side and untouched on the other, it goes.
+/// The libraries, the standard and the style records. Each library is one unit, its copy with it: changed on one side it is taken, and on
+/// both it is one question. So is which library is the standard, and each style record of the project.
 pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
-    // Risk 20: a standard removed on one side and changed on the other (its header, a value or a
-    // standard-layer style) is one conflict, keep it with those changes or remove it; merged per
-    // part, the header alone would decide and the other side's changes would vanish.
-    let removed = |d: &Document| a.standard.is_some() && d.standard.is_none();
-    let changed = |d: &Document| d.standard.is_some() && d.standard != a.standard;
-    let one_sided = match (removed(t), removed(s)) {
-        (true, false) if changed(s) => Some(false),
-        (false, true) if changed(t) => Some(true),
-        _ => None,
-    };
-    if let Some(target_keeps) = one_sided {
-        let name = a.standard.as_ref().map_or_else(String::new, |x| x.header.name.to_string());
-        let (on_changed, on_removed) = if target_keeps { (ctx.t(), ctx.s()) } else { (ctx.s(), ctx.t()) };
-        let word = |keeps: bool| if keeps { "changed" } else { "removed" };
-        let c = Conflict {
-            id: format!("{}/standard", obj.hex()),
-            kind: ConflictKind::Removed,
-            drop_unconnects: false,
-            object: obj,
-            what: format!("Standard \"{name}\" · removed on {on_removed}; changed on {on_changed}"),
-            target: word(target_keeps).into(),
-            source: word(!target_keeps).into(),
-            choices: vec![Choice::Target, Choice::Source],
-            chosen: None,
-        };
-        let keep = match ctx.ask(c) {
-            Some(Choice::Source) => !target_keeps,
-            _ => target_keeps,
-        };
-        let keeper = if target_keeps { t } else { s };
-        m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
-        m.standard = if keep { keeper.standard.clone() } else { None };
+    m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
+    if [t, s].iter().all(|d| d.libraries == a.libraries && d.standard == a.standard) {
         return;
     }
-    let all = |_: &str| true;
-    let header = |d: &Document| d.standard.as_ref().map(|x| x.header.clone());
-    let head = field(ctx, obj, "standard", "Standard · changed on both".into(), &header(a), &header(t), &header(s), &|h| {
-        h.as_ref().map_or_else(|| "IEC (built in)".into(), |h| format!("\"{}\"", h.name))
-    });
-    let empty = Properties::new();
-    fn values<'d>(d: &'d Document, empty: &'d Properties) -> &'d Properties {
-        d.standard.as_ref().map_or(empty, |x| &x.values)
+    let ids: BTreeSet<LibraryId> = [a, t, s].iter().flat_map(|d| d.libraries.keys()).copied().collect();
+    m.libraries = ids.into_iter().filter_map(|id| merge_library(ctx, obj, id).map(|l| (id, l))).collect();
+    // A standard that one side took out and the answer keeps is the standard still.
+    let kept = a.standard.filter(|id| m.libraries.contains_key(id) && [t, s].iter().any(|d| !d.libraries.contains_key(id)));
+    m.standard = match kept {
+        Some(id) => Some(id),
+        None => {
+            let show = |id: &Option<LibraryId>| {
+                let of = |id: LibraryId| [t, s, a].iter().find_map(|d| d.libraries.get(&id));
+                id.and_then(of).map_or_else(|| "(none)".into(), |l| format!("\"{}\"", l.named()))
+            };
+            field(ctx, obj, "standard", "Project · standard".into(), &a.standard, &t.standard, &s.standard, &show)
+        }
+    };
+    // What is no layer of the standard that stays has nothing to say.
+    let layers: BTreeSet<LibraryId> = m.standard_layers().map(|(id, _)| id).collect();
+    m.libraries.retain(|id, l| l.copy.is_none() || layers.contains(id));
+}
+
+/// Library `id` merged: `None` when it goes.
+fn merge_library(ctx: &mut Ctx<'_, '_>, obj: Obj, id: LibraryId) -> Option<Library> {
+    let docs = [ctx.inp.ancestor, ctx.inp.target, ctx.inp.source];
+    let [a, t, s] = docs.map(|d| d.libraries.get(&id));
+    if let Some(v) = ctx.pick(a, t, s) {
+        return v;
     }
-    let merged_values = merge_props(ctx, obj, "Standard", values(a, &empty), values(t, &empty), values(s, &empty), &all);
-    let no_cats = StyleCatalogues::new();
-    fn std_cats<'d>(d: &'d Document, none: &'d StyleCatalogues) -> &'d StyleCatalogues {
-        d.standard.as_ref().map_or(none, |x| &x.styles)
+    let is_company = docs.iter().any(|d| d.company_library().is_some_and(|(c, _)| c == id));
+    let kind = if is_company { "Standard" } else { "Library" };
+    if ctx.comparing
+        && let (Some(t), Some(s)) = (t, s)
+    {
+        list_differences(ctx, obj, if is_company { kind } else { t.name.as_str() }, t, s);
+        return None;
     }
-    let std_styles = merge_style_layer(ctx, StyleLayer::Standard, std_cats(a, &no_cats), std_cats(t, &no_cats), std_cats(s, &no_cats));
-    m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
-    let no_rules = crate::objects::fields::FieldRules::new();
-    fn std_rules<'d>(d: &'d Document, none: &'d crate::objects::fields::FieldRules) -> &'d crate::objects::fields::FieldRules {
-        d.standard.as_ref().map_or(none, |x| &x.fields)
+    let name = a.or(t).or(s).map_or("", |l| l.name.as_str());
+    let (on_t, on_s) = (ctx.t(), ctx.s());
+    let (what, is, target, source) = match (t, s) {
+        (Some(t), Some(s)) => {
+            let [target, source] = shown_apart(t, s);
+            (format!("{kind} \"{name}\" · changed on both"), ConflictKind::Value, target, source)
+        }
+        (None, _) => (format!("{kind} \"{name}\" · removed on {on_t}; changed on {on_s}"), ConflictKind::Removed, "removed".into(), "changed".into()),
+        (_, None) => (format!("{kind} \"{name}\" · removed on {on_s}; changed on {on_t}"), ConflictKind::Removed, "changed".into(), "removed".into()),
+    };
+    let c = Conflict {
+        id: format!("{}/library.{}", obj.hex(), id.hex()),
+        kind: is,
+        drop_unconnects: false,
+        object: obj,
+        what,
+        target,
+        source,
+        choices: vec![Choice::Target, Choice::Source],
+        chosen: None,
+    };
+    match ctx.ask(c) {
+        Some(Choice::Source) => s.cloned(),
+        _ => t.cloned(),
     }
-    let fields = merge_field_rules(ctx, obj, "Standard", std_rules(a, &no_rules), std_rules(t, &no_rules), std_rules(s, &no_rules));
-    let no_switches = CheckSwitches::new();
-    let checks = [a, t, s].map(|d| d.standard.as_ref().map_or(&no_switches, |x| &x.checks));
-    let checks = merge_switches(ctx, obj, "Standard", checks);
-    m.standard = head.map(|header| Standard { header, values: merged_values, styles: std_styles, fields, checks });
+}
+
+/// Lists each thing in which library `t` is another than `s`, for a comparison of two states.
+fn list_differences(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, t: &Library, s: &Library) {
+    field(ctx, obj, "library", format!("{what} · library"), &t.named(), &t.named(), &s.named(), &|n| format!("\"{n}\""));
+    let none = LayerCopy::default();
+    let [t, s] = [t, s].map(|l| l.copy.as_ref().unwrap_or(&none));
+    merge_props(ctx, obj, what, &t.values, &t.values, &s.values, &|_| true);
+    for c in t.field_values.keys().chain(s.field_values.keys()).copied().collect::<BTreeSet<_>>() {
+        let [x, y] = [t, s].map(|l| l.field_values.get(&c).cloned().unwrap_or_default());
+        merge_props(ctx, obj, &format!("{what} · {c}"), &x, &x, &y, &|_| true);
+    }
+    merge_style_layer(ctx, StyleLayer::Standard, &t.styles, &t.styles, &s.styles);
+    merge_field_rules(ctx, obj, what, &t.fields, &t.fields, &s.fields);
+    merge_switches(ctx, obj, what, [&t.checks, &t.checks, &s.checks]);
+    for l in t.lists.keys().chain(s.lists.keys()).copied().collect::<BTreeSet<_>>() {
+        let of = |c: &LayerCopy| c.lists.get(&l).cloned().unwrap_or_default();
+        let words = crate::Word::word(l).replace('_', " ");
+        let show = |rows: &BTreeMap<RowKey, RowCells>| format!("{} rows", rows.len());
+        field(ctx, obj, &format!("library.{}", crate::Word::word(l)), format!("{what} · {words}"), &of(t), &of(t), &of(s), &show);
+    }
+}
+
+/// How many things in which two libraries differ are named in a question.
+const NAMED_IN_A_QUESTION: usize = 3;
+
+/// Two states of a library as a question shows them: each by its name and version, and what it says where the other says something else.
+fn shown_apart(t: &Library, s: &Library) -> [String; 2] {
+    let (x, y) = (t.things(), s.things());
+    let differ: Vec<&String> = x.keys().chain(y.keys()).filter(|k| x.get(*k) != y.get(*k)).collect::<BTreeSet<_>>().into_iter().collect();
+    [(t, &x), (s, &y)].map(|(l, of)| {
+        let one = |k: &&String| format!("{k} {}", of.get(*k).map_or("not set", String::as_str));
+        let mut said: Vec<String> = differ.iter().take(NAMED_IN_A_QUESTION).map(one).collect();
+        said.extend(differ.len().checked_sub(NAMED_IN_A_QUESTION).filter(|n| *n > 0).map(|n| format!("and {n} more")));
+        if said.is_empty() { l.named() } else { format!("{}: {}", l.named(), said.join(", ")) }
+    })
 }
 
 /// A style record's name in texts: `Text style "Tag large"` (`Wire type "Panel wire"`).

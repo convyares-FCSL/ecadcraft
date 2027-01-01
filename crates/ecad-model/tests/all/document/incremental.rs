@@ -7,7 +7,7 @@ use ecad_model::objects::output_set::LeftOut;
 use ecad_model::{
     Author, Cable, Color, ConnectionPoint, ConnectionPointDef, Core, Definition, DesignationEntry, Device, Document, End, Folder, Form, IdAllocator,
     Item, ItemKind, Layer, LayerId, Ledger, LengthUnit, ModelError, ObjectRef, Op, Page, PageId, Placement, Primitive, ProjectSettings, Pt,
-    Representation, StandardHeader, Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Touched, Wire,
+    Representation, Style, StyleLayer, StyleRecord, StyleRef, Subject, SymbolInstance, Touched, Wire,
 };
 
 /// Every `Op` variant's name, read from `Op` itself: serde's derived `Deserialize`
@@ -434,13 +434,10 @@ fn set_named(name: &str) -> ecad_model::objects::output_set::OutputSet {
     OutputSet { settings, left_out: Default::default() }
 }
 
-fn header(b: &mut Base) -> StandardHeader {
-    StandardHeader {
-        id: b.ids.fresh(),
-        name: ecad_model::objects::styles::StyleName::new("S").unwrap(),
-        based_on: ecad_model::objects::styles::BasedOn::Iec,
-        origin: None,
-    }
+/// A library that is only picked from, and no layer of the standard.
+fn library() -> Option<Box<ecad_model::Library>> {
+    let below = ecad_model::LibraryId(1);
+    Some(Box::new(ecad_model::Library { stands_on: None, copy: None, ..ecad_model::Library::company("S".parse().unwrap(), below) }))
 }
 
 fn record() -> StyleRecord {
@@ -542,7 +539,8 @@ pub(crate) fn applicable(b: &mut Base) -> Vec<Op> {
             before: None,
             after: Some(record()),
         },
-        Op::SetStandard { before: None, after: Some(header(b)) },
+        Op::SetLibrary { id: b.ids.fresh(), before: None, after: library() },
+        Op::SetStandard { before: None, after: None },
         Op::SetFieldRule {
             at: ecad_model::objects::fields::RuleLevel::Project,
             field: ecad_model::objects::fields::FieldId::PartOrderCode,
@@ -723,7 +721,7 @@ fn failing(b: &mut Base) -> Vec<Op> {
         Op::ModifyFolder { id: b.folder, before: Folder { name: "other".parse().unwrap(), parent: None, start: None }, after: b.folder_v.clone() },
         // A page not as recorded.
         Op::ModifyPage { id: b.page, before: Page::titled("other").unwrap(), after: b.page_v.clone() },
-        // The project has no standard, so a Standard-layer style and a header change both fail.
+        // The project has no standard, so a Standard-layer style and letting go of a library or a standard fail.
         Op::SetStyle {
             layer: StyleLayer::Standard,
             catalogue: ecad_model::StyleCatalogue::Wire,
@@ -738,7 +736,8 @@ fn failing(b: &mut Base) -> Vec<Op> {
             before: Some(record()),
             after: None,
         },
-        Op::SetStandard { before: Some(header(b)), after: None },
+        Op::SetLibrary { id: b.ids.fresh(), before: library(), after: None },
+        Op::SetStandard { before: Some(b.ids.fresh()), after: None },
         // A company rule with no standard; a project rule with nothing in it.
         Op::SetFieldRule {
             at: ecad_model::objects::fields::RuleLevel::Standard,

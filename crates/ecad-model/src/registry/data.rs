@@ -30,7 +30,9 @@ use std::sync::OnceLock;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use crate::registry::styles::{Builtin as BuiltinStyle, Catalogue, Field};
+use crate::objects::library::LayerCopy;
+use crate::objects::styles::{StyleRecord, StyleRef};
+use crate::registry::styles::{Builtin as BuiltinStyle, Catalogue, Field, Refused};
 use crate::registry::{Entry, Kind, Value, parse_value};
 
 /// The largest file [`load_in`] parses: a guard, not a preference.
@@ -264,6 +266,46 @@ impl Registry {
     /// The catalogue that describes `c`, if a set declares it.
     pub fn catalogue(&self, c: crate::StyleCatalogue) -> Option<&'static Catalogue> {
         self.catalogues().find(|x| x.catalogue == c)
+    }
+
+    /// What each file of the built-in values says, the nearest layer first: a project's copies of the layers that come with the program. A
+    /// value that another thing of a library says, as a tag letter, is in the first. The lists are not values, and are left empty.
+    ///
+    /// # Errors
+    /// A file has a value that a style of its catalogue does not take.
+    pub fn copies(&self) -> Result<Vec<LayerCopy>, Refused> {
+        let files = self.sets().next().map_or(&[][..], |s| s.values.loaded());
+        files.iter().enumerate().map(|(at, file)| self.copy(files, at, file)).collect()
+    }
+
+    fn copy(&self, files: &[Loaded<'static>], at: usize, file: &Loaded<'static>) -> Result<LayerCopy, Refused> {
+        let mut out = LayerCopy::default();
+        for set in self.sets() {
+            let said = |e: &Entry| {
+                let of_things = || set.later().iter().find_map(|f| f.value(e)).filter(|_| at == 0 && !files.iter().any(|f| f.has(e.key)));
+                file.value(e).or_else(of_things)
+            };
+            out.values.extend(set.valued().filter_map(|e| said(e).map(|v| (e.key.to_string(), v.text()))));
+            for (c, f) in set.fields() {
+                if let Some(v) = file.field_value(c, None, f.key) {
+                    out.field_values.entry(c.catalogue).or_default().insert(f.key.to_string(), v.text());
+                }
+            }
+            for (c, b) in set.catalogues.iter().flat_map(|c| c.builtins.iter().map(move |b| (*c, b))) {
+                let mut record = StyleRecord::empty(c.catalogue);
+                let mut says = false;
+                for f in c.fields {
+                    if let Some(v) = file.field_value(c, Some(b.id), f.key) {
+                        (c.set)(&mut record.body, f.key, Some(&v.text()))?;
+                        says = true;
+                    }
+                }
+                if says {
+                    out.styles.entry(c.catalogue).or_default().insert(StyleRef::Builtin(b.id.to_string()), record);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Every set's problems ([`DataSet::problems`]).

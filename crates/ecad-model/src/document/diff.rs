@@ -23,8 +23,8 @@ use crate::document::invariant::Touched;
 use crate::document::op::{ObjectRef, Op};
 use crate::naming::id::{FolderId, PageId};
 use crate::objects::bom::BomOrders;
-use crate::objects::checks::{CheckSwitches, Ignored};
-use crate::objects::fields::{FieldRules, RuleLevel};
+use crate::objects::checks::Ignored;
+use crate::objects::library::Library;
 use crate::objects::output_set::OutputSets;
 use crate::objects::report::Reports;
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleLayer, StyleRef};
@@ -409,57 +409,36 @@ fn style_records(layer: StyleLayer, a: &StyleCatalogues, b: &StyleCatalogues, ou
     }
 }
 
-/// The standard and the style records, in an order each op's precondition holds:
-/// a new standard's header before its contents, a removed one's contents before its header.
+/// The libraries, the standard and the style records: a library comes before it is picked as the standard, and goes after another is.
 fn styles(from: &Document, to: &Document, out: &mut Vec<Op>) {
-    let all = |_: &str| true;
-    let empty_props = Properties::new();
-    let empty_cats = StyleCatalogues::new();
-    let (fs, ts) = (from.standard.as_ref(), to.standard.as_ref());
-    let (fh, th) = (fs.map(|s| s.header.clone()), ts.map(|s| s.header.clone()));
-    let contents = |out: &mut Vec<Op>| {
-        props(ObjectRef::Standard, fs.map_or(&empty_props, |s| &s.values), ts.map_or(&empty_props, |s| &s.values), &all, out);
-        style_records(StyleLayer::Standard, fs.map_or(&empty_cats, |s| &s.styles), ts.map_or(&empty_cats, |s| &s.styles), out);
-        field_rules(fs.map(|s| &s.fields), ts.map(|s| &s.fields), out);
-        check_switches(fs.map(|s| &s.checks), ts.map(|s| &s.checks), out);
-    };
-    match (fs, ts) {
-        (Some(_), None) => {
-            contents(out);
-            out.push(Op::SetStandard { before: fh, after: None });
-        }
-        _ => {
-            if fh != th {
-                out.push(Op::SetStandard { before: fh, after: th });
-            }
-            contents(out);
+    let (mut comes, mut goes) = (Vec::new(), Vec::new());
+    for id in from.libraries.keys().chain(to.libraries.keys()).copied().collect::<BTreeSet<_>>() {
+        let (before, after) = (from.libraries.get(&id), to.libraries.get(&id));
+        if before != after {
+            let list = if after.is_some() { &mut comes } else { &mut goes };
+            list.push(Op::SetLibrary { id, before: before.cloned().map(Box::new), after: after.cloned().map(Box::new) });
         }
     }
+    out.append(&mut comes);
+    if from.standard != to.standard {
+        out.push(Op::SetStandard { before: from.standard, after: to.standard });
+    }
+    out.append(&mut goes);
     style_records(StyleLayer::Project, &from.styles, &to.styles, out);
 }
 
-/// The standard's field rules from `from` to `to` (`None`: no standard).
-fn field_rules(from: Option<&FieldRules>, to: Option<&FieldRules>, out: &mut Vec<Op>) {
-    let none = FieldRules::new();
-    let (f, t) = (from.unwrap_or(&none), to.unwrap_or(&none));
-    for id in f.keys().chain(t.keys()).copied().collect::<BTreeSet<_>>() {
-        let (b, a) = (f.get(&id).cloned(), t.get(&id).cloned());
-        if b != a {
-            out.push(Op::SetFieldRule { at: RuleLevel::Standard, field: id, before: b, after: a });
+/// The style records that the libraries `ops` set say anew or no longer, as the ops that write one record: what a rule that reads those
+/// goes by.
+pub fn styles_of_libraries(ops: &[Op]) -> Vec<Op> {
+    let mut out = Vec::new();
+    for op in ops {
+        if let Op::SetLibrary { before, after, .. } = op {
+            let none = StyleCatalogues::new();
+            let [b, a] = [before, after].map(|l: &Option<Box<Library>>| l.as_ref().and_then(|l| l.copy.as_ref()).map_or(&none, |c| &c.styles));
+            style_records(StyleLayer::Standard, b, a, &mut out);
         }
     }
-}
-
-/// The standard's check switches from `from` to `to` (`None`: no standard).
-fn check_switches(from: Option<&CheckSwitches>, to: Option<&CheckSwitches>, out: &mut Vec<Op>) {
-    let none = CheckSwitches::new();
-    let (f, t) = (from.unwrap_or(&none), to.unwrap_or(&none));
-    for check in f.keys().chain(t.keys()).copied().collect::<BTreeSet<_>>() {
-        let (before, after) = (f.get(&check).copied(), t.get(&check).copied());
-        if before != after {
-            out.push(Op::SetCheckSwitch { at: RuleLevel::Standard, check, before, after });
-        }
-    }
+    out
 }
 
 /// The ignored findings from `from` to `to`.
@@ -567,6 +546,7 @@ pub fn objects(ops: &[Op]) -> BTreeMap<(&'static str, u128), usize> {
                 ObjectRef::Project => ("project", 0),
                 ObjectRef::Standard => ("standard", 0),
             },
+            Op::SetLibrary { id, .. } => ("library", id.0),
             Op::SetStandard { .. } => ("standard", 0),
             Op::SetFieldRule { .. } => ("field_rule", 0),
             Op::SetCheckSwitch { check, .. } => ("check_switch", *check as u128),

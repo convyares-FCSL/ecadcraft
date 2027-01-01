@@ -335,7 +335,7 @@ pub fn touched_by(effect: &ecad_model::document::effect::Effect<'_>, page: PageI
         }
         // Switching one standard for another may change its frame records and
         // its `print.frame.style`.
-        Effect::Standard { before, after } => before != after,
+        Effect::Standard { changed } => *changed,
         // A user field the block shows gets a name or loses it.
         Effect::FieldRule { field, .. } if field.object() == ecad_model::objects::fields::Object::Page => {
             shown.block.layout.bindings().filter_map(crate::title_blocks::bind::user_no).any(|n| Some(n) == field.user_no())
