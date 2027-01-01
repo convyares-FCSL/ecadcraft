@@ -92,7 +92,7 @@ fn a_page_a_symbol_a_wire_and_a_print_have_its_values() {
     h.run("newpage", json!({})).unwrap();
     let doc = h.doc();
     let sheet = ecad_model::document::sheet::sheet_of(&doc, *doc.page_order().last().unwrap());
-    assert_eq!(sheet.as_preset().map(|p| p.name), Some("A4"));
+    assert_eq!(sheet.as_preset().map(|p| p.name.as_str()), Some("A4"));
     h.run("place", json!({"symbol": "coil", "at": [60, 60]})).unwrap();
     let doc = h.doc();
     let own = project_symbols(&doc);

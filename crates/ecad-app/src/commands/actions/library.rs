@@ -100,6 +100,8 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("libraryopen", "Library ▸ Libraries: Open file"),
     ("libraryoffer", "Library ▸ Libraries: Offered"),
     ("libraryremove", "Library ▸ Libraries: Remove"),
+    ("librarystandard", "Settings ▸ Standard: the list of standards"),
+    ("librarygroup", "Library ▸ Libraries ▸ In this project: a group's switch"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

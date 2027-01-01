@@ -48,7 +48,7 @@ fn the_header_makes_a_standard_and_the_status_bar_names_it() {
     assert_eq!(doc(&mut h).company_library().map(|(_, l)| l.name.to_string()).as_deref(), Some("House"));
     assert_eq!(h.state_mut().standard_words(), "Standard: House");
     assert!(h.query_by_id(standards::BACK).is_some() && h.query_by_id(standards::RENAME).is_some());
-    // Back to IEC says its consequence first, then goes on the confirm.
+    // Back to the picked standard says its consequence first, then goes on the confirm.
     click(&mut h, standards::BACK);
     assert!(h.query_by_id(standards::HEADER_CONSEQUENCE).is_some());
     assert_eq!(head(&mut h), before + 1, "said, not applied");
