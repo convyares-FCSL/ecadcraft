@@ -14,9 +14,11 @@ const LINE: f32 = 2.0;
 
 /// What the mark looks like on the part at `rect`.
 fn paint(painter: &Painter, rect: Rect) {
-    // Clear of round corners.
-    let top = Rect::from_min_max(pos2(rect.left() + radius::TILE, rect.top()), pos2(rect.right() - radius::TILE, rect.top() + LINE));
-    painter.rect_filled(top, 0.0, ecad_widgets::color(ecad_widgets::SHELL.accent));
+    // The line goes round both top corners and ends where the sides become straight.
+    let top = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + radius::TILE));
+    let line = egui::Stroke::new(LINE, ecad_widgets::color(ecad_widgets::SHELL.accent));
+    let painter = painter.with_clip_rect(painter.clip_rect().intersect(top));
+    painter.rect_stroke(rect, ecad_widgets::style::corner(radius::TILE), line, egui::StrokeKind::Inside);
 }
 
 impl App {
