@@ -259,7 +259,7 @@ impl Listing {
                 tile: Tile::Builtin(s.key),
                 name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
-                source: tr!("library.browser.iec_built_in").into(),
+                source: tr!("library.browser.iso_built_in").into(),
                 def: s.definition().ok().map(|d| Arc::new(d.clone())),
                 group: Some(s.group),
                 placed,
@@ -572,7 +572,7 @@ pub(crate) fn show(
     y += 22.0;
     let f = bar::font(ui, ui_type::SMALL);
     for (name, n) in [
-        (tr!("library.browser.iec_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
+        (tr!("library.browser.iso_built_in"), tr!("library.browser.list_read_only", list = list.builtin_count().to_string())),
         (tr!("library.browser.this_project"), list.project_count().to_string()),
         (tr!("settings.later.libraries"), list.library_count().to_string()),
     ] {
@@ -798,7 +798,7 @@ pub fn details(ui: &mut egui::Ui, b: &Browser, list: &Listing, pages: Option<&[S
     ui.label(egui::RichText::new(&e.name).font(bar::font(ui, ui_type::TITLE)).color(c32(s.text)));
     // What kind of thing it is, then where it comes from, as on every Properties panel.
     let source = match e.tile {
-        Tile::Builtin(_) => tr!("library.browser.iec_built_in"),
+        Tile::Builtin(_) => tr!("library.browser.iso_built_in"),
         Tile::Project(_) => tr!("library.browser.this_project"),
         Tile::Library(_) => e.source.as_str(),
         Tile::Draft(_) => tr!("library.browser.not_saved"),

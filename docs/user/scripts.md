@@ -47,7 +47,7 @@ the read-only developer tools.
 - `restoredefaults {"keys": ["tags.padding"], "settings": ["checks"]}` takes the project's own values off many at once, and answers each value as it was
   and as it is.
 - `standard {}` reads the project's standard. `standard {"new": "House"}` makes one, `standard {"from": "<other .ecadproj>"}` copies one (not for an
-  agent), and `standard {"remove": true}` goes back to IEC.
+  agent), and `standard {"remove": true}` goes back to the picked one.
 
 ## Drawing and texts
 
@@ -868,6 +868,8 @@ The columns of each:
 | `libraryopen {file, wait?}` | Opens a library file (not for an agent); `wait` is how many seconds to wait until it is read |
 | `libraryoffer {library, group, on}` | Offers a group of a library to pick from, or stops |
 | `libraryremove {library}` | Takes a library off the list; its file stays |
+| `librarystandard {library, preview?}` | Picks the project's standard from the libraries of this computer, in one step; with `preview` it only says what would change |
+| `librarygroup {library, group, on, preview?}` | Lets a group of a layer of the standard count in the project, or not; `preview` as above |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
@@ -877,8 +879,9 @@ The columns of each:
   `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`. A copy of a built-in one takes
   its family unless it is given one.
 - `place` with a project symbol's key places its newest version.
-- `libraries {}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on) and the
-  groups that are `off`; and under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
+- `libraries {group?}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on), how
+  many things it `says` of each group and the groups that are `off`. With `group`, `values` has each thing that counts of it and the library it is `from`;
+  without `from` the project says it itself. And under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
   there and whether it was `edited` in the project.
 
 ## Images and background drawings

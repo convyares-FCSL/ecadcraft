@@ -70,7 +70,7 @@ pub(crate) fn read_out(ctx: &egui::Context, words: &str) {
 /// The issued revision open read-only (its words are its name), beside Back to current.
 pub(crate) const REVISION_OPEN: &str = "ecad.status.revision_open";
 /// The standard: opens Settings ▸ Standard.
-pub const STANDARD: &str = "Standard: IEC (built in)";
+pub const STANDARD: &str = "ecad.status.standard";
 pub(crate) const SHEET_SIZE: &str = "Sheet size";
 pub(crate) const FIT: &str = "Fit the sheet";
 pub(crate) const ZOOM_IN: &str = "Zoom in";
@@ -632,9 +632,8 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
 
     let in_use = t.shell.state.theme;
     let theme_word = in_use.name();
-    // The standard's name (IEC when built in); its label is `Standard: <name>`.
-    let standard = t.standard_words();
-    let std_text = standard.trim_start_matches(tr!("inspector.standard")).trim_end_matches(tr!("inspector.built_in")).to_string();
+    // The standard's name; its label is `Standard: <name>`.
+    let (standard, std_text) = (t.standard_words(), t.standard_name());
     let std_w = bar::text_width(ui, &std_text, ui_type::SMALL) + 2.0 * space::S;
     let size_text = if t.project_open() { t.shell.well.sheet.clone() } else { "–".to_string() };
     let size_w = bar::text_width(ui, &size_text, ui_type::SMALL) + 2.0 * space::S;
@@ -644,7 +643,9 @@ fn show_in(t: &mut App, ui: &mut egui::Ui, rect: Rect) {
     bar::pill(ui, vp);
     let mut x = vp.left() + space::XS;
     let std_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(std_w, BTN));
-    let standards = bar::hit(ui, std_r, &standard, false, false, true).on_hover_text(tr!("commands.actions.settings_standards")).clicked();
+    let standards = bar::hit(ui, std_r, &standard, false, false, true).on_hover_text(tr!("commands.actions.settings_standards"));
+    ecad_widgets::prim::author_id(&standards, STANDARD);
+    let standards = standards.clicked();
     ui.painter().text(std_r.center(), egui::Align2::CENTER_CENTER, &std_text, bar::font(ui, ui_type::SMALL), ecad_widgets::color(s.text_2));
     x = std_r.right();
     let size_r = Rect::from_min_size(pos2(x, y - BTN / 2.0), vec2(size_w, BTN));
@@ -1126,13 +1127,15 @@ fn clip(ui: &egui::Ui, text: &str, room: f32) -> String {
 }
 
 impl App {
-    /// `Standard: <name>`, or [`STANDARD`] with IEC (built in) or no project. One
-    /// field read, no copy of the project.
+    /// What the project's standard is called: its nearest layer. A dash with no project open.
+    pub(crate) fn standard_name(&mut self) -> String {
+        let name = |doc: &ecad_model::Document| doc.standard_layers().next().map(|(_, l)| l.name.to_string());
+        self.read_doc(name).flatten().unwrap_or_else(|| "–".to_string())
+    }
+
+    /// `Standard: <name>`.
     pub fn standard_words(&mut self) -> String {
-        let name = self.project.clone().and_then(|p| {
-            p.read(&mut self.cad.session, |p, _| p.ledger.document().company_library().map(|(_, l)| l.name.to_string())).ok().flatten()
-        });
-        name.map_or_else(|| crate::text::label(STANDARD).to_string(), |n| tr!("shell.status_bar.standard_n", n = n.to_string()))
+        tr!("shell.status_bar.standard_n", n = self.standard_name())
     }
 
     /// How the open project's work is kept.

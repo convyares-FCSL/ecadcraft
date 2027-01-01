@@ -198,6 +198,17 @@ pub(crate) fn project_symbol(p: &crate::Project, key: &str) -> Result<Option<(Op
     if let Some(v) = symbols::project::project_by_key(doc, key) {
         return Ok(Some((Some(v.id), v.def.clone())));
     }
+    if let Some((_, by)) = symbols::taken::stands_in(doc, key) {
+        return match symbols::taken::held(doc, by.symbol) {
+            Some(v) => Ok(Some((Some(v.id), v.def.clone()))),
+            None => p
+                .display
+                .libraries
+                .symbol(by.symbol)
+                .map(|of| Ok((None, symbols::taken::copy(doc, of.library, &of.about, &of.definition)?)))
+                .transpose(),
+        };
+    }
     let Some(named) = p.display.libraries.named(key) else { return Ok(None) };
     let of = named.map_err(|e| CmdError::refused(e.to_string()))?;
     Ok(Some(match symbols::taken::held(doc, of.id) {

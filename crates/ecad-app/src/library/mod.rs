@@ -12,6 +12,7 @@ pub mod builder;
 pub mod details;
 pub mod draft;
 pub mod images;
+pub mod in_project;
 pub mod libraries;
 pub mod panel_side;
 pub mod parts;
@@ -19,6 +20,7 @@ pub mod review;
 pub mod search;
 pub mod sides;
 pub mod smart;
+pub mod standard_change;
 pub(crate) mod view;
 pub mod works;
 

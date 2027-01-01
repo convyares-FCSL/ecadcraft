@@ -87,7 +87,7 @@ pub struct DeviceDetails {
     pub place: String,
     /// The symbol's name (`Contactor / relay coil`).
     pub symbol_name: String,
-    /// The standard's name (`IEC`).
+    /// The standard's name (`ISO`).
     pub standard: String,
     pub drawn: Vec<crate::references::drawn::DrawnRow>,
     /// How many rows of [`DeviceDetails::drawn`] are drawn.
@@ -148,7 +148,7 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
     let mut d = DeviceDetails { component: Some(c), rep, ..DeviceDetails::default() };
     d.tag = ecad_electrical::devices::tags::tag_words(doc, c);
     d.description = doc.devices().get(&c).and_then(|x| x.description.as_ref()).map(|t| t.to_string()).unwrap_or_default();
-    d.standard = doc.company_library().map_or_else(|| "IEC".to_string(), |(_, l)| l.name.to_string());
+    d.standard = doc.standard_layers().next().map(|(_, l)| l.name.to_string()).unwrap_or_default();
     let dev = ecad_electrical::references::devices::classify::device(doc, c);
     let mut places = ecad_electrical::references::devices::places::Places::new(doc);
     let place_of = |places: &mut ecad_electrical::references::devices::places::Places<'_>, r: &ecad_model::Representation| {

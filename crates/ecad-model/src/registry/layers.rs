@@ -231,6 +231,9 @@ impl Said {
     }
 }
 
+/// The cell of a row that names the one below whose place it takes.
+const REPLACES: &str = "replaces";
+
 /// The rows of `list` by the copies, with the program's for a key that none has; `None` when they are the program's.
 fn rows_of(doc: &Document, list: LayerList, program: Option<&Rows>) -> Option<Rows> {
     let copies = || on(doc, Some(LibraryGroup::of_list(list))).filter_map(move |l| l.lists.get(&list)).flatten();
@@ -240,8 +243,13 @@ fn rows_of(doc: &Document, list: LayerList, program: Option<&Rows>) -> Option<Ro
         return None;
     }
     let mut out = Rows::new();
+    // A row with a key of its own that takes the place of another: that one is not there any more.
+    let mut replaced = BTreeSet::new();
     for (key, cells) in copies().chain(program.into_iter().flatten()) {
-        out.entry(key.clone()).or_insert_with(|| cells.clone());
+        if !replaced.contains(key.as_str()) && !out.contains_key(key) {
+            replaced.extend(cells.get(REPLACES).filter(|k| k.as_str() != key.as_str()).map(ToString::to_string));
+            out.insert(key.clone(), cells.clone());
+        }
     }
     Some(out)
 }
@@ -382,6 +390,12 @@ impl Document {
         let kept: &dyn Any = listed.read.get_or_init(|| Box::new(read(&listed.rows))).as_ref();
         kept.downcast_ref()
     }
+}
+
+/// The row `key` of `list` as the program has it: what counts where no layer has one.
+#[must_use]
+pub fn program_row(list: LayerList, key: &RowKey) -> Option<&'static RowCells> {
+    PROGRAM.lists.get(&list)?.get(key)
 }
 
 /// The values of a document that has no libraries: those of the program.

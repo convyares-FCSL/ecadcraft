@@ -567,7 +567,7 @@ fn the_style_commands_keep_their_rule_words() {
 fn the_typed_style_commands_still_work() {
     let mut h = H::new(7016);
     let read = h.run("standard", json!({})).unwrap_or(Value::Null);
-    assert_eq!(read, json!({"name": "IEC (built in)", "id": null}));
+    assert_eq!(read, json!({"name": "ISO", "id": ecad_iso::library().unwrap().header().id.hex()}));
     let made = h.run("standard", json!({"new": "Plant"})).unwrap_or(Value::Null);
     assert_eq!((&made["changed"], &made["standard"]["name"]), (&json!(true), &json!("Plant")));
     let same = h.run("standard", json!({"name": "Plant"})).unwrap_or(Value::Null);
@@ -582,7 +582,7 @@ fn the_typed_style_commands_still_work() {
     let up = h.run("promote", json!({"catalogue": "text", "name": "Big"})).unwrap_or(Value::Null);
     assert_eq!(up["changed"], json!(true));
     let gone = h.run("standard", json!({"remove": true})).unwrap_or(Value::Null);
-    assert_eq!(gone["standard"]["name"], json!("IEC (built in)"));
+    assert_eq!(gone["standard"]["name"], json!("ISO"));
     let own = h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Small"})).unwrap_or(Value::Null);
     let d = h.run("deletestyle", json!({"catalogue": "text", "name": "Small"})).unwrap_or(Value::Null);
     assert_eq!((&d["deleted"], &d["moved"]), (&own["id"], &json!(0)));
@@ -1188,7 +1188,7 @@ fn the_rating_commands_keep_their_rule_words() {
             json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "x"}),
             "`layer` must be one of \"project\", \"standard\", or null",
         ),
-        ("ratingtable", json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "standard"}), "This project uses IEC (built in)."),
+        ("ratingtable", json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "standard"}), "This project has no standard of its own."),
     ];
     let mut h = H::new(7040);
     for (cmd, params, says) in rows {
@@ -1402,7 +1402,7 @@ fn the_title_block_commands_keep_their_rule_words() {
         ("titleblock", json!({"id": id, "sheet": "Q9"}), ""),
         ("titleblock", json!({"id": id, "body": {"nonsense": 1}}), "The body does not read as a title block: "),
         ("titleblock", json!({"new": {"sheet": "A3", "name": "mine"}}), "A frame style is already called \"mine\"; choose another name."),
-        ("titleblock", json!({"new": {"sheet": "A3", "layer": "standard"}}), "This project uses IEC (built in)."),
+        ("titleblock", json!({"new": {"sheet": "A3", "layer": "standard"}}), "This project has no standard of its own."),
         ("titleblock", json!({"new": {"sheet": "A3", "name": ""}}), "A style needs a name (1 to 64 characters, no control characters)."),
     ];
     for (cmd, params, says) in rows {

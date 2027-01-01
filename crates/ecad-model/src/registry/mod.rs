@@ -23,6 +23,8 @@ pub mod data;
 pub(crate) mod layers;
 pub mod styles;
 
+pub use layers::program_row;
+
 use crate::registry::data::Slot;
 use crate::registry::styles::Catalogue;
 use crate::{CableId, DeviceId, Document, LengthUnit, PageId, ProjectSettings, RepresentationId, Subject, WireId};

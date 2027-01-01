@@ -173,3 +173,43 @@ fn an_agent_reads_what_the_project_has_of_each_library() {
     }
     assert_eq!(things.len(), 4, "{things:?}");
 }
+
+/// `librarystandard` and `librarygroup`, as "The libraries of this computer" in `docs/agents/libraries.md` says: an agent sees what one would
+/// change with writes off, and changes the project in one step of its own. `libraries {group}` says what counts and where it is from.
+#[test]
+fn an_agent_changes_the_standard_in_one_step_and_sees_first_what_it_reaches() {
+    use ecad_electrical::libraries::commands::LibrariesReply;
+    use ecad_engine::libraries::standard::StandardReply;
+    let mut r = reader();
+    let n = r.log().len();
+    r.exec("libraryfiles", json!({"wait": 60}));
+    let off = json!({"library": "iso", "group": "pages", "on": false});
+    let asked = json!({"library": "iso", "group": "pages", "on": false, "preview": true});
+    let seen: StandardReply = as_reply(r.exec("librarygroup", asked));
+    assert!(!seen.changed && seen.layers.len() == 2, "{seen:?}");
+    for (command, params) in [("librarygroup", off.clone()), ("librarystandard", json!({"library": "iso"}))] {
+        assert_eq!(r.refused("execute", json!({"command": command, "params": params})), policy::WRITES_OFF);
+    }
+    assert_eq!(r.log().len(), n, "nothing is recorded");
+
+    let mut c = writer(WRITER_SEED + 1);
+    let before = c.log().len();
+    let done: StandardReply = as_reply(c.exec("librarygroup", off));
+    assert!(done.changed);
+    assert_one_by_agent(&mut c, before, "librarygroup");
+    let has: LibrariesReply = as_reply(c.exec("libraries", json!({"group": "pages"})));
+    assert_eq!(has.libraries[0].off, ["pages"]);
+    let base = has.libraries[1].id.as_str();
+    assert!(!has.values.is_empty() && has.values.iter().all(|v| v.from.as_deref().is_none_or(|from| from == base)), "{:?}", has.values);
+    c.exec("libraryfiles", json!({"wait": 60}));
+    let same: StandardReply = as_reply(c.exec("librarystandard", json!({"library": "iso"})));
+    assert!(!same.changed, "ISO is the standard already");
+    for (command, params) in [
+        ("librarystandard", json!({"library": "none such"})),
+        ("librarygroup", json!({"library": "iso", "group": "none such", "on": true})),
+        ("librarygroup", json!({"library": "base", "group": "pages", "on": false})),
+        ("libraries", json!({"group": "\u{0}"})),
+    ] {
+        c.refused("execute", json!({"command": command, "params": params}));
+    }
+}
