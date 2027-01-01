@@ -777,6 +777,7 @@ Made in the same way as those of 0.6.0, by the same tool (SYM-42).
 | SYM-58 | **The ABB library:** breakers, contactors, motor breakers, relays, drives and safety relays | Not built | Owner |
 | SYM-59 | **The Allen-Bradley library:** contactors, relays, buttons, drives and safety relays, with US figures and symbols as well (SYM-39) | Not built | Owner |
 | PLC-52 | **Allen-Bradley PLC cards,** in the same way as the Siemens ones | Not built | Owner |
+| PLC-57 | **OPC UA: signing in with a certificate,** for a PLC that takes neither no login nor a user name and password | No login, or a user name and password | Building SIM-14 |
 
 **Other systems**
 
