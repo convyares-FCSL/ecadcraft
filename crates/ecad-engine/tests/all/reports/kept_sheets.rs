@@ -72,7 +72,7 @@ impl F {
     }
 
     /// The same of reports worked out from nothing.
-    fn from_nothing(&mut self) -> (Arc<Laid>, [usize; 2]) {
+    fn built_anew(&mut self) -> (Arc<Laid>, [usize; 2]) {
         let doc = self.h.doc();
         let o = Reports::build(&doc);
         (laid(&doc, self.parts, &o), [self.parts, self.drawn].map(|page| generated::sheets_of(&doc, page, Some(&o))))
@@ -103,7 +103,7 @@ fn a_page_is_laid_out_once_until_the_lists_are_read_after_an_edit() {
     assert!(!Arc::ptr_eq(&before, &after));
     assert!(shows(&after).contains("CT-1") && !shows(&before).contains("CT-1"));
     assert!(grown[1] > sheets[1], "the strip takes more sheets: {grown:?}");
-    let (built, counted) = f.from_nothing();
+    let (built, counted) = f.built_anew();
     assert_eq!((shows(&after), grown), (shows(&built), counted));
 
     // Taken back, both are as they were.
