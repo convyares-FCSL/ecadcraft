@@ -151,7 +151,7 @@ fn the_fuses_of_a_place_are_numbered_in_the_order_listed() {
     let cells: Vec<Vec<String>> = rows.into_iter().map(|r| r.cells).collect();
     assert_eq!(cells, [["1", "-F32", "Load F32"], ["2", "-F31", "Load F31"]]);
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     let (_, exported) = ecad_electrical::releases::release::page_table(&d, p, &o).unwrap();
     assert_eq!(exported.rows.iter().map(|r| r.iter().map(|c| c.text.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(), cells);
 }

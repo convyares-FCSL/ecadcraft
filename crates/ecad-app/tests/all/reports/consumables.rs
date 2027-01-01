@@ -61,7 +61,7 @@ fn part(h: &mut H, id: PanelItemId) -> PartLine {
 /// The rows of the BOM for `pn`, with whether each is among the Consumables.
 fn bought(h: &mut H, pn: &str) -> Vec<BomRow> {
     let d = doc(h);
-    let m = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let m = ReportModels::build(&d);
     m.bom_with(Default::default(), false).into_iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn)).collect()
 }
 
@@ -116,7 +116,7 @@ fn a_devices_part_and_a_loose_item_are_ticked_in_properties() {
 /// The laid BOM page and how many sheets it is said to take.
 fn laid(h: &mut H) -> (Vec<TRow>, usize, usize) {
     let d = doc(h);
-    let m = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let m = ReportModels::build(&d);
     let page = *d.page_order().iter().find(|x| d.pages()[*x].kind.report() == Some(ecad_model::objects::report::PARTS_LIST)).unwrap();
     let l = Laid::of(&d, page, GenKind::Report, Some(&m));
     let sheets = l.sheets.len();

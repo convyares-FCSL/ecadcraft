@@ -13,7 +13,7 @@ fn shown(h: &mut H, w: WireId, page: ecad_model::PageId) -> [Option<String>; 6] 
     let cores = h.run("cablecores", json!({"cable": cable})).unwrap();
     h.cfg(|p| {
         let doc = p.ledger.document().clone();
-        let built = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+        let built = ecad_electrical::reports::kept::ReportModels::build(&doc);
         let list = p.reports().wire(w).and_then(|r| r.wire_number.clone());
         assert_eq!(list, built.wire(w).and_then(|r| r.wire_number.clone()));
         let hover = format!("{:?}", ecad_electrical::wires::hover::wire_lines(&doc, Some(w), None, page));

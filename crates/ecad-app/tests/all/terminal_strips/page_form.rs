@@ -135,7 +135,7 @@ fn a_pe_position_prints_green_and_yellow_in_colour_and_hatched_in_mono() {
     use ecad_electrical::terminal_strips::pages::{PE_LAYER, PE_SECOND_LAYER};
     let (_tmp, mut h, page) = strip_page("strip-pe-print");
     let d = crate::pages::project_panel::doc(&mut h);
-    let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
     let print = |colour: bool| {
         let (drawing, _) =
             ecad_engine::export::printbook::build_in(&d, &[page], &Default::default(), 0.01, Some(&reports), false, colour).expect("the page prints");

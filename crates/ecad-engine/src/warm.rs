@@ -102,8 +102,8 @@ impl Project {
             return false;
         }
         self.warm.reports_asked = Some((now, epoch));
-        let (doc, look) = (self.ledger.shared(), self.derived.look());
-        self.warm.reports.spawn(now, move || (epoch, Box::new(ReportModels::build_with(&doc, &*look))));
+        let doc = self.ledger.shared();
+        self.warm.reports.spawn(now, move || (epoch, Box::new(ReportModels::build(&doc))));
         false
     }
 }

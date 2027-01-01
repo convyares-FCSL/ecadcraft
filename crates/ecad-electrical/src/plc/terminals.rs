@@ -327,7 +327,7 @@ pub(crate) fn definition(doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op
     if let Some(d) = embedded {
         return Ok(d);
     }
-    crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)
+    crate::symbols::catalogue::definition_for(doc, ids, s, ops)
 }
 
 /// Draw terminal `x` of slot `c` with its point at `at`.

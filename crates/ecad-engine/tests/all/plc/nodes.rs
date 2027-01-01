@@ -222,7 +222,7 @@ fn address_blocks_and_node_reads_are_methods() {
     let dq = placed(&mut h, "plcdq", [180.0, 40.0]);
     let ai = placed(&mut h, "plcai", [220.0, 40.0]);
     let doc = h.doc();
-    let kept = ecad_electrical::reports::kept::ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let kept = ecad_electrical::reports::kept::ReportModels::build(&doc);
     for c in [di, dq, ai] {
         assert_eq!(slot(&doc, c).address_block(&doc, c), kept.plc.blocks.get(&c).copied(), "{c:?}");
     }

@@ -184,7 +184,7 @@ pub fn verify_page_pending(
         }
     }
     // Level ticks, derived the same way.
-    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
+    for part in ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
     }
     // The crosses on points marked not used, derived the same way.

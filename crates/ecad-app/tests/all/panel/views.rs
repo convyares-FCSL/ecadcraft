@@ -32,7 +32,7 @@ fn demo(tag: &str) -> (tempfile::TempDir, H, PageId, PanelItemId) {
 fn parts(h: &mut H, page: PageId) -> Vec<PanelPart> {
     let d = doc(h);
     // The kept report models, as the project keeps them.
-    let kept = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let kept = ecad_electrical::reports::kept::ReportModels::build(&d);
     ecad_engine::panel::draw::parts_on_page(
         &d,
         page,
@@ -166,7 +166,7 @@ fn a_note_prints_beside_the_view_with_a_leader() {
 fn the_cable_entry_list_names_each_cable() {
     let (_tmp, mut h, overview, _) = demo("entry");
     let d = doc(&mut h);
-    let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
     let tags: Vec<String> = reports
         .cables()
         .into_iter()
@@ -226,7 +226,7 @@ fn the_cable_entry_list_keeps_to_its_box_beside_the_view() {
     // A rail's detail page lists cables only when asked.
     run(&mut h, "pageprops", json!({"page": detail_page, "cable_entry": "shown"}));
     let d = doc(&mut h);
-    let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
     let tags: Vec<String> = reports
         .cables()
         .into_iter()

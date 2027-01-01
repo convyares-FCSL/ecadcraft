@@ -260,7 +260,7 @@ fn a_change_anywhere_a_channel_reaches_is_on_the_page_at_once_and_its_sheets_sti
         let t = h.state_mut();
         let p = t.project().unwrap().clone();
         p.read(&mut t.cad.session, |p, _| {
-            let fresh = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+            let fresh = ecad_electrical::reports::kept::ReportModels::build(&d);
             let count = |o| ecad_electrical::pages::generated::sheets_of(&d, id, Some(o));
             (count(p.reports()), count(&fresh))
         })

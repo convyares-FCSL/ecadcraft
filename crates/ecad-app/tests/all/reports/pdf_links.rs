@@ -24,7 +24,7 @@ fn project(tag: &str) -> (Document, ReportModels) {
         run(&mut h, "movepage", json!({"page": p.hex(), "folder": folder}));
     }
     let d = doc(&mut h);
-    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&d);
     (d, reports)
 }
 

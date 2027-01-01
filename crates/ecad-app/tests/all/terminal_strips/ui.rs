@@ -67,7 +67,7 @@ fn terminal_strips_in_the_app() {
     h.run_steps(4);
     let r = h.state().dialogs.reports.as_ref().unwrap();
     assert!(r.strips_shown);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&doc(&mut h), &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&doc(&mut h));
     let (t, _) = o.terminal_block_table(Some(x1));
     assert_eq!(t.rows.len(), 9, "four drawn, five spare (8+1PE is 9 positions)");
     assert_eq!(t.rows[0][1].text, "-K01:A2");

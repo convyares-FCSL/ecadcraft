@@ -174,7 +174,7 @@ fn review_3_the_io_sheet_count_comes_from_kept_row_counts() {
         let (kept, laid) = h.cfg(|p| {
             let d = p.ledger.document().clone();
             // The packing of the rows as made from scratch.
-            let made = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+            let made = ecad_electrical::reports::kept::ReportModels::build(&d);
             let count = |o| ecad_electrical::pages::generated::sheets_of(&d, page, Some(o));
             (count(p.reports()), count(&made))
         });

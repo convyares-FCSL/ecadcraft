@@ -50,7 +50,7 @@ fn every_sign_on_the_demos_printed_pages_is_in_its_font() {
         }
         h.run_steps(3);
         let d = doc(&mut h);
-        let reports = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let reports = ecad_electrical::reports::kept::ReportModels::build(&d);
         let (drawing, _) =
             ecad_engine::export::printbook::build_in(&d, d.page_order(), &Default::default(), 0.01, Some(&reports), false, true).unwrap();
         let mut seen = 0;

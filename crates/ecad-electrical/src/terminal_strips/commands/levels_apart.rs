@@ -30,10 +30,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::edit::{Change, Held, Numbers, Plan, add, from_the_last, number, numbered_on};
-use super::terminal_strips::definition_for;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::symbols::StarterKey as K;
+use crate::symbols::catalogue::definition_for;
 use crate::terminal_strips::items;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Position};
 use crate::wires::routes::RouteEdits;

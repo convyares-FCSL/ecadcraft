@@ -17,7 +17,7 @@ fn listed(h: &mut H, pn: &str) -> Vec<String> {
             r.bom_with(Group::Location, false).iter().filter(|r| r.manufacturer_part_no.as_deref() == Some(pn)).map(|r| r.qty.to_string()).collect()
         };
         let kept = of(p.reports());
-        assert_eq!(kept, of(&ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+        assert_eq!(kept, of(&ReportModels::build(p.ledger.document())));
         kept
     })
 }

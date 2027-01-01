@@ -582,7 +582,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     let keys: Option<Vec<(Side, String)>> = sides.iter().map(|side| Some((*side, family.half_key(*side, n)?))).collect();
     let Some(keys) = keys else {
         let starter = crate::devices::json::starter(pin_key(halves))?;
-        let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+        let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
         let (component, tag, new) = match made {
             Some(made) => made,
             None => {
@@ -600,7 +600,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     };
     for (side, key) in keys {
         let starter = crate::devices::json::starter(&key)?;
-        let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+        let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
         let origin = if side == Side::Socket && halves == Side::Both { Pt::new(at.x - sin * up, at.y + cos * up) } else { at };
         let placement = placed(origin, rot, swap);
         let c = match &made {
@@ -685,7 +685,7 @@ fn place_pins(
     }
     let starter: &Starter = crate::devices::json::starter(pin_key(halves))?;
     let mut ops = Vec::new();
-    let def = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
     // A new connector: its names first, then numbers past them (Numbers only).
     let (component, tag, new, mut fresh) = match device {
         Some(c) => (c, crate::devices::tags::tag_words(doc, c), false, Vec::new()),

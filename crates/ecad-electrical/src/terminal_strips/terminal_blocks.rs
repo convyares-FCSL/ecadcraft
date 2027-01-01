@@ -15,13 +15,13 @@
 
 use ecad_model::connectivity::jumper_bars::level_of_key;
 use ecad_model::objects::devices::{TerminalTypeRef, TypeCount};
-use ecad_model::{ConnectionPointId, DeviceId, Document, PointKey, Primitive, Pt};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PointKey};
 
 use crate::CmdError;
 use crate::symbols::StarterKey;
 
 pub use crate::terminal_strips::positions::{
-    Chooser, Position, TICK_INDEX, connection_point_name, highest_number, level_ticks, position_label, positions, rep_type, shown_label,
+    Chooser, Position, connection_point_name, highest_number, position_label, positions, rep_type, shown_label,
 };
 pub(crate) use crate::terminal_strips::positions::{
     dotted_position_words, drawings, dropped_notes, fuse_positions, jumper_bar_names_to_numbers, position_groups, type_of_connection_point,
@@ -570,35 +570,6 @@ pub fn jumper_bar_text(labels: &[&String], order: &[String], n: u32, point: Opti
     }
     flush(&mut run, &mut out);
     out.join(", ")
-}
-
-// ---------------------------------------------------------------- geometry
-
-pub(super) fn p(x: f64, y: f64) -> Pt {
-    Pt::new(x, y)
-}
-
-fn line(a: (f64, f64), b: (f64, f64)) -> Primitive {
-    Primitive::Line { a: p(a.0, a.1), b: p(b.0, b.1) }
-}
-
-/// The earth mark beside a circle at height `y`: on a whole terminal's PE deck, and on a PE level only while its label
-/// is hidden ([`level_ticks`]).
-pub(super) fn pe_mark(y: f64) -> Vec<Primitive> {
-    vec![line((2.5, y - 1.2), (2.5, y + 1.2)), line((3.2, y - 0.8), (3.2, y + 0.8)), line((3.9, y - 0.4), (3.9, y + 0.4))]
-}
-
-/// The level tick of level `n`: n short strokes 0.8 mm long above the circle, 0.6 mm apart. Not part of the symbol: a
-/// level shows them only while its label, which names the level, is hidden ([`level_ticks`]).
-pub(super) fn ticks(n: u32) -> Vec<Primitive> {
-    let n = n.min(9);
-    let w = 0.6 * f64::from(n.saturating_sub(1));
-    (0..n)
-        .map(|i| {
-            let x = -w / 2.0 + 0.6 * f64::from(i);
-            line((x, 1.9), (x, 2.7))
-        })
-        .collect()
 }
 
 pub fn short(hex: &str) -> &str {

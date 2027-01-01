@@ -351,7 +351,7 @@ fn change_n(h: &mut H) -> u64 {
 fn same_as_built(h: &mut H, what: &str) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "{what}: BOM by location");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
@@ -821,7 +821,7 @@ fn the_parts_lists_page_heads_no_location_as_blank_and_flags_a_missing_manufactu
     h.run("partset", json!({"device": k.hex(), "manufacturer_part_no": "CT-1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
-    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
+    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build(&doc)));
     let qs: Vec<_> =
         parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == ecad_electrical::pages::generated::MISSING)).collect();
     assert!(!qs.is_empty(), "the Manufacturer nobody typed");

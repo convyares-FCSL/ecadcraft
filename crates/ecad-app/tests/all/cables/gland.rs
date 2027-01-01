@@ -51,7 +51,7 @@ fn listed(h: &mut H) -> [Option<String>; 2] {
     let p = t.project().unwrap().clone();
     p.configure(&mut t.cad.session, |p| {
         let d = p.ledger.document().clone();
-        let fresh = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let fresh = ecad_electrical::reports::kept::ReportModels::build(&d);
         let kept = p.reports();
         let of = |m: &ecad_electrical::reports::kept::ReportModels| m.cables().into_iter().find(|r| r.cable == k).unwrap().glands.clone();
         assert_eq!(of(kept), of(&fresh), "the list follows the edit");

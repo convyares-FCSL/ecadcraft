@@ -40,7 +40,7 @@ pub(crate) fn place_channel(
         let device = params.device_id(doc)?;
         let (slot, new_tag) = ecad_electrical::devices::commands::place::slot_target(doc, device, tag.as_deref())?;
         let mut ops = Vec::new();
-        let def = ecad_electrical::terminal_strips::commands::terminal_strips::definition_for(doc, &mut p.ids, starter, &mut ops)?;
+        let def = ecad_electrical::symbols::catalogue::definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let (slot, slot_tag, new) = match slot {
             Some(c) => {
                 let who = ecad_electrical::devices::tags::tag_words(doc, c);

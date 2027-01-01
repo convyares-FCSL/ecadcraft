@@ -399,8 +399,7 @@ fn the_kept_wire_rows_follow_core_numbering_as_a_fresh_build_does() {
         let p = h.state().project().cloned().unwrap();
         let kept = p.configure(&mut h.state_mut().cad.session, |p| p.reports().wires().into_iter().cloned().collect::<Vec<_>>()).unwrap();
         let d = doc(h);
-        let fresh: Vec<_> =
-            ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK).wires().into_iter().cloned().collect();
+        let fresh: Vec<_> = ecad_electrical::reports::kept::ReportModels::build(&d).wires().into_iter().cloned().collect();
         let cores = kept.iter().filter(|r| ecad_model::connectivity::wiring::is_core(&d, r.conductor)).map(|r| r.takes_number).collect::<Vec<_>>();
         (kept, fresh, cores)
     };

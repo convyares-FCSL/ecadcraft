@@ -122,7 +122,7 @@ fn every_csv_and_printed_list_is_headed_by_shown_names() {
     for form in ["list", "ruled"] {
         run(&mut h, "report", json!({"report": "Parts list", "form": form}));
         let d = doc(&mut h);
-        let o = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let o = ReportModels::build(&d);
         let of = |t: &Table| (0..t.headers.len()).map(|i| t.heading(i).to_string()).collect::<Vec<_>>();
         for slot in ecad_electrical::releases::release::LISTS.iter().filter(|s| !["plc-nodes", "io-list", "io-test"].contains(&s.id)) {
             heads.push((slot.id.into(), of(&slot.table(&d, &o).unwrap_or_else(|| panic!("the demo has a {}", slot.id)))));
@@ -173,7 +173,7 @@ fn the_boms_csv_says_what_each_part_is_for_and_its_pack_size() {
     let release = |h: &mut H, what: &str| {
         let d = doc(h);
         let slot = ecad_electrical::releases::release::LISTS.iter().find(|s| s.id == "bom").unwrap();
-        let t = slot.table(&d, &ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK)).unwrap();
+        let t = slot.table(&d, &ReportModels::build(&d)).unwrap();
         let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
         let r = t.rows.iter().find(|r| r[at("Description")].text == what).unwrap_or_else(|| panic!("{what}"));
         ["Function", "Qty", "Unit", "Pack size"].map(|n| r[at(n)].text.clone())

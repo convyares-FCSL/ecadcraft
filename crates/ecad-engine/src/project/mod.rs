@@ -685,7 +685,7 @@ pub(crate) fn project_page_kept(
         groups.push(Group { name: format!("{ECAD_PREFIX}{OVERVIEW_GROUP}{:032x}", o.rep.0), description: String::new(), selectable: true, members });
     }
     // Level ticks of terminal block levels whose label is hidden: derived the same way.
-    for part in ecad_electrical::terminal_strips::terminal_blocks::level_ticks(doc, page, &labelled) {
+    for part in ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled) {
         let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
         ents.push(device_reference_entity(&draw, &part, h));
         map.insert_device_reference(part.rep, part.index, h);

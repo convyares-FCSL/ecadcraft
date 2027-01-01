@@ -17,7 +17,7 @@ use crate::devices::tags::TagHigh;
 use crate::devices::{self};
 use crate::error::CmdError;
 
-pub use crate::numbering::words::plural;
+use crate::phrases::plural;
 
 /// What a `renumber` call renumbers, as it names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

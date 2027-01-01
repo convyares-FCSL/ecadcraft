@@ -1130,7 +1130,7 @@ fn same_reports_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
         let doc = p.ledger.document();
-        let built = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
+        let built = ReportModels::build(doc);
         (kept, built)
     });
     assert_eq!(kept.cable_table(), built.cable_table(), "kept cable table = rebuild");

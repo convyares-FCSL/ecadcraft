@@ -137,7 +137,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     // The panel layout's enclosure, rail and trunking are rows with no tag.
     let qty: usize = bom.rows.iter().filter(|row| !row[tags].text.is_empty()).map(|row| row[count].text.parse::<usize>().unwrap()).sum();
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     let bought = d.devices().values().filter(|x| x.main.as_deref().is_some_and(ecad_model::objects::parts::PartLine::is_bought)).count();
     let terminals: usize = o.strips.strips.values().flat_map(|s| s.types.iter()).filter(|t| t.on_bom()).map(|t| t.qty()).sum();
     assert_eq!(qty, bought + terminals, "the demo's bought devices and terminals, no wire");
@@ -207,7 +207,7 @@ fn the_demo_locations_reports_generated_pages_and_print_book() {
     h.run_steps(3);
     // Every page, with the cover and contents; a generated page that runs on (the terminal plan) prints its sheets.
     let d = doc(&mut h);
-    let o = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let o = ecad_electrical::reports::kept::ReportModels::build(&d);
     let book: usize = d.page_order().iter().map(|p| ecad_electrical::pages::generated::sheets_of(&d, *p, Some(&o)).max(1)).sum();
     assert!(book > d.page_order().len(), "the terminal plan runs to two sheets");
     assert_eq!(h.state().dialogs.print_book.as_ref().unwrap().sheets, book, "every page, a cover and contents");

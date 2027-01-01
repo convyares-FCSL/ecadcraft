@@ -196,8 +196,7 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
                 }
             };
             // So are those of the tables the files and the release have.
-            let models =
-                ecad_electrical::reports::kept::ReportModels::build_with(&crate::canvas::mouse::doc(&mut h), &ecad_engine::styles::draw::LOOK);
+            let models = ecad_electrical::reports::kept::ReportModels::build(&crate::canvas::mouse::doc(&mut h));
             let tables = [models.terminal_block_table(None).0, models.cable_table(), models.wire_table(), models.wire_type_table(&[])];
             let headings = headings.into_iter().chain(tables.into_iter().flat_map(|t| t.headers).map(str::to_string));
             let mut left: Vec<String> = headings.into_iter().filter(|h| !h.is_empty() && english(h)).collect();

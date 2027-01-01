@@ -47,7 +47,7 @@ pub fn plan(doc: &Document, ids: &mut IdAllocator, keys: Option<&[String]>) -> R
     for (key, olds) in by_key {
         let s = catalogue::by_key(key).ok_or(CmdError::refused("A built-in symbol is no longer in the library."))?;
         let new = s.definition()?;
-        let target = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, &mut ops)?;
+        let target = crate::symbols::catalogue::definition_for(doc, ids, s, &mut ops)?;
         let rows = impact(doc, &olds, new);
         let refs: Vec<&Row> = rows.iter().collect();
         ops.extend(crate::symbols::commands::update_ops(doc, ids, &refs, target, new)?);

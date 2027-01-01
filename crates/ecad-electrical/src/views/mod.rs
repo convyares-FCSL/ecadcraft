@@ -53,7 +53,6 @@ use crate::reports::kept::ReportModels;
 
 use crate::circuits::kept::Touch;
 use crate::wires::given::Given;
-use ecad_model::look::Look;
 
 pub use crate::views::inputs::{EngineInputs, Inputs, note_view};
 
@@ -262,7 +261,7 @@ impl Detached {
 
     /// The report models of that state, `doc`.
     pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.get_or_init(|| ReportModels::build_with(doc, &*self.inputs.look))
+        self.reports.get_or_init(|| ReportModels::build(doc))
     }
 
     /// Every open row of that state `doc`, worked out from scratch with tolerance `tol`, in book order.
@@ -399,12 +398,6 @@ impl Views {
         self.work
     }
 
-    /// The text look the views are built with, to build one off the thread
-    /// ([`ReportModels::build_with`]).
-    pub fn look(&self) -> Arc<dyn Look + Send + Sync> {
-        self.inputs.look.clone()
-    }
-
     /// The engine's inputs the views are built with.
     pub fn inputs(&self) -> &EngineInputs {
         &self.inputs
@@ -437,7 +430,7 @@ impl Views {
 
     /// The report models of `doc`, the current document: brought up to date by being read.
     pub fn reports(&self, doc: &Document) -> &ReportModels {
-        self.reports.read(|| ReportModels::build_with(doc, &*self.inputs.look))
+        self.reports.read(|| ReportModels::build(doc))
     }
 
     /// Whether the report models are up to date, so reading them costs nothing.
@@ -774,7 +767,7 @@ impl Views {
     /// project does not keep (debugger, verification, a revision, tests): the project passes its
     /// kept models instead.
     pub fn report_models(&self, doc: &Document) -> Option<ReportModels> {
-        crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build_with(doc, &*self.inputs.look))
+        crate::pages::generated::has_bom_page(doc).then(|| ReportModels::build(doc))
     }
 }
 

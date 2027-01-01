@@ -58,7 +58,7 @@ fn page_texts(h: &mut H, page: PageId) -> Vec<String> {
 
 /// Every text of a generated page (all its sheets) and of its frames.
 fn gen_texts(doc: &Document, page: PageId) -> Vec<String> {
-    ecad_engine::pages::generated::parts_of(doc, page, Some(&ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK)))
+    ecad_engine::pages::generated::parts_of(doc, page, Some(&ReportModels::build(doc)))
         .iter()
         .filter_map(|p| match &p.kind {
             EntityKind::Text(t) => Some(t.value.clone()),
@@ -108,7 +108,7 @@ fn light_page(h: &mut H, title: &str) -> PageId {
 fn scratch(h: &mut H, pages: &[PageId]) -> (Drawing, Vec<Sheet>) {
     let doc = h.doc();
     let tol = h.p(|p| p.tolerance);
-    printbook::build(&doc, pages, &BTreeSet::new(), tol, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK))).unwrap()
+    printbook::build(&doc, pages, &BTreeSet::new(), tol, Some(&ReportModels::build(&doc))).unwrap()
 }
 
 fn window(s: &Sheet) -> Bounds2 {
@@ -159,7 +159,7 @@ fn the_covers_wire_colours_print_in_colour_and_as_greys_in_black_and_white() {
         .collect();
     assert!(wires.len() >= 4, "a blue, a brown, and the green and the yellow of the earth: {wires:?}");
     let tol = h.p(|p| p.tolerance);
-    let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&doc);
     let print = |colour: bool| {
         let (d, sheets) = printbook::build_in(&doc, &[cover], &BTreeSet::new(), tol, Some(&reports), false, colour).unwrap();
         fill_colours(&pdf_of(&d, &sheets, pdf::Look { mono: !colour, lineweights: true, grey_pictures: false, compress: false }))
@@ -260,7 +260,7 @@ fn pdf_bytes_grow_linearly_with_sheets() {
 
 /// `pages` printed to memory: the sheets and the bytes of each file, and the sheets done at each step.
 fn printed(doc: &Document, pages: &[PageId]) -> (Vec<(usize, Vec<u8>)>, Vec<usize>) {
-    let reports = ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(doc);
     let (none, mut steps) = ((Default::default(), Default::default(), Default::default()), Vec::new());
     let mut step = |done, _| {
         steps.push(done);
@@ -319,7 +319,7 @@ fn a_missing_value_is_boxed_on_screen_and_prints_as_a_black_question_mark() {
     h.run("setlocation", json!({"device": k.hex(), "value": "+CP1"})).unwrap();
     let bom: PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let doc = h.doc();
-    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
+    let parts = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&ReportModels::build(&doc)));
     let marks: Vec<_> = parts.iter().filter(|p| matches!(&p.kind, EntityKind::Text(t) if t.value == "?")).collect();
     assert!(!marks.is_empty(), "the BOM shows missing values");
     assert!(marks.iter().all(|p| p.aci == Some(ecad_electrical::pages::generated::FLAGGED_ACI)), "`?` is yellow on screen");
@@ -461,7 +461,7 @@ fn long_plan(h: &mut H, number: &str) -> (PageId, usize) {
     h.run("strip", json!({"strip": strip.hex(), "offer": "120"})).unwrap();
     let page: PageId = id(&h.run("newpage", json!({"generated": "terminal_blocks", "number": number})).unwrap(), "page");
     let doc = h.doc();
-    let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
+    let n = ecad_electrical::pages::generated::sheets_of(&doc, page, Some(&ReportModels::build(&doc)));
     assert!(n >= 3, "120 terminals run to three sheets or more ({n})");
     (page, n)
 }
@@ -539,8 +539,7 @@ fn continuation_numbers_are_taken_and_a_clash_is_a_warning() {
     h.run("strip", json!({"strip": strip.hex(), "offer": "200"})).unwrap();
     let checks = h.run("checks", json!({})).unwrap().to_string();
     let doc = h.doc();
-    let last =
-        400 + ecad_electrical::pages::generated::sheets_of(&doc, plan, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK))) - 1;
+    let last = 400 + ecad_electrical::pages::generated::sheets_of(&doc, plan, Some(&ReportModels::build(&doc))) - 1;
     let theirs = doc.pages()[&other].title.to_string();
     let want = format!("{title} (400) runs to {last} and meets page {next} ({theirs}). Renumber pages to make room.");
     assert!(checks.contains(&want), "{want}: {checks}");
@@ -937,7 +936,7 @@ fn a_missing_value_is_a_boxed_question_mark_yellow_on_screen() {
 fn a_missing_value_prints_black_in_screen_colours() {
     let (mut h, bom) = bom_with_missing();
     let doc = h.doc();
-    let reports = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&doc);
     let (scratch, _) = ecad_engine::export::printbook::build(&doc, &[bom], &BTreeSet::new(), 1e-6, Some(&reports)).unwrap();
     let generated: Vec<_> = scratch.model.iter().filter(|e| e.common.layer == LAYER).collect();
     assert!(

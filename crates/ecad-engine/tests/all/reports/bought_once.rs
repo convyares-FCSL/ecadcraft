@@ -528,7 +528,7 @@ fn judge(h: &mut H) -> Result<(), String> {
         let kept = p.reports().clone();
         let checks: Vec<Check> = p.checks().rows().cloned().collect();
         let doc = p.ledger.document().clone();
-        let built = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+        let built = ReportModels::build(&doc);
         (doc, kept, built, checks)
     });
     as_built(&kept, &built)?;

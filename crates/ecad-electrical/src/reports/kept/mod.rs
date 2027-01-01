@@ -1,7 +1,4 @@
-//! The kept report models (see [`super`]'s update map). The kept PLC model's rules measure text
-//! (an address wider than its cell), so building and updating take the text look,
-//! [`Look`]; the project keeps them in its `derived::ReportsView`, which passes the
-//! engine's look.
+//! The kept report models (see [`super`]'s update map). The project keeps them in its [`Views`](crate::views::Views).
 //!
 //! Split by job: this file holds the models' state and what an effect notes; `update` re-computes rows,
 //! `checks` answers the checks, `rows` reads the BOM, wire and cable rows, `columns` holds each report's column type, `tables`
@@ -26,7 +23,6 @@ mod tables;
 use crate::reports::*;
 pub use columns::{BomColumn, BomField, CableColumn, CoreColumn, WireColumn};
 pub(crate) use columns::{OnScreen, user_cell, wire_cell};
-use ecad_model::look::Look;
 pub use item_order::NOT_GROUPED;
 pub use report::{ANY_COLUMN, Listed, RowsOf, filter_words, in_order, rank_of, wire_rank};
 pub(crate) use report::{Across, Drawn, Judge, ListRows, Read, USER_W, Under, own_widths};
@@ -106,8 +102,8 @@ pub struct ReportModels {
 }
 
 impl ReportModels {
-    /// Every model of `doc`, from scratch. None of them measures text: the look is not read.
-    pub fn build_with(doc: &Document, _: &dyn Look) -> ReportModels {
+    /// Every model of `doc`, from scratch.
+    pub fn build(doc: &Document) -> ReportModels {
         static BUILDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut o = ReportModels {
             style: doc.settings().reference_style(),

@@ -40,7 +40,7 @@ fn every_core_has_its_cables_bracket_on_the_side_it_lands() {
         h.state_mut().cad.run("printbook", json!({"path": out})).unwrap();
     }
     let d = doc(&mut h);
-    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&d);
     let laid = Laid::of(&d, page, GenKind::TerminalBlocks, Some(&reports));
     let parts = ecad_engine::pages::generated::parts_of(&d, page, Some(&reports));
     let texts: Vec<(&str, f64, f64)> = parts
@@ -95,7 +95,7 @@ fn a_cable_carried_onto_a_further_sheet_is_named_there_too() {
     h.run_steps(3);
     let d = doc(&mut h);
     let page = *d.page_order().last().unwrap();
-    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&d);
     let laid = Laid::of(&d, page, GenKind::TerminalBlocks, Some(&reports));
     assert!(laid.sheets.len() > 1, "the strip runs onto a further sheet");
     for (start, end, _) in &laid.sheets {
@@ -123,7 +123,7 @@ fn a_missing_wire_number_is_marked_only_where_one_is_due() {
     for (cores, due) in [("no", 1), ("yes", 5)] {
         h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
         let d = doc(&mut h);
-        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let reports = ReportModels::build(&d);
         let laid = Laid::of(&d, table, GenKind::TerminalBlocks, Some(&reports));
         let wires: Vec<[&str; 2]> =
             laid.rows.iter().filter(|r| r.marks.terminal_block_box.is_some()).map(|r| [r.cells[3].as_str(), r.cells[6].as_str()]).collect();
@@ -147,7 +147,7 @@ fn the_plans_csv_names_the_cable_and_core_on_each_clamp_and_each_accessorys_part
     let mut run = |id: &str, p: serde_json::Value| h.state_mut().cad.run(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
     run("strippart", json!({"strip": s.hex(), "item": "feedthrough", "manufacturer": "Generic", "manufacturer_part_no": "TB-2"}));
     let d = doc(&mut h);
-    let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(&d);
     let tag = reports.strips.get(s).unwrap().tag.clone();
     let t = reports.terminal_block_plan_csv(None);
     let at = |n: &str| t.headers.iter().position(|x| *x == n).unwrap_or_else(|| panic!("{n}: {:?}", t.headers));
@@ -180,7 +180,7 @@ fn the_wire_list_marks_a_missing_number_only_where_one_is_due() {
     for cores in ["no", "yes"] {
         h.state_mut().cad.run("setdefault", json!({"key": "wiring.number_cores", "value": cores})).unwrap();
         let d = doc(&mut h);
-        let reports = ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+        let reports = ReportModels::build(&d);
         let t = reports.wire_table();
         let number = t.headers.iter().position(|x| *x == "Wire number").unwrap();
         let mut unnumbered = [0, 0];

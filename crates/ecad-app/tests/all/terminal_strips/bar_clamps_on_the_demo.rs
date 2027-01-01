@@ -241,7 +241,7 @@ pub(super) fn lists(h: &mut H, s: DeviceId, csv: &str) -> Vec<(&'static str, Vec
     ok(h, &format!(r#"newpage {{"generated":"terminal_blocks","style":"table","strip":"{}"}}"#, s.hex()));
     let page = *doc(h).page_order().last().unwrap();
     let d = doc(h);
-    let kept = ecad_electrical::reports::kept::ReportModels::build_with(&d, &ecad_engine::styles::draw::LOOK);
+    let kept = ecad_electrical::reports::kept::ReportModels::build(&d);
     let column = |t: &ecad_electrical::reports::Table, name: &str, label: &str| -> Vec<String> {
         let at = |n: &str| t.headers.iter().position(|h| *h == n).unwrap_or_else(|| panic!("{n}"));
         let (c, l) = (at(name), at(label));

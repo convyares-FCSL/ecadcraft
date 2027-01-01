@@ -17,7 +17,7 @@ fn a_bom_page_lays_its_table_out_once_per_draw() {
     let page: ecad_model::PageId = id(&h.run("newpage", json!({"report": "Parts list"})).unwrap(), "page");
     let (sheets, groupings) = h.cfg(|p| {
         let doc = p.ledger.document();
-        let o = ecad_electrical::reports::kept::ReportModels::build_with(doc, &ecad_engine::styles::draw::LOOK);
+        let o = ecad_electrical::reports::kept::ReportModels::build(doc);
         std::hint::black_box(ecad_engine::pages::generated::parts_of(doc, page, Some(&o)));
         (ecad_electrical::pages::generated::sheets_of(doc, page, Some(&o)), o.half_groupings.load(Ordering::Relaxed))
     });

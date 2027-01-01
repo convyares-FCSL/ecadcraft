@@ -51,7 +51,7 @@ const NOT_IN_THE_DEMO: &[&str] = &["front.cover.logo_width", "strippage.jumper_b
 
 /// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {
-    let reports = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let fans: BTreeSet<CableId> = d.cables().keys().copied().collect();
     let page = |p: &PageId| {

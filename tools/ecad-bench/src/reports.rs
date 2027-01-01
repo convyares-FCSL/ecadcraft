@@ -167,7 +167,7 @@ pub(crate) fn measure(path: &Path, runs: usize, scratch: &Path) -> Result<Measur
                 project
                     .configure(&mut s, |p| {
                         let t = Instant::now();
-                        let o = ecad_electrical::reports::kept::ReportModels::build_with(p.ledger.document(), &*p.derived().look());
+                        let o = ecad_electrical::reports::kept::ReportModels::build(p.ledger.document());
                         std::hint::black_box((o.bom_table(ecad_electrical::reports::Group::Location), o.wire_table(), o.cable_table()));
                         ms(t)
                     })

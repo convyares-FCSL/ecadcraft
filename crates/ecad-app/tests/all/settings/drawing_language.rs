@@ -31,7 +31,7 @@ fn draw_in(h: &mut H, language: &str) {
 
 /// Every text of every page as it prints, by page.
 fn printed(d: &Document) -> BTreeMap<PageId, Vec<String>> {
-    let reports = ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK);
+    let reports = ReportModels::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let page = |p: &PageId| {
         let (drawing, _) = ecad_engine::project::project_page_with(d, *p, &base, &none, &BTreeSet::new(), 0.01, Some(&reports), paper).unwrap();

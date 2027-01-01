@@ -995,7 +995,7 @@ pub fn listed(doc: &Document, tol: f64, m: &dyn Look, registry: &ecad_model::reg
     let plc = crate::plc::kept::Plc::build(doc);
     let mut kept = kept::Checks::build_with(doc, tol, m, registry, &rating, &power, &plc);
     kept.set_lost_images(doc, &std::sync::Arc::new(lost.clone()));
-    let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build_with(doc, m));
+    let reports = follow_reports(doc).then(|| crate::reports::kept::ReportModels::build(doc));
     kept.set_pages(page_rows(doc, reports.as_ref(), m));
     let mut out = Listed { open: kept.rows().cloned().collect(), ignored: kept.ignored().collect() };
     out.sort(doc);

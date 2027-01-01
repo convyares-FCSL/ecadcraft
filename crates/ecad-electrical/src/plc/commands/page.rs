@@ -565,7 +565,7 @@ pub fn plan_row(
         let at = Pt::new((x + s.size().0 / 2.0) * k, y * k);
         let pl = stand.place(Pt::new(0.0, line), at);
         // One edit may draw the bodies of several slots: they share one definition.
-        let of = crate::terminal_strips::commands::terminal_strips::definition_for(doc, ids, s, ops)?;
+        let of = crate::symbols::catalogue::definition_for(doc, ids, s, ops)?;
         let target = crate::devices::placing::Target::Join(slot);
         let plan = crate::devices::placing::plan_place_of(ledger, ids, high, id, style.clone(), s, Some(of), pl, target)?;
         ops.extend(plan.ops);

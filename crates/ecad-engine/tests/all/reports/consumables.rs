@@ -38,7 +38,7 @@ fn contactor(h: &mut H, x: f64, location: &str) -> String {
 /// The kept BOM rows, equal to a rebuild's in every grouping.
 pub(crate) fn bom(h: &mut H, g: Group) -> Vec<BomRow> {
     h.run("bom", json!({})).unwrap();
-    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK)));
+    let (kept, built) = h.cfg(|p| (p.reports().clone(), ReportModels::build(p.ledger.document())));
     for g in [Group::Location, Group::Part] {
         for nested in [false, true] {
             let v = BomView { nested, setup: kept.view.setup, ..BomView::default() };

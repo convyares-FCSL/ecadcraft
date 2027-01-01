@@ -14,7 +14,7 @@ use crate::pages::project_panel::doc;
 use crate::shell::on_the_demo::{H, demo};
 
 fn reports(d: &Document) -> ReportModels {
-    ReportModels::build_with(d, &ecad_engine::styles::draw::LOOK)
+    ReportModels::build(d)
 }
 
 fn page_of(d: &Document, kind: GenKind) -> PageId {

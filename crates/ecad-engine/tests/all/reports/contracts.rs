@@ -66,7 +66,7 @@ fn s(v: &str) -> Option<String> {
 fn same_as_built(h: &mut H) {
     let (kept, built) = h.cfg(|p| {
         let kept = p.reports().clone();
-        (kept, ReportModels::build_with(p.ledger.document(), &ecad_engine::styles::draw::LOOK))
+        (kept, ReportModels::build(p.ledger.document()))
     });
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location));
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part));
@@ -340,10 +340,7 @@ fn generated_pages_follow_the_project_and_print() {
     let hexes: Vec<String> = coils.iter().map(|c| c.hex()).collect();
     h.run("setlocation", json!({"devices": hexes, "value": "+CP1"})).unwrap();
     let doc = h.doc();
-    assert_eq!(
-        ecad_electrical::pages::generated::sheets_of(&doc, bom_page, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK))),
-        2
-    );
+    assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, bom_page, Some(&ReportModels::build(&doc))), 2);
     let parts = ecad_engine::pages::generated::parts_of(&doc, bom_page, ecad_engine::project::engine_views().report_models(&doc).as_ref());
     let texts: Vec<String> = parts
         .iter()
@@ -513,7 +510,7 @@ fn verify(h: &mut H, what: &str) {
     let (kept, built, doc) = h.cfg(|p| {
         let kept = p.reports().clone();
         let doc = p.ledger.document().clone();
-        (kept, ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK), doc)
+        (kept, ReportModels::build(&doc), doc)
     });
     assert_eq!(kept.bom_table(Group::Location), built.bom_table(Group::Location), "{what}: BOM by location");
     assert_eq!(kept.bom_table(Group::Part), built.bom_table(Group::Part), "{what}: BOM by part");
@@ -1231,7 +1228,7 @@ fn bom_page_overflow_counts_sheets_and_loses_no_row() {
         assert!(t.iter().any(|x| x.split(", ").any(|y| y == tag)), "{tag} is on no sheet: {t:?}");
     }
     // The Total in the title block of an ordinary page counts the sheets.
-    let total = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK)));
+    let total = ecad_electrical::pages::generated::book_sheets_of(&doc, Some(&ReportModels::build(&doc)));
     assert!(texts(&doc, first).contains(&total.to_string()), "{total}: {:?}", texts(&doc, first));
     // Undo back to one sheet.
     h.run("u", Value::Null).unwrap();
@@ -1259,7 +1256,7 @@ fn a_continued_bom_sheet_keeps_its_rows_inside_the_drawing_area() {
         h.s.execute("partset", &json!({"device": c["device"], "manufacturer_part_no": format!("CT-{i}")})).unwrap();
     }
     let doc = h.doc();
-    let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let o = ReportModels::build(&doc);
     assert_eq!(ecad_electrical::pages::generated::sheets_of(&doc, bom, Some(&o)), 3);
     // Sheet 2 (x from 470 to 890 mm): the lowest content text's row must end inside the area.
     let bottom = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&o))

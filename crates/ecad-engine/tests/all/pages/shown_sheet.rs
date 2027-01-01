@@ -89,7 +89,7 @@ fn a_report_page_shows_one_sheet_and_openpage_picks_it() {
 
     // Print Book still draws every sheet side by side.
     let doc = h.doc();
-    let o = ReportModels::build_with(&doc, &ecad_engine::styles::draw::LOOK);
+    let o = ReportModels::build(&doc);
     let all: Vec<String> = ecad_engine::pages::generated::parts_of(&doc, bom, Some(&o))
         .into_iter()
         .filter_map(|p| match p.kind {
