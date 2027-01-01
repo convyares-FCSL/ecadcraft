@@ -5,6 +5,8 @@ pub mod by_rule;
 pub mod cells;
 pub(crate) mod copy;
 pub mod edit;
+pub(crate) mod edit_line;
+pub(crate) mod follow;
 pub mod levels;
 pub mod levels_apart;
 pub mod paste;

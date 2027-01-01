@@ -15,6 +15,7 @@ use crate::reports::PageCx;
 use crate::reports::bom::Qty;
 use crate::reports::kept::ReportModels;
 
+pub use crate::terminal_strips::accessories::BarSide;
 pub(crate) use crate::terminal_strips::numbering::{listed, spare_positions};
 pub use crate::terminal_strips::parts::type_part;
 
@@ -558,13 +559,6 @@ pub(crate) fn bridge((group, clamps): (usize, Option<String>)) -> Sentence {
 /// Where the terminal breaks the net, the clamps something is on: `clamp 1+2`.
 pub(crate) fn on_clamp(clamps: String) -> Sentence {
     Sentence::new("clamp {clamps}").with("clamps", clamps)
-}
-
-/// The side of a terminal's break a jumper bar is on: clamp 1's, or that of clamp 2 and any after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum BarSide {
-    Clamp1,
-    Clamp2,
 }
 
 /// One row of a strip's plan in physical order.
@@ -1144,4 +1138,35 @@ pub(crate) fn gap_pe(s: &crate::terminal_strips::strip_model::StripData, gap: &s
 pub(crate) fn strip(doc: &Document, c: DeviceId) -> Option<crate::terminal_strips::strip_model::StripData> {
     crate::terminal_strips::strip_of(doc, c)?;
     Some(crate::terminal_strips::strip_model::strip_data(doc, c, &ReportModels::default(), &crate::reports::PageCx::of(doc)))
+}
+
+/// The lines of strip `s`'s terminal plan section: its heading, one per position's conductor line (at least one) and one
+/// per accessory; and the lines after the heading at which it goes on to a new sheet.
+pub(crate) fn plan_lines(s: &StripData) -> (usize, Vec<usize>) {
+    let (mut n, mut breaks) = (0, Vec::new());
+    for item in s.plan(true) {
+        match item {
+            strip_model::PlanItem::Gap { .. } => n += 1,
+            strip_model::PlanItem::Block(_, r) => {
+                if r.new_sheet {
+                    breaks.push(n);
+                }
+                n += r.lines();
+            }
+        }
+    }
+    (n + 1, breaks)
+}
+
+/// Level stagger: level *n* is raised by (*n* − 1) × this.
+pub(crate) const STAGGER_MM: f64 = 1.5;
+
+/// How far level `r` is raised.
+pub fn raise(r: &BlockRow) -> f64 {
+    if r.ty.multi() { f64::from(r.level.saturating_sub(1).min(16)) * STAGGER_MM } else { 0.0 }
+}
+
+/// Whether `r` is the first plan row of its position (a marker is drawn once per position).
+pub fn first_of_label(s: &StripData, r: &BlockRow) -> bool {
+    s.rows.iter().find(|x| x.label == r.label).is_some_and(|x| std::ptr::eq(x, r))
 }

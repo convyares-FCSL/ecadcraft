@@ -35,7 +35,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::connectivity::jumper_bars::{self, JumperBar};
 use ecad_model::{DeviceId, Document, PageId, Pt, Subject};
 
-use crate::terminal_strips::strip_model::BarSide;
+use crate::terminal_strips::accessories::BarSide;
+
+pub use crate::terminal_strips::strip_acc::{bars, hover};
 
 /// Lane spacing and stub length, in millimetres (`ecad.jumper_bar`, `ecad.jumper bar-stub`).
 pub const LANE_MM: f64 = 1.5;
@@ -516,26 +518,4 @@ fn lanes(named: &[(u32, &JumperBar, Vec<Key>)], order: &[String]) -> BTreeMap<u3
 fn centre(pts: &[Pt]) -> Pt {
     let n = pts.len().max(1) as f64;
     Pt::new(pts.iter().map(|p| p.x).sum::<f64>() / n, pts.iter().map(|p| p.y).sum::<f64>() / n)
-}
-
-/// How many bars jumper bar `n` of strip `c` takes.
-pub fn bars(doc: &Document, c: DeviceId, n: u32) -> Option<usize> {
-    crate::terminal_strips::checks::strip(doc, c)?.acc.jumper_bars.iter().find(|l| l.n == n).map(|l| l.bars)
-}
-
-/// The hover line of a jumper bar: `-X01 jumper bar 1-4 (4 positions, 1 bar JB-10)`.
-pub fn hover(doc: &Document, c: DeviceId, n: u32) -> String {
-    let data = crate::terminal_strips::checks::strip(doc, c);
-    let data = data.as_ref();
-    let tag = crate::devices::tags::tag_words(doc, c);
-    let Some(l) = data.and_then(|d| d.acc.jumper_bars.iter().find(|l| l.n == n)) else { return format!("{tag} jumper bar {n}") };
-    let bars = if l.bars == 1 { "1 bar".to_string() } else { format!("{} bars", l.bars) };
-    let part = l.manufacturer_part_no().map_or_else(String::new, |p| format!(" {p}"));
-    // The level a jumper bar runs on (`level N`) when its strip has levels.
-    let level = match (l.level, data) {
-        (Some(n), Some(d)) => d.rows.iter().find(|r| r.level == n && r.ty.multi()).map(|r| format!("level {}, ", r.level_name)),
-        (None, _) => Some("levels of one position, ".to_string()),
-        _ => None,
-    };
-    format!("{tag} jumper bar {} ({}{} positions, {bars}{part})", l.text, level.unwrap_or_default(), l.labels.len())
 }

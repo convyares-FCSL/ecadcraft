@@ -34,6 +34,7 @@ pub mod pages;
 pub mod parts;
 pub mod positions;
 pub mod rule;
+pub mod strip_acc;
 pub mod strip_model;
 pub mod terminal_blocks;
 
@@ -43,9 +44,9 @@ use ecad_model::{ConnectionPointId, DeviceId, Document, End, PageId, Pt, Represe
 
 use crate::CmdError;
 use crate::cables::cores::*;
-use strip_model::{BlockRow, StripData};
 
 pub(crate) use crate::terminal_strips::terminal_blocks::MAX_POSITIONS;
+pub use strip_model::{first_of_label, raise};
 
 // ---------------------------------------------------------------- strips and terminals
 
@@ -209,24 +210,6 @@ pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
     Offer::of_entries(&strip_of(doc, c)?.offer)
 }
 
-/// The lines of strip `s`'s terminal plan section: its heading, one per position's conductor line (at least one) and one
-/// per accessory; and the lines after the heading at which it goes on to a new sheet.
-pub(crate) fn plan_lines(s: &StripData) -> (usize, Vec<usize>) {
-    let (mut n, mut breaks) = (0, Vec::new());
-    for item in s.plan(true) {
-        match item {
-            strip_model::PlanItem::Gap { .. } => n += 1,
-            strip_model::PlanItem::Block(_, r) => {
-                if r.new_sheet {
-                    breaks.push(n);
-                }
-                n += r.lines();
-            }
-        }
-    }
-    (n + 1, breaks)
-}
-
 /// A core label as given: trimmed; empty or only spaces clears it (`None`).
 ///
 /// # Errors
@@ -274,17 +257,4 @@ pub fn connection_point_words(doc: &Document, t: ConnectionPointId) -> String {
 /// [`ecad_model::objects::devices::Protection::FuseTerminalBlock`].
 pub fn fuse_terminal_block_of(doc: &Document, c: DeviceId) -> Option<&ecad_model::objects::devices::Fuse> {
     doc.devices().get(&c)?.device_type.as_protection()?.as_fuse_terminal_block()
-}
-
-/// Level stagger: level *n* is raised by (*n* − 1) × this.
-pub(crate) const STAGGER_MM: f64 = 1.5;
-
-/// How far level `r` is raised.
-pub fn raise(r: &BlockRow) -> f64 {
-    if r.ty.multi() { f64::from(r.level.saturating_sub(1).min(16)) * STAGGER_MM } else { 0.0 }
-}
-
-/// Whether `r` is the first plan row of its position (a marker is drawn once per position).
-pub fn first_of_label(s: &StripData, r: &BlockRow) -> bool {
-    s.rows.iter().find(|x| x.label == r.label).is_some_and(|x| std::ptr::eq(x, r))
 }
