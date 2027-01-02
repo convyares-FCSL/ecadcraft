@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::FileError;
 use crate::chain::Hash;
-use crate::project::OpenError;
+use crate::project::{OpenError, OtherVersion};
 use crate::schema::{ASSETS, AssetRow, CODEC, CONTAINER_VERSION, META, asset_hash, asset_value};
 use crate::store::{StoreError, engine};
 
@@ -61,14 +61,19 @@ pub fn check(r: &Rows, want: Holds, records: u64) -> Result<(), OpenError> {
             None => format!("not {} (format {format:?})", want.named()),
         }));
     }
+    // The version of the records first: a file of another one may have another container too.
+    let version = r.meta_json("schema_version")?.and_then(|v| v.as_u64()).unwrap_or(0);
+    if want == Holds::Project && version != 0 && version != records {
+        let writer = r.meta_json("writer").ok().flatten();
+        return Err(OtherVersion::new(version, writer.as_ref().and_then(Value::as_str)).into());
+    }
     let cv = r.meta_json("container_version")?.and_then(|v| v.as_u64());
     if cv != Some(CONTAINER_VERSION) {
         return Err(OpenError::Unsupported(format!("container version {cv:?} is not supported (this build reads {CONTAINER_VERSION})")));
     }
-    match r.meta_json("schema_version")?.and_then(|v| v.as_u64()).unwrap_or(0) {
+    match version {
         file if file == records => {}
         0 => return Err(OpenError::Unsupported("the file has no schema version".into())),
-        file if want == Holds::Project => return Err(OpenError::OtherVersion { file }),
         file => return Err(OpenError::Unsupported(format!("it is a library in version {file}, and this ECADCraft reads only version {records}"))),
     }
     let codec = r.meta_json("codec")?;

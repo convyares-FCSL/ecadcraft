@@ -301,7 +301,8 @@ fn open_reopens_a_saved_project_with_its_history() {
     assert!(t2.notice().unwrap_or_default().contains("could not be opened"));
 }
 
-/// A file of another version: the Open dialog, Home's list and starting with the file each say so, and nothing opens.
+/// A file of another version: the Open dialog, Home's list and starting with the file each say which and what to do, never that it is
+/// damaged, and nothing opens.
 #[test]
 fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
     let d = Tmp::new("other-version");
@@ -310,26 +311,61 @@ fn a_file_of_another_version_is_refused_wherever_it_is_opened() {
     edit(&mut t);
     save_via_dialog(&mut t, &path);
     t.close_project();
-    let older = ecad_file::SCHEMA_VERSION - 1;
-    {
-        let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
-        let mut w = store.writer().unwrap();
-        w.set_meta("schema_version", &serde_json::json!(older)).unwrap();
-        w.commit().unwrap();
+    let before_first = ecad_file::FIRST_VERSION - 1;
+    let newer = ecad_file::SCHEMA_VERSION + 1;
+    for (version, program, want) in [
+        (before_first, "0.4.1", "ECADCraft 0.4.1, from before the first public release"),
+        (newer, "9.1.0", "ECADCraft 9.1.0, which is newer than this one"),
+    ] {
+        {
+            let store = ecad_file::Store::open(std::path::Path::new(&path), true).unwrap();
+            let mut w = store.writer().unwrap();
+            w.set_meta("schema_version", &serde_json::json!(version)).unwrap();
+            w.set_meta("writer", &serde_json::json!(format!("ecad {program}"))).unwrap();
+            w.commit().unwrap();
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        let fits = |said: &str| said.contains(want) && said.contains(&format!("file version {version}")) && !said.contains("damaged");
+        t.request_open();
+        t.set_dialog_path(&path);
+        t.confirm_dialog();
+        let said = t.dialog().unwrap().2.unwrap_or_default();
+        assert!(fits(said), "{said}");
+        t.cancel_dialog();
+        t.open_project_in_background(&path);
+        assert!(!t.wait_opened(std::time::Duration::from_secs(20)));
+        let said = t.notice().unwrap_or_default().to_string();
+        assert!(fits(&said), "{said}");
+        let t2 = App::with_file(None, &path).unwrap();
+        let said = t2.notice().unwrap_or_default().to_string();
+        assert!(!t2.project_open() && fits(&said), "{said}");
+        assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
     }
-    let bytes = std::fs::read(&path).unwrap();
-    let want = format!("an older ECAD in file version {older}");
-    t.request_open();
-    t.set_dialog_path(&path);
-    t.confirm_dialog();
-    assert!(t.dialog().unwrap().2.unwrap_or_default().contains(&want));
-    t.cancel_dialog();
+}
+
+/// A file of an older release opens, and a message that waits for the person says where the file as it was is
+/// (`docs/user/projects.md`, "A project from an older version").
+#[test]
+fn a_file_of_an_older_release_opens_and_says_where_its_copy_is() {
+    use ecad_file::dev::older as dev;
+    use ecad_file::update::{Upgrade, Upgrades};
+    const OLD: u64 = ecad_file::SCHEMA_VERSION - 1;
+    let d = Tmp::new("older-release");
+    let path = d.path("Pump.ecadproj");
+    let mut t = new_app(None);
+    edit(&mut t);
+    save_via_dialog(&mut t, &path);
+    t.close_project();
+    let old = dev::as_older(&ecad_file::Store::open(std::path::Path::new(&path), false).unwrap(), OLD, |_, _| {}, "ecad 0.6.0").unwrap();
+    std::fs::write(&path, &old).unwrap();
+    dev::know(&d.0, Upgrades { first: OLD, list: &[Upgrade { from: OLD, change: |_, _| Ok(()) }] });
     t.open_project_in_background(&path);
-    assert!(!t.wait_opened(std::time::Duration::from_secs(20)));
-    assert!(t.notice().unwrap_or_default().contains(&want), "{:?}", t.notice());
-    let t2 = App::with_file(None, &path).unwrap();
-    assert!(!t2.project_open() && t2.notice().unwrap_or_default().contains(&want), "{:?}", t2.notice());
-    assert!(std::fs::read(&path).unwrap() == bytes, "the file is kept as it was");
+    assert!(t.wait_opened(std::time::Duration::from_secs(20)));
+    let said = t.notice().unwrap_or_default().to_string();
+    let copy = "Pump (as saved by ECADCraft 0.6.0).ecadproj";
+    assert!(said.contains("brought up to date") && said.contains(copy), "{said}");
+    assert!(t.status().unwrap().file.read_only.is_none());
+    assert!(std::fs::read(d.0.join(copy)).unwrap() == old);
 }
 
 #[test]

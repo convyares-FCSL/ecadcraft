@@ -29,6 +29,8 @@ pub struct Storage {
     /// What opening reported, when the project was opened from a file on disk or from the test
     /// store.
     pub open_report: Option<ecad_file::Report>,
+    /// The file opened was one of an older release.
+    pub updated: Option<ecad_file::disk::Updated>,
     /// How Save behaves; see [`Persistence`].
     pub persistence: Persistence,
     /// The head right after the project was created, opened or shown on another branch: with no persistence or a

@@ -764,15 +764,15 @@ Needed for the first public release, and before the file is fixed, as they store
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| FIL-4 | **A file from an older version is brought up to date** when it is opened, with a copy of it kept ([brief](briefs/README.md)) | Not built | Owner |
-| FIL-3 | An older file is called older, never damaged | Partly: right when the format number differs | Use |
-| FIL-11 | What happens to words in a file that only a newer app knows, decided: such a file opens safely, or says why not ([brief](briefs/README.md)) | Not built | Design |
-| FIL-52 | Sample files of each released version kept, opened and compared by every full test | Not built | Design |
+| FIL-4 W | **A file from an older version is brought up to date** when it is opened, with a copy of it kept ([brief](briefs/README.md)) | Built, and tried with a made-up version: no released file is older yet. The file as it was is kept beside the new one ([guide](user/projects.md#a-project-from-an-older-version)) | Owner |
+| FIL-3 W | An older file is called older, never damaged | Built: a file from before the first public release, a newer one and a damaged one each have a message of their own, with what to do ([guide](user/projects.md#a-project-that-does-not-open)) | Use |
+| FIL-11 W | What happens to words in a file that only a newer app knows, decided: such a file opens safely, or says why not ([brief](briefs/README.md)) | Built: a file of a newer file version is refused, and says which ECADCraft saved it. A drawing shown without what is not understood could be wrong. A word not known in a file of the same version opens it read-only, and is named | Design |
+| FIL-52 W | Sample files of each released version kept, opened and compared by every full test | Built, with its place still empty: the first is added when the first public release is tagged ([how](developer/testing.md#a-project-of-each-released-version)) | Design |
 | FIL-53 | The way records are written settled for good, with its compression | `json/1`, and a compact form measured beside it | Design |
-| FIL-54 | What is read from a file is checked in the program people use, not only in tests, and a value that can't be read is a row in Checks | In tests only | Design |
+| FIL-54 W | What is read from a file is checked in the program people use, not only in tests, and a value that can't be read is a row in Checks | Built: the whole project is checked at each opening in every build, and a value that can't be used is a row ([what it means](user/checks/pages.md#stored-value-ecad-cannot-use)) | Design |
 | FIL-55 | What a branch and a merge store: fixed on purpose, or marked as not fixed yet | Not decided | Design |
 | FIL-63 | **How several people will work on one project at the same time, designed on paper** before the format is fixed, so that the file does not stand in its way: who changes what, what happens when two change one thing, and how the changes reach each other. Nothing is built for it here (FIL-64) | Each change is a step of its own with its author, and branches are merged. Two people at once was never designed | Owner |
-| FIL-19 | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Not built | Design |
+| FIL-19 W | A written statement of what is fixed in the file format from this release on, with the words inside the file settled | Written: [what a project file holds, and what we keep](reference/what-the-file-keeps.md). An aim while it is a beta, a promise from 1.0.0. To read by the owner | Design |
 | FIL-8 W | A project keeps the look it was made with when the built-in defaults change | Built: a drawing, its lists and its checks read the project's own copy of its libraries ([how](user/styles.md#standards-a-house-style)), and a guard keeps the code to it | Owner |
 | FIL-47 | Saving tried by hand on a real network drive: the cable pulled out while drawing and put back, with `Not in the file yet` shown meanwhile and everything in the file after | Tested by program only, on a folder that goes and comes back, and on a Windows share (FIL-2); there is no network drive to try it on | Owner |
 

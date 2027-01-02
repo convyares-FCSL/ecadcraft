@@ -2318,6 +2318,7 @@ name = "ecad-file"
 version = "0.5.0"
 dependencies = [
  "chrono",
+ "ecad-file",
  "ecad-model",
  "ecad-store",
  "proptest",

@@ -174,6 +174,7 @@ ECAD says why a project is read-only:
 
 - another window or program has it open;
 - its folder cannot be written, or the file is protected;
+- it is from an [older version](#a-project-from-an-older-version) and could not be brought up to date in its folder;
 - the file is [damaged](#a-damaged-file);
 - it is a [sample](#samples): there nothing can be changed at all;
 - it holds something this version of ECAD does not know. The message names it and says where it is.
@@ -190,11 +191,26 @@ project closes.
 - **Just after the other closes,** Windows can take a moment to let go: open it again shortly.
 - **A file replaced or deleted** while it is open is noticed, and ECAD does not write to it ([Saving](saving.md#when-the-file-cannot-be-written)).
 
+### A project from an older version
+
+ECAD brings it up to date as it opens, and a message says so. Nothing in it is lost: pages, history, branches and releases are all there.
+
+- **The file as it was is kept beside it,** with the version that saved it in its name: `Pump (as saved by ECADCraft 0.6.0).ecadproj`. Delete it when
+  you no longer need it.
+- **The older ECADCraft no longer opens the new file.** Somebody who still has that version can go on with the copy, but the two are not joined again.
+- **When nothing can be written,** because the disk is full, the folder is protected or somebody else has the project open, you see the project
+  read-only and its file stays as it was. **Save As…** makes a new file of it, or open it again when there is room.
+- **What opens later** is in [what a project file holds, and what we keep](../reference/what-the-file-keeps.md).
+- **When an older file is damaged,** ECAD does not change it and does not open it. Open it with the version that saved it, use **Save As…** there, and open
+  the new file here.
+
 ### A project that does not open
 
 The file is kept as it is, when:
 
-- **an older or a newer ECAD saved it** in another file version. The message says which. Open it with that ECAD;
+- **it is from before the first public release.** The message says which ECADCraft saved it. Only that one opens it;
+- **a newer ECADCraft saved it.** It can hold things yours does not know, and a drawing shown without them could be wrong, so nothing of it is shown.
+  Open it with that version or a later one;
 - **nothing of it can be read.** Open a [daily copy](recovery.md#daily-copies), your backup, or an earlier version from OneDrive.
 
 ### A damaged file
@@ -311,5 +327,5 @@ theme, language and scale, unfinished symbols, and which cables are shown as fan
 ## Limits
 
 - One project at a time.
-- A project saved by an older ECAD in another file version is not converted.
+- A project from before the first public release can only be opened with the ECADCraft that saved it.
 - What can be typed is in [Commands and scripts](scripts.md#projects-and-settings).
