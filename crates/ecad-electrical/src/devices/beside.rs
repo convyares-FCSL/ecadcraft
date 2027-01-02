@@ -5,6 +5,8 @@
 //! - The places are fixed: left of a symbol whose wires run up and down, from its top down; above one whose wires run level, so
 //!   that no text lies on its own wire; where a person moved them. They never move, change side or drop a line to make room. A text that prints over another is a row in Checks.
 //! - What a symbol starts with is its [`TextSet`]; a tick on the symbol, its device, its page or the project comes first.
+//! - A strip's block stands once for a run of its terminals. Where some are another part than the strip's own, as its PE terminals are,
+//!   the line of the part number names them too: `T4; 5: T4-PE`. A run of these alone has their part number in its place.
 //! - The line of the coil's place is drawn as a reference ([`crate::references::devices::table::contact_text`]); here it
 //!   only takes its room.
 //!
@@ -24,6 +26,16 @@ use ecad_model::registry::{Scope, resolve};
 pub(crate) struct Read {
     pub boxes: BoxCache,
     heads: BTreeMap<DeviceId, Option<RepresentationId>>,
+    /// The runs of the page read last, each by its first symbol.
+    runs: Option<(ecad_model::PageId, BTreeMap<RepresentationId, Vec<RepresentationId>>)>,
+}
+
+impl Read {
+    /// The runs of `page` ([`text_place::runs`]).
+    pub(crate) fn runs_of(&mut self, doc: &Document, page: ecad_model::PageId) -> &BTreeMap<RepresentationId, Vec<RepresentationId>> {
+        let kept = self.runs.take().filter(|(of, _)| *of == page);
+        &self.runs.insert(kept.unwrap_or_else(|| (page, text_place::runs(doc, page)))).1
+    }
 }
 
 /// One line beside a symbol.
@@ -128,6 +140,15 @@ pub(crate) fn lines(
         Some(crate::symbols::Side::Both) => None,
         None => device.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
     };
+    // A strip's block speaks for the terminals of its run.
+    let parts = match half {
+        None if first => crate::terminal_strips::parts::parts_of_run(doc, c, r, || read.runs_of(doc, r.page).get(&target.representation?).cloned()),
+        _ => None,
+    };
+    let (maker, number) = match parts {
+        Some(p) => (p.manufacturer, p.manufacturer_part_no),
+        None => (field("manufacturer"), field("manufacturer_part_no")),
+    };
     let small = m.small_lines(doc, target, first);
     let full = crate::defaults::print::tag_form(doc, target.scope()) == crate::defaults::print::TagForm::Full;
     let mut out = Vec::new();
@@ -148,7 +169,7 @@ pub(crate) fn lines(
     if let Some(place) = place {
         push(TextOf::Reference, place.to_string(), true);
     }
-    if let Some((value, on)) = one_line([(field("manufacturer"), small.manufacturer), (field("manufacturer_part_no"), small.part_number)]) {
+    if let Some((value, on)) = one_line([(maker, small.manufacturer), (number, small.part_number)]) {
         push(TextOf::ManufacturerPartNo, value, on);
     }
     if !full {

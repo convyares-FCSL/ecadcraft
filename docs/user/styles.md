@@ -73,6 +73,8 @@ A text with nothing to say leaves no gap.
 
 - **A contact** of a device with a coil has the tag, the description and the place of the coil. The coil has everything, and so has a contact with no
   coil to point to, such as a push button's.
+- **A terminal strip** has its texts once, beside the first block of a row. Where some of its terminals are another part than the strip's own, as the
+  PE terminals usually are, the part number names them with their own: `T4; 5: T4-PE`. A row of those alone has just their number.
 - **A symbol joined by the dotted line** to another of its device has its terminal labels alone; the leading symbol has the texts. It takes only what
   you turn on for it or for its device, not what a page or the project turns on.
 - **ECAD never moves a text to find room,** never changes its side and never leaves a line out. Where one runs over something, move the symbol or the

@@ -711,6 +711,7 @@ Something to open and learn from, made with the libraries and the parts that are
 | WIR-117 W | **0 V earthed by a plain wire:** 0 V and PE keep their own names, colours and sizes on their own side of the earthing point | Built ([how](user/checks/nets.md#mixed-potentials-in-one-net)): the wire to the earth terminal is the earth's, the rest stays 0 V, a trial sees an earthed 0 V, and Checks notes where the two meet | The Basic sample |
 | CHK-66 W | **Required fields ask only for what is missing:** not for the quantity of a strip, the size and colour of a cable's core or a unit that was typed | Built ([how](user/checks.md#required-fields)): a strip is counted by its terminals, a core takes its size and colour from its cable, and a line counted in pieces keeps the word `each` | The Basic sample |
 | CHK-67 W | **A motor protection set to its motor's rated current is right:** no row at 85 % of it | Built ([how](user/checks/power.md)): a motor breaker that feeds motors alone is warned of above its setting, not near it | The Basic sample |
+| TER-53 W | **The page names a terminal's own part number** where it is not its strip's, as of a PE terminal | Built ([how](user/styles.md#the-texts-beside-a-symbol)): the texts beside the first block of a row say `T4; 5: T4-PE` | The Basic sample |
 
 ## Release 0.6.0: makers' data
 
