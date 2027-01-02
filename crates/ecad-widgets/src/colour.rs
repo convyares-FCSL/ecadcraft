@@ -89,8 +89,9 @@ pub fn wire_picture(p: &Painter, r: Rect, of: WireColors) {
 }
 
 /// The tiles of `items` (each its place in the list and the item), a title over each group; one with no colour of its own
-/// has a row to itself. `at` is the place the keys are on, `current` the value held. The place clicked.
-pub(crate) fn tiles(ui: &mut Ui, author: &str, items: &[(usize, &PickItem)], at: Option<usize>, current: &str) -> Option<usize> {
+/// has a row to itself. `keys` is the place the keys are on and whether it is brought into view now, `current` the value held. The place clicked.
+pub(crate) fn tiles(ui: &mut Ui, author: &str, items: &[(usize, &PickItem)], keys: (Option<usize>, bool), current: &str) -> Option<usize> {
+    let (at, moved) = keys;
     let mut clicked = None;
     let gap = space::XS;
     let mut group = "";
@@ -114,7 +115,7 @@ pub(crate) fn tiles(ui: &mut Ui, author: &str, items: &[(usize, &PickItem)], at:
             for (i, item) in row {
                 let r = tile(ui, item, width, at == Some(*i), item.value == current);
                 author_id(&r, &format!("{author}.{}", item.value));
-                if at == Some(*i) {
+                if at == Some(*i) && moved {
                     r.scroll_to_me(None);
                 }
                 if r.clicked() {
