@@ -702,15 +702,12 @@ Something to open and learn from, made with the libraries and the parts that are
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The five samples are the rows below | The demo alone | Owner |
-| SYM-45 | Sample: a motor with its safety circuit | Not built | Owner |
-| SYM-46 | Sample: power with drives | Not built | Owner |
-| SYM-47 | Sample: 24 V with a UPS | Not built | Owner |
-| SYM-48 | Sample: a PLC with its inputs and outputs | Not built | Owner |
-| SYM-49 | Sample: a safety circuit with two channels | Not built | Owner |
-| UI-36 | **A learning path in four levels,** each a control panel. The first three are drawn the ISO way. **Basic:** three-phase motor control with contactors and timers: a project set up, its schematics, a terminal strip, wires, a revision, the book published; at the end the panel can be built from it. **Advanced:** the same grown into a small conveyor panel, with cables, locations, checks, the panel in 2D and the simulation on the page. The third level is UI-75, the fourth UI-81 | Not built; Quick start and the guides | Owner |
-| UI-75 | **The third level of the learning path, Expert** (UI-36): the conveyor with a PLC, its network, tests in the simulation's Manage, the link to the PLC and to 3D, up to a full drawing pack and a PLC set up and tested | Not built | Owner |
-| UI-81 | **The fourth level of the learning path, the US way** (UI-36): the motor control panel of Basic drawn again for the US, so that only the way of drawing is new. Each step shows the ISO page beside the US one: the standards behind each and what they ask for, symbols and tag letters (SYM-9), the ladder page with its numbered lines (DRW-28), references that name a line in place of a page and a grid square, wire numbers that follow the line, US sheets (DRW-58), AWG sizes, wire colours and voltages, and inches (UI-72). It uses the US library (SYM-39), stands on 0.5.2, and copies no standard's text | Not built | Owner |
+| SYM-19 | **Samples** on Home filled, with a house border: a sample is a file and its entry in `samples/`, no code. The samples are the finished projects of the levels below | The demo alone | Owner |
+| SYM-45 | **The made-up maker ECM:** a library with the parts of [the learning path](design/learning-path.md), with sizes, terminals, accessories and, for Expert, simple 3D models of our own. It shows how a maker's library is made, and the program's tests use it | Not built | Owner |
+| SYM-46 | **Short lessons that stand alone:** branches and merge, your own PLC program, the link to 3D, a company library with its title block, bringing in lists, an AI agent | Not built | Owner |
+| UI-36 | **Basic, the first level of [the learning path](design/learning-path.md):** a control panel for one motor, both directions, with a start warning and an emergency stop, from an empty project to a published book. Its finished project comes first, as a sample on Home with its simulation tests; then the guide, chapter by chapter with a file to start each from, then its videos | Not built; Quick start and the guides | Owner |
+| UI-75 | **Advanced and Expert, the second and third levels** of [the learning path](design/learning-path.md). Advanced: the motor drives a conveyor, with field devices, a guard, cables, a symbol of one's own, parts from a library, the panel layout and finding a fault; it starts with a new revision. Expert: a PLC and a drive take over, with the network, sizing, a single-line page, the panel in 3D, saved tests and the full pack | Not built | Owner |
+| UI-81 | **The US level** of [the learning path](design/learning-path.md): the Basic panel again with US symbols and tags, AWG sizes, US colours and sheets, 480 V power and 24 V DC control, each page beside its ISO page. Drawn in the ordinary layout; ladder pages get a lesson of their own after DRW-28 | Not built | Owner |
 
 ## Release 0.6.0: makers' data
 

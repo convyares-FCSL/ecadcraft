@@ -96,6 +96,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 
 - [Decisions](design/decisions.md): the binding decisions, by topic.
 - [What ECAD is for](design/product.md): who it is for, its principles, what it fixes and what is out of scope.
+- [The learning path](design/learning-path.md): the lessons and samples to come, chapter by chapter, with what each needs made.
 - [Source layout](design/layout.md): the binding source layout.
 - [Libraries](../library/README.md): how a built-in symbol is written in its file, and how to change one.
 - [The library file](design/library-file.md): the `.ecadlib` file, as it is and as it is to be used: its groups, its text, names, layers, updates, what still has to leave the code and the order of building.

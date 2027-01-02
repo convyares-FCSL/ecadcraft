@@ -2045,8 +2045,9 @@ fn a_bridge_to_an_unknown_key_is_refused() {
         if st.key.is_continuation() {
             params["name"] = json!("24V");
         }
-        h.run("place", params).unwrap_or_else(|e| panic!("{}: {e}", st.key));
+        h.run_in_a_row("place", params).unwrap_or_else(|e| panic!("{}: {e}", st.key));
     }
+    h.check();
 }
 
 // ------------------------------------------------------------------------------- hostile input

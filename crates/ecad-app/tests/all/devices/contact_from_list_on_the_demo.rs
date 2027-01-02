@@ -139,6 +139,8 @@ fn an_emergency_stops_second_block_is_placed_from_its_list() {
     let spare = h
         .query_all_by_role(eframe::egui::accesskit::Role::Button)
         .find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("1\u{2013}2 ") && l.contains("not used yet")));
+    let unnumbered = |n: egui_kittest::Node<'_>| n.accesskit_node().label().is_some_and(|l| l.starts_with('?'));
+    assert!(!h.query_all_by_role(eframe::egui::accesskit::Role::Button).any(unnumbered), "only the blocks there are");
     let r = spare.expect("the block not drawn yet").rect().center();
     click(&mut h, r);
     let p = screen(&h, 100.0, 150.0);

@@ -1258,8 +1258,9 @@ fn a_legend_that_does_not_fit_says_and_n_more() {
         o => o["symbols"].as_array().map(|a| a.iter().map(|x| s(&x["key"])).collect()).unwrap_or_default(),
     };
     for (i, k) in keys.iter().enumerate() {
-        let _ = h.run("place", json!({"symbol": k, "at": [10.0 + (i % 20) as f64 * 18.0, 40.0 + (i / 20) as f64 * 30.0]}));
+        let _ = h.run_in_a_row("place", json!({"symbol": k, "at": [10.0 + (i % 20) as f64 * 18.0, 40.0 + (i / 20) as f64 * 30.0]}));
     }
+    h.check();
     let t = gen_texts(&mut h, cover);
     if keys.len() > 50 {
         assert!(t.iter().any(|x| x.starts_with("and ") && x.ends_with(" more")), "{t:?}");
