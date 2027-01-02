@@ -212,7 +212,7 @@ row of contact positions, each switched between NO, NC and change-over. Agreed w
 
 ## The symbols that are not modular
 
-These are placed whole: 131 that are in the library and stay, and 17 new ones. A symbol is here or in the table of heads, never in both. A number says how
+These are placed whole: 147 that are in the library and stay, and the revision triangle, still to build. A symbol is here or in the table of heads, never in both. A number says how
 many symbols share the name.
 
 | Group | Symbols |
