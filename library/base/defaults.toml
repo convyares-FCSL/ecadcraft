@@ -172,6 +172,12 @@
 "rating.bundling" = "none"
 "rating.cable_basis" = "table"
 "rating.panel_temperature" = 40
+"rating.single_line.busbar" = "current"
+"rating.single_line.load" = "voltage, power, current"
+"rating.single_line.motor" = "voltage, power, current"
+"rating.single_line.power_supply" = "voltages, apparent_power, power, current, impedance_voltage"
+"rating.single_line.protection" = "current, settings, current_range, residual, breaking, outputs"
+"rating.single_line.switching" = "ac3_current, thermal_current"
 "rating.supply_tolerance" = 5
 "rating.table" = "none"
 "rating.template.busbar" = "poles, current"

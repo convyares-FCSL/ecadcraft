@@ -1,7 +1,8 @@
 //! Single-line diagrams: one line for a whole circuit, drawn by hand on the devices, the cables and the locations the project has.
 //!
 //! # Semantics
-//! - What is drawn is an aid ([`ecad_model::SingleLine`]): a device's symbol, a line, a busbar. A device and a cable are the
+//! - What is drawn is an aid ([`ecad_model::SingleLine`]): a device's symbol, the incoming supply, a way that leaves the page, a line, a
+//!   busbar. The supply is the project's ([`crate::wires::incoming`]), and a way is no device. A device and a cable are the
 //!   project's own, so a tag changed in the schematic is changed here. Nothing is counted twice: an aid is no symbol of its
 //!   device, and no list, check or numbering pass reads it as one.
 //! - **It is never a wire.** A single-line symbol makes no connection point, and a line ends on the symbol's drawn points, by
@@ -45,14 +46,25 @@ pub fn symbols(doc: &Document) -> Vec<crate::symbols::project::Version<'_>> {
     crate::symbols::project::project_symbols(doc).into_iter().filter(|v| is_for_single_line(v.def)).collect()
 }
 
-/// A device's symbol on a single-line page.
+/// The keys of the library symbols that the incoming supply and a way are drawn with, where no other is named.
+pub const SUPPLY_SYMBOL: &str = "slsupply";
+/// See [`SUPPLY_SYMBOL`].
+pub const WAY_SYMBOL: &str = "slload";
+
+/// The project's incoming supply in words, when it has one.
+pub fn incoming_words(doc: &Document) -> Option<String> {
+    crate::wires::incoming::chosen(doc).0.map(|s| s.to_string())
+}
+
+/// A symbol on a single-line page: a device's, the incoming supply's or a way's.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DrawnSymbol {
     pub aid: AidId,
     pub rep: RepresentationId,
     pub page: PageId,
     pub item: ItemId,
-    pub device: DeviceId,
+    /// The device it stands for; `None`: the incoming supply or a way.
+    pub device: Option<DeviceId>,
     pub definition: DefinitionId,
     pub placement: Placement,
 }
@@ -107,18 +119,21 @@ pub fn squared(from: Pt, to: Pt) -> Pt {
     if (to.x - from.x).abs() >= (to.y - from.y).abs() { Pt::new(to.x, from.y) } else { Pt::new(from.x, to.y) }
 }
 
+fn named(what: &str, name: Option<&ecad_model::objects::single_line::SingleLineName>) -> String {
+    name.map_or_else(|| what.to_string(), |n| format!("{what} {n}"))
+}
+
 /// What `s` is called in a message and beside the pointer: `single-line symbol of -Q1`.
 pub fn called(doc: &Document, s: &SingleLine) -> String {
     match s {
         SingleLine::Symbol(s) => format!("single-line symbol of {}", crate::locations::outlines::device_words(doc, s.device)),
+        SingleLine::Supply(s) => named("single-line supply", s.name.as_ref()),
+        SingleLine::Way(w) => named("single-line way", w.name.as_ref()),
         SingleLine::Line(l) => match l.cable {
             Some(k) => format!("single-line feed of {}", crate::cables::cable_title(doc, k)),
             None => "single-line feed with no cable".to_string(),
         },
-        SingleLine::Busbar(b) => match &b.name {
-            Some(n) => format!("single-line busbar {n}"),
-            None => "single-line busbar".to_string(),
-        },
+        SingleLine::Busbar(b) => named("single-line busbar", b.name.as_ref()),
     }
 }
 
@@ -137,7 +152,7 @@ pub(crate) fn stands_for(doc: &Document, rep: RepresentationId) -> Option<Subjec
     match of_rep(doc, rep)?.1 {
         SingleLine::Symbol(s) => Some(Subject::Device(s.device)),
         SingleLine::Line(l) => l.cable.map(Subject::Cable),
-        SingleLine::Busbar(_) => None,
+        SingleLine::Supply(_) | SingleLine::Way(_) | SingleLine::Busbar(_) => None,
     }
 }
 
@@ -156,10 +171,10 @@ fn stored_path(doc: &Document, item: ItemId) -> Option<Vec<Pt>> {
 }
 
 fn symbol_of(doc: &Document, a: AidId, rep: RepresentationId, r: &Representation) -> Option<DrawnSymbol> {
-    let device = of_aid(doc, a)?.device()?;
+    let is = of_aid(doc, a).filter(|s| s.is_symbol())?;
     let item = *r.items.first()?;
     let ItemKind::Symbol(s) = &doc.items().get(&item)?.kind else { return None };
-    Some(DrawnSymbol { aid: a, rep, page: r.page, item, device, definition: s.definition, placement: s.placement })
+    Some(DrawnSymbol { aid: a, rep, page: r.page, item, device: is.device(), definition: s.definition, placement: s.placement })
 }
 
 fn busbar_of<'a>(doc: &'a Document, a: AidId, rep: RepresentationId, r: &Representation) -> Option<DrawnBusbar<'a>> {
@@ -169,7 +184,7 @@ fn busbar_of<'a>(doc: &'a Document, a: AidId, rep: RepresentationId, r: &Represe
     Some(DrawnBusbar { aid: a, rep, item, busbar, from: *path.first()?, to: *path.last()? })
 }
 
-/// The devices' symbols on `page`.
+/// The symbols on `page`.
 pub fn symbols_on(doc: &Document, page: PageId) -> impl Iterator<Item = DrawnSymbol> + '_ {
     doc.representations_on(page).filter_map(|(rid, r)| if let Subject::Aid(a) = r.subject { symbol_of(doc, a, rid, r) } else { None })
 }
@@ -436,7 +451,7 @@ pub fn other_picture(doc: &Document, rep: RepresentationId) -> Option<Representa
         Subject::Aid(a) => match of_aid(doc, a)? {
             SingleLine::Symbol(s) => in_schematic(doc, s.device),
             SingleLine::Line(l) => doc.representations_of(Subject::Cable(l.cable?)).next().map(|(id, _)| id),
-            SingleLine::Busbar(_) => None,
+            SingleLine::Supply(_) | SingleLine::Way(_) | SingleLine::Busbar(_) => None,
         },
         Subject::Device(c) => drawn_symbols(doc, c).first().map(|s| s.rep),
         Subject::Cable(k) => line_of(doc, k),

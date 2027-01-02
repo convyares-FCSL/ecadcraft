@@ -2,9 +2,17 @@
 
 use super::*;
 
-/// The three tools, and going between the two pictures of a device or a cable.
+/// The tools, and going between the two pictures of a device or a cable.
 pub(crate) const ACTIONS: &[Action] = &[
     single("singleline.symbol", "singlelinesymbol", "single_line.symbol", Icon::Pin, &["single-line", "one-line", "sld", "symbol"]),
+    single(
+        "singleline.supply",
+        "singlelinesupply",
+        "single_line.supply_symbol",
+        Icon::Power,
+        &["single-line", "one-line", "sld", "supply", "incomer"],
+    ),
+    single("singleline.way", "singlelineway", "single_line.way", Icon::Flow, &["single-line", "one-line", "sld", "feeder", "way", "spare", "load"]),
     single("singleline.feed", "singlelinefeed", "single_line.feed", Icon::CableBundle, &["single-line", "one-line", "sld", "feed", "cable", "line"]),
     single("singleline.busbar", "singlelinebusbar", "single_line.busbar", Icon::Line, &["single-line", "one-line", "sld", "busbar"]),
     Action {

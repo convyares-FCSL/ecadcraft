@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "sltrafo"
 number = 0x6c3
-version = 1
+version = 2
 name = "Transformer, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "transformer", "windings"]
 group = "supplies"
 letter = "T"
 joins = "part"
+device = { power_supply = { transformer = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

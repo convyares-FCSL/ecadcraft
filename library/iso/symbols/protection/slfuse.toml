@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slfuse"
 number = 0x6c9
-version = 1
+version = 2
 name = "Fuse, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "fuse"]
 group = "protection"
 letter = "F"
 joins = "part"
+device = { protection = { fuse = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

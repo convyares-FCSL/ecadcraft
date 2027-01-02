@@ -806,8 +806,13 @@ Stored as `LocationBox`.
 | Device outline | `DeviceOutline` | `device`, `label` |
 | PLC node's overview | `NodeOverview` | `node` |
 | Single-line symbol | `SingleLineSymbol` | `device` |
-| Single-line feed | `SingleLineLine` | `ends`, `cable`, `conductors` (`lines`, `neutral`, `earth`) |
-| Single-line busbar | `SingleLineBusbar` | `name`, `supply` |
+| Single-line feed | `SingleLineLine` | `ends`, `cable`, `conductors` |
+| Conductors picked for a feed | `Conductors` | `lines`, `neutral`, `earth` |
+| A feed's end on a symbol | `SingleLineEnd::symbol` | `symbol`, `point` |
+| A feed's end on a busbar | `SingleLineEnd::busbar` | `busbar`, `along` |
+| Single-line busbar | `SingleLineBusbar` | `name`, `supply`, `rated_current` |
+| Single-line supply | `SingleLineSupply` | `name` |
+| Single-line way | `SingleLineWay` | `name`, `power`, `current`, `spare` |
 
 A revision cloud has one field, the row of the revision table it marks.
 

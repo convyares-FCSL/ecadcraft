@@ -1019,8 +1019,12 @@ impl Document {
                 let Some(inst) = instance else {
                     return bad(format!("symbol representation {id} must hold exactly one symbol instance"));
                 };
-                if self.definitions.get(&inst.definition).is_some_and(|d| !d.drawn_for.is_schematic()) {
-                    return bad(format!("symbol representation {id} shows a symbol that is not made for a schematic"));
+                let (made_for, page) = match r.role {
+                    crate::Role::SingleLine => (crate::DrawnFor::SingleLine, "single-line page"),
+                    _ => (crate::DrawnFor::Schematic, "schematic"),
+                };
+                if self.definitions.get(&inst.definition).is_some_and(|d| d.drawn_for != made_for) {
+                    return bad(format!("symbol representation {id} shows a symbol that is not made for a {page}"));
                 }
                 if let Some(d) = self.definitions.get(&inst.definition)
                     && let Some(why) = r.draws.problem(d.smart.as_deref(), &d.behaviour.main)
@@ -1039,15 +1043,15 @@ impl Document {
                     }
                     // A continuation's arrow: an aid has no definition of its own.
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
-                    // A cable mark (a twist, a screen): an embedded definition with no connection points, so it never
-                    // touches a net.
-                    // A single-line symbol is a picture of its device: its definition's points are where lines are drawn to, and
+                    // A single-line symbol is a picture: its definition's points are where lines are drawn to, and
                     // are never on a net.
-                    Subject::Aid(a) if self.aids.get(&a).and_then(|a| a.as_single_line()?.device()).is_some() => {
+                    Subject::Aid(a) if self.aids.get(&a).and_then(|a| a.as_single_line()).is_some_and(crate::SingleLine::is_symbol) => {
                         if !self.definitions.contains_key(&inst.definition) {
                             return bad(format!("single-line symbol {id} shows a definition the project does not embed"));
                         }
                     }
+                    // A cable mark (a twist, a screen): an embedded definition with no connection points, so it never
+                    // touches a net.
                     Subject::Cable(_) if r.role == crate::Role::CableMark => match self.definitions.get(&inst.definition) {
                         None => return bad(format!("cable mark {id} shows a definition the project does not embed")),
                         Some(d) if !d.connection_points.is_empty() => {
@@ -1096,7 +1100,7 @@ impl Document {
             return bad(format!("representation {id} is of a single-line page by its role or by its subject, not by both"));
         }
         if let Some(s) = single {
-            let form = if s.device().is_some() { Form::Symbol } else { Form::Drawn };
+            let form = if s.is_symbol() { Form::Symbol } else { Form::Drawn };
             if r.form != form || !r.connection_points.is_empty() {
                 return bad(format!("representation {id} of a single-line page has another form, or connection points"));
             }

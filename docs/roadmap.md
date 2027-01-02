@@ -473,7 +473,7 @@ a while and it has what we want. It has no date, and no other release turns into
 | The new repository (TOOL-33) | The website and the download address point at it, so it has to be done first |
 | The installer and its licences (TOOL-7, TOOL-39) | Without them there is nothing to get. It has to be tried on PCs with no developer tools |
 | The fixed file ([what is left](#when-the-format-is-fixed)) | From this release on every version opens its files, so a mistake in it stays |
-| The single-line symbols (SYM-71) | The single-line drawings (DRW-24) are built, and have no symbols of ECAD's own yet |
+| The single-line symbols (SYM-71) | The ISO ones are in the library and go on the single-line drawings (DRW-24). The US ones are not drawn yet |
 | The right to ship makers' data (SYM-34) | It depends on others. It holds up a maker's library, not the program: one that is not settled stays out |
 | Three outside people (TOOL-17) | They need the installer first, and time to put right what they find |
 
@@ -630,7 +630,7 @@ can be put right in the builder on the spot, and its schematic side, panel side 
 | SYM-24 | A symbol's text places use the part's names, supplier included, and its default rating is typed | Old names; the rating is kept as text | Review |
 | SYM-7 | Symbols built out and reviewed group by group against real drawings, each one's defaults decided then: whether it has polarity and which point is +, pass-through, what a point takes | Not built | Owner |
 | SYM-9 | **US symbols and tag letters,** in the library file of their own (SYM-66): the US shapes of coils, contacts, buttons, lamps, breakers and motors, with their own letters (CR, M, PB, LT) | Not built | Owner |
-| SYM-71 | **Single-line symbols in the ISO and the US library:** one line for a whole circuit, for the drawings of DRW-24. A symbol says which drawing it is for: schematic, single line or panel. They are placed on a Single-line page (DRW-24) | 30 are drawn as pictures, and their look is agreed | Owner |
+| SYM-71 | **Single-line symbols in the ISO and the US library:** one line for a whole circuit, for the drawings of DRW-24. A symbol says which drawing it is for: schematic, single line or panel. They are placed on a Single-line page (DRW-24) | The ISO ones are built: 29, placed on a Single-line page. The US ones are not | Owner |
 | SYM-38 | **Every symbol gone through with the owner, in the finished libraries:** the whole ISO set and the whole US set, each opened as an `.ecadlib` file, every symbol and not only what changed, group by group (contacts, coils, protection, switches and buttons, signals, sensors, power, terminals, connectors, PLC, references, single-line): each at its printed size with its name, group, points and labels, its front, its kind and its defaults. What is agreed is marked in the library, so a later change to it shows. Last, the list is held against what other electrical programs offer, by name and purpose only, to find what is missing | A first pass was made on pictures | Owner |
 | SET-19 | **Every default value gone through with the owner:** what it is, what it changes and what it should be, group by group, first for ISO. The result goes into the library. (SET-12 decides which settings a person sees; this decides what each one is) | Each was set as its part of the app was built | Owner |
 | SET-21 ✓ | The names of the defaults that stand several to a line on the pages of Settings, and in the full list on **Standard**, read in French and German | About ninety have no message yet, so they show in English: `Snap step`, `Enclosure ambient (°C)`, `Wire label form`. A test should list a default's name with no message | Review |
@@ -758,7 +758,7 @@ Needed for the first public release, and before the file is fixed, as they store
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 W | Single-line drawings: a page where a device stands as its single-line symbol, one device with two pictures, and one line stands for a cable. It holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | Built ([how](user/single-line.md)): **Symbol**, **Feed** and **Busbar** on a Single-line page, **Other picture** both ways, and nothing on it is a wire. The symbols come with SYM-71, and with them the field in the symbol builder that says a symbol is single-line: until then only a script makes one | Owner |
+| DRW-24 W | Single-line drawings: a page where a device stands as its single-line symbol, one device with two pictures, and one line stands for a cable. It holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | Built ([how](user/single-line.md)): **Symbol**, **Supply**, **Feed**, **Busbar** and **Way** on a Single-line page, each device's ratings beside its symbol, **Other picture** both ways, and nothing on it is a wire. A transformer's vector group and a supply's fault level have no field yet | Owner |
 
 **Files and format**
 

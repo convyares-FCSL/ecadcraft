@@ -58,7 +58,7 @@ impl Filter {
 /// The kind of something on a single-line page: a line is picked with the cables, which it stands for.
 fn single_line(s: &ecad_model::SingleLine) -> Class {
     match s {
-        ecad_model::SingleLine::Symbol(_) => Class::Symbols,
+        ecad_model::SingleLine::Symbol(_) | ecad_model::SingleLine::Supply(_) | ecad_model::SingleLine::Way(_) => Class::Symbols,
         ecad_model::SingleLine::Line(_) => Class::Cables,
         ecad_model::SingleLine::Busbar(_) => Class::Shapes,
     }

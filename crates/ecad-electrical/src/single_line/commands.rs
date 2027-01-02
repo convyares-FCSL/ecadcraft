@@ -1,10 +1,11 @@
-//! `singlelinesymbol`, `singlelinefeed` and `singlelinebusbar`, and the properties of each: what is drawn on a single-line page.
+//! `singlelinesymbol`, `singlelinesupply`, `singlelineway`, `singlelinefeed` and `singlelinebusbar`, and the properties of each: what is drawn on a single-line page.
 
 use ecad_model::geometry::units::{Degrees, Radians};
-use ecad_model::objects::single_line::BusbarName;
+use ecad_model::objects::devices::fields::{FieldError, FieldValue};
+use ecad_model::objects::single_line::SingleLineName;
 use ecad_model::{
     Aid, AidId, CableId, Definition, DefinitionId, DeviceId, Document, IdAllocator, ItemId, Ledger, Noun, Op, PageId, Placement, Pt,
-    RepresentationId, SingleLine, SingleLineBusbar, SingleLineLine, Style,
+    RepresentationId, SingleLine, SingleLineBusbar, SingleLineLine, SingleLineSupply, SingleLineSymbol, SingleLineWay, Style,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -125,8 +126,10 @@ pub fn plan_symbol(
     let (device, tag) = match of {
         Some(d) => (d, tag_words(doc, d)),
         None => {
-            let prefix = symbol.defaults.prefix.as_ref().map_or("X", |p| p.as_str());
-            let given = tag_high.given(ledger, typed, prefix)?;
+            // One of ECAD's own takes the letter that the project gives its key, as it does in the schematic.
+            let own = crate::symbols::catalogue::of_definition(&symbol).map(|s| crate::devices::prefix_for(doc, s));
+            let prefix = own.unwrap_or_else(|| symbol.defaults.prefix.as_ref().map_or("X", |p| p.as_str()).to_string());
+            let given = tag_high.given(ledger, typed, &prefix)?;
             let id: DeviceId = ids.fresh();
             ops.push(Op::CreateDevice { id, device: crate::devices::with_given(edit::new_device(doc, &symbol, page, at), &given)? });
             (id, given.shown())
@@ -138,7 +141,7 @@ pub fn plan_symbol(
     if held.is_none() {
         ops.insert(0, Op::EmbedDefinition { id: definition, definition: symbol });
     }
-    let planned = edit::plan_symbol(ids, page, style, device, definition, placement);
+    let planned = edit::plan_symbol(ids, page, style, SingleLine::Symbol(SingleLineSymbol { device }), definition, placement);
     ops.extend(planned.ops);
     let created = of.is_none();
     let message = match created {
@@ -147,6 +150,126 @@ pub fn plan_symbol(
     };
     let reply = SinglelinesymbolReply { device, tag, created, aid: planned.aid, representation: planned.rep, item: planned.item, points, message };
     Ok((ops, reply))
+}
+
+/// What both `singlelinesupply` and `singlelineway` answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SingleLineEndReply {
+    /// Its aid: what `setprop` takes in `aids`.
+    pub aid: AidId,
+    /// Its representation.
+    pub representation: RepresentationId,
+    /// Its item on the page.
+    pub item: ItemId,
+    /// The points its lines end on.
+    pub points: Vec<SymbolPoint>,
+    /// What to tell the person.
+    pub message: String,
+}
+impl Reply for SingleLineEndReply {}
+
+/// Places the project's incoming supply on a Single-line page: where the page starts. It shows the incoming supply that Settings has for
+/// the project, and is no device. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SinglelinesupplyParams {
+    /// Where its insertion point goes, on the sheet.
+    pub at: Point,
+    /// Its name (`Utility supply`), at most 32 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The symbol, as `singlelinesymbol` takes it (default: the library's incoming supply).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    /// The page (default: the active page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+}
+
+/// `singlelinesupply`: the project's incoming supply.
+pub enum Singlelinesupply {}
+impl Request for Singlelinesupply {
+    const ID: &'static str = "singlelinesupply";
+    type Params = SinglelinesupplyParams;
+    type Reply = SingleLineEndReply;
+}
+
+/// Places a way on a Single-line page: an arrow for a feeder that goes somewhere else, or for a spare one. It is no device: a load that
+/// is one of the project is placed with `singlelinesymbol`. One transaction.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SinglelinewayParams {
+    /// Where its insertion point goes, on the sheet.
+    pub at: Point,
+    /// What it goes to (`Workshop`), at most 32 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The power it is for (`15 kW`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<TextOrNumber>,
+    /// The current it is for (`32 A`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<TextOrNumber>,
+    /// Nothing is on it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spare: Option<bool>,
+    /// The symbol, as `singlelinesymbol` takes it (default: the library's arrow for any other load).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    /// The page (default: the active page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageId>,
+}
+
+/// `singlelineway`: a feeder that leaves the page, or a spare one.
+pub enum Singlelineway {}
+impl Request for Singlelineway {
+    const ID: &'static str = "singlelineway";
+    type Params = SinglelinewayParams;
+    type Reply = SingleLineEndReply;
+}
+
+/// What the supply named `name`, as typed, is.
+///
+/// # Errors
+/// A name too long.
+pub fn supply(name: Option<&str>) -> Result<SingleLine, CmdError> {
+    Ok(SingleLine::Supply(SingleLineSupply { name: name_of(name)? }))
+}
+
+/// What the way that says these, as typed, is.
+///
+/// # Errors
+/// A name too long, or a power or a current that does not read.
+pub fn way(name: Option<&str>, power: Option<&str>, current: Option<&str>, spare: bool) -> Result<SingleLine, CmdError> {
+    Ok(SingleLine::Way(SingleLineWay { name: name_of(name)?, power: value_of("power", power)?, current: value_of("current", current)?, spare }))
+}
+
+/// The ops and the answer of `singlelinesupply` and `singlelineway`: `is` at `at` on `page`, drawn with `symbol`, which the project has as
+/// `held` or gets in the same step.
+///
+/// # Errors
+/// A page of another type, a symbol for another drawing, or a place off the sheet's range.
+pub fn plan_end(
+    doc: &Document, ids: &mut IdAllocator, style: Style, page: PageId, held: Option<DefinitionId>, symbol: Definition, is: SingleLine, at: Point,
+) -> Result<(Vec<Op>, SingleLineEndReply), CmdError> {
+    let (at, page) = (in_range(at)?, on_page(doc, Some(page))?);
+    if !is_for_single_line(&symbol) {
+        return Err(CmdError::refused(format!("{} is not a single-line symbol.", symbol.name)));
+    }
+    let message = match &is {
+        SingleLine::Supply(_) if crate::wires::incoming::chosen(doc).0.is_none() => {
+            "Placed the incoming supply. It has no voltage yet: choose the Incoming supply, over the potentials in Wiring.".to_string()
+        }
+        _ => format!("Placed the {}.", super::called(doc, &is)),
+    };
+    let placement = Placement { origin: at, ..Placement::default() };
+    let points = symbol.connection_points.iter().map(|d| SymbolPoint { key: d.key.to_string(), at: Point(placement.apply(d.at)) }).collect();
+    let definition = held.unwrap_or_else(|| ids.fresh());
+    let mut ops: Vec<Op> = held.is_none().then_some(Op::EmbedDefinition { id: definition, definition: symbol }).into_iter().collect();
+    let planned = edit::plan_symbol(ids, page, style, is, definition, placement);
+    ops.extend(planned.ops);
+    Ok((ops, SingleLineEndReply { aid: planned.aid, representation: planned.rep, item: planned.item, points, message }))
 }
 
 /// A cable made with the line that stands for it: the next free -W unless `tag` is given. It is on no wire yet.
@@ -316,6 +439,9 @@ pub struct SinglelinebusbarParams {
     /// What feeds it, as it is typed for a potential: `400/230 V 3~ 50 Hz`, `24 V DC`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<String>,
+    /// The current it is rated for (`250 A`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_current: Option<TextOrNumber>,
     /// The page (default: the active page).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<PageId>,
@@ -345,16 +471,25 @@ fn typed(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|t| !t.is_empty())
 }
 
-fn name_of(text: Option<&str>) -> Result<Option<BusbarName>, CmdError> {
-    typed(text).map(BusbarName::new).transpose().map_err(|e| CmdError::refused(format!("The busbar's name: {e}")))
+fn name_of(text: Option<&str>) -> Result<Option<SingleLineName>, CmdError> {
+    typed(text).map(SingleLineName::new).transpose().map_err(|e| CmdError::refused(format!("The name: {e}")))
 }
 
-/// What a busbar named `name` and fed by `supply`, both as typed, is.
+/// The value of `what`, as typed.
+fn value_of<T: FieldValue>(what: &str, text: Option<&str>) -> Result<Option<T>, CmdError> {
+    typed(text).map(T::parse).transpose().map_err(|e| match e {
+        FieldError::Bad(why) => CmdError::refused(format!("The {what} is {why}.")),
+        FieldError::NotHere => CmdError::refused(format!("It has no {what}.")),
+    })
+}
+
+/// What a busbar named `name`, fed by `supply` and rated for `current`, all as typed, is.
 ///
 /// # Errors
-/// A name too long, or a supply that does not read.
-pub fn busbar(name: Option<&str>, supply: Option<&str>) -> Result<SingleLineBusbar, CmdError> {
-    Ok(SingleLineBusbar { name: name_of(name)?, supply: typed(supply).map(crate::devices::typed_supply::read).transpose()? })
+/// A name too long, or a supply or a current that does not read.
+pub fn busbar(name: Option<&str>, supply: Option<&str>, current: Option<&str>) -> Result<SingleLineBusbar, CmdError> {
+    let supply = typed(supply).map(crate::devices::typed_supply::read).transpose()?;
+    Ok(SingleLineBusbar { name: name_of(name)?, supply, rated_current: value_of("rated current", current)? })
 }
 
 impl Generic for Singlelinebusbar {
@@ -366,14 +501,16 @@ impl Generic for Singlelinebusbar {
         if from.near(to, cx.tolerance) {
             return Err(CmdError::refused(SAME_END));
         }
-        let bar = busbar(p.name.as_deref(), p.supply.as_deref())?;
+        let current = p.rated_current.as_ref().map(TextOrNumber::text);
+        let bar = busbar(p.name.as_deref(), p.supply.as_deref(), current.as_deref())?;
         let planned = edit::plan_path(cx.ids, page, cx.plain.clone(), SingleLine::Busbar(bar), vec![from, to]);
         let reply = SinglelinebusbarReply { aid: planned.aid, representation: planned.rep, item: planned.item };
         Ok(Outcome::edit("Draw single-line busbar", planned.ops, reply))
     }
 }
 
-/// The keys `setprop {aids}` takes for what is on a single-line page: a line's cable and conductors, a busbar's name and supply.
+/// The keys `setprop {aids}` takes for what is on a single-line page: a line's cable and conductors, a name, a busbar's supply and rated
+/// current, and what a way carries or that it is spare.
 pub const CABLE_KEY: &str = "cable";
 /// See [`CABLE_KEY`].
 pub const CONDUCTORS_KEY: &str = "conductors";
@@ -381,8 +518,14 @@ pub const CONDUCTORS_KEY: &str = "conductors";
 pub const NAME_KEY: &str = "name";
 /// See [`CABLE_KEY`].
 pub const SUPPLY_KEY: &str = "supply";
+/// See [`CABLE_KEY`].
+pub const CURRENT_KEY: &str = "rated_current";
+/// See [`CABLE_KEY`].
+pub const POWER_KEY: &str = "power";
+/// See [`CABLE_KEY`].
+pub const SPARE_KEY: &str = "spare";
 
-/// The `ModifyAid` that gives `a`, a line or a busbar, `value` as its `key`; `None` or blank clears it. No op when it has it.
+/// The `ModifyAid` that gives `a`, which is no device's symbol, `value` as its `key`; `None` or blank clears it. No op when it has it.
 ///
 /// # Errors
 /// A key it does not have, or a value that does not read.
@@ -394,12 +537,31 @@ pub(crate) fn plan_prop(doc: &Document, a: AidId, is: &SingleLine, key: &str, va
         (SingleLine::Line(l), CONDUCTORS_KEY) => l.conductors = value.map(read_conductors).transpose()?,
         (SingleLine::Busbar(b), NAME_KEY) => b.name = name_of(value)?,
         (SingleLine::Busbar(b), SUPPLY_KEY) => b.supply = value.map(crate::devices::typed_supply::read).transpose()?,
+        (SingleLine::Busbar(b), CURRENT_KEY) => b.rated_current = value_of("rated current", value)?,
+        (SingleLine::Supply(s), NAME_KEY) => s.name = name_of(value)?,
+        (SingleLine::Way(w), NAME_KEY) => w.name = name_of(value)?,
+        (SingleLine::Way(w), POWER_KEY) => w.power = value_of("power", value)?,
+        (SingleLine::Way(w), CURRENT_KEY) => w.current = value_of("current", value)?,
+        (SingleLine::Way(w), SPARE_KEY) => {
+            let said = value.map(|t| ecad_model::naming::words::flag(t).ok_or_else(|| CmdError::refused("A way is spare, `yes` or `no`.")));
+            w.spare = said.transpose()?.unwrap_or_default();
+        }
+        (SingleLine::Supply(_), _) => {
+            return Err(CmdError::refused(format!(
+                "The supply here has a `{NAME_KEY}`. Its voltage is the project's Incoming supply, over the potentials in Wiring."
+            )));
+        }
+        (SingleLine::Way(_), _) => {
+            return Err(CmdError::refused(format!(
+                "A single-line way has a `{NAME_KEY}`, a `{POWER_KEY}`, a `{CURRENT_KEY}` and `{SPARE_KEY}`, not `{key}`."
+            )));
+        }
         (SingleLine::Symbol(_), _) => return Err(CmdError::refused("A single-line symbol says what its device says: change the device.")),
         (SingleLine::Line(_), _) => {
             return Err(CmdError::refused(format!("A single-line feed has a `{CABLE_KEY}` and `{CONDUCTORS_KEY}`, not `{key}`.")));
         }
         (SingleLine::Busbar(_), _) => {
-            return Err(CmdError::refused(format!("A single-line busbar has a `{NAME_KEY}` and a `{SUPPLY_KEY}`, not `{key}`.")));
+            return Err(CmdError::refused(format!("A single-line busbar has a `{NAME_KEY}`, a `{SUPPLY_KEY}` and a `{CURRENT_KEY}`, not `{key}`.")));
         }
     }
     Ok((after != *is).then(|| Op::ModifyAid { id: a, before: Aid::SingleLine(is.clone()), after: Aid::SingleLine(after) }))

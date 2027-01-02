@@ -457,17 +457,22 @@ pub(crate) fn fixture() -> Fixture {
         defaults: ecad_model::SymbolDefaults { family: Some(ecad_model::SymbolFamily::References), ..Default::default() },
         ..ecad_model::Definition::new("Our arrow".parse().unwrap())
     };
-    // A single-line page's three things: a device's symbol, a busbar with its name and supply, and a feed between them that stands
-    // for a cable.
-    let single: [(ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId); 3] =
+    // A single-line page's five things: a device's symbol, a busbar with its name and supply, a feed between them that stands for a
+    // cable, the incoming supply, and a way with its load.
+    let single: [(ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId); 5] =
         std::array::from_fn(|_| (f.ids.fresh(), f.ids.fresh(), f.ids.fresh()));
-    let [symbol_of, bar_of, _] = single.map(|s| s.0);
+    let [symbol_of, bar_of, ..] = single.map(|s| s.0);
+    let sl = f.ids.fresh();
+    let one_line =
+        ecad_model::Definition { drawn_for: ecad_model::DrawnFor::SingleLine, ..ecad_model::Definition::new("Our single line".parse().unwrap()) };
     let along = |a: (f64, f64), b: (f64, f64)| ecad_model::Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) };
     let at = ecad_model::Placement { origin: Pt::new(40.0, 180.0), ..Default::default() };
     let kinds = [
-        ecad_model::ItemKind::Symbol(ecad_model::SymbolInstance { definition: head, placement: at }),
+        ecad_model::ItemKind::Symbol(ecad_model::SymbolInstance { definition: sl, placement: at }),
         ecad_model::ItemKind::Primitive(along((20.0, 200.0), (120.0, 200.0))),
         ecad_model::ItemKind::Primitive(along((40.0, 200.0), (40.0, 180.0))),
+        ecad_model::ItemKind::Symbol(ecad_model::SymbolInstance { definition: sl, placement: at }),
+        ecad_model::ItemKind::Symbol(ecad_model::SymbolInstance { definition: sl, placement: at }),
     ];
     let supply = {
         use ecad_model::geometry::units::{Hertz, Volts};
@@ -484,27 +489,34 @@ pub(crate) fn fixture() -> Fixture {
     };
     let what = [
         ecad_model::SingleLine::Symbol(ecad_model::SingleLineSymbol { device: c1 }),
-        ecad_model::SingleLine::Busbar(ecad_model::SingleLineBusbar { name: Some("Main busbar".parse().unwrap()), supply: Some(supply) }),
+        ecad_model::SingleLine::Busbar(ecad_model::SingleLineBusbar {
+            name: Some("Main busbar".parse().unwrap()),
+            supply: Some(supply),
+            rated_current: Some(ecad_model::geometry::units::Amps(250.0)),
+        }),
         ecad_model::SingleLine::Line(feed),
+        ecad_model::SingleLine::Supply(ecad_model::SingleLineSupply { name: Some("Grid".parse().unwrap()) }),
+        ecad_model::SingleLine::Way(ecad_model::SingleLineWay {
+            name: Some("Workshop".parse().unwrap()),
+            power: Some(ecad_model::geometry::units::Watts(15_000.0)),
+            current: Some(ecad_model::geometry::units::Amps(32.0)),
+            spare: true,
+        }),
     ];
     let of_page = ecad_model::Item { kind: kinds[1].clone(), ..point.clone() };
-    let single_line: Vec<Op> = single
-        .into_iter()
-        .zip(kinds)
-        .zip(what)
-        .flat_map(|(((id, rep, item), kind), what)| {
-            let form = if matches!(kind, ecad_model::ItemKind::Symbol(_)) { Form::Symbol } else { Form::Drawn };
-            let role = ecad_model::Role::SingleLine;
-            [
-                Op::CreateAid { id, aid: ecad_model::Aid::SingleLine(what) },
-                Op::AddItem { id: item, item: ecad_model::Item { kind, ..of_page.clone() } },
-                Op::LinkRepresentation {
-                    id: rep,
-                    rep: ecad_model::Representation { subject: Subject::Aid(id), form, role, items: vec![item], ..drawn.clone() },
-                },
-            ]
-        })
-        .collect();
+    let on_the_page = single.into_iter().zip(kinds).zip(what).flat_map(|(((id, rep, item), kind), what)| {
+        let form = if matches!(kind, ecad_model::ItemKind::Symbol(_)) { Form::Symbol } else { Form::Drawn };
+        let role = ecad_model::Role::SingleLine;
+        [
+            Op::CreateAid { id, aid: ecad_model::Aid::SingleLine(what) },
+            Op::AddItem { id: item, item: ecad_model::Item { kind, ..of_page.clone() } },
+            Op::LinkRepresentation {
+                id: rep,
+                rep: ecad_model::Representation { subject: Subject::Aid(id), form, role, items: vec![item], ..drawn.clone() },
+            },
+        ]
+    });
+    let single_line: Vec<Op> = std::iter::once(Op::EmbedDefinition { id: sl, definition: one_line }).chain(on_the_page).collect();
     f.commit(
         "Device outline, node overview, linked references and a single line",
         vec![

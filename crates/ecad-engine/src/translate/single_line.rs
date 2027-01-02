@@ -54,8 +54,15 @@ pub(super) fn copy(
     for (_, r, a, is, src_item, copy) in others.into_iter().chain(lines) {
         let e = of.after.get(&copy).ok_or(ProjectError::refused("copied entity missing"))?;
         let item = item_from(doc, page, e, of.doc.order(src_item))?;
+        if let ecad_model::ItemKind::Symbol(s) = &item.kind
+            && !doc.definitions().contains_key(&s.definition)
+            && !t.ops.iter().any(|op| matches!(op, Op::EmbedDefinition { id, .. } if *id == s.definition))
+        {
+            let definition = of.doc.definition(s.definition).cloned().ok_or(ProjectError::refused("source definition missing"))?;
+            t.ops.push(Op::EmbedDefinition { id: s.definition, definition });
+        }
         let what = match is {
-            SingleLine::Busbar(b) => SingleLine::Busbar(b.clone()),
+            SingleLine::Busbar(_) | SingleLine::Supply(_) | SingleLine::Way(_) => is.clone(),
             SingleLine::Symbol(s) => {
                 let device = match devices.get(&s.device) {
                     Some(d) => *d,
@@ -67,13 +74,6 @@ pub(super) fn copy(
                         id
                     }
                 };
-                if let ecad_model::ItemKind::Symbol(s) = &item.kind
-                    && !doc.definitions().contains_key(&s.definition)
-                    && !t.ops.iter().any(|op| matches!(op, Op::EmbedDefinition { id, .. } if *id == s.definition))
-                {
-                    let definition = of.doc.definition(s.definition).cloned().ok_or(ProjectError::refused("source definition missing"))?;
-                    t.ops.push(Op::EmbedDefinition { id: s.definition, definition });
-                }
                 SingleLine::Symbol(SingleLineSymbol { device })
             }
             SingleLine::Line(l) => {

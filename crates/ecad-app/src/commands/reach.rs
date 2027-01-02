@@ -108,7 +108,7 @@ pub const CONFIGURE: &[(&str, &str)] = &[
     ),
     (
         "shell/single_line_card.rs",
-        "what the single-line tools draw next, each a parameter of its command: symbol, device, cable, conductors, name and supply",
+        "what the single-line tools draw next, each a parameter of its command: symbol, device, cable, conductors, name, supply and ratings",
     ),
     ("shell/terminal_card.rs", "the choices Terminal places with, each a parameter of its command; a new strip's tag an agent sets by a rename"),
     ("shell/undoing.rs", "what Undo and Redo ask the person first, and whether the next press does it"),

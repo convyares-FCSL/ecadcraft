@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slmcb"
 number = 0x6ca
-version = 1
+version = 2
 name = "MCB, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "mcb"]
 group = "protection"
 letter = "Q"
 joins = "part"
+device = { protection = { mcb = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

@@ -130,7 +130,7 @@ marks and contacts are still drawn with the built-in symbols.
 | Terminals and connectors | Terminal blocks, connector halves (plain, D-sub, M12), a socket outlet, RJ45 and USB bulkheads (with their pins, or as one connector for one cable) |
 | Cables | A twisted pair, a screen, and the pieces of a long screen: start, middle, end, end with earth |
 | PLC, network and references | Slot bodies and channels; a network switch with 4 to 16 ports; the reference arrows |
-| Single-line drawings | 29 symbols, from the incoming supply to the motor. They can be looked at and searched for in **Library ▸ Symbols**, and not placed on a page yet |
+| Single-line drawings | 29 symbols, from the incoming supply to the motor. They go on a [Single-line page](single-line.md) |
 | What has no symbol yet | A black box. **Edit symbol** changes its terminals |
 
 **More contacts or poles on one symbol:** push buttons, selectors, key switches, emergency stops, the switches of float, flow, pressure, temperature, position and guard,
@@ -182,8 +182,8 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
-7. **Drawn for** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
-   can be kept and looked at.
+7. **Drawn for** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. A schematic symbol goes on the drawn pages, a single-line
+   one on a [Single-line page](single-line.md). One for a panel can be kept and looked at.
 8. Press **Save to project**, at the left of the ribbon. While it is grey, hold the pointer on it: it says what is missing. The symbol stands under **This project**; **Place** places it.
 
 **The builder keeps your draft.** Open another tab or workspace and come back to **Symbols**: it is as you left it. **Close** goes back to the

@@ -39,12 +39,12 @@ fn plan(ids: &mut IdAllocator, page: PageId, style: Style, what: SingleLine, for
     Planned { aid, rep, item, ops }
 }
 
-/// Device `device`'s single-line symbol `definition` at `placement` on `page`.
+/// What `is` says, drawn by symbol `definition` at `placement` on `page`.
 pub(crate) fn plan_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, device: DeviceId, definition: DefinitionId, placement: Placement,
+    ids: &mut IdAllocator, page: PageId, style: Style, is: SingleLine, definition: DefinitionId, placement: Placement,
 ) -> Planned {
     let kind = ItemKind::Symbol(SymbolInstance { definition, placement });
-    plan(ids, page, style, SingleLine::Symbol(SingleLineSymbol { device }), Form::Symbol, kind)
+    plan(ids, page, style, is, Form::Symbol, kind)
 }
 
 /// A line or a busbar along `path` on `page`.

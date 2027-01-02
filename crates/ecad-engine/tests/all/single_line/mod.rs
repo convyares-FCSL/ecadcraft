@@ -5,6 +5,7 @@
 
 mod drawn;
 mod nothing_counts;
+mod said;
 
 use ecad_model::{AidId, DeviceId, PageId, Pt};
 use serde_json::{Value, json};

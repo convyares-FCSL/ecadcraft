@@ -38,9 +38,16 @@ pub struct Choice {
     pub cable: CableChosen,
     /// The conductors picked, for a line whose cable type does not say them.
     pub conductors: Option<Conductors>,
-    /// The next busbar's name and supply, as typed.
+    /// The name of the next supply, way or busbar, as typed, and so below.
     pub name: String,
+    /// What the next busbar is fed with, and the current it is rated for.
     pub supply: String,
+    pub rated: String,
+    /// What the next way carries.
+    pub power: String,
+    pub current: String,
+    /// The next way is a spare one.
+    pub spare: bool,
 }
 
 impl Default for Choice {
@@ -54,6 +61,10 @@ impl Default for Choice {
             conductors: None,
             name: String::new(),
             supply: String::new(),
+            rated: String::new(),
+            power: String::new(),
+            current: String::new(),
+            spare: false,
         }
     }
 }
@@ -67,8 +78,8 @@ pub struct Offered {
     pub definition: Arc<Definition>,
 }
 
-/// The single-line symbols of the project and of the libraries this computer offers, by name; one the project has is not listed
-/// twice.
+/// The single-line symbols of the project, of ECAD's own set where the project stands on it, and of the libraries this computer offers, by
+/// name; one the project has is not listed twice.
 pub fn offered(p: &crate::Project) -> Vec<Offered> {
     let doc = p.ledger.document();
     let own = ecad_electrical::symbols::project::project_symbols(doc).into_iter().filter(|v| is_for_single_line(v.def));
@@ -76,6 +87,15 @@ pub fn offered(p: &crate::Project) -> Vec<Offered> {
     let found = p.display.libraries.find("");
     let of_libraries = found.iter().filter(|s| is_for_single_line(&s.definition) && ecad_electrical::symbols::taken::held(doc, s.id).is_none());
     out.extend(of_libraries.map(|s| Offered { key: s.place_key(), name: s.definition.name.to_string(), definition: s.definition.clone() }));
+    if doc.stands_on_iso() {
+        for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(|s| !s.is_size()) {
+            if let Ok(d) = s.definition()
+                && is_for_single_line(d)
+            {
+                out.push(Offered { key: s.key.to_string(), name: s.name.to_string(), definition: Arc::new(d.clone()) });
+            }
+        }
+    }
     out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.key.cmp(&b.key)));
     out
 }
@@ -114,6 +134,8 @@ impl Choice {
             CableChosen::Feed => {}
         }
         self.name.clear();
+        self.power.clear();
+        self.current.clear();
     }
 
     /// The new cable, as the command takes it.
@@ -135,7 +157,18 @@ impl Choice {
         }
     }
 
+    /// The next one's name.
+    pub(crate) fn name_said(&self) -> Option<String> {
+        said(&self.name)
+    }
+
+    /// The next busbar's supply and rated current.
     pub(crate) fn busbar_said(&self) -> (Option<String>, Option<String>) {
-        (said(&self.name), said(&self.supply))
+        (said(&self.supply), said(&self.rated))
+    }
+
+    /// The next way's power and current.
+    pub(crate) fn way_said(&self) -> (Option<String>, Option<String>) {
+        (said(&self.power), said(&self.current))
     }
 }

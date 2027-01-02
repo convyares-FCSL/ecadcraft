@@ -304,11 +304,32 @@ pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
     }
 }
 
-/// A line or a busbar of a single-line page: the line's cable and conductors, the busbar's name and supply. `None` for anything else.
+/// What is on a single-line page and is no device: a line's cable and conductors; the name of the supply, a way or a busbar, and what each
+/// carries. `None` for anything else.
 pub fn single_line_section(doc: &Document, a: ecad_model::AidId) -> Option<Section> {
     use crate::single_line::{self as sl, commands as keys};
+    use ecad_model::objects::devices::fields::FieldValue;
     let (title, rows) = match sl::of_aid(doc, a)? {
         ecad_model::SingleLine::Symbol(_) => return None,
+        ecad_model::SingleLine::Supply(s) => {
+            let name = s.name.as_ref().map(ToString::to_string).unwrap_or_default();
+            let supply = sl::incoming_words(doc).unwrap_or_default();
+            // The project's incoming supply is set in Settings, for the whole project.
+            let rows = vec![Row::rw(keys::NAME_KEY, "Name", name.clone()), Row::ro(keys::SUPPLY_KEY, "Incoming supply", supply)];
+            (format!("ECAD · SINGLE-LINE SUPPLY {name}"), rows)
+        }
+        ecad_model::SingleLine::Way(w) => {
+            let name = w.name.as_ref().map(ToString::to_string).unwrap_or_default();
+            let mut spare = Row::rw(keys::SPARE_KEY, "Spare", if w.spare { "yes" } else { "no" }.to_string());
+            spare.choices = vec!["no".into(), "yes".into()];
+            let rows = vec![
+                Row::rw(keys::NAME_KEY, "Name", name.clone()),
+                Row::rw(keys::POWER_KEY, "Rated power", w.power.map(FieldValue::show).unwrap_or_default()),
+                Row::rw(keys::CURRENT_KEY, "Rated current", w.current.map(FieldValue::show).unwrap_or_default()),
+                spare,
+            ];
+            (format!("ECAD · SINGLE-LINE WAY {name}"), rows)
+        }
         ecad_model::SingleLine::Line(l) => {
             let tag = l.cable.map(|k| crate::cables::cable_title(doc, k)).unwrap_or_default();
             let mut cable = Row::rw(keys::CABLE_KEY, "Cable", tag.clone());
@@ -328,7 +349,8 @@ pub fn single_line_section(doc: &Document, a: ecad_model::AidId) -> Option<Secti
         ecad_model::SingleLine::Busbar(b) => {
             let name = b.name.as_ref().map(ToString::to_string).unwrap_or_default();
             let supply = b.supply.map(|s| s.to_string()).unwrap_or_default();
-            let rows = vec![Row::rw(keys::NAME_KEY, "Name", name.clone()), Row::rw(keys::SUPPLY_KEY, "Supply", supply)];
+            let current = Row::rw(keys::CURRENT_KEY, "Rated current", b.rated_current.map(FieldValue::show).unwrap_or_default());
+            let rows = vec![Row::rw(keys::NAME_KEY, "Name", name.clone()), Row::rw(keys::SUPPLY_KEY, "Supply", supply), current];
             (format!("ECAD · SINGLE-LINE BUSBAR {name}"), rows)
         }
     };

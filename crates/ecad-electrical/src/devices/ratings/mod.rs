@@ -224,6 +224,18 @@ pub fn line(doc: &ecad_model::Document, d: &Device) -> Option<String> {
     d.device_type.rating_line(&words)
 }
 
+/// What device `d` says of its rating on a single-line page, a field to a line: its set fields that the project's setting for its group
+/// names (`rating.single_line.<group>`), in that order; its rating line where its group has no such setting, its note where no field is set.
+pub(crate) fn lines(doc: &ecad_model::Document, d: &Device) -> Vec<String> {
+    let group = d.device_type.group();
+    let Some(entry) = crate::defaults::rating::single_line_entry(group).filter(|_| d.device_type.rating().is_some()) else {
+        return line(doc, d).into_iter().collect();
+    };
+    let text = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project()).text();
+    let words = crate::defaults::rating::template_words(group, &text).unwrap_or_else(|| group.default_template());
+    words.into_iter().filter_map(|w| d.device_type.rating_line(&[w])).collect()
+}
+
 /// What a command that set `key` on `d` says it read: `Read: curve B, 16 A.`, or that the text
 /// was kept as a note; `None` for any other key, or nothing set.
 pub fn echo(d: &Device, key: &str) -> Option<String> {

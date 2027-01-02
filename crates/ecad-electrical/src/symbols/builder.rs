@@ -252,7 +252,8 @@ pub struct NewParams {
     /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
-    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. One for a single line goes on a
+    /// Single-line page only, one for a panel on no page yet. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;
@@ -316,7 +317,8 @@ pub struct ImpactParams {
     /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
-    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. One for a single line goes on a
+    /// Single-line page only, one for a panel on no page yet. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_for: Option<ecad_model::DrawnFor>,
     /// Also the copies of an edited built-in.
@@ -376,7 +378,8 @@ pub struct EditParams {
     /// points, `rail_at` the middle of its rail above the lower edge of its front. A device says its own first. `{}` says nothing. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<Record>,
-    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. Only one for a schematic can be placed yet. Left out: as it was.
+    /// Which drawing it is made for: `schematic`, `single_line` or `panel`. One for a single line goes on a
+    /// Single-line page only, one for a panel on no page yet. Left out: as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawn_for: Option<ecad_model::DrawnFor>,
     /// What its tag prefix stands for in the project's words, for every symbol with that letter (`Contactors and relays`;

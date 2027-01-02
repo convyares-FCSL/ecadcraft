@@ -1,7 +1,8 @@
-//! The single-line tools, `singlelinesymbol`, `singlelinefeed` and `singlelinebusbar` with no parameters: each draws one kind of
-//! thing and goes on until Enter.
+//! The single-line tools, `singlelinesymbol`, `singlelinesupply`, `singlelineway`, `singlelinefeed` and `singlelinebusbar` with no
+//! parameters: each draws one kind of thing and goes on until Enter.
 //!
 //! - **Symbol**: the symbol chosen is on the pointer; a click puts it down for the device chosen.
+//! - **Supply** and **way**: the library's symbol is on the pointer; a click puts it down.
 //! - **Line**: the first click takes a point of a symbol or a busbar; each click on nothing is a bend; a click on another end draws
 //!   it.
 //! - **Busbar**: two clicks, level or upright.
@@ -12,13 +13,15 @@ use ecad_canvas::doc::EntityKind;
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::CmdError;
-use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point};
+use ecad_electrical::commands::input::{Bounded, OUT_OF_RANGE, Point, TextOrNumber};
 use ecad_electrical::devices::commands::place as rules;
 use ecad_electrical::devices::tags::tag_words;
+use ecad_electrical::single_line::commands as rules_of;
 use ecad_electrical::single_line::commands::{
-    MAX_BENDS, NO_END, Singlelinebusbar, SinglelinebusbarParams, Singlelinefeed, SinglelinefeedParams, Singlelinesymbol, SinglelinesymbolParams,
+    MAX_BENDS, NO_END, Singlelinebusbar, SinglelinebusbarParams, Singlelinefeed, SinglelinefeedParams, Singlelinesupply, SinglelinesupplyParams,
+    Singlelinesymbol, SinglelinesymbolParams, Singlelineway, SinglelinewayParams,
 };
-use ecad_electrical::single_line::{CONDUCTORS, end_near, path_through, points_of, read_conductors, squared, symbols_on};
+use ecad_electrical::single_line::{CONDUCTORS, SUPPLY_SYMBOL, WAY_SYMBOL, end_near, path_through, points_of, read_conductors, squared, symbols_on};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{Document, Placement, Pt};
 
@@ -38,8 +41,13 @@ const FEED: &str = "Feed";
 const PICKED: &str = "Conductors";
 const NAME: &str = "Name";
 const SUPPLY: &str = "Supply";
+const RATED: &str = "Rated";
+const POWER: &str = "Power";
+const CURRENT: &str = "Current";
+const SPARE: &str = "Spare";
 /// What a person reads for the options said in more than their word.
-const NAMES: [(&str, &str); 4] = [(NEW_DEVICE, "New device"), (NEW_CABLE, "New cable"), (TYPE, "Cable type"), (FEED, "No cable")];
+const NAMES: [(&str, &str); 5] =
+    [(NEW_DEVICE, "New device"), (NEW_CABLE, "New cable"), (TYPE, "Cable type"), (FEED, "No cable"), (RATED, "Rated current")];
 
 /// How near a click takes an end, screen pixels.
 const NEAR_PX: f64 = 12.0;
@@ -48,6 +56,8 @@ const NEAR_PX: f64 = 12.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Draws {
     Symbol,
+    Supply,
+    Way,
     Line,
     Busbar,
 }
@@ -56,6 +66,8 @@ impl Draws {
     fn id(self) -> &'static str {
         match self {
             Draws::Symbol => "singlelinesymbol",
+            Draws::Supply => "singlelinesupply",
+            Draws::Way => "singlelineway",
             Draws::Line => "singlelinefeed",
             Draws::Busbar => "singlelinebusbar",
         }
@@ -74,6 +86,9 @@ enum Asks {
     Conductors,
     Name,
     Supply,
+    Rated,
+    Power,
+    Current,
 }
 
 struct Tool {
@@ -95,6 +110,14 @@ fn start(s: &Session, draws: Draws) -> R<Box<dyn Interactive>> {
 
 pub(crate) fn symbol(s: &Session) -> R<Box<dyn Interactive>> {
     start(s, Draws::Symbol)
+}
+
+pub(crate) fn supply(s: &Session) -> R<Box<dyn Interactive>> {
+    start(s, Draws::Supply)
+}
+
+pub(crate) fn way(s: &Session) -> R<Box<dyn Interactive>> {
+    start(s, Draws::Way)
 }
 
 pub(crate) fn line(s: &Session) -> R<Box<dyn Interactive>> {
@@ -132,16 +155,37 @@ impl Tool {
         let rotation = (c.turns > 0).then(|| Degrees(90.0 * f64::from(c.turns)));
         let params = SinglelinesymbolParams { symbol, at: Point(at), rotation, mirror: None, device, tag, page: None };
         commit_of::<Singlelinesymbol>(s, &params)?;
-        // A library's symbol is the project's from now on.
+        // A library's symbol is the project's from now on; one of ECAD's own keeps its key.
         crate::commands::in_project(s, |p, _, _| {
             let name = params.symbol.clone();
-            if let Ok((Some(id), _)) = super::commands::symbol_named(p, &name) {
+            let own = ecad_electrical::symbols::catalogue::by_key(&name).is_some();
+            if let Ok((Some(id), _)) = super::commands::symbol_named(p, &name)
+                && !own
+            {
                 p.defaults.single_line.symbol = Some(id.hex());
             }
             p.defaults.single_line.used();
             Ok::<_, CmdError>(())
         })
         .map_err(other)
+    }
+
+    /// Puts down the supply or a way at `at`.
+    fn place_end(&self, s: &mut Session, at: Pt) -> R<()> {
+        let c = chosen(s)?;
+        let name = c.name_said();
+        if self.draws == Draws::Supply {
+            commit_of::<Singlelinesupply>(s, &SinglelinesupplyParams { at: Point(at), name, symbol: None, page: None })?;
+        } else {
+            let (power, current) = c.way_said();
+            let (power, current) = (power.map(TextOrNumber::Text), current.map(TextOrNumber::Text));
+            let spare = c.spare.then_some(true);
+            commit_of::<Singlelineway>(s, &SinglelinewayParams { at: Point(at), name, power, current, spare, symbol: None, page: None })?;
+        }
+        choice(s, |c, _| {
+            c.used();
+            Ok(())
+        })
     }
 
     fn draw_line(&mut self, s: &mut Session, to: Pt) -> R<()> {
@@ -171,8 +215,11 @@ impl Tool {
     }
 
     fn draw_busbar(&mut self, s: &mut Session, from: Pt, to: Pt) -> R<()> {
-        let (name, supply) = chosen(s)?.busbar_said();
-        commit_of::<Singlelinebusbar>(s, &SinglelinebusbarParams { from: Point(from), to: Point(squared(from, to)), name, supply, page: None })?;
+        let c = chosen(s)?;
+        let (name, (supply, rated)) = (c.name_said(), c.busbar_said());
+        let rated_current = rated.map(TextOrNumber::Text);
+        let params = SinglelinebusbarParams { from: Point(from), to: Point(squared(from, to)), name, supply, rated_current, page: None };
+        commit_of::<Singlelinebusbar>(s, &params)?;
         self.clicked.clear();
         choice(s, |c, _| {
             c.used();
@@ -183,6 +230,7 @@ impl Tool {
     fn click(&mut self, s: &mut Session, at: Pt) -> R<Step> {
         match self.draws {
             Draws::Symbol => self.place_symbol(s, at)?,
+            Draws::Supply | Draws::Way => self.place_end(s, at)?,
             Draws::Line => match (end_at(s, at), self.clicked.is_empty()) {
                 (Some(end), true) => self.clicked.push(end),
                 (None, true) => return Err(other(NO_END)),
@@ -221,8 +269,18 @@ impl Tool {
                 })?;
                 return Ok(Step::Continue);
             }
-            (Draws::Busbar, NAME) => Asks::Name,
+            (Draws::Supply | Draws::Way | Draws::Busbar, NAME) => Asks::Name,
             (Draws::Busbar, SUPPLY) => Asks::Supply,
+            (Draws::Busbar, RATED) => Asks::Rated,
+            (Draws::Way, POWER) => Asks::Power,
+            (Draws::Way, CURRENT) => Asks::Current,
+            (Draws::Way, SPARE) => {
+                choice(s, |c, _| {
+                    c.spare = !c.spare;
+                    Ok(())
+                })?;
+                return Ok(Step::Continue);
+            }
             _ => return Err(not_a_point(k)),
         };
         self.asks = Some(asks);
@@ -265,8 +323,20 @@ impl Tool {
                     Asks::Conductors => c.conductors = Some(read_conductors(text)?),
                     Asks::Name => c.name = typed,
                     Asks::Supply => {
-                        ecad_electrical::single_line::commands::busbar(None, Some(text))?;
+                        rules_of::busbar(None, Some(text), None)?;
                         c.supply = typed;
+                    }
+                    Asks::Rated => {
+                        rules_of::busbar(None, None, Some(text))?;
+                        c.rated = typed;
+                    }
+                    Asks::Power => {
+                        rules_of::way(None, Some(text), None, false)?;
+                        c.power = typed;
+                    }
+                    Asks::Current => {
+                        rules_of::way(None, None, Some(text), false)?;
+                        c.current = typed;
                     }
                 }
                 Ok(())
@@ -305,19 +375,24 @@ impl Tool {
                     ecad_model::registry::styles::rows(doc, &ecad_electrical::styles::cable::CATALOGUE).into_iter().map(|r| r.name).collect()
                 }
                 Asks::Conductors => CONDUCTORS.iter().map(|(w, _)| (*w).to_string()).collect(),
-                Asks::NewDevice | Asks::NewCable | Asks::Name | Asks::Supply => Vec::new(),
+                Asks::NewDevice | Asks::NewCable | Asks::Name | Asks::Supply | Asks::Rated | Asks::Power | Asks::Current => Vec::new(),
             })
         })
         .unwrap_or_default()
     }
 
     /// The symbol chosen with its insertion point at `at`, and the points lines end on.
-    fn symbol_ghost(s: &Session, at: Pt, px: f64) -> Option<Vec<EntityKind>> {
+    fn symbol_ghost(&self, s: &Session, at: Pt, px: f64) -> Option<Vec<EntityKind>> {
         read(s, |p, _| {
             let c = &p.defaults.single_line;
-            let Some(key) = &c.symbol else { return Ok(None) };
-            let Ok((_, def)) = super::commands::symbol_named(p, key) else { return Ok(None) };
-            let pl = Placement { origin: at, rotation: Radians::from(Degrees(90.0 * f64::from(c.turns))), mirror: false, scale: 1.0 };
+            let (key, turns) = match self.draws {
+                Draws::Supply => (super::commands::ready_made(p, SUPPLY_SYMBOL).ok(), 0),
+                Draws::Way => (super::commands::ready_made(p, WAY_SYMBOL).ok(), 0),
+                Draws::Symbol | Draws::Line | Draws::Busbar => (c.symbol.clone(), c.turns),
+            };
+            let Some(key) = key else { return Ok(None) };
+            let Ok((_, def)) = super::commands::symbol_named(p, &key) else { return Ok(None) };
+            let pl = Placement { origin: at, rotation: Radians::from(Degrees(90.0 * f64::from(turns))), mirror: false, scale: 1.0 };
             let drawn = ecad_electrical::symbols::catalogue::on_page(&def).iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl));
             let mut out: Vec<EntityKind> = drawn.map(|g| crate::convert::kind_for_primitive(&g)).collect();
             out.extend(def.connection_points.iter().map(|t| ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px)));
@@ -354,6 +429,8 @@ impl Interactive for Tool {
     fn name(&self) -> &'static str {
         match self.draws {
             Draws::Symbol => "SINGLE-LINE SYMBOL",
+            Draws::Supply => "SINGLE-LINE SUPPLY",
+            Draws::Way => "SINGLE-LINE WAY",
             Draws::Line => "SINGLE-LINE FEED",
             Draws::Busbar => "SINGLE-LINE BUSBAR",
         }
@@ -372,10 +449,12 @@ impl Interactive for Tool {
         let Some(asks) = self.asks else {
             return match (self.draws, self.clicked.is_empty()) {
                 (Draws::Symbol, _) => place("Specify where the symbol goes", &[SYMBOL, DEVICE, NEW_DEVICE, TURN]),
+                (Draws::Supply, _) => place("Specify where the supply goes", &[NAME]),
+                (Draws::Way, _) => place("Specify where the way goes", &[NAME, POWER, CURRENT, SPARE]),
                 (Draws::Line, true) => place("Specify a symbol's point or a busbar to start from", &[CABLE, NEW_CABLE, TYPE, FEED, PICKED]),
                 (Draws::Line, false) => place("Specify the other end, or a bend", &[CABLE, NEW_CABLE, TYPE, FEED, PICKED]),
-                (Draws::Busbar, true) => place("Specify the start of the busbar", &[NAME, SUPPLY]),
-                (Draws::Busbar, false) => place("Specify the end of the busbar", &[NAME, SUPPLY]),
+                (Draws::Busbar, true) => place("Specify the start of the busbar", &[NAME, SUPPLY, RATED]),
+                (Draws::Busbar, false) => place("Specify the end of the busbar", &[NAME, SUPPLY, RATED]),
             };
         };
         let words = match asks {
@@ -386,7 +465,14 @@ impl Interactive for Tool {
             Asks::NewCable => "Tag of the new cable (blank: the next)",
             Asks::Type => "Cable type",
             Asks::Conductors => "Conductors, such as 3+N+PE",
-            Asks::Name => "Name of the busbar",
+            Asks::Name => match self.draws {
+                Draws::Supply => "Name of the supply",
+                Draws::Way => "What the way goes to",
+                Draws::Symbol | Draws::Line | Draws::Busbar => "Name of the busbar",
+            },
+            Asks::Rated => "Rated current of the busbar, such as 250 A",
+            Asks::Power => "Rated power, such as 15 kW",
+            Asks::Current => "Rated current, such as 32 A",
             Asks::Supply => "Supply, such as 400/230 V 3~ 50 Hz",
         };
         let text = Accept { point: false, number: false, text: true, select: false, enter: true };
@@ -408,7 +494,7 @@ impl Interactive for Tool {
         let Some(px) = pixel(s).filter(|_| self.asks.is_none() && in_range(cursor)) else { return Vec::new() };
         let at = pt(cursor);
         match self.draws {
-            Draws::Symbol => Self::symbol_ghost(s, at, px).unwrap_or_default(),
+            Draws::Symbol | Draws::Supply | Draws::Way => self.symbol_ghost(s, at, px).unwrap_or_default(),
             Draws::Line => self.line_ghost(s, at, px),
             Draws::Busbar => self.clicked.first().map(|a| line_kind(*a, squared(*a, at))).into_iter().collect(),
         }
@@ -432,7 +518,8 @@ impl Interactive for Tool {
                 CableChosen::New { .. } => "a new cable".to_string(),
                 CableChosen::Feed => "no cable".to_string(),
             },
-            Draws::Busbar => return None,
+            Draws::Way if c.spare => "spare".to_string(),
+            Draws::Supply | Draws::Way | Draws::Busbar => return None,
         };
         Some(Says { text, refused: false })
     }

@@ -107,12 +107,14 @@ const HOME: &[Group] = &[
 /// Draw ▸ Home on a single-line page: what is drawn there, and the way to the schematic.
 const SINGLE_LINE: &[Group] = &[
     tab(
-        "single_line.title",
+        "page_types.single_line",
         STAYS,
         &[
             b("single_line.button.symbol", Icon::Pin, None, Run::Action("singleline.symbol")),
+            b("single_line.supply", Icon::Power, None, Run::Action("singleline.supply")),
             b("single_line.button.feed", Icon::CableBundle, None, Run::Action("singleline.feed")),
             b("single_line.button.busbar", Icon::Line, None, Run::Action("singleline.busbar")),
+            b("single_line.button.way", Icon::Flow, None, Run::Action("singleline.way")),
             b("single_line.other_picture", Icon::GoTo, None, Run::Action("singleline.other")),
         ],
     ),

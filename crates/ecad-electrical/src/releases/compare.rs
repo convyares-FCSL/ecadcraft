@@ -150,6 +150,11 @@ fn named(text: impl Into<String>) -> Sentence {
     Sentence::subject(text.into())
 }
 
+/// `words` with the name a person gave it, or without one.
+fn with_name(words: &'static str, name: Option<&ecad_model::objects::single_line::SingleLineName>) -> Sentence {
+    Sentence::new(words).with("name", name.map(ToString::to_string).unwrap_or_default())
+}
+
 impl<'a> Compare<'a> {
     fn new(from: &'a Document, to: &'a Document, objects: &'a BTreeSet<Obj>) -> Self {
         Compare {
@@ -251,9 +256,9 @@ impl<'a> Compare<'a> {
                     Some(k) => Sentence::new("Single-line feed of {cable}").with("cable", crate::cables::cable_title(d, k)),
                     None => Sentence::new("Single-line feed"),
                 },
-                Aid::SingleLine(ecad_model::SingleLine::Busbar(b)) => {
-                    Sentence::new("Single-line busbar {name}").with("name", b.name.as_ref().map(ToString::to_string).unwrap_or_default())
-                }
+                Aid::SingleLine(ecad_model::SingleLine::Supply(s)) => with_name("Single-line supply {name}", s.name.as_ref()),
+                Aid::SingleLine(ecad_model::SingleLine::Way(w)) => with_name("Single-line way {name}", w.name.as_ref()),
+                Aid::SingleLine(ecad_model::SingleLine::Busbar(b)) => with_name("Single-line busbar {name}", b.name.as_ref()),
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [

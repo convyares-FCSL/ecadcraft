@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slpsu"
 number = 0x6d9
-version = 1
+version = 2
 name = "Power supply, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "power supply"]
 group = "supplies"
 letter = "G"
 joins = "part"
+device = { power_supply = { psu = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

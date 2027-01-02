@@ -1,4 +1,5 @@
-//! What is drawn on a single-line page: a device's single-line symbol, a line from one place to another, and a busbar.
+//! What is drawn on a single-line page: a device's single-line symbol, the incoming supply, a way that leaves the page, a line from one
+//! place to another, and a busbar.
 //!
 //! # Semantics
 //! - Each is a drawing aid ([`crate::Aid::SingleLine`]) with role [`crate::Role::SingleLine`]. None has a connection point, so
@@ -7,7 +8,10 @@
 //!   is a symbol instance; the points its lines end on are those of the symbol, by key.
 //! - A [`SingleLineLine`] names what it ends on, so it follows where that goes. It may name a cable of the project, whose tag,
 //!   type and size it shows. Where an end names nothing that is there, as after a merge, it stays where it was drawn.
-//! - A [`SingleLineBusbar`] has a name and the supply typed for it.
+//! - A [`SingleLineSupply`] is the project's incoming supply: its voltages are read from the project's settings, and only its name is here.
+//! - A [`SingleLineWay`] is where a feeder leaves the page, or is spare: no device of the project, so its name and load are typed here. Both
+//!   are drawn by a symbol instance, as a device's symbol is.
+//! - A [`SingleLineBusbar`] has a name, and the supply and the rated current typed for it.
 //!
 //! Excludes: how they are drawn and edited (`ecad-electrical`, `ecad-engine`).
 
@@ -15,13 +19,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::PointKey;
 use crate::connectivity::supply::Supply;
+use crate::geometry::units::{Amps, Watts};
 use crate::naming::id::{AidId, CableId, DeviceId};
 use crate::naming::text::Text;
 
-/// Most characters of a busbar's name.
-pub const MAX_BUSBAR_NAME: usize = 32;
-/// The name of a busbar on a single-line page.
-pub type BusbarName = Text<MAX_BUSBAR_NAME>;
+/// Most characters of a name typed on a single-line page.
+pub const MAX_NAME: usize = 32;
+/// The name of a busbar, of the incoming supply or of a way.
+pub type SingleLineName = Text<MAX_NAME>;
+/// The most a way or a busbar is said to carry, in watts and in amperes.
+const MOST: (Watts, Amps) = (Watts(1e9), Amps(1e5));
 
 /// Something drawn on a single-line page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,6 +36,10 @@ pub type BusbarName = Text<MAX_BUSBAR_NAME>;
 pub enum SingleLine {
     /// A device's single-line symbol.
     Symbol(SingleLineSymbol),
+    /// The project's incoming supply.
+    Supply(SingleLineSupply),
+    /// A way that leaves the page, or a spare one.
+    Way(SingleLineWay),
     /// A line from one place to another.
     Line(SingleLineLine),
     /// A busbar.
@@ -41,6 +52,31 @@ pub enum SingleLine {
 pub struct SingleLineSymbol {
     /// The device it stands for.
     pub device: DeviceId,
+}
+
+/// The project's incoming supply.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SingleLineSupply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<SingleLineName>,
+}
+
+/// A way that leaves the page: what it goes to, and the load it carries.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SingleLineWay {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<SingleLineName>,
+    /// The power it is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<Watts>,
+    /// The current it is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current: Option<Amps>,
+    /// Nothing is on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spare: bool,
 }
 
 /// A line of a single-line page: a cable, or a plain feed.
@@ -61,7 +97,7 @@ pub struct SingleLineLine {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum SingleLineEnd {
-    /// A point of a single-line symbol.
+    /// A point of a symbol: a device's, the supply's or a way's.
     Symbol {
         symbol: AidId,
         /// The key of the point in the symbol.
@@ -94,10 +130,12 @@ pub struct Conductors {
 #[serde(deny_unknown_fields)]
 pub struct SingleLineBusbar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<BusbarName>,
+    pub name: Option<SingleLineName>,
     /// What feeds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply: Option<Supply>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_current: Option<Amps>,
 }
 
 impl SingleLineEnd {
@@ -115,7 +153,15 @@ impl SingleLine {
     pub fn device(&self) -> Option<DeviceId> {
         match self {
             SingleLine::Symbol(s) => Some(s.device),
-            SingleLine::Line(_) | SingleLine::Busbar(_) => None,
+            SingleLine::Supply(_) | SingleLine::Way(_) | SingleLine::Line(_) | SingleLine::Busbar(_) => None,
+        }
+    }
+
+    /// Whether a symbol draws it, and not a line.
+    pub fn is_symbol(&self) -> bool {
+        match self {
+            SingleLine::Symbol(_) | SingleLine::Supply(_) | SingleLine::Way(_) => true,
+            SingleLine::Line(_) | SingleLine::Busbar(_) => false,
         }
     }
 
@@ -123,7 +169,7 @@ impl SingleLine {
     pub fn as_line(&self) -> Option<&SingleLineLine> {
         match self {
             SingleLine::Line(l) => Some(l),
-            SingleLine::Symbol(_) | SingleLine::Busbar(_) => None,
+            SingleLine::Symbol(_) | SingleLine::Supply(_) | SingleLine::Way(_) | SingleLine::Busbar(_) => None,
         }
     }
 
@@ -131,14 +177,19 @@ impl SingleLine {
     pub fn as_busbar(&self) -> Option<&SingleLineBusbar> {
         match self {
             SingleLine::Busbar(b) => Some(b),
-            SingleLine::Symbol(_) | SingleLine::Line(_) => None,
+            SingleLine::Symbol(_) | SingleLine::Supply(_) | SingleLine::Way(_) | SingleLine::Line(_) => None,
         }
     }
 
     /// Why it is not well formed, if it is not.
     pub(crate) fn problem(&self) -> Option<String> {
+        let carries = |a: Option<Amps>| a.is_none_or(|a| a.0 > 0.0 && a.0 <= MOST.1.0);
         match self {
-            SingleLine::Symbol(_) => None,
+            SingleLine::Symbol(_) | SingleLine::Supply(_) => None,
+            SingleLine::Way(w) => {
+                let fine = carries(w.current) && w.power.is_none_or(|p| p.0 > 0.0 && p.0 <= MOST.0.0);
+                (!fine).then(|| format!("a single-line way carries more than 0 and at most {} and {}", MOST.0, MOST.1))
+            }
             SingleLine::Line(l) => {
                 let off = |e: &SingleLineEnd| matches!(e, SingleLineEnd::Busbar { along, .. } if !along.is_finite() || *along < 0.0);
                 if l.ends.iter().any(off) {
@@ -149,6 +200,7 @@ impl SingleLine {
                 }
                 l.conductors.filter(|c| !(1..=3).contains(&c.lines)).map(|_| "a single-line feed has 1 to 3 line conductors".into())
             }
+            SingleLine::Busbar(b) if !carries(b.rated_current) => Some(format!("a single-line busbar is rated more than 0 and at most {}", MOST.1)),
             SingleLine::Busbar(b) => b.supply.as_ref().and_then(Supply::problem),
         }
     }

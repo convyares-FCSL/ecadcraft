@@ -78,8 +78,13 @@ fn a_page_of_devices_the_project_has_changes_nothing_that_is_worked_out() {
     symbol(h, MOTOR, (100., 100.), Some(motor));
     feed(h, (100., 220.), (100., 190.), json!({"conductors": "3+N+PE"}));
     feed(h, (100., 170.), (100., 110.), json!({"cable": k.hex()}));
+    // The incoming supply and a way are no devices.
+    h.run("singlelinesupply", json!({"at": [200, 260], "name": "Site supply"})).unwrap();
+    feed(h, (200., 250.), (200., 220.), json!({}));
+    h.run("singlelineway", json!({"at": [250, 180], "name": "Workshop", "power": "15 kW", "current": "32 A"})).unwrap();
+    feed(h, (250., 220.), (250., 190.), json!({}));
     h.check();
-    assert_eq!(h.doc().aids().values().filter(|a| a.as_single_line().is_some()).count(), 5);
+    assert_eq!(h.doc().aids().values().filter(|a| a.as_single_line().is_some()).count(), 9);
     same(&was, &lists(&mut s.h));
     assert_eq!(was_tried, tried(&mut s));
 }
@@ -132,6 +137,6 @@ fn a_single_line_symbol_joins_no_wire_it_lies_on() {
     assert_eq!(was, nets(&h.doc()));
     // As one of the schematic it would have points: it is refused there.
     let e = h.run("place", json!({"symbol": BREAKER, "at": [200, 200]})).unwrap_err();
-    assert!(e.contains("single-line symbol"), "{e}");
+    assert!(e.contains("single-line drawing"), "{e}");
     h.check();
 }

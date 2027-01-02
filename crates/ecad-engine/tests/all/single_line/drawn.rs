@@ -153,7 +153,7 @@ fn a_busbar_and_a_feed_are_edited_in_properties() {
     set(&mut h, busbar, "name", json!("Essential")).unwrap();
     set(&mut h, busbar, "supply", json!("24 V DC")).unwrap();
     let all = texts(&mut h, page);
-    assert!(all.iter().any(|t| t.contains("Essential") && t.contains("24 V")), "{all:?}");
+    assert!(all.windows(2).any(|w| w[0] == "Essential" && w[1] == "24 V DC"), "{all:?}");
     assert!(set(&mut h, busbar, "supply", json!("a lot")).is_err());
     assert!(set(&mut h, busbar, "cable", json!("-W1")).is_err(), "a busbar is no cable");
     let k: CableId = id(&cabled, "cable");
