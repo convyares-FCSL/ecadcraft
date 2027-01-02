@@ -31,7 +31,7 @@ use crate::objects::devices::fields::{FieldError, FieldValue, put_after};
 
 use crate::geometry::units::{Amps, MilliAmps, RatedVoltage};
 use crate::naming::words::Word;
-use crate::objects::devices::IpCode;
+use crate::objects::devices::{CurrentRatio, IpCode};
 use crate::objects::plc::{CUSTOM_SIGNAL, ChannelKind, ChannelSafety, Signal, SignalText};
 use crate::objects::signal_range::SignalRange;
 
@@ -82,6 +82,9 @@ pub struct Sensor {
     /// A powered sensor's no-load current, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_load_current: Option<MilliAmps>,
+    /// A current transformer's ratio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio: Option<CurrentRatio>,
     /// Its degree of protection, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip_rating: Option<IpCode>,
@@ -107,6 +110,8 @@ crate::objects::plc::signals! {
         /// Light, or something that breaks a beam (a photoelectric sensor).
         Light = "light", "light sensor";
         Gas = "gas", "gas sensor";
+        /// The current of a conductor, stepped down for a meter or a relay.
+        CurrentTransformer = "current_transformer", "current transformer";
     }
 }
 
@@ -167,6 +172,7 @@ impl Sensor {
             contacts: crate::objects::devices::ContactSet::default(),
             output_current: None,
             no_load_current: None,
+            ratio: None,
             ip_rating: None,
         }
     }
@@ -178,7 +184,7 @@ impl Sensor {
 
     /// Whether no rating field is set.
     pub fn is_unrated(&self) -> bool {
-        self.supply.is_none()
+        self.supply.is_none() && self.ratio.is_none()
     }
 
     /// Why it is not well formed, if it is not: a supply or a no-load current on an unpowered
@@ -199,6 +205,7 @@ impl Sensor {
         }
         if self.output_current.is_some_and(|a| !within(a.0, MAX_OUTPUT_AMPS))
             || self.no_load_current.is_some_and(|m| !within(m.0, MAX_NO_LOAD_MILLIAMPS))
+            || self.ratio.is_some_and(|r| !r.is_valid())
         {
             return Some(format!("a rating value of a {} is out of range", self.sensing.label()));
         }
@@ -247,7 +254,7 @@ macro_rules! kept_field {
     };
 }
 
-/// A sensor's rating fields: its supply from the nameplate, the rest from its datasheet.
+/// A sensor's rating fields: its supply and a current transformer's ratio from the nameplate, the rest from its datasheet.
 pub(super) static FIELDS: &[RatingField] = &[
     // Only a powered sensor has a supply: on a contact or a thermocouple the field is not there.
     RatingField {
@@ -274,6 +281,24 @@ pub(super) static FIELDS: &[RatingField] = &[
             | DeviceType::General => Err(FieldError::NotHere),
         },
         reads: |v| put_after::<RatedVoltage>(super::marks::SUPPLY, &mut None, Some(v)).is_ok(),
+    },
+    // A current transformer's; another keeps one it has until it is cleared.
+    RatingField {
+        word: "ratio",
+        label: "Ratio",
+        source: crate::objects::devices::FieldSource::Plate,
+        ty: <CurrentRatio as FieldValue>::TYPE,
+        marker: crate::objects::devices::Marker::None,
+        get: |t| if let DeviceType::Sensor(s) = t { s.ratio.map(FieldValue::show) } else { None },
+        set: |t, v| {
+            if let DeviceType::Sensor(s) = t
+                && (s.sensing == Sensing::CurrentTransformer || s.ratio.is_some())
+            {
+                return put_after(&[], &mut s.ratio, v);
+            }
+            Err(FieldError::NotHere)
+        },
+        reads: |v| put_after::<CurrentRatio>(&[], &mut None, Some(v)).is_ok(),
     },
     kept_field!("sensing", "Senses", Kind, Sensing, |s| Some(s.sensing.clone()), |s, v| s.sensing = v.ok_or_else(|| needed("what it senses"))?),
     kept_field!("output", "Output", Kind, Output, |s| Some(s.output), |s, v| s.output = v.ok_or_else(|| needed("an output"))?),

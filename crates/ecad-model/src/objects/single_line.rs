@@ -8,7 +8,8 @@
 //!   is a symbol instance; the points its lines end on are those of the symbol, by key.
 //! - A [`SingleLineLine`] names what it ends on, so it follows where that goes. It may name a cable of the project, whose tag,
 //!   type and size it shows. Where an end names nothing that is there, as after a merge, it stays where it was drawn.
-//! - A [`SingleLineSupply`] is the project's incoming supply: its voltages are read from the project's settings, and only its name is here.
+//! - A [`SingleLineSupply`] is the project's incoming supply: its voltages are read from the project's settings, its name and its fault level
+//!   are here, as a site may have more than one.
 //! - A [`SingleLineWay`] is where a feeder leaves the page, or is spare: no device of the project, so its name and load are typed here. Both
 //!   are drawn by a symbol instance, as a device's symbol is.
 //! - A [`SingleLineBusbar`] has a name, and the supply and the rated current typed for it.
@@ -19,9 +20,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::PointKey;
 use crate::connectivity::supply::Supply;
-use crate::geometry::units::{Amps, Watts};
+use crate::geometry::units::{Amps, KiloAmps, VoltAmps, Watts};
 use crate::naming::id::{AidId, CableId, DeviceId};
 use crate::naming::text::Text;
+use crate::objects::devices::fields::FieldValue;
 
 /// Most characters of a name typed on a single-line page.
 pub const MAX_NAME: usize = 32;
@@ -55,11 +57,63 @@ pub struct SingleLineSymbol {
 }
 
 /// The project's incoming supply.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SingleLineSupply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<SingleLineName>,
+    /// The fault level where it comes in, as the network operator gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault_level: Option<FaultLevel>,
+}
+
+/// A supply's fault level: as a current or as a power, whichever was typed.
+///
+/// # Example
+/// ```
+/// use ecad_model::objects::single_line::FaultLevel;
+/// assert_eq!(FaultLevel::parse("25kA").unwrap().to_string(), "25 kA");
+/// assert_eq!(FaultLevel::parse("500 MVA").unwrap().to_string(), "500 MVA");
+/// assert_eq!(FaultLevel::parse("25"), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaultLevel {
+    Current(KiloAmps),
+    Power(VoltAmps),
+}
+
+/// The highest fault level, in kiloamperes and in volt-amperes.
+const MOST_FAULT: (KiloAmps, VoltAmps) = (KiloAmps(1000.0), VoltAmps(1e12));
+
+impl FaultLevel {
+    /// `25 kA` or `500 MVA`, with its unit; `None` for anything else.
+    pub fn parse(text: &str) -> Option<FaultLevel> {
+        let unit = text.trim_end().to_lowercase();
+        let level = match unit.ends_with("va") {
+            true => FaultLevel::Power(VoltAmps::parse(text).ok()?),
+            false if unit.ends_with('a') => FaultLevel::Current(KiloAmps::parse(text).ok()?),
+            false => return None,
+        };
+        level.is_valid().then_some(level)
+    }
+
+    fn is_valid(&self) -> bool {
+        let (x, most) = match self {
+            FaultLevel::Current(a) => (a.0, MOST_FAULT.0.0),
+            FaultLevel::Power(s) => (s.0, MOST_FAULT.1.0),
+        };
+        x > 0.0 && x <= most
+    }
+}
+
+impl std::fmt::Display for FaultLevel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FaultLevel::Current(a) => write!(f, "{a}"),
+            FaultLevel::Power(s) => write!(f, "{} MVA", crate::geometry::units::decimal_text(s.0 / 1e6, 6)),
+        }
+    }
 }
 
 /// A way that leaves the page: what it goes to, and the load it carries.
@@ -185,7 +239,8 @@ impl SingleLine {
     pub(crate) fn problem(&self) -> Option<String> {
         let carries = |a: Option<Amps>| a.is_none_or(|a| a.0 > 0.0 && a.0 <= MOST.1.0);
         match self {
-            SingleLine::Symbol(_) | SingleLine::Supply(_) => None,
+            SingleLine::Symbol(_) => None,
+            SingleLine::Supply(s) => s.fault_level.filter(|l| !l.is_valid()).map(|_| "a fault level is out of range".into()),
             SingleLine::Way(w) => {
                 let fine = carries(w.current) && w.power.is_none_or(|p| p.0 > 0.0 && p.0 <= MOST.0.0);
                 (!fine).then(|| format!("a single-line way carries more than 0 and at most {} and {}", MOST.0, MOST.1))

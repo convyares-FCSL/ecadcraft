@@ -432,8 +432,9 @@ fn a_nodes_overview_is_shown_raw_and_readable() {
 #[test]
 fn a_single_line_is_shown_raw_and_readable() {
     use ecad_model::geometry::units::{Amps, Watts};
-    use ecad_model::objects::single_line::Conductors;
-    use ecad_model::{Cable, CableId, Device, DeviceId, SingleLine, SingleLineBusbar, SingleLineEnd, SingleLineLine};
+    use ecad_model::objects::devices::{CurrentRatio, Indicator, PowerSupply, SignalType, Transformer, VectorGroup};
+    use ecad_model::objects::single_line::{Conductors, FaultLevel};
+    use ecad_model::{Cable, CableId, Device, DeviceId, DeviceType, SingleLine, SingleLineBusbar, SingleLineEnd, SingleLineLine};
     use ecad_model::{SingleLineSupply, SingleLineSymbol, SingleLineWay};
     let dir = TempDir::new("single-line");
     let mut l = history();
@@ -446,10 +447,16 @@ fn a_single_line_is_shown_raw_and_readable() {
         conductors: Some(Conductors { lines: 3, neutral: true, earth: true }),
     };
     let busbar = SingleLineBusbar { name: Some("Main".parse().unwrap()), rated_current: Some(Amps(250.0)), supply: None };
-    let grid = SingleLineSupply { name: Some("Grid".parse().unwrap()) };
+    let grid = SingleLineSupply { name: Some("Grid".parse().unwrap()), fault_level: FaultLevel::parse("25 kA") };
+    let transformer = Transformer { vector_group: VectorGroup::parse("Dyn11"), ..Transformer::default() };
+    let transformer = DeviceType::PowerSupply(PowerSupply::Transformer(transformer));
+    let ratio = CurrentRatio { primary: Amps(400.0), secondary: Amps(5.0) };
+    let meter = DeviceType::Indicator(Indicator { ratio: Some(ratio), ..Indicator::empty(SignalType::Meter) });
     let workshop = SingleLineWay { name: Some("Workshop".parse().unwrap()), power: Some(Watts(15_000.0)), current: None, spare: true };
     let ops = vec![
         Op::CreateDevice { id: device, device: Device::default() },
+        Op::CreateDevice { id: ids.fresh(), device: Device { device_type: transformer, ..Device::default() } },
+        Op::CreateDevice { id: ids.fresh(), device: Device { device_type: meter, ..Device::default() } },
         Op::CreateCable { id: cable, cable: Cable::default() },
         Op::CreateAid { id: bar, aid: Aid::SingleLine(SingleLine::Busbar(busbar)) },
         Op::CreateAid { id: ids.fresh(), aid: Aid::SingleLine(SingleLine::Supply(grid)) },
@@ -474,6 +481,9 @@ fn a_single_line_is_shown_raw_and_readable() {
         "rated_current",
         "supply",
         "Grid",
+        "fault_level",
+        "Dyn11",
+        "ratio",
         "way",
         "Workshop",
         "spare",

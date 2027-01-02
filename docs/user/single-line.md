@@ -38,11 +38,20 @@ Under the tag and the description stand the ratings of the device, one to a line
 | Breaker, fuse, motor protection, overload relay | Rated current or setting, residual current, breaking capacity |
 | Contactor | Rated current |
 | Motor, heater and other loads | Voltage, power, full-load current |
-| Transformer, power supply | Voltages, kVA or power, current, impedance |
+| Transformer, power supply | Voltages, kVA or power, current, impedance, vector group |
+| Current transformer, meter | Ratio |
 
 They are the device's own, typed as its **Rating** in Properties or read from its part. Nothing is typed on the page. A value the device
 does not have prints nothing and leaves no gap. A rating that is only a note, such as `200/5 A cl. 1` of a current transformer, is shown as
-it was typed. A transformer's vector group and a cooling class have no field yet.
+it was typed. A cooling class has no field yet.
+
+These are typed in Properties with the other ratings, and are blank until you type them:
+
+- **Voltages** of a transformer, up to 1000 kV: `11 kV / 400 V`. Above 1000 V they are written in kV. A power supply's stay at 1000 V or less.
+- **Vector group** of a transformer: `Dyn11`. In the Rating it goes with the rest: `11 kV / 400 V 250 kVA uk 4 % Dyn11`.
+- **Ratio** of a current transformer, and of a meter that reads through one: `400/5 A`.
+
+A moulded-case breaker is rated by its current and breaking capacity: `250 A 36 kA`. It has no trip curve.
 
 **Settings ▸ Panel and power ▸ Power and heat ▸ Lines on a single-line page** says which values are shown, and in which order.
 
@@ -50,7 +59,8 @@ it was typed. A transformer's vector group and a cooling class have no field yet
 
 **Supply** puts the symbol of the incoming supply at the top of the page. Its card has its **Name**. Under the name stand the voltage, the
 phases and the frequency of the project's [Incoming supply](wires.md#the-incoming-supply), and a change there changes the page. The
-supply is not a device. Its fault level has no field yet.
+supply is not a device. Its **Fault level** is typed in Properties, as a current (`25 kA`) or a power (`500 MVA`), and stands under the
+voltage. It is what the network operator gives: ECAD calculates nothing from it.
 
 ## Draw a feed
 
@@ -82,7 +92,7 @@ symbol instead.
 ## Change it
 
 - **Pick** a symbol, a feed or a busbar, and Properties shows it: a symbol shows its device, a feed its cable and conductors, a busbar
-  its name, supply and rated current, a way its name, power and current.
+  its name, supply and rated current, the supply its name and fault level, a way its name, power and current.
 - **Erase** a symbol, and its feeds go with it. Its device and the cables stay in the project.
 - **Delete a device**, and its single-line symbols go too. **Remove a cable**, and its feed stays, with no cable.
 - **Copy** a page or a part of it, and the copies stand for new devices of the same kind, with the next tags. A copied feed has no cable,

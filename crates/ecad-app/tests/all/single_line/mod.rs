@@ -75,11 +75,12 @@ fn choose(h: &mut H, row: &str, words: &str) {
     h.run_steps(6);
 }
 
-/// The page as an engineer draws it: the incoming supply, its breaker and a transformer, a busbar, and six feeders under it: two
-/// motors, a heater behind fuses, a drive's motor, one to another building and a spare one.
+/// The page as an engineer draws it: the incoming supply with its fault level, its fuses, a transformer from 11 kV and its breaker, a
+/// busbar, and six feeders under it, each in a cable that fits what protects it: two motors, a heater behind fuses, a large motor, one to
+/// another building with a meter, and a spare one.
 fn distribution(h: &mut H) {
-    run(h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": "690 V 3~ 50 Hz"}));
-    run(h, "singlelinesupply", json!({"at": [210, 273], "name": "Site supply"}));
+    run(h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": "11000 V 3~ 50 Hz"}));
+    run(h, "singlelinesupply", json!({"at": [210, 273], "name": "Site supply", "fault_level": "500 MVA"}));
     run(
         h,
         "singlelinebusbar",
@@ -87,45 +88,51 @@ fn distribution(h: &mut H) {
     );
     let place = |h: &mut H, symbol: &str, at: [f64; 2], tag: &str, what: &str, rating: &str| {
         let d = run(h, "singlelinesymbol", json!({"symbol": symbol, "at": at, "tag": tag}))["device"].clone();
-        // A breaker with no trip curve has its values one by one: `250/36` is 250 A and 36 kA.
-        let values = match rating.split_once('/').filter(|_| symbol == "slmccb") {
-            Some((current, breaking)) => vec![("description", what), ("rating.current", current), ("rating.breaking", breaking)],
-            None => vec![("description", what), ("rating", rating)],
-        };
-        for (key, value) in values.into_iter().filter(|(_, v)| !v.is_empty()) {
+        for (key, value) in [("description", what), ("rating", rating)].into_iter().filter(|(_, v)| !v.is_empty()) {
             run(h, "setprop", json!({"device": d, "key": key, "value": value}));
         }
     };
     let cable = |tag: &str, ty: &str| json!({"tag": tag, "cable_type": ty, "length": 25});
-    place(h, "slmccb", [210., 237.5], "-Q100", "Incomer", "250/36");
-    place(h, "sltrafo", [210., 207.5], "-T100", "Main transformer", "690/400 V 250 kVA uk 4%");
-    run(h, "singlelinefeed", json!({"from": [210, 263], "to": [210, 247.5], "conductors": "3+PE"}));
-    run(h, "singlelinefeed", json!({"from": [210, 227.5], "to": [210, 217.5], "conductors": "3+PE"}));
-    run(h, "singlelinefeed", json!({"from": [210, 197.5], "to": [210, 172.5], "conductors": "3+N+PE"}));
+    place(h, "slfuse", [210., 245.], "-F100", "11 kV fuses", "25 A 50 kA");
+    place(h, "sltrafo", [210., 217.5], "-T100", "Main transformer", "11 kV / 400 V 250 kVA uk 4% Dyn11");
+    place(h, "slmccb", [210., 190.], "-Q100", "Incomer", "400 A 36 kA");
+    for (from, to, conductors) in [(263., 255., "3+PE"), (235., 227.5, "3+PE"), (207.5, 200., "3+N+PE"), (180., 172.5, "3+N+PE")] {
+        run(h, "singlelinefeed", json!({"from": [210, from], "to": [210, to], "conductors": conductors}));
+    }
     let loads = [
-        (45.0, "slmcb", "D16 10 kA", "slmotor", "Feed pump", "4 kW 400 V 8.1 A"),
-        (105.0, "slmpcb", "9-14 A 50 kA", "slmotor", "Agitator", "5.5 kW 400 V 11 A"),
-        (165.0, "slfuse", "63 A gG 80 kA", "slheater", "Tank heater", "30 kW 400 V AC 43 A"),
-        (225.0, "slmccb", "80/36", "slmotor", "Extract fan", "37 kW 400 V 68 A"),
+        (45.0, "slmcb", "D16 10 kA", "slmotor", "Feed pump", "4 kW 400 V 8.1 A", "4G2.5"),
+        (105.0, "slmpcb", "9-14 A 50 kA", "slmotor", "Agitator", "5.5 kW 400 V 11 A", "4G2.5"),
+        (165.0, "slfuse", "63 A gG 80 kA", "slheater", "Tank heater", "30 kW 400 V AC 43 A", "4G16"),
+        (225.0, "slmccb", "80 A 36 kA", "slmotor", "Extract fan", "37 kW 400 V 68 A", "4G25"),
     ];
-    for (i, (x, protection, set, load, what, rated)) in loads.into_iter().enumerate() {
+    for (i, (x, protection, set, load, what, rated, cores)) in loads.into_iter().enumerate() {
         let n = 101 + i;
         place(h, protection, [x, 145.], &format!("-{}{n}", if protection == "slfuse" { "F" } else { "Q" }), "", set);
         place(h, load, [x, 72.5], &format!("-{}{n}", if load == "slheater" { "E" } else { "M" }), what, rated);
         run(h, "singlelinefeed", json!({"from": [x, 172.5], "to": [x, 155], "conductors": "3+PE"}));
-        let ty = cable(&format!("-W{n}"), "H07RN-F 4G1.5");
+        let ty = cable(&format!("-W{n}"), &format!("H07RN-F {cores}"));
         run(h, "singlelinefeed", json!({"from": [x, 135], "to": [x, 82.5], "new_cable": ty, "conductors": "3+PE"}));
     }
     for (x, tag, way) in
         [(285.0, "-Q105", json!({"name": "Workshop", "power": "22 kW", "current": "40 A"})), (345.0, "-Q106", json!({"spare": true}))]
     {
-        place(h, "slmccb", [x, 145.], tag, "", "63/36");
+        place(h, "slmccb", [x, 145.], tag, "", "63 A 36 kA");
         let mut p = way;
         p["at"] = json!([x, 90]);
         run(h, "singlelineway", p);
         run(h, "singlelinefeed", json!({"from": [x, 172.5], "to": [x, 155], "conductors": "3+N+PE"}));
-        run(h, "singlelinefeed", json!({"from": [x, 135], "to": [x, 100], "conductors": "3+N+PE"}));
+        if tag == "-Q106" {
+            run(h, "singlelinefeed", json!({"from": [x, 135], "to": [x, 100], "conductors": "3+N+PE"}));
+        }
     }
+    // The workshop's feeder is metered, through a current transformer.
+    let d = run(h, "singlelinesymbol", json!({"symbol": "slct", "at": [285, 117.5], "tag": "-B105", "mirror": true}))["device"].clone();
+    run(h, "setprop", json!({"device": d, "key": "rating.ratio", "value": "50/5 A"}));
+    place(h, "slmeter", [265., 100.], "-P105", "", "");
+    for (from, to) in [([285., 135.], [285., 127.5]), ([285., 107.5], [285., 100.])] {
+        run(h, "singlelinefeed", json!({"from": from, "to": to, "conductors": "3+N+PE"}));
+    }
+    run(h, "singlelinefeed", json!({"from": [280, 117.5], "via": [[265, 117.5]], "to": [265, 110]}));
 }
 
 #[test]

@@ -5,13 +5,14 @@ format = 1
 # What it is
 key = "slct"
 number = 0x6dc
-version = 1
+version = 2
 name = "Current transformer, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "current transformer"]
 group = "sensors"
 letter = "B"
 joins = "part"
 may_stay_unwired = true
+device = { sensor = { output = "signal", sensing = "current_transformer" } }
 drawn_for = "single_line"
 
 # Where wires join

@@ -2,7 +2,7 @@
 
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::objects::devices::fields::{FieldError, FieldValue};
-use ecad_model::objects::single_line::SingleLineName;
+use ecad_model::objects::single_line::{FaultLevel, SingleLineName};
 use ecad_model::{
     Aid, AidId, CableId, Definition, DefinitionId, DeviceId, Document, IdAllocator, ItemId, Ledger, Noun, Op, PageId, Placement, Pt,
     RepresentationId, SingleLine, SingleLineBusbar, SingleLineLine, SingleLineSupply, SingleLineSymbol, SingleLineWay, Style,
@@ -178,6 +178,9 @@ pub struct SinglelinesupplyParams {
     /// Its name (`Utility supply`), at most 32 characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Its fault level, as a current or as a power (`25 kA`, `500 MVA`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault_level: Option<String>,
     /// The symbol, as `singlelinesymbol` takes it (default: the library's incoming supply).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol: Option<String>,
@@ -229,12 +232,12 @@ impl Request for Singlelineway {
     type Reply = SingleLineEndReply;
 }
 
-/// What the supply named `name`, as typed, is.
+/// What the supply named `name`, with `fault_level`, both as typed, is.
 ///
 /// # Errors
-/// A name too long.
-pub fn supply(name: Option<&str>) -> Result<SingleLine, CmdError> {
-    Ok(SingleLine::Supply(SingleLineSupply { name: name_of(name)? }))
+/// A name too long, or a fault level that does not read.
+pub fn supply(name: Option<&str>, fault_level: Option<&str>) -> Result<SingleLine, CmdError> {
+    Ok(SingleLine::Supply(SingleLineSupply { name: name_of(name)?, fault_level: fault_level_of(fault_level)? }))
 }
 
 /// What the way that says these, as typed, is.
@@ -475,6 +478,11 @@ fn name_of(text: Option<&str>) -> Result<Option<SingleLineName>, CmdError> {
     typed(text).map(SingleLineName::new).transpose().map_err(|e| CmdError::refused(format!("The name: {e}")))
 }
 
+fn fault_level_of(text: Option<&str>) -> Result<Option<FaultLevel>, CmdError> {
+    let wrong = || CmdError::refused("The fault level is a current or a power with its unit, such as 25 kA or 500 MVA.");
+    typed(text).map(|t| FaultLevel::parse(t).ok_or_else(wrong)).transpose()
+}
+
 /// The value of `what`, as typed.
 fn value_of<T: FieldValue>(what: &str, text: Option<&str>) -> Result<Option<T>, CmdError> {
     typed(text).map(T::parse).transpose().map_err(|e| match e {
@@ -510,7 +518,7 @@ impl Generic for Singlelinebusbar {
 }
 
 /// The keys `setprop {aids}` takes for what is on a single-line page: a line's cable and conductors, a name, a busbar's supply and rated
-/// current, and what a way carries or that it is spare.
+/// current, a supply's fault level, and what a way carries or that it is spare.
 pub const CABLE_KEY: &str = "cable";
 /// See [`CABLE_KEY`].
 pub const CONDUCTORS_KEY: &str = "conductors";
@@ -522,6 +530,8 @@ pub const SUPPLY_KEY: &str = "supply";
 pub const CURRENT_KEY: &str = "rated_current";
 /// See [`CABLE_KEY`].
 pub const POWER_KEY: &str = "power";
+/// See [`CABLE_KEY`].
+pub const FAULT_LEVEL_KEY: &str = "fault_level";
 /// See [`CABLE_KEY`].
 pub const SPARE_KEY: &str = "spare";
 
@@ -539,6 +549,7 @@ pub(crate) fn plan_prop(doc: &Document, a: AidId, is: &SingleLine, key: &str, va
         (SingleLine::Busbar(b), SUPPLY_KEY) => b.supply = value.map(crate::devices::typed_supply::read).transpose()?,
         (SingleLine::Busbar(b), CURRENT_KEY) => b.rated_current = value_of("rated current", value)?,
         (SingleLine::Supply(s), NAME_KEY) => s.name = name_of(value)?,
+        (SingleLine::Supply(s), FAULT_LEVEL_KEY) => s.fault_level = fault_level_of(value)?,
         (SingleLine::Way(w), NAME_KEY) => w.name = name_of(value)?,
         (SingleLine::Way(w), POWER_KEY) => w.power = value_of("power", value)?,
         (SingleLine::Way(w), CURRENT_KEY) => w.current = value_of("current", value)?,
@@ -548,7 +559,7 @@ pub(crate) fn plan_prop(doc: &Document, a: AidId, is: &SingleLine, key: &str, va
         }
         (SingleLine::Supply(_), _) => {
             return Err(CmdError::refused(format!(
-                "The supply here has a `{NAME_KEY}`. Its voltage is the project's Incoming supply, over the potentials in Wiring."
+                "The supply here has a `{NAME_KEY}` and a `{FAULT_LEVEL_KEY}`. Its voltage is the project's Incoming supply, over the potentials in Wiring."
             )));
         }
         (SingleLine::Way(_), _) => {

@@ -24,8 +24,8 @@
 use crate::geometry::units::{Amps, Current, Hertz, KiloAmps, MilliAmps, Mm2, Percent, RatedVoltage, Rpm, VoltAmps, Volts, Watts};
 use crate::naming::words::Word;
 use crate::objects::devices::{
-    CurrentRange, DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Output, Phases, Poles, ResidualType,
-    Sensing, SignalType, Starting, TripClass, TripCurve, WindingConnection,
+    CurrentRange, CurrentRatio, DutyType, EfficiencyClass, FuseClass, FuseSize, IndicatorColour, InsulationClass, IpCode, Output, Phases, Poles,
+    ResidualType, Sensing, SignalType, Starting, TripClass, TripCurve, VectorGroup, WindingConnection,
 };
 use crate::objects::plc::{AnalogSignal, ChannelKind, ChannelSafety, Signal, SignalText};
 use crate::objects::signal_range::{CUSTOM_UNIT, RangeError, SignalRange};
@@ -71,6 +71,10 @@ pub enum FieldType {
     Signal,
     /// What a signal's two ends stand for (`0..10 bar`).
     MeasuringRange,
+    /// A current transformer's two currents (`400/5 A`).
+    CurrentRatio,
+    /// A transformer's vector group (`Dyn11`).
+    VectorGroup,
 }
 
 impl FieldType {
@@ -98,6 +102,8 @@ impl FieldType {
             FieldType::Sensing => "sensing",
             FieldType::Signal => "signal",
             FieldType::MeasuringRange => "measuring_range",
+            FieldType::CurrentRatio => "current_ratio",
+            FieldType::VectorGroup => "vector_group",
         }
     }
 
@@ -124,7 +130,9 @@ impl FieldType {
             | FieldType::ChannelCurrents
             | FieldType::Sensing
             | FieldType::Signal
-            | FieldType::MeasuringRange => "",
+            | FieldType::MeasuringRange
+            | FieldType::CurrentRatio
+            | FieldType::VectorGroup => "",
         }
     }
 
@@ -154,6 +162,8 @@ impl FieldType {
             FieldType::Sensing => "pressure sensor",
             FieldType::Signal => "4..20 mA",
             FieldType::MeasuringRange => "0..10 bar",
+            FieldType::CurrentRatio => "400/5 A",
+            FieldType::VectorGroup => "Dyn11",
         }
     }
 
@@ -185,7 +195,9 @@ impl FieldType {
             | FieldType::Count
             | FieldType::ChannelCurrents
             | FieldType::CurrentRange
-            | FieldType::MeasuringRange => &[],
+            | FieldType::MeasuringRange
+            | FieldType::CurrentRatio
+            | FieldType::VectorGroup => &[],
             FieldType::Sensing => Sensing::LABELS,
             FieldType::Signal => &SIGNALS,
         }
@@ -302,7 +314,7 @@ quantity_value!(Watts, FieldType::Power, ["w" => 1.0, "kw" => 1000.0], "a power,
 quantity_value!(
     VoltAmps,
     FieldType::ApparentPower,
-    ["va" => 1.0, "kva" => 1000.0],
+    ["va" => 1.0, "kva" => 1000.0, "mva" => 1_000_000.0],
     "an apparent power, such as 250 VA",
     crate::objects::devices::power_supply::volt_amps
 );
@@ -353,6 +365,34 @@ impl FieldValue for IpCode {
 
     fn parse(text: &str) -> Result<Self, FieldError> {
         IpCode::parse(text).ok_or_else(|| FieldError::Bad("an IP code, such as IP65 or IPX4".into()))
+    }
+
+    fn show(self) -> String {
+        self.to_string()
+    }
+}
+
+impl FieldValue for VectorGroup {
+    const TYPE: FieldType = FieldType::VectorGroup;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        VectorGroup::parse(text).ok_or_else(|| FieldError::Bad("a vector group, such as Dyn11".into()))
+    }
+
+    fn show(self) -> String {
+        self.to_string()
+    }
+}
+
+/// `400/5 A`, `400:5`, `400 A / 5 A`.
+impl FieldValue for CurrentRatio {
+    const TYPE: FieldType = FieldType::CurrentRatio;
+
+    fn parse(text: &str) -> Result<Self, FieldError> {
+        let bad = || FieldError::Bad("the two currents of a current transformer, such as 400/5 A".into());
+        let (primary, secondary) = text.split_once(['/', ':']).ok_or_else(bad)?;
+        let amps = |t: &str| Amps::parse(t).map_err(|_| bad());
+        Some(CurrentRatio { primary: amps(primary)?, secondary: amps(secondary)? }).filter(CurrentRatio::is_valid).ok_or_else(bad)
     }
 
     fn show(self) -> String {

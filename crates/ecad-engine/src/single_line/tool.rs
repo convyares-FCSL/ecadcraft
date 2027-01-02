@@ -175,7 +175,7 @@ impl Tool {
         let c = chosen(s)?;
         let name = c.name_said();
         if self.draws == Draws::Supply {
-            commit_of::<Singlelinesupply>(s, &SinglelinesupplyParams { at: Point(at), name, symbol: None, page: None })?;
+            commit_of::<Singlelinesupply>(s, &SinglelinesupplyParams { at: Point(at), name, fault_level: None, symbol: None, page: None })?;
         } else {
             let (power, current) = c.way_said();
             let (power, current) = (power.map(TextOrNumber::Text), current.map(TextOrNumber::Text));

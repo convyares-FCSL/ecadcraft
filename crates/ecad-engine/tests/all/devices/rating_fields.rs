@@ -16,8 +16,13 @@ fn rows(h: &mut H, c: DeviceId) -> Vec<(String, String, bool)> {
     s.rows.iter().filter(|r| r.key.starts_with("rating.")).map(|r| (r.key.clone(), r.value.clone(), r.editable)).collect()
 }
 
-/// A device of `symbol` placed at `at`; `busbar`, which has no symbol, is made from a run between two breakers.
+/// A device of `symbol` placed at `at`, a single-line symbol on a page of its own; `busbar`, which has no symbol, is made from a run
+/// between two breakers.
 fn device(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
+    if symbol.starts_with("sl") {
+        let page: ecad_model::PageId = id(&h.run("newpage", json!({"title": symbol, "type": "singleline"})).unwrap(), "page");
+        return id(&h.run("singlelinesymbol", json!({"symbol": symbol, "at": [100, 100], "page": page})).unwrap(), "device");
+    }
     if symbol != "busbar" {
         return id(&crate::common::place(h, symbol, at), "device");
     }
@@ -56,6 +61,8 @@ fn every_rating_field_is_a_row_set_through_its_type() {
         "plccpu",
         "plcdi",
         "busbar",
+        "slmeter",
+        "slct",
     ]
     .into_iter()
     .enumerate()
@@ -96,6 +103,10 @@ fn every_rating_field_is_a_row_set_through_its_type() {
             }
             h.run("setprop", json!({"device": c.hex(), "key": key, "value": ""})).unwrap();
             assert_eq!((f.get)(&h.doc().devices()[&c].device_type), None, "{symbol} {key} clears");
+            if (symbol, f.word) == ("slmeter", "signal") {
+                // A meter still, for the fields only a meter has.
+                h.run("setprop", json!({"device": c.hex(), "key": key, "value": "meter"})).unwrap();
+            }
         }
     }
     // Every field of every group, lists included, was reached by some built-in symbol.
@@ -193,9 +204,26 @@ fn the_rating_reader_fills_every_nameplate_field() {
     use ecad_model::objects::devices::FieldSource;
     let mut h = H::new(0x00d4_0403);
     let mut read = BTreeSet::new();
-    for (n, symbol) in ["motor3", "lamp", "heater", "fuse", "mcb1", "rcd2", "rcbo2", "mpcb3", "overload3", "psu", "trafo", "coil", "prox3", "busbar"]
-        .into_iter()
-        .enumerate()
+    for (n, symbol) in [
+        "motor3",
+        "lamp",
+        "heater",
+        "fuse",
+        "mcb1",
+        "rcd2",
+        "rcbo2",
+        "mpcb3",
+        "overload3",
+        "psu",
+        "trafo",
+        "coil",
+        "prox3",
+        "busbar",
+        "slmeter",
+        "slct",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let c = device(&mut h, symbol, (40.0 + 40.0 * n as f64, 160.0));
         let group = h.doc().devices()[&c].device_type.group();
