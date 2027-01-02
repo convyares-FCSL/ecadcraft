@@ -19,4 +19,4 @@ change.
 | 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.5.1 | Draft |
 | 091 | [Versioned built-in defaults](091-versioned-defaults.md) | FIL-8 | Numbered built-in sets a project names | 0.6.0 | Draft |
 | 092 | [The kinds of a simulation](092-simulation-kinds.md) | SIM-1 | What a symbol can be in a simulation, what can be done to it and what it does | 0.5.0 | Agreed |
-| 093 | [A safety relay put together from blocks](093-smart-safety-relay.md) | SYM-73 | One symbol for every safety relay, its expansion and its delayed expansion, from blocks a person picks | not set | Draft |
+| 093 | [Modular symbols](093-smart-safety-relay.md) | SYM-73, SYM-74 | One symbol for each kind of device, from a head a person picks and the contacts, poles, channels, pins or blocks added to it | not set | Draft |
