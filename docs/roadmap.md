@@ -687,7 +687,7 @@ either.
 | DRW-59 | **A large device on a ladder,** such as a drive or a PLC card, drawn as one box across many lines with its terminals on the lines they serve, broken off and gone on with further down or on another sheet, each part saying where the next one is | A PLC card goes on over further sheets; a drive is one symbol | Owner |
 | UI-72 | **Every length typed or read in inches** in a US project: spacing, snap, grid, distances, sizes on the panel | A project already says mm or inches and the drawing follows it in part; the window writes mm in about 25 places | Owner |
 | SYM-39 | **The US library,** made and gone through as the ISO one was: the symbols of SYM-9, tag letters, AWG sizes and wire colours, inch papers and title blocks, texts, and a value for every default | Not built. A standard that stands on the base and not on ISO works ([how](design/library-file.md#8-layers)), and the checker lists each value it lacks; the US one itself is not made | Owner |
-| WIR-117 W | **Wire sizes in kcmil**, for US wire thicker than 4/0 AWG: 250 to 2000, typed as kcmil or MCM, on wires, cables and potentials, and in what a terminal takes | Built ([how](user/wires.md#the-wire-types-table)): offered in the US series to 1000, listed and compared after 4/0 AWG, and the calculations know its area. They do not know a gauge's | The US library |
+| WIR-119 W | **Wire sizes in kcmil**, for US wire thicker than 4/0 AWG: 250 to 2000, typed as kcmil or MCM, on wires, cables and potentials, and in what a terminal takes | Built ([how](user/wires.md#the-wire-types-table)): offered in the US series to 1000, listed and compared after 4/0 AWG, and the calculations know its area. They do not know a gauge's | The US library |
 
 **Your company's, and the others**
 
