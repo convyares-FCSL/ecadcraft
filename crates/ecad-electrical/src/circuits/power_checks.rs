@@ -292,7 +292,7 @@ impl Rows<'_> {
                     .with("capacity", capacity),
                 ));
             }
-            (Some(cap), Some(u)) if u > warn => out.push(device_row(
+            (Some(cap), Some(u)) if u > b.warn_at(warn) => out.push(device_row(
                 places,
                 Kind::PowerAboveWarn,
                 k.device,

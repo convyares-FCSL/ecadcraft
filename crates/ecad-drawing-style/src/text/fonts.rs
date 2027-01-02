@@ -78,9 +78,28 @@ impl<M: TextMetrics> ecad_model::look::Look for FontLook<M> {
         width_in(&fonts, s, value, &self.0)
     }
 
+    fn family_depth(&self, doc: &Document, family: Option<&str>, s: TextStyle) -> f64 {
+        let fonts = match family {
+            Some(f) => Fonts::for_family_with(doc, f.to_string(), &self.0),
+            None => Fonts::resolve_with(doc, &self.0),
+        };
+        let depth = self.0.depth(fonts.face(s.weight), s.height);
+        if depth.is_finite() && depth >= 0.0 { depth } else { 0.0 }
+    }
+
     fn stroke_width(&self, value: &str, height: f64) -> f64 {
         let w = self.0.width(self.0.stroke_font(), value, height);
         if w.is_finite() && w >= 0.0 { w } else { 0.0 }
+    }
+}
+
+impl Fonts {
+    /// The font a text of `weight` is drawn in.
+    fn face(&self, weight: Weight) -> &str {
+        match weight {
+            Weight::Bold => &self.bold,
+            Weight::Regular => &self.regular,
+        }
     }
 }
 
@@ -204,11 +223,7 @@ impl DrawStyles {
 /// The width of `value` in `fonts` and `s`; a non-finite or negative width counts as
 /// `chars × height × 0.8`.
 pub fn width_in(fonts: &Fonts, s: TextStyle, value: &str, m: &dyn TextMetrics) -> f64 {
-    let name = match s.weight {
-        Weight::Bold => &fonts.bold,
-        Weight::Regular => &fonts.regular,
-    };
-    let w = m.width(name, value, s.height);
+    let w = m.width(fonts.face(s.weight), value, s.height);
     if w.is_finite() && w >= 0.0 { w } else { value.chars().count() as f64 * s.height * ROUGH_WIDTH }
 }
 

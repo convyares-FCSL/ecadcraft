@@ -1,0 +1,26 @@
+Tag,Description,Manufacturer,Manufacturer Part No,Rating
+-Q01,Main switch,ECM,ECM-MS25-3P,"Ith 25 A, Ue 400 V"
+-Q02,Motor protection,ECM,ECM-MP4,"2.5–4 A, 50 kA"
+-Q03,Supply breaker,ECM,ECM-MCB2-C6,"C6, 6 kA, 2P"
+-Q04,24 V breaker,ECM,ECM-MCB1-B2,"B2, 6 kA, 1P"
+-G01,24 V supply,ECM,ECM-PS24-5,"230 V AC / 24 V DC, 5 A, 120 W"
+-K01,Safety contactor,ECM,ECM-C09-DC24,"coil 24 V DC, 3 W, AC-3 9 A, 4 kW"
+-K02,Forward,ECM,ECM-C09-DC24,"coil 24 V DC, 3 W, AC-3 9 A, 4 kW"
+-K03,Reverse,ECM,ECM-C09-DC24,"coil 24 V DC, 3 W, AC-3 9 A, 4 kW"
+-K04,Forward request,ECM,ECM-CR31-DC24,"coil 24 V DC, 3 W"
+-K05,Reverse request,ECM,ECM-CR31-DC24,"coil 24 V DC, 3 W"
+-K06,Start warning,ECM,ECM-TD10-DC24,"coil 24 V DC, 1 W"
+-K07,Safety relay,ECM,ECM-SR2-DC24,"coil 24 V DC, 3 W"
+-S01,Stop,ECM,ECM-PB-BK-01,
+-S02,Forward,ECM,ECM-PB-WH-11,
+-S03,Reverse,ECM,ECM-PB-WH-11,
+-S04,Reset,ECM,ECM-PB-BU-10,
+-S05,Emergency stop,ECM,ECM-ES-02,
+-P01,Power on,ECM,ECM-PL-WH,24 V DC
+-P02,Runs forward,ECM,ECM-PL-GN,24 V DC
+-P03,Runs in reverse,ECM,ECM-PL-GN,24 V DC
+-P04,Emergency stop,ECM,ECM-PL-RD,24 V DC
+-P05,Horn,ECM,ECM-HN-DC24,24 V DC
+-M01,Motor 1.5 kW,ECM,ECM-M15-4P,"1.5 kW, 400 V, 3.4 A, 50 Hz, 1430 rpm"
+-X01,Supply and motor,ECM,ECM-T4,
+-X02,Control,ECM,ECM-T25,

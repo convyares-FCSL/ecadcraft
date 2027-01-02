@@ -328,8 +328,12 @@ right as it is: ignore the row.
 **What it leaves out.** A line joined to anything else: that is [an error](#net-joins-two-potentials) or [a
 warning](#potentials-joined-that-may-be-one-supply).
 
-**Example.** 0V is earthed at -X1, where its wire meets PE: `0V, PE`. It is right as it is. A net on `24V` and on
-`SPARE`, which has no kind, has the same row: give `SPARE` its kind and it is judged.
+**0V joined to earth.** A wire, a terminal or a T on the line will do: draw the PE wire to 0V wherever it is joined. Each
+keeps its own name, number, colour and size up to the point where they meet, and the wire between them is a PE wire. The row
+names that point, and every further one. In a simulation 0V is then earthed, and no supply is shorted by it.
+
+**Example.** A PE wire lands on terminal 3 of the 0V strip: `0V is earthed at -X02:3`. It is right as it is. A net on `24V`
+and on `SPARE`, which has no kind, has the row `24V, SPARE`: give `SPARE` its kind and it is judged.
 
 **To put it right.** Give each potential its **Kind**. When the joint is meant, ignore the row with the reason.
 

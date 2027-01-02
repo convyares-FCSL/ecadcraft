@@ -198,7 +198,7 @@ pub struct Mirrored {
 pub fn plan_mirrormove(doc: &Document, c: DeviceId, at: Option<Pt>, placement: Option<ContactMirror>) -> Result<Mirrored, CmdError> {
     let comp = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
     let after = mirror_for(doc, c, at, placement)?;
-    let before = comp.device_type.as_contacts().and_then(|x| x.contact_table()).map(|t| Placement::of_table(t).word());
+    let before = comp.device_type.as_contacts().and_then(|x| x.table()?.place).map(|t| Placement::of_table(t).word());
     if before.as_deref() == Some(after.as_str()) {
         return Ok(Mirrored { ops: Vec::new(), mirror: Some(after), message: String::new() });
     }

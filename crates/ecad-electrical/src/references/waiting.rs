@@ -127,19 +127,14 @@ pub fn carried_at(doc: &Document, page: PageId, at: Pt) -> Option<String> {
     let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::on_wire(doc)).first()?;
     let wire = crate::wires::routes::wire_of_route(doc, route);
     let own = wire.and_then(|w| ecad_model::connectivity::wiring::wire_number(doc, w));
-    let conn = doc.connectivity();
-    let net = || ecad_model::connectivity::wiring::number_seen(doc, conn.net(conn.net_of_conductor(wire?)?)?);
+    let net = || ecad_model::connectivity::earthing::of_part_with(doc, wire?, |part| ecad_model::connectivity::wiring::number_seen(doc, part))?;
     own.or_else(net).or_else(|| potential_of_route(doc, route))
 }
 
 /// The potential line `route` carries: its own, else its net's.
 pub fn potential_of_route(doc: &Document, route: ecad_model::RouteId) -> Option<String> {
     let own = doc.routes().get(&route)?.potential.map(|p| doc.settings().wiring.potential_name(p));
-    own.or_else(|| {
-        let conn = doc.connectivity();
-        let wire = crate::wires::routes::wire_of_route(doc, route)?;
-        ecad_model::connectivity::wiring::net_potential(doc, conn.net(conn.net_of_conductor(wire)?)?).name
-    })
+    own.or_else(|| ecad_model::connectivity::earthing::potential_of_wire(doc, crate::wires::routes::wire_of_route(doc, route)?)?.name)
 }
 
 /// The potential the arrow drawn as `reference` carries.

@@ -113,9 +113,9 @@ pub(crate) fn with_rating(d: &Device, who: &str, text: Option<&str>) -> Result<D
     let (mut device_type, rating_note) = rated(&d.device_type, who, text)?;
     if let (Some(old), Some(new)) = (d.device_type.as_contacts(), device_type.as_contacts_mut()) {
         *new.contacts_mut() = old.contacts().clone();
-    }
-    if let (DeviceType::Switching(old), DeviceType::Switching(new)) = (&d.device_type, &mut device_type) {
-        new.contact_table = old.contact_table;
+        if let Some(table) = old.table() {
+            new.set_table(table);
+        }
     }
     Ok(Device { device_type, rating_note, ..d.clone() })
 }

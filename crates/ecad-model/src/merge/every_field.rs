@@ -682,33 +682,35 @@ fn a_comparison_lists_each_value_of_a_protective_device() {
     );
     each_is_listed(
         unset::<Breaker>(),
-        json!({"rated_current": 16.0, "curve": "c", "breaking": 6.0, "poles": "2p", "rated_voltage": volts(), "contacts": contacts()}),
+        json!({"rated_current": 16.0, "curve": "c", "breaking": 6.0, "poles": "2p", "rated_voltage": volts(), "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
         |b| DeviceType::Protection(P::Mcb(b)),
     );
     each_is_listed(
         unset::<Rcd>(),
         json!({"rated_current": 25.0, "residual": 30.0, "residual_type": "a", "conditional_short_circuit": 10.0, "poles": "2p", "rated_voltage": volts(),
-            "contacts": contacts()}),
+            "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
         |r| DeviceType::Protection(P::Rcd(r)),
     );
     each_is_listed(
         unset::<Rcbo>(),
         json!({"rated_current": 16.0, "curve": "c", "residual": 30.0, "residual_type": "a", "breaking": 6.0, "poles": "2p", "rated_voltage": volts(),
-            "contacts": contacts()}),
+            "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
         |r| DeviceType::Protection(P::Rcbo(r)),
     );
     each_is_listed(
         unset::<MotorBreaker>(),
         json!({"rated_current": 6.3, "current_range": range, "trip_class": "class10", "breaking": 50.0, "poles": "3p", "rated_voltage": volts(),
-            "contacts": contacts()}),
+            "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
         |b| DeviceType::Protection(P::MotorBreaker(b)),
     );
-    each_is_listed(unset::<Overload>(), json!({"current_range": range, "trip_class": "class10", "contacts": contacts()}), |o| {
-        DeviceType::Protection(P::Overload(o))
-    });
+    each_is_listed(
+        unset::<Overload>(),
+        json!({"current_range": range, "trip_class": "class10", "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
+        |o| DeviceType::Protection(P::Overload(o)),
+    );
     each_is_listed(
         json!({"channels": 2}),
-        json!({"channels": 4, "settings": {"1": 4.0}, "current_range": range, "poles": "1p", "rated_voltage": volts(), "contacts": contacts()}),
+        json!({"channels": 4, "settings": {"1": 4.0}, "current_range": range, "poles": "1p", "rated_voltage": volts(), "contacts": contacts(), "contact_table": "right", "contact_table_descriptions": "hidden", "contact_table_rows": "used"}),
         |p: ElectronicProtector| DeviceType::Protection(P::ElectronicProtector(p)),
     );
 }

@@ -745,12 +745,14 @@ breaks a rule here is a read error, naming the field.
   `contacts`. `motor_breaker` has a `rated_current`,
   a `current_range` (`{low, high}` in amperes), a `trip_class`, a `breaking` capacity, `poles`, a `rated_voltage` and auxiliary `contacts`; `overload` a `current_range`, a `trip_class` (`class10`, `class20`,
   `class30`) and auxiliary `contacts`.
+- **Contact table.** A switching device, and each protection that has `contacts`, may say of its own contact table: `contact_table` (`below`,
+  `right`, `off` or `{"at": {"dx", "dy"}}` in mm from its main symbol), `contact_table_descriptions` (`shown` or `hidden`) and
+  `contact_table_rows` (`used` or `all`), each left out for the project's default.
 - **Rated frequency.** `psu`, `transformer` and `motor` have a `rated_frequency` in hertz, a supply's of its input: a number (`50.0`), a list of
   two for a device made for both (`[50.0, 60.0]`), or a range (`{"low": 47.0, "high": 63.0}`).
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
   `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). `delayed` is `true` for an auxiliary contact that moves after the time of its
-  timer, and left out for any other. Whether that is on-delay or off-delay is the device's, in what it does ([Behaviour](../design/behaviour.md)). A switching device's `contact_table_descriptions` is
-  `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
+  timer, and left out for any other. Whether that is on-delay or off-delay is the device's, in what it does ([Behaviour](../design/behaviour.md)).
 - **Sensor.** `sensing` is `proximity`, `float`, `limit`, `interlock`, `temperature`, `pressure`, `flow`, `level`, `light`, `gas`
   or `{"custom": "<1 to 32 characters>"}`; `output` is `contact`, `pnp`, `npn`, `thermocouple` or `signal`. Left out when not
   known: `signal`, a PLC channel's `{"analog_in": …}` or `"io_link"` and no other; `range`, `{min, max, unit}` as a channel's,

@@ -39,6 +39,8 @@ writes a file out as text (`--write-library`), prints what is wrong and ends.
 - `library`: libraries checked, built and written out from the command line ([how](../../docs/agents/libraries.md)). The rules and
   the file are `ecad-library`'s.
 - `demo`, `src/bin/ecad-demo.rs`: builds the demo project from [`examples/`](../../examples/README.md) (`cargo xtask demo`).
+- `src/bin/ecad-sample.rs`: builds a sample project from its list of commands with the same module
+  (`cargo xtask sample <name>`, [how to add one](../../docs/developer/build.md#profiles)).
 
 The gate itself is `ecad_engine::agent`, shared with the desktop app's live bridge: `drawing` (the drawing tools'
 definitions and reads), `channel` (the window's listening end and its token file), `policy` (what is read-only,

@@ -826,7 +826,11 @@ pub fn labels_clear_of(
         let (Some((rid, c, v)), Some(legs)) = (routes.get(i), legs_of.get(i)) else { continue };
         let is_bar = doc.wires().get(c).is_some_and(|x| x.busbar.is_some());
         let (own, h, w, shape) = sizes.of(doc, m, *c, form, &label);
-        let size = Size { w, h, shape };
+        let depth = match &own {
+            Some(o) => m.family_depth(doc, o.family.as_deref(), o.style),
+            None => m.family_depth(doc, None, sizes.style),
+        };
+        let size = Size { w, h, depth, shape };
         let line = match which {
             Which::End(e) => end_segment(v, e),
             Which::Leg(k) => legs.get(k).map(|(p, q, _)| (*p, *q)).or_else(|| longest_segment(v)),

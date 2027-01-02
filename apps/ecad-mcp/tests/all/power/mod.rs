@@ -2,3 +2,4 @@
 //! `docs/user/power.md`), and the `powergroup` command.
 
 mod budget_contracts;
+mod motor_breaker;

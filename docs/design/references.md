@@ -70,8 +70,9 @@ which are free.
 - **Used**: the drawn contacts only, each with its place. Contacts drawn beyond the offer are drawn, so they are
   listed. With no contact drawn there is no table.
 
-The project's choice is `print.contact_table_rows`; a switching device may say otherwise (`contact_table_rows`), as it
-may for its descriptions. It is a choice of what is printed and nothing else: the device's own list of contacts, its
+The project's choice is `print.contact_table_rows`; a switching device or a protection with contacts may say otherwise
+(`contact_table_rows`), as it may for its descriptions and for where the table goes. It is a choice of what is printed
+and nothing else: the device's own list of contacts, its
 hover, the `contacts` command and the Checks tab always know every contact. All is the default.
 
 A **change-over contact is one row**, with its common, break and make numbers (`11`, `12`, `14`), the change-over

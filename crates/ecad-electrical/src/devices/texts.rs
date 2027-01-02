@@ -353,7 +353,6 @@ pub fn texts_beside(
     }
     let mut out = Vec::new();
     let sizes = TagSizes::of(doc, m);
-    let firsts = crate::devices::text_place::run_firsts(doc, page);
     // The page's strip lines across a row: a terminal on one puts its label below right, clear of the line.
     let bars = crate::terminal_strips::jumper_bars::parts_on_page(doc, page);
     let jumper_lines: Vec<(Pt, Pt)> = bars.iter().map(|p| (p.a, p.b)).collect();
@@ -364,6 +363,7 @@ pub fn texts_beside(
         part_of.entry(p.rep).or_insert(p);
     }
     let mut read = crate::devices::beside::Read::default();
+    let firsts: std::collections::BTreeSet<RepresentationId> = read.runs_of(doc, page).keys().copied().collect();
     // The nodes' address blocks, worked out once per draw.
     let mut plc_blocks = std::collections::BTreeMap::new();
     let plc_shifts = crate::plc::draw::marks::shifts(doc, page);

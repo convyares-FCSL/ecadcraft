@@ -353,6 +353,78 @@ pub fn moved_project_key(key: &str) -> Option<&'static str> {
         .then_some("The project's strip defaults are written with `strippart {project: true}` and `strip {project: true}`.")
 }
 
+/// What is printed of the parts of a run of terminals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RunParts {
+    pub(crate) manufacturer: Option<String>,
+    pub(crate) manufacturer_part_no: Option<String>,
+}
+
+/// The parts of the run of strip `c` that starts at symbol `first`, where a terminal of it has another part than the strip's own; `None`
+/// where all have that. `run`: the symbols of the run, asked for only on a strip that has terminals of another part.
+///
+/// # Semantics
+/// The strip's own part number comes first, when a terminal of the run has it, then each other with the terminals that have it:
+/// `T4; 5: T4-PE`. Where the whole run has one part it is that part's manufacturer and number. A terminal type with no part number has none
+/// printed.
+pub(crate) fn parts_of_run(
+    doc: &Document, c: DeviceId, first: &ecad_model::Representation, run: impl FnOnce() -> Option<Vec<ecad_model::RepresentationId>>,
+) -> Option<RunParts> {
+    use crate::terminal_strips::terminal_blocks::rep_type;
+    let strip = doc.devices().get(&c)?;
+    let own = strip.device_type.as_strip()?;
+    let has_one = own.blocks().any(|(_, b)| b.part.is_some());
+    if !has_one && own.terminal_parts.is_empty() && doc.settings().strips.terminal_parts.is_empty() {
+        return None;
+    }
+    rep_type(doc, first)?;
+    let said = |v: Option<&str>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let main = || (said(strip.get("manufacturer").as_deref()), said(strip.get("manufacturer_part_no").as_deref()));
+    // Each other part with the terminals of it, in the order of the run.
+    let (mut others, mut has_own): (Vec<(PartLine, Vec<String>)>, bool) = (Vec::new(), false);
+    for r in run()?.iter().filter_map(|r| doc.representations().get(r)) {
+        let Some((ty, _)) = rep_type(doc, r) else { continue };
+        let names: Vec<String> =
+            r.connection_points.keys().filter_map(|t| doc.connection_points().get(t)?.label.as_ref().map(ToString::to_string)).collect();
+        let of_type = || type_part(doc, strip, ty);
+        let line = match names.first().and_then(|l| own.block(l)).and_then(|b| b.part.as_deref()) {
+            Some(one) => Some(one.over(&of_type())),
+            None => (*ty != *tt::feedthrough()).then(of_type),
+        };
+        let Some(line) = line.filter(|l| l.manufacturer_part_no().is_some() && said(l.manufacturer_part_no()) != main().1) else {
+            has_own = true;
+            continue;
+        };
+        let at = match others.iter().position(|(x, _)| x.manufacturer_part_no() == line.manufacturer_part_no()) {
+            Some(at) => at,
+            None => {
+                others.push((line, Vec::new()));
+                others.len() - 1
+            }
+        };
+        if let Some((_, of)) = others.get_mut(at) {
+            for name in names {
+                if !of.contains(&name) {
+                    of.push(name);
+                }
+            }
+        }
+    }
+    let (manufacturer, number) = main();
+    match others.as_slice() {
+        [] => None,
+        [(one, _)] if !has_own => {
+            Some(RunParts { manufacturer: said(one.manufacturer()).or(manufacturer), manufacturer_part_no: said(one.manufacturer_part_no()) })
+        }
+        _ => {
+            let other = |(line, of): &(PartLine, Vec<String>)| Some(format!("{}: {}", of.join(", "), line.manufacturer_part_no()?));
+            let own = number.filter(|_| has_own);
+            let all: Vec<String> = own.into_iter().chain(others.iter().filter_map(other)).collect();
+            Some(RunParts { manufacturer, manufacturer_part_no: Some(all.join("; ")) })
+        }
+    }
+}
+
 /// One type's part line on strip device `strip`: feed-through's is the device's main part, over the strip's own
 /// entry for it; any other type's is the strip's entry; each over the project's ([`ecad_model::objects::parts::PartLine::over`]).
 pub fn type_part(

@@ -168,7 +168,7 @@ pub fn check_word(b: &SourceBudget, warn: f64, inrush: bool) -> String {
         (None, _) if b.current_drawn > 0.0 || !b.loads.is_empty() => "no capacity".into(),
         (Some(c), _) if c <= 0.0 && b.current_drawn > 0.0 => "over".into(),
         (Some(_), Some(u)) if u > 1.0 => "over".into(),
-        (Some(_), Some(u)) if u > warn => {
+        (Some(_), Some(u)) if u > b.warn_at(warn) => {
             format!("above {} %", ecad_model::geometry::units::decimal_text(warn * 100.0, 1))
         }
         _ if inrush && b.boost.is_some_and(|l| b.inrush > l) => "inrush over".into(),

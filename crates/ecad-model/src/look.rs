@@ -653,6 +653,9 @@ pub trait Look {
     /// when `None` (an object's own text style).
     fn family_width(&self, doc: &Document, family: Option<&str>, s: TextStyle, value: &str) -> f64;
 
+    /// How far a text drawn with `s` in the font family `family`, or in the project font when `None`, reaches below its baseline.
+    fn family_depth(&self, doc: &Document, family: Option<&str>, s: TextStyle) -> f64;
+
     /// The width of `value` at `height` in the stroke font (the cable look's labels).
     fn stroke_width(&self, value: &str, height: f64) -> f64;
 
@@ -687,6 +690,10 @@ pub trait TextMetrics {
     /// The width of `text` at `height` in the font `name`, falling back to the stroke font when
     /// `name` is not found. May be non-finite; a caller guards it.
     fn width(&self, name: &str, text: &str, height: f64) -> f64;
+    /// How far the font `name` reaches below its baseline at `height`: what a text that stands on its bottom is raised by.
+    fn depth(&self, _name: &str, height: f64) -> f64 {
+        height / 3.0
+    }
     /// The name of the stroke font, drawn when no family is found.
     fn stroke_font(&self) -> &str;
 }
@@ -722,6 +729,10 @@ impl<T: TextMetrics + ?Sized> TextMetrics for &T {
 
     fn width(&self, name: &str, text: &str, height: f64) -> f64 {
         (**self).width(name, text, height)
+    }
+
+    fn depth(&self, name: &str, height: f64) -> f64 {
+        (**self).depth(name, height)
     }
 
     fn stroke_font(&self) -> &str {

@@ -950,12 +950,12 @@ pub(crate) fn pins_drawn_twice(doc: &Document, c: DeviceId) -> Vec<Check> {
 /// nets of one potential that is not numbered (an earth, `PE` wherever it is drawn). The pin's own mate `mates` joins
 /// every drawing of the pin, so a net that is one only through it does not count.
 fn same_wire(doc: &Document, a: ConnectionPointId, b: ConnectionPointId, mates: &BTreeSet<ConnectionPointId>) -> bool {
-    use ecad_model::connectivity::{bridged, jumper_bars::linked, wiring::net_potential};
+    use ecad_model::connectivity::{bridged, earthing::potential_at, jumper_bars::linked};
     let conn = doc.connectivity();
     let net = conn.net_of_connection_point(a);
     if net != conn.net_of_connection_point(b) {
         let shared = |t| {
-            let name = net_potential(doc, conn.net(conn.net_of_connection_point(t)?)?).name?;
+            let name = potential_at(doc, t)?.name?;
             doc.settings().wiring.potential(&name).is_some_and(|p| !p.numbered).then_some(name)
         };
         return shared(a).is_some_and(|p| shared(b) == Some(p));

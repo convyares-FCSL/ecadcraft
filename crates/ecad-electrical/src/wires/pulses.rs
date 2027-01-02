@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use ecad_model::objects::test_pulse::{PointPulse, PulseUse, TestPulse};
-use ecad_model::{ConnectionPointId, DeviceId, Document, Node, PotentialId};
+use ecad_model::{ConnectionPointId, DeviceId, Document, PotentialId};
 
 use crate::checks::{About, Fill, Sentence};
 
@@ -82,10 +82,6 @@ pub fn names(doc: &Document) -> BTreeSet<String> {
 
 /// The pulses that outputs drawn on the nets of potential `p` give: with one, the potential's own is not read.
 pub fn drawn_on(doc: &Document, p: PotentialId) -> BTreeSet<TestPulse> {
-    let conn = doc.connectivity();
-    let on = |t: ConnectionPointId| {
-        let net = conn.net_of(&Node::ConnectionPoint(t)).and_then(|n| conn.net(n));
-        net.and_then(|net| ecad_model::connectivity::wiring::net_potential(doc, net).id) == Some(p)
-    };
+    let on = |t: ConnectionPointId| ecad_model::connectivity::earthing::potential_at(doc, t).and_then(|on| on.id) == Some(p);
     given(doc).filter(|(_, t)| t.is_some_and(on)).map(|(pulse, _)| pulse).collect()
 }

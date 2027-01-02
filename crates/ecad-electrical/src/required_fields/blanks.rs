@@ -89,14 +89,16 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     add(&mut c, FieldId::DeviceRating, d.has_no_rating());
     add(&mut c, FieldId::DeviceDatasheet, doc.sheet_of(row.component).is_none_or(|s| s.is_empty()));
     use FieldId as F;
+    // A strip is counted by its terminals: nobody types how many there are of it.
+    let typed = |f: FieldId| Some(f).filter(|_| crate::terminal_strips::strip_of(doc, row.component).is_none());
     let part = [
         Some(F::PartMaker),
         Some(F::ManufacturerPartNo),
         Some(F::PartSupplier),
         Some(F::PartOrderCode),
         Some(F::PartDescription),
-        Some(F::PartQuantity),
-        Some(F::PartUnit),
+        typed(F::PartQuantity),
+        typed(F::PartUnit),
         Some(F::PartPack),
     ];
     match &d.main {
@@ -274,9 +276,19 @@ pub(crate) fn of_wire(
         None => {
             let mut c = Blank::new();
             let draw = draws.draw(doc, w);
-            add(&mut c, F::WireType, draw.wire_type.is_none());
-            add(&mut c, F::WireSize, draw.cross_section.is_none());
-            add(&mut c, F::WireColours, draw.colour.is_none());
+            // What a core is, its cable says.
+            let core = doc.cables_of(w).into_iter().next().and_then(|k| Some((k, doc.cables().get(&k)?)));
+            match core.and_then(|(k, cable)| Some((k, cable, cable.cores.iter().enumerate().find(|(_, m)| m.wire() == Some(w))?))) {
+                Some((k, cable, (i, m))) => {
+                    add(&mut c, F::WireSize, draw.cross_section.is_none() && crate::styles::cable::core_size(doc, cable, m).is_none());
+                    add(&mut c, F::WireColours, draw.colour.is_none() && crate::cables::colour_of_core(doc, k, i, m).is_none());
+                }
+                None => {
+                    add(&mut c, F::WireType, draw.wire_type.is_none());
+                    add(&mut c, F::WireSize, draw.cross_section.is_none());
+                    add(&mut c, F::WireColours, draw.colour.is_none());
+                }
+            }
             c
         }
     };

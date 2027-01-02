@@ -507,7 +507,12 @@ struct Placed {
 /// the line from one to the other, which is one circuit passing the strip in two places), with no symbol of another
 /// device between them. Rows are tried before columns.
 pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTreeSet<RepresentationId> {
-    use std::collections::BTreeSet;
+    runs(doc, page).into_keys().collect()
+}
+
+/// The runs of `page`, each by its first symbol: all its symbols, from that one on. On a page with too many symbols each is a run of its own.
+pub(crate) fn runs(doc: &Document, page: PageId) -> std::collections::BTreeMap<RepresentationId, Vec<RepresentationId>> {
+    use std::collections::{BTreeMap, BTreeSet};
     let align = ecad_model::registry::resolve(doc, &d::RUN_ALIGN, Scope::project()).length(doc);
     let gap = ecad_model::registry::resolve(doc, &d::RUN_GAP, Scope::project()).length(doc);
     let mut all: Vec<Placed> = Vec::new();
@@ -541,11 +546,11 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
         });
     }
     if all.len() > MAX_RUN_SYMBOLS {
-        return all.iter().map(|p| p.rep).collect();
+        return all.iter().map(|p| (p.rep, vec![p.rep])).collect();
     }
     let wires = if all.iter().any(|p| p.strip) { wire_segments(doc, page) } else { Vec::new() };
     let mut placed_in_row: BTreeSet<RepresentationId> = BTreeSet::new();
-    let mut firsts: BTreeSet<RepresentationId> = BTreeSet::new();
+    let mut out: BTreeMap<RepresentationId, Vec<RepresentationId>> = BTreeMap::new();
     // Groups: one device, one class.
     let mut groups: std::collections::BTreeMap<(DeviceId, u64), Vec<Placed>> = std::collections::BTreeMap::new();
     for p in &all {
@@ -559,7 +564,7 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
                     continue;
                 }
                 if let Some(first) = run.first() {
-                    firsts.insert(first.rep);
+                    out.insert(first.rep, run.iter().map(|p| p.rep).collect());
                 }
                 placed_in_row.extend(run.iter().map(|p| p.rep));
             }
@@ -568,10 +573,10 @@ pub(crate) fn run_firsts(doc: &Document, page: PageId) -> std::collections::BTre
     // Runs of one.
     for p in &all {
         if !placed_in_row.contains(&p.rep) {
-            firsts.insert(p.rep);
+            out.insert(p.rep, vec![p.rep]);
         }
     }
-    firsts
+    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

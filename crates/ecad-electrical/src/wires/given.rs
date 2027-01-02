@@ -2,7 +2,8 @@
 //! redraws and works out again only the wires that take them from another potential than before, or from one that changed.
 //!
 //! # Update map
-//! - A net an edit touches ([`Touch::nets`]) is read again: its own potential, or the one that feeds it.
+//! - A net an edit touches ([`Touch::nets`]) is read again: its own potential, or the one that feeds it; of a return joined to earth,
+//!   which of the two each wire is of.
 //! - A net that is fed through a touched one is read again too, unless the touched net has the potentials of its own it had: a
 //!   wire more on 24V changes nothing past 24V's contacts, and one that joins 24V to L1 does. A wire deleted may leave a part
 //!   of the net without it: the nets
@@ -15,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_model::connectivity::earthing::Sides;
 use ecad_model::{Document, NetKey, Node, PageId, PotentialId, WireId};
 
 use crate::circuits::RatedSubject;
@@ -201,6 +203,8 @@ impl Given {
                 self.fed.insert(n, by);
             }
         }
-        net.wires.iter().copied().filter(|w| self.take(*w, from)).collect()
+        let sides = Sides::on(doc, n);
+        let of_side = |w: WireId| sides.as_ref().and_then(|sides| sides.of_wire(w)).map(WireFrom::Potential);
+        net.wires.iter().copied().filter(|w| self.take(*w, of_side(*w).or(from))).collect()
     }
 }

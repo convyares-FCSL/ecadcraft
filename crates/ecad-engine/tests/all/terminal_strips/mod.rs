@@ -5,6 +5,7 @@ pub(crate) mod edited_symbols;
 pub(crate) mod items;
 pub(crate) mod levels;
 pub(crate) mod pages;
+mod parts_printed;
 pub(crate) mod tool;
 pub(crate) mod type_records;
 pub(crate) mod types_edited;

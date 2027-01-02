@@ -30,19 +30,15 @@ pub fn carried(doc: &Document, a: AidId) -> Option<String> {
     use ecad_model::connectivity::wiring;
     let lines = || doc.connection_points_of(a).flat_map(|(t, _)| doc.routes_at(t));
     let of_wire = lines().filter_map(|r| crate::wires::routes::wire_of_route(doc, r)).find_map(|w| wiring::wire_number(doc, w));
-    let conn = doc.connectivity();
-    let net = || doc.connection_points_of(a).find_map(|(t, _)| conn.net(conn.net_of_connection_point(t)?));
-    of_wire.or_else(|| wiring::number_seen(doc, net()?)).or_else(|| potential_of(doc, a))
+    let of_part = |t| ecad_model::connectivity::earthing::of_part_at(doc, t, |part| wiring::number_seen(doc, part));
+    of_wire.or_else(|| doc.connection_points_of(a).find_map(|(t, _)| of_part(t))?).or_else(|| potential_of(doc, a))
 }
 
 /// The potential arrow `a` carries: that of the line on it, else its net's.
 pub fn potential_of(doc: &Document, a: AidId) -> Option<String> {
-    let conn = doc.connectivity();
     let own = doc.connection_points_of(a).flat_map(|(t, _)| doc.routes_at(t)).find_map(|r| doc.routes().get(&r)?.potential);
-    own.map(|p| doc.settings().wiring.potential_name(p)).or_else(|| {
-        let net = doc.connection_points_of(a).find_map(|(t, _)| conn.net(conn.net_of_connection_point(t)?))?;
-        ecad_model::connectivity::wiring::net_potential(doc, net).name
-    })
+    let at = || doc.connection_points_of(a).find_map(|(t, _)| ecad_model::connectivity::earthing::potential_at(doc, t))?.name;
+    own.map(|p| doc.settings().wiring.potential_name(p)).or_else(at)
 }
 
 /// What a reference arrow's other ends are found by.

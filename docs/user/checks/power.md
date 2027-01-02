@@ -31,9 +31,10 @@ capacity is 4 A`.
 
 **The rule.** The current its loads draw is more than the warn level of its capacity, and not more than all of it.
 
-**What it leaves out.** A source over its capacity has the error in its place.
+**What it leaves out.** A source over its capacity has the error in its place. A motor circuit breaker that feeds motors and nothing else: it is set
+to the current they draw, so a load near its own is how it should be. Over its capacity it has the error.
 
-**Fine.** 8 A from the 10 A supply -G01 is 80 %, not above it. **Not fine.** 8.5 A: `-G01's loads draw 8.5 A, 85 % of its capacity
+**Fine.** A 3.4 A motor on a 4 A motor circuit breaker. 8 A from the 10 A supply -G01 is 80 %, not above it. **Not fine.** 8.5 A: `-G01's loads draw 8.5 A, 85 % of its capacity
 of 10 A (warn at 80 %)`.
 
 **To put it right.** Nothing is wrong yet. Choose a larger supply or move loads if more are to come.

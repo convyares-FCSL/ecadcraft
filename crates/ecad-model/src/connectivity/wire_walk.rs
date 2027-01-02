@@ -17,6 +17,8 @@
 //!   core, which is one conductor.
 //! - **An earth point that takes more than two** (an earth bar) has the points it shares lines with wired to it one by
 //!   one, when it has room for all of them: taking one device out must not break the earth of the next.
+//! - **An earth point on the lines of a return** (`0V` earthed at a terminal) is the end of one wire from there: the return goes on past it,
+//!   so that taking the earth off breaks nothing else.
 //! - **Lines in a loop** are walked round once: the line back to where the loop began carries no wire.
 //! - **How many a point takes** ([`super::wire_order::accepts`]): a point with room for one wire only, beside those its
 //!   other lines bring, is linked to the nearest point in the walk that has room, and the walk goes past it. A point gets
@@ -29,8 +31,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::earthing::is_earth_point;
 use super::source::source_at;
 use super::wire_order::{Place, UNDRAWN, accepts, walked};
+use super::wiring::PotentialDef;
 use crate::Document;
 use crate::geometry::geom::Pt;
 use crate::naming::id::{ConnectionPointId, DeviceId, PageId, RouteId, WireId};
@@ -54,7 +58,12 @@ impl Walk {
         let graph = Graph::of(doc, routes, place);
         let fed = graph.fed(doc);
         let Some(start) = fed.or_else(|| graph.start()) else { return Walk::default() };
-        let tree = graph.tree(start, fed.is_some());
+        let mut tree = graph.tree(start, fed.is_some());
+        let goes_back = std::cell::LazyCell::new(|| carries_a_return(doc, routes));
+        for run in &mut tree.runs {
+            let earths = std::iter::once(&run.from).chain(&run.to).filter(|t| is_earth_point(doc, **t)).count();
+            run.is_earthing = earths > 0 && earths <= run.to.len() && *goes_back;
+        }
         let core = |a: ConnectionPointId, b: ConnectionPointId| {
             let between = |w: &WireId| doc.wires.get(w).is_some_and(|x| x.ends.contains(&b));
             doc.ends_at(a).into_iter().map(|(w, _)| w).filter(between).any(|w| !doc.cables_of(w).is_empty())
@@ -65,7 +74,11 @@ impl Walk {
                 out.runs.entry(t).or_default().insert(i);
             }
         }
-        let units = |run: &Run, room: &dyn Fn(ConnectionPointId) -> usize| graph.units(&tree, run, room, &core);
+        // Where a return is earthed no more than one wire goes to the earth point.
+        let units = |run: &Run, room: &dyn Fn(ConnectionPointId) -> usize| {
+            let left = |t: ConnectionPointId| if run.is_earthing && is_earth_point(doc, t) { 0 } else { room(t) };
+            graph.units(&tree, run, &left, &core)
+        };
         let bar = |t: ConnectionPointId| accepts(doc, t) > 2 && doc.connection_points.get(&t).is_some_and(|x| x.protective_earth);
         out.wires = link(&tree.runs, &|t| accepts(doc, t).max(1), &bar, &units);
         out
@@ -75,6 +88,21 @@ impl Walk {
     pub(super) fn together(&self, a: ConnectionPointId, b: ConnectionPointId) -> bool {
         self.runs.get(&a).zip(self.runs.get(&b)).is_some_and(|(x, y)| !x.is_disjoint(y))
     }
+}
+
+/// Whether a return is typed on a wire, a line or an arrow of `routes`.
+fn carries_a_return(doc: &Document, routes: &BTreeSet<RouteId>) -> bool {
+    let table = &doc.settings.wiring;
+    let goes_back = |p: Option<&PotentialDef>| p.and_then(|p| p.kind).is_some_and(|k| k.goes_back() && !k.is_earth());
+    let on_arrow = |t: ConnectionPointId| {
+        let aid = doc.connection_points.get(&t).and_then(|x| x.owner.aid()).and_then(|a| doc.aids.get(&a));
+        goes_back(aid.and_then(|a| a.continuation_name()).and_then(|name| table.potential(name.as_str())))
+    };
+    let on_wire =
+        |t: ConnectionPointId| doc.ends_at(t).iter().any(|(w, _)| goes_back(doc.wires.get(w).and_then(|w| w.potential).and_then(|p| table.by_id(p))));
+    routes.iter().filter_map(|r| doc.routes.get(r)).any(|route| {
+        goes_back(route.potential.and_then(|p| table.by_id(p))) || route.ends.iter().filter_map(|e| e.point()).any(|t| on_arrow(t) || on_wire(t))
+    })
 }
 
 /// The way a line leaves a place: left, up, down, right.
@@ -126,6 +154,8 @@ struct Run {
     to: Vec<ConnectionPointId>,
     /// The places of its first line.
     first: [usize; 2],
+    /// Whether it joins a return to an earth point.
+    is_earthing: bool,
 }
 
 /// The net as walked: each place is reached from one other.
@@ -445,7 +475,7 @@ impl Graph {
                         None => open.extend(next.get(x).into_iter().flatten().rev()),
                     }
                 }
-                runs.push(Run { from: p, to, first: [i, *first] });
+                runs.push(Run { from: p, to, first: [i, *first], is_earthing: false });
             }
         }
         Tree { runs, from: reached, next }
@@ -587,7 +617,7 @@ fn link(
         // The last run to be linked has no other to leave room for.
         let last = Some(run.from) == start && on.get(&run.from) == Some(&1);
         let first = if last || stars.contains(&run.from) { spare } else { spare.min(wanted.saturating_sub(later)) };
-        let star = std::iter::once(&run.from).chain(&run.to).copied().find(|t| run.to.len() > 1 && stars.contains(t));
+        let star = std::iter::once(&run.from).chain(&run.to).copied().find(|t| run.to.len() > 1 && !run.is_earthing && stars.contains(t));
         for [a, b] in linked(units(run, &|t| if t == run.from { first } else { left(&t) }), star) {
             wired.entry(a).or_default().push(b);
             wired.entry(b).or_default().push(a);
@@ -684,7 +714,7 @@ mod tests {
                 let from = t(1 + u128::from(pick(points as u64)));
                 let to: Vec<_> = (0..1 + pick(3)).map(|k| t(points + 1 + u128::from(k))).collect();
                 points += to.len() as u128;
-                runs.push(Run { from, to, first: [0, 0] });
+                runs.push(Run { from, to, first: [0, 0], is_earthing: false });
             }
             if runs[0].from != t(1) {
                 continue;

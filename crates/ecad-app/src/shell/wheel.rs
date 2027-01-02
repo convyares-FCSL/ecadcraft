@@ -1216,8 +1216,7 @@ fn pin_of(doc: &ecad_model::Document, t: &Target) -> Option<(ecad_model::Connect
 fn potential_of(doc: &ecad_model::Document, t: &Target) -> Option<String> {
     let on_wire = || {
         let point = doc.representations().get(&t.representation?)?.connection_points.keys().next().copied()?;
-        let conn = doc.connectivity();
-        ecad_model::connectivity::wiring::net_potential(doc, conn.net(conn.net_of_connection_point(point)?)?).name
+        ecad_model::connectivity::earthing::potential_at(doc, point)?.name
     };
     let named = || {
         let name = ecad_electrical::continuations::name_of(doc, t.arrow?)?;

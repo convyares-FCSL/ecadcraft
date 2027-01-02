@@ -260,7 +260,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     let rows = h.state().panel.checks.rows().to_vec();
     // The required fields the demo leaves blank (seventeen
     // count rows: parts without a maker, part number, quantity or unit, devices without a function or a description,
-    // wires without a size or colours, -W01 without a run length, a maker, a part number or an end location, its
+    // -W01 without a run length, a maker, a part number or an end location, its
     // cable type without a maker or part number, strips without a terminal maker or part number, locations
     // and functions without a description), -K01's function row (it is
     // =PUMP, which no page or box says),
@@ -272,7 +272,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     // buys parts for its supply, motor,
     // starter and PLC only, so -B01 and its plug, -F11, -H01, -H02, -Q03, -S01 and -S02 have none (and no BOM row), nor do
     // +CP1's enclosure, upper rail and trunking. -W01's ends list no gland: a standard size has no diameters to choose it by.
-    assert_eq!(rows.len(), 34, "{rows:?}");
+    assert_eq!(rows.len(), 32, "{rows:?}");
     assert_eq!(rows.iter().filter(|r| r.check.kind.name().starts_with("power-")).count(), 2, "{rows:?}");
     // Their fixes: Show in Power on the source, Open potentials on the potential.
     assert!(

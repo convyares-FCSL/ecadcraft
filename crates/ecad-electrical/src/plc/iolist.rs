@@ -302,8 +302,8 @@ pub fn rows_of(doc: &Document, plc: &Plc, slot: &SlotData) -> Vec<Row> {
                 continue;
             }
             nets.push(id);
-            let mut land =
-                Landed { pins: vec![(*role, pin.clone())], wire: ecad_model::connectivity::wiring::number_seen(doc, net), ..Landed::default() };
+            let wire = ecad_model::connectivity::earthing::of_part_at(doc, *t, |part| ecad_model::connectivity::wiring::number_seen(doc, part));
+            let mut land = Landed { pins: vec![(*role, pin.clone())], wire: wire.flatten(), ..Landed::default() };
             for o in &net.connection_points {
                 let Some(term) = doc.connection_points().get(o) else { continue };
                 if term.device() == Some(slot.id) {

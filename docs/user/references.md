@@ -159,8 +159,8 @@ after its place in the list. The numbers alone never say it: `17/18 NO` is a pla
 
 ### Where the table stands
 
-**Contact table** in the coil's Symbol properties: Project default, **Below**, **Right** or **Off**. Off hides the table; the places under the
-contacts stay. The project's is in **Settings ▸ Sheets ▸ Contact table**.
+**Contact table** in the Symbol properties of the coil, or of a breaker with auxiliary contacts: Project default, **Below**, **Right**
+or **Off**. Off hides the table; the places under the contacts stay. The project's is in **Settings ▸ Sheets ▸ Contact table**.
 
 - **Below** is always the same spot: its title starts 10 mm under the lowest connection point, so a 0 V wire from coil to coil has room above it.
   Change that for the project at **Contact table below its coil** there.

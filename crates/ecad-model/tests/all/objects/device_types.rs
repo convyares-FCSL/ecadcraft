@@ -715,6 +715,35 @@ fn a_power_supply_s_rating_is_typed() {
     l.commit(Author::User, "add", vec![Op::CreateDevice { id: c, device: td }]).unwrap();
 }
 
+/// Every protection that has contacts keeps what it says of its contact table under the names a switching device does, and refuses what
+/// it does not know; a fuse has neither.
+#[test]
+fn a_protection_keeps_its_contact_table_as_a_switching_device_does() {
+    use ecad_model::objects::devices::ProtectionKind as K;
+    let table =
+        serde_json::json!({"contact_table": {"at": {"dx": 12.0, "dy": -30.0}}, "contact_table_descriptions": "shown", "contact_table_rows": "all"});
+    let coil = serde_json::json!({"operator": {"coil": {}}, "contact_table": "right"});
+    assert!(serde_json::from_value::<ecad_model::objects::devices::Switching>(coil).is_ok());
+    for kind in [K::Mcb, K::Rcd, K::Rcbo, K::MotorBreaker, K::Overload, K::ElectronicProtector] {
+        let mut json = serde_json::to_value(kind.empty()).unwrap();
+        let (_, fields) = json.as_object_mut().unwrap().iter_mut().next().unwrap();
+        fields.as_object_mut().unwrap().extend(table.as_object().unwrap().clone());
+        let p: ecad_model::objects::devices::Protection = serde_json::from_value(json.clone()).unwrap();
+        assert!(p.table().unwrap().place.is_some() && p.table().unwrap().rows.is_some(), "{kind:?}");
+        assert_eq!(serde_json::to_value(&p).unwrap(), json, "{kind:?}: as it was");
+        // No rating, so clearing that keeps it; one far off is refused.
+        assert!(p.is_unrated() && p.unrated() == p && p.problem().is_none(), "{kind:?}");
+        let (_, fields) = json.as_object_mut().unwrap().iter_mut().next().unwrap();
+        fields["contact_table"] = serde_json::json!({"at": {"dx": 5000.0, "dy": 0.0}});
+        assert!(serde_json::from_value::<ecad_model::objects::devices::Protection>(json.clone()).unwrap().problem().is_some(), "{kind:?}");
+        let (_, fields) = json.as_object_mut().unwrap().iter_mut().next().unwrap();
+        fields["contact_table"] = "right".into();
+        fields["contact_tabel_rows"] = "all".into();
+        assert!(serde_json::from_value::<ecad_model::objects::devices::Protection>(json).is_err(), "{kind:?}: an unknown field");
+    }
+    assert!(K::Fuse.empty().table().is_none());
+}
+
 /// The contacts a switching device, a breaker or a
 /// sensor offers are a typed set, and a switching device's table placement a typed field; neither
 /// is a rating; a bad set or offset is refused; `contacts` and `mirror` never sit in a bag.

@@ -24,7 +24,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::objects::devices::fields::{FieldError, FieldType};
-use crate::objects::devices::{FieldSource, RatingField};
+use crate::objects::devices::{ContactTable, FieldSource, OwnTable, RatingField, TableDescriptions, TableRows};
 use crate::{DeviceType, PointRole, Polarity};
 
 use crate::geometry::units::{Amps, KiloAmps, MilliAmps, RatedVoltage};
@@ -205,17 +205,20 @@ impl Protection {
         }
     }
 
-    /// Whether no rating field is set (a fuse bank: no output rated). Its contacts are not
+    /// Whether no rating field is set (a fuse bank: no output rated). Its contacts and their table are not
     /// rating fields.
     pub fn is_unrated(&self) -> bool {
         *self == self.unrated()
     }
 
-    /// The same device with nothing rated: its kind, contacts, a fuse bank's ways and a protector's channels kept.
+    /// The same device with nothing rated: its kind, contacts, their table, a fuse bank's ways and a protector's channels kept.
     pub fn unrated(&self) -> Protection {
         let mut out = self.kind().empty();
         if let (Some(c), Some(to)) = (self.contacts(), out.contacts_mut()) {
             *to = c.clone();
+        }
+        if let Some(table) = self.table() {
+            out.set_table(table);
         }
         if let (Protection::FuseBank(b), Protection::FuseBank(o)) = (self, &mut out) {
             o.ways = b.ways;
@@ -255,6 +258,32 @@ impl Protection {
             Protection::Overload(o) => Some(&mut o.contacts),
             Protection::ElectronicProtector(p) => Some(&mut p.contacts),
             Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
+        }
+    }
+
+    /// What it says of its contact table, when its kind has contacts.
+    pub fn table(&self) -> Option<OwnTable> {
+        match self {
+            Protection::Mcb(b) => Some(b.table()),
+            Protection::Rcd(r) => Some(r.table()),
+            Protection::Rcbo(r) => Some(r.table()),
+            Protection::MotorBreaker(m) => Some(m.table()),
+            Protection::Overload(o) => Some(o.table()),
+            Protection::ElectronicProtector(p) => Some(p.table()),
+            Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => None,
+        }
+    }
+
+    /// Have it say `table` of its contact table, when its kind has contacts.
+    pub fn set_table(&mut self, table: OwnTable) {
+        match self {
+            Protection::Mcb(b) => b.set_table(table),
+            Protection::Rcd(r) => r.set_table(table),
+            Protection::Rcbo(r) => r.set_table(table),
+            Protection::MotorBreaker(m) => m.set_table(table),
+            Protection::Overload(o) => o.set_table(table),
+            Protection::ElectronicProtector(p) => p.set_table(table),
+            Protection::Fuse(_) | Protection::FuseTerminalBlock(_) | Protection::FuseBank(_) => {}
         }
     }
 
@@ -330,7 +359,7 @@ impl Protection {
         if bad {
             return Some(format!("a rating value of a {} is out of range", self.kind().label()));
         }
-        self.contacts().and_then(crate::objects::devices::ContactSet::problem)
+        self.contacts().and_then(crate::objects::devices::ContactSet::problem).or_else(|| self.table().and_then(|t| t.problem()))
     }
 }
 
@@ -441,6 +470,15 @@ pub struct Breaker {
     /// Its auxiliary contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 impl fmt::Display for Breaker {
@@ -478,6 +516,15 @@ pub struct Rcd {
     /// Its auxiliary contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 impl fmt::Display for Rcd {
@@ -517,6 +564,15 @@ pub struct Rcbo {
     /// Its auxiliary contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 impl fmt::Display for Rcbo {
@@ -572,6 +628,15 @@ pub struct MotorBreaker {
     /// Its auxiliary contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 /// An overload relay's rating: `2.5–4 A, class 10`.
@@ -586,6 +651,15 @@ pub struct Overload {
     /// Its auxiliary contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 /// A fuse bank: how many ways (outputs) it has, and each output's fuse rating, by output number
@@ -644,6 +718,15 @@ pub struct ElectronicProtector {
     /// Its signal contacts.
     #[serde(default, skip_serializing_if = "super::ContactSet::is_empty")]
     pub contacts: crate::objects::devices::ContactSet,
+    /// Where its contact table goes; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table: Option<ContactTable>,
+    /// Whether its contact table prints the contacts' descriptions; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_descriptions: Option<TableDescriptions>,
+    /// Which contacts its contact table lists; none takes the project's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_table_rows: Option<TableRows>,
 }
 
 /// The longest designation of a fuse bank output.

@@ -217,15 +217,15 @@ their own.
 | Heater or other load | `Load` | `rated_power`, `rated_voltage`, `rated_current`, `phases` |
 | Contactor, relay, switch | `Switching` | `operator`, `ac3_current`, `ac3_power`, `operational_voltage`, `thermal_current`, `insulation_voltage`, `contacts`; its contact table: `contact_table` (where it goes), `contact_table_descriptions`, `contact_table_rows` |
 | Its coil or other operator | `Control` | `voltage`, `power` |
-| Circuit breaker | `Breaker` | `rated_current`, `curve`, `breaking` (breaking capacity), `poles`, `rated_voltage`, `contacts` |
-| Motor circuit breaker | `MotorBreaker` | `rated_current`, `current_range`, `trip_class`, `breaking`, `poles`, `rated_voltage`, `contacts` |
-| Overload relay | `Overload` | `current_range`, `trip_class`, `contacts` |
-| RCD | `Rcd` | `rated_current`, `residual` (residual current), `residual_type`, `poles`, `rated_voltage`, `conditional_short_circuit`, `contacts` |
-| RCBO | `Rcbo` | `rated_current`, `curve`, `breaking`, `residual`, `residual_type`, `poles`, `rated_voltage`, `contacts` |
+| Circuit breaker | `Breaker` | `rated_current`, `curve`, `breaking` (breaking capacity), `poles`, `rated_voltage`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
+| Motor circuit breaker | `MotorBreaker` | `rated_current`, `current_range`, `trip_class`, `breaking`, `poles`, `rated_voltage`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
+| Overload relay | `Overload` | `current_range`, `trip_class`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
+| RCD | `Rcd` | `rated_current`, `residual` (residual current), `residual_type`, `poles`, `rated_voltage`, `conditional_short_circuit`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
+| RCBO | `Rcbo` | `rated_current`, `curve`, `breaking`, `residual`, `residual_type`, `poles`, `rated_voltage`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
 | Fuse, fuse terminal | `SingleFuse` | `rating`, `serves` (what it supplies) |
 | A fuse's rating | `Fuse` | `rated_current`, `class`, `size`, `breaking`, `rated_voltage` |
 | Fuse bank | `FuseBank` | `ways`, `outputs` (each output's fuse), `serves`, `marks` (each output's own designation) |
-| Electronic protector | `ElectronicProtector` | `channels`, `settings` (each channel's current), `current_range`, `poles`, `rated_voltage`, `contacts` |
+| Electronic protector | `ElectronicProtector` | `channels`, `settings` (each channel's current), `current_range`, `poles`, `rated_voltage`, `contacts`; its contact table: `contact_table`, `contact_table_descriptions`, `contact_table_rows` |
 | Power supply | `Psu` | `input`, `output`, `output_current`, `output_power`, `rated_frequency`, `input_current`, `efficiency` |
 | Transformer | `Transformer` | `input`, `output`, `rated_power`, `output_current`, `phases`, `impedance_voltage`, `rated_frequency` |
 | Sensor | `Sensor` | `sensing`, `output`, `signal`, `range`, `safety`, `supply`, `contacts`, `output_current`, `no_load_current`, `ip_rating` |

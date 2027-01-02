@@ -171,6 +171,8 @@ pub struct SourceBudget {
     /// It may deliver less than `capacity`: it is derated by an inside temperature that rests on the loads whose current is
     /// known only, so it is at least that warm.
     pub at_most: bool,
+    /// A motor circuit breaker that feeds motors and nothing else.
+    pub for_motors: bool,
     pub boost: Option<f64>,
     /// What it runs: of a protective device, the most loaded of its lines; of any other source, all its loads together.
     pub current_drawn: f64,
@@ -199,6 +201,12 @@ impl SourceBudget {
     /// What its current drawn and its inrush are worked out from.
     pub fn rests_on(&self) -> RestsOn {
         RestsOn::of_loads(LoadFrom::Power, !self.partial)
+    }
+
+    /// The share of its capacity above which its load is warned of, `warn` in the project: all of it for what protects motors and nothing
+    /// else, as that is set to the current they draw.
+    pub fn warn_at(&self, warn: f64) -> f64 {
+        if self.for_motors { 1.0 } else { warn }
     }
 
     /// Its load: the current drawn over the capacity, as a share.
@@ -723,6 +731,8 @@ fn sum<'a>(
     let no_data = loads.iter().filter(|l| l.from.is_missing()).count() + branches.iter().filter(|d| d.from.is_missing()).count();
     let partial = left_out || !walk.left_out.is_empty() || no_data > 0 || branches.iter().any(|d| b.sources.get(&d.key).is_some_and(|s| s.partial));
     let potentials = output_potentials(doc, key, *ty);
+    let is_motor = |l: &LoadCurrent| matches!(doc.devices().get(&l.device).map(|d| &d.device_type), Some(DeviceType::Motor(_)));
+    let for_motors = *ty == SourceType::MotorBreaker && branches.is_empty() && !loads.is_empty() && loads.iter().all(is_motor);
     b.sources.insert(
         key.clone(),
         SourceBudget {
@@ -731,6 +741,7 @@ fn sum<'a>(
             derate,
             capacity,
             at_most: false,
+            for_motors,
             boost,
             current_drawn: 0.0,
             inrush: 0.0,

@@ -117,6 +117,10 @@ Some are counted in a way of their own:
 - **A cable type** counts once if any cable uses it, and not at all when none does.
 - **A terminal strip's** Manufacturer, Manufacturer Part No, Supplier and Supplier Part No count when any terminal type on it leaves them blank, and
   only for a strip on the BOM. Its label for each level counts when any level of a multi-level position has none of its own.
+  Its Qty and Unit never count: a strip is counted by its terminals.
+- **A cable's core** has its size and colour from its cable. It counts only when neither the cable nor the core gives one, and a wire type is not asked
+  of it.
+- **A part line's Unit** counts when none is given. `each` is a unit: give it and the line is complete.
 - **A connector's** location for each half counts when a half has none of its own and the connector has none either.
 - **A PLC channel** counts when it is used or reserved. An address the rule gives is not blank; one is when the project gives no addresses and none is
   typed. **A PLC slot's** address counts when it has channels and neither a start of its own nor one from its node.

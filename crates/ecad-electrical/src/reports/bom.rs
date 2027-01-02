@@ -46,8 +46,10 @@ pub const SUPPLIER_PART_NO_KEY: &str = ecad_model::objects::devices::SUPPLIER_PA
 /// An item's quantity and unit (a line's are `part.<n>.qty`, `part.<n>.unit`).
 pub(crate) const QTY_KEY: &str = "qty";
 pub(crate) const UNIT_KEY: &str = "unit";
-/// The stored unit of a length; pieces are stored as no unit.
+/// The stored unit of a length.
 pub(crate) const METRES: &str = "m";
+/// The stored unit of pieces. A line that says no unit is counted in pieces too; it is then blank, as the checks see it.
+pub(crate) const EACH: &str = "each";
 
 /// Most part lines per component: line numbers are 1…99 (a guard: a script cannot give a device
 /// thousands of keys, and the key stays two digits).
@@ -250,7 +252,7 @@ pub fn parse_qty(text: &str, metres: bool) -> Result<Qty, CmdError> {
     Ok(Qty(q))
 }
 
-/// A unit as typed: `m` (metres) or `each` (pieces, stored as no unit).
+/// A unit as typed: `m` (metres) or `each` (pieces); blank is pieces.
 ///
 /// # Errors
 /// Any other word.
@@ -942,7 +944,8 @@ fn unit_value(qty: Option<&str>, value: Option<&str>) -> Result<Option<String>, 
     if !metres && let Some(q) = qty.and_then(|q| parse_qty(q, true).ok()).filter(|q| !q.whole()) {
         return Err(CmdError::refused(format!("The quantity is {q}: a count of pieces is whole. Set a whole quantity first.")));
     }
-    Ok(metres.then(|| METRES.to_string()))
+    let said = value.is_some_and(|v| !v.trim().is_empty());
+    Ok(said.then(|| if metres { METRES } else { EACH }.to_string()))
 }
 
 /// A web address typed in `field`, as it is stored.

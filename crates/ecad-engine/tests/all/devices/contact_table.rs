@@ -2,6 +2,7 @@
 //! each contact, the project's own row symbols, and the table moved as one.
 
 use crate::common::{H, id};
+use ecad_electrical::devices::traits::DeviceKind;
 use ecad_model::{DeviceId, RepresentationId};
 use serde_json::json;
 
@@ -154,4 +155,33 @@ fn the_table_is_one_group_and_dragging_it_keeps_its_new_place() {
     assert!((after.x - before.x - 30.0).abs() < 1e-6 && (after.y - before.y + 10.0).abs() < 1e-6, "{before:?} → {after:?}");
     let r = h.run("contacts", json!({"device": k.hex()})).unwrap();
     assert!(r["placement"].as_str().is_some_and(|p| p.starts_with("at ")), "the place is stored: {r}");
+}
+
+/// A breaker that protects says where its table goes, which contacts it lists and whether with descriptions, as a relay does.
+#[test]
+fn a_motor_breaker_places_its_own_table() {
+    let mut h = H::new(7311);
+    let placed = h.run("place", json!({"symbol": "mpcb3", "at": [60, 120], "contacts": "3P+13/14 NO+21/22 NC"})).unwrap();
+    let (q, head): (DeviceId, RepresentationId) = (id(&placed, "device"), id(&placed, "representation"));
+    h.run("place", json!({"symbol": "no", "at": [200, 200], "device": q.hex()})).unwrap();
+    let page = h.first_page();
+    let set = |h: &mut H, key: &str, value: &str| h.run("setprop", json!({"device": q.hex(), "key": key, "value": value})).unwrap();
+    let left = |h: &mut H| table_texts(h, page, head).iter().map(|(_, p)| p.x).fold(f64::MAX, f64::min);
+    set(&mut h, "mirror", "below");
+    let below = left(&mut h);
+    set(&mut h, "mirror", "right");
+    assert!(left(&mut h) > below && left(&mut h) > 60.0, "{below}, then {}", left(&mut h));
+    set(&mut h, "contact_rows", "all");
+    let all = table_texts(&mut h, page, head).len();
+    set(&mut h, "contact_rows", "used");
+    assert!(table_texts(&mut h, page, head).len() < all, "the contacts nothing uses are left out");
+    described(&mut h, q, "Pump protection");
+    assert!(table_texts(&mut h, page, head).iter().any(|(v, _)| v == "Pump protection"));
+    set(&mut h, "mirror", "off");
+    assert!(table_texts(&mut h, page, head).is_empty());
+    // Typing its rating keeps the table.
+    set(&mut h, "rating", "2.5-4 A");
+    let d = h.doc();
+    let table = d.devices()[&q].device_type.as_contacts().unwrap().table().unwrap();
+    assert!(table.place.is_some() && table.rows.is_some() && table.descriptions.is_some(), "{table:?}");
 }

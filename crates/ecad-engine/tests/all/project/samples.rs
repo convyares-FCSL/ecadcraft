@@ -61,7 +61,7 @@ fn the_list_names_the_samples_whose_files_are_in_its_folder() {
 }
 
 /// The samples given with ECAD. One that no longer opens is written again: the demo with
-/// `cargo xtask demo samples/demo.ecadproj --force`.
+/// `cargo xtask demo samples/demo.ecadproj --force`, any other with `cargo xtask sample <name> --force`.
 #[test]
 fn every_sample_given_with_ecad_opens_whole() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");

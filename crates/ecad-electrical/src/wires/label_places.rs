@@ -4,6 +4,7 @@
 //! - A label takes the first of its usual places that is clear; failing that the clear place nearest the middle of a straight of its
 //!   line, on either side of it, the straight it is on first and then the longest. An inline number that has no such place on the wire
 //!   stands beside it.
+//! - The letters keep the same distance from their wire on either side of it.
 //! - Clear is off every symbol, continuation arrow, cable slash and text of the page, off the outlines of its location boxes, off the
 //!   labels placed before it and off the other wires. With no clear place anywhere it takes the one that covers the least: of texts first, then of symbols.
 //! - The free lengths of a straight are found in one look at what lies along it, so the work grows with what is near each wire and
@@ -67,6 +68,8 @@ enum Side {
 pub(super) struct Size {
     pub(super) w: f64,
     pub(super) h: f64,
+    /// How far its font reaches below the baseline: a label stands on that line, so its letters are this much higher than its point.
+    pub(super) depth: f64,
     pub(super) shape: LabelShape,
 }
 
@@ -110,17 +113,20 @@ impl Size {
         let theta = reading_angle(straight.0, straight.1);
         let (_, n) = axes(straight);
         let (g, far) = (super::gap(self.h), self.h + LABEL_CLEARANCE);
-        // Below the line the baseline is a text height and a gap under it.
+        // Below the line the letters are as far under it as they are over it above: a gap and the depth of the font.
+        let under = g + self.h + 2.0 * self.depth;
         let off = match side {
             Side::On => 0.0,
             Side::Above => g,
-            Side::Below => -(g + self.h),
+            Side::Below => -under,
             Side::FarAbove => g + far,
-            Side::FarBelow => -(g + self.h + far),
+            Side::FarBelow => -(under + far),
         };
         let at = Pt::new(on.x + n.x * off, on.y + n.y * off);
         let bx = match (side, self.inline()) {
             (Side::On, Some(i)) => i.footprint(at, theta),
+            // Under the line the letters themselves: the room under them is little where wires lie close together.
+            (Side::Below | Side::FarBelow, _) => text_box(Pt::new(at.x + n.x * self.depth, at.y + n.y * self.depth), theta, self.w, self.h),
             _ => text_box(at, theta, self.w, self.h),
         };
         Spot { at, bx, straight, side }

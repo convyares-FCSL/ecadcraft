@@ -427,7 +427,7 @@ fn carried(doc: &Document, t: ConnectionPointId) -> Carries {
     let conn = doc.connectivity();
     let net = conn.net_of_connection_point(t).and_then(|n| conn.net(n));
     let mut out = net.map_or_else(Carries::default, |net| Carries {
-        potential: ecad_model::connectivity::wiring::net_potential(doc, net).name,
+        potential: ecad_model::connectivity::earthing::potential_at(doc, t).and_then(|p| p.name),
         earth: net.routes.iter().next().is_some_and(|r| is_earth(doc, *r)),
     });
     // A line with a free end is in no net.

@@ -159,11 +159,11 @@ pub(crate) fn contacts_value(doc: &Document, o: ObjectRef, _: &str, value: Optio
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 
-/// Where a switching device's contact table goes: one `ModifyDevice` of its
+/// Where a device's contact table goes: one `ModifyDevice` of its
 /// `contact_table`.
 ///
 /// # Errors
-/// An unreadable placement; not a switching device ([`crate::references::devices::parse::with_table`]).
+/// An unreadable placement; a device that keeps nothing of a table ([`crate::references::devices::parse::with_table`]).
 pub(crate) fn table_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let (c, d) = device_of(doc, o)?;
     let table = crate::references::devices::parse::table_of_typed(value)?;
@@ -171,17 +171,17 @@ pub(crate) fn table_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 
-/// Whether a switching device's contact table prints descriptions: one `ModifyDevice`.
+/// Whether a device's contact table prints descriptions: one `ModifyDevice`.
 ///
 /// # Errors
-/// A word that is not `shown` or `hidden`; a device with no contact table.
+/// A word that is not `shown` or `hidden`; a device that keeps nothing of a table.
 pub(crate) fn descriptions_value(doc: &Document, o: ObjectRef, _: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     let (c, d) = device_of(doc, o)?;
     let after = crate::references::devices::parse::with_descriptions(d, &crate::devices::tags::tag_words(doc, c), value)?;
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 
-/// Which contacts a switching device's contact table lists: one `ModifyDevice` of its `contact_table_rows`.
+/// Which contacts a device's contact table lists: one `ModifyDevice` of its `contact_table_rows`.
 ///
 /// # Errors
 /// [`crate::references::devices::parse::with_rows`]'s refusals.

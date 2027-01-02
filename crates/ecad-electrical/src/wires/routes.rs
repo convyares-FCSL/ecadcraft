@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use ecad_model::connectivity::earthing::is_earthed;
 use ecad_model::connectivity::line_runs::{LineRun, Through, runs_of_net};
 use ecad_model::connectivity::wire_order::{Screens, is_drain, own_of};
 
@@ -383,6 +384,10 @@ impl<'a> LineWires<'a> {
         if let Some(w) = self.net_at(t).and_then(|n| n.screens.of(r)) {
             return Some(w);
         }
+        // The line that earths a return stands for its own wire, and the return's lines for none that goes to earth.
+        if let Some(w) = self.longest_alone(r, t) {
+            return Some(w);
+        }
         // A line between two points with others landing on it: they carry the wires before the later one.
         let ends = self.doc.routes().get(&r)?.ends.map(|e| e.point().filter(|t| self.doc.named_points(*t).is_none()));
         if let [Some(a), Some(b)] = ends {
@@ -390,6 +395,16 @@ impl<'a> LineWires<'a> {
             return order(self.at(a).first).max(order(self.at(b).first)).map(|(_, w)| w);
         }
         self.at(t).first
+    }
+
+    /// Of a net that joins a return to earth: the wire that has the longest run of line `r` to itself. `t`: a point `r` reaches.
+    fn longest_alone(&self, r: RouteId, t: ConnectionPointId) -> Option<WireId> {
+        let conn = self.doc.connectivity();
+        conn.net(conn.net_of_connection_point(t)?).filter(|net| is_earthed(self.doc, net))?;
+        let net = self.net_at(t)?;
+        let alone =
+            net.of_wires(self.doc).get(&r)?.iter().filter_map(|x| if let Through::One(w) = x.through { Some((x.to - x.from, w)) } else { None });
+        alone.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1))).map(|(_, w)| w)
     }
 
     /// The stretches of line `r` that belong to one wire each, in order along it, where a cable's core is on its net: a core

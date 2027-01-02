@@ -30,12 +30,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::earthing::{earth_beyond, is_earth_point};
 use super::wire_run::Run;
 use super::wire_shape::Before;
 use super::wire_walk::Walk;
+use super::wiring::PotentialKind;
 use crate::document::op::Op;
 use crate::geometry::geom::Pt;
-use crate::naming::id::{CableId, ConductorId, ConnectionPointId, CoreId, DeviceId, IdAllocator, NetId, RouteId, WireId};
+use crate::naming::id::{CableId, ConductorId, ConnectionPointId, CoreId, DeviceId, IdAllocator, NetId, PotentialId, RouteId, WireId};
 use crate::objects::route::RouteEnd;
 use crate::objects::wire::End;
 use crate::{Cable, Core, CorePosition, Document, Wire};
@@ -712,6 +714,24 @@ fn wires_of_their_own(doc: &Document, pass: &mut Rewrite<'_>, own: Vec<Own>, to:
         to.entry(cable).or_default().insert(core, CorePosition::Wire(id));
     }
     out
+}
+
+/// Whether `wires` carry both an earth and a return.
+fn joins_earth_and_return<'w>(doc: &Document, wires: impl Iterator<Item = &'w Wire>) -> bool {
+    let kinds: BTreeSet<PotentialKind> = wires.filter_map(|w| kind_of(doc, w)).collect();
+    kinds.iter().any(|k| k.is_earth()) && kinds.iter().any(|k| k.goes_back())
+}
+
+/// The kind of the potential typed on `wire`.
+fn kind_of(doc: &Document, wire: &Wire) -> Option<PotentialKind> {
+    doc.settings.wiring.by_id(wire.potential?)?.kind
+}
+
+/// Whether a wire between `ends` may take the values of `wire`, on a net that joins an earth and a return: one to an earth point those of
+/// the earth's wires, any other those of the return's.
+fn suits_side(doc: &Document, ends: [ConnectionPointId; 2], wire: &Wire) -> bool {
+    let to_earth = ends.iter().any(|t| is_earth_point(doc, *t));
+    kind_of(doc, wire).is_none_or(|kind| if to_earth { kind.is_earth() } else { kind.goes_back() })
 }
 
 /// A core that gets a wire of its own between `ends`, beside the others of its net.
@@ -1594,15 +1614,17 @@ impl<'a> Rewrite<'a> {
         v
     }
 
-    /// The potential chosen for a line of net `c` while it had a free end (the first such line in drawing order), and
-    /// the ops clearing it on every line of `c` that keeps one: the net carries a wire now, so its wires hold the
+    /// The potentials chosen for the lines of net `c` while they had a free end, each once, in drawing order, and
+    /// the ops clearing them on every line of `c` that keeps one: the net carries a wire now, so its wires hold the
     /// potential.
-    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Option<crate::naming::id::PotentialId> {
-        let mut handed = None;
+    fn hand_over(&self, c: &Component, modifies: &mut Vec<Op>) -> Vec<PotentialId> {
+        let mut handed = Vec::new();
         for r in &self.in_drawing_order(c.routes.iter().copied()) {
             let Some(route) = self.doc.routes.get(r) else { continue };
             let Some(p) = route.potential else { continue };
-            handed.get_or_insert(p);
+            if !handed.contains(&p) {
+                handed.push(p);
+            }
             modifies.push(Op::ModifyRoute {
                 id: *r,
                 before: route.clone(),
@@ -1610,6 +1632,44 @@ impl<'a> Rewrite<'a> {
             });
         }
         handed
+    }
+
+    /// Of the potentials `handed` over by the lines of `c`, give its `new` wires those that join a return to earth: an earth goes to the
+    /// wire that ends on an earth point, a return to the others. A return that no other wire and no arrow names stays on the wire to
+    /// earth, as nothing else would say it. `was_back`: the return of the wires the net had; `pool`: the wires it has.
+    fn hand_to_sides(&self, c: &Component, handed: &[PotentialId], was_back: Option<PotentialId>, pool: &[(WireId, &Wire)], new: &mut [Op]) {
+        let doc = self.doc;
+        let of_kind =
+            |is: fn(PotentialKind) -> bool| handed.iter().copied().find(|p| doc.settings.wiring.by_id(*p).and_then(|p| p.kind).is_some_and(is));
+        let (earth, back) = (of_kind(PotentialKind::is_earth), of_kind(PotentialKind::goes_back));
+        let to_earth = |w: &Wire| w.ends.iter().filter(|t| is_earth_point(doc, **t)).count() == 1;
+        let goes_back = |w: &Wire| kind_of(doc, w).is_some_and(PotentialKind::goes_back);
+        let mut wires: Vec<&mut Wire> =
+            new.iter_mut().filter_map(|op| if let Op::CreateWire { wire, .. } = op { Some(wire) } else { None }).collect();
+        if let Some(earth) = earth {
+            for w in wires.iter_mut().filter(|w| to_earth(w)) {
+                w.potential = Some(earth);
+            }
+        }
+        let is_earth = |w: &Wire| kind_of(doc, w).is_some_and(PotentialKind::is_earth);
+        if !pool.iter().any(|(_, w)| is_earth(w)) && !wires.iter().any(|w| is_earth(w)) {
+            return;
+        }
+        if let Some(back) = back {
+            for w in wires.iter_mut().filter(|w| !w.ends.iter().any(|t| is_earth_point(doc, *t))) {
+                w.potential = Some(back);
+            }
+        }
+        let Some(back) = back.or(was_back) else { return };
+        let arrow = || {
+            let arrows = doc.continuations_named(&super::name_key(&doc.settings.wiring.potential_name(back)));
+            arrows.into_iter().flat_map(|a| doc.connection_points_of(a).map(|(t, _)| t)).any(|t| doc.routes_at(t).any(|r| c.routes.contains(&r)))
+        };
+        if !pool.iter().any(|(_, w)| goes_back(w)) && !wires.iter().any(|w| goes_back(w)) && !arrow() {
+            for w in wires.iter_mut().filter(|w| to_earth(w)) {
+                w.potential = Some(back);
+            }
+        }
     }
 
     /// Where the line of a core on wire `id` runs, by the lines of `c`. Only `far` walks them, for a line that is not straight between
@@ -1838,7 +1898,8 @@ impl<'a> Rewrite<'a> {
             near.sort_by(by_net);
             // The potential chosen for a line of this net while it had a free end: once the net carries a wire,
             // the wires take it (when none has one) and the lines no longer keep it.
-            let handed = if c.points.len() >= 2 { self.hand_over(c, &mut modifies) } else { None };
+            let all_handed = if c.points.len() >= 2 { self.hand_over(c, &mut modifies) } else { Vec::new() };
+            let handed = all_handed.first().copied();
             if c.points.len() < 2 {
                 continue;
             }
@@ -1916,6 +1977,12 @@ impl<'a> Rewrite<'a> {
             let new = order.iter().any(|w| !by_pair.contains_key(&pair(*w)));
             let to_first = handed.filter(|_| !new && pool.iter().all(|(_, w)| w.potential.is_none()));
             let mut places = Dropped::of(&dropped, &moved, &wanted);
+            let earthed = std::cell::OnceCell::new();
+            let is_earthed = || *earthed.get_or_init(|| joins_earth_and_return(doc, dropped.iter().chain(&pool).map(|(_, w)| *w)));
+            // The return the net has had, and whether it has one: then a wire to a terminal of the earth is the earth's.
+            let back_of = |w: &Wire| w.potential.filter(|_| kind_of(doc, w).is_some_and(PotentialKind::goes_back));
+            let was_back = dropped.iter().chain(&pool).find_map(|(_, w)| back_of(w));
+            let handed_back = all_handed.iter().any(|p| doc.settings.wiring.by_id(*p).and_then(|p| p.kind).is_some_and(PotentialKind::goes_back));
             for (k, ends) in order.iter().enumerate() {
                 let net_order = u16::try_from(k + 1).unwrap_or(u16::MAX);
                 if let Some((id, w)) = by_pair.get(&pair(*ends)) {
@@ -1933,7 +2000,12 @@ impl<'a> Rewrite<'a> {
                 let same = places.along(*ends);
                 let replaced = same.or_else(|| places.near(*ends));
                 let at = |i: usize| dropped.get(i).copied();
-                let template = replaced.and_then(at).or(dropped.first().copied()).or(pool.first().copied()).map(|(_, w)| w);
+                // On an earthed return a wire takes nothing from one of the other side: the wire to the earth point is the earth's, and
+                // none of the return's own becomes one.
+                let beyond = if same.is_none() && (handed_back || was_back.is_some()) { earth_beyond(doc, *ends) } else { None };
+                let suits = |w: &(WireId, &Wire)| !(is_earthed() || beyond.is_some()) || suits_side(doc, *ends, w.1);
+                let template = replaced.and_then(at).filter(|w| same.is_some() || suits(w));
+                let template = template.or_else(|| dropped.iter().chain(&pool).copied().find(suits)).map(|(_, w)| w);
                 let conductor: ConductorId = self.ids.fresh();
                 let mut wire = Wire::new(net, conductor, ends[0], ends[1]);
                 wire.net_order = net_order;
@@ -1948,6 +2020,7 @@ impl<'a> Rewrite<'a> {
                         wire.number = None;
                     }
                 }
+                wire.potential = beyond.or(wire.potential);
                 let id = self.fresh_wire();
                 creates.push(Op::CreateWire { id, wire });
                 if let Some((old_id, _)) = same.and_then(at) {
@@ -2008,15 +2081,14 @@ impl<'a> Rewrite<'a> {
             let new = creates.get_mut(created_from..).unwrap_or_default();
             let carried = pool.iter().any(|(_, w)| w.potential.is_some())
                 || new.iter().any(|op| matches!(op, Op::CreateWire { wire, .. } if wire.potential.is_some()));
-            if let Some(p) = handed
-                && !carried
-            {
-                for op in new {
+            if let Some(p) = handed.filter(|_| !carried) {
+                for op in new.iter_mut() {
                     if let Op::CreateWire { wire, .. } = op {
                         wire.potential = Some(p);
                     }
                 }
             }
+            self.hand_to_sides(c, &all_handed, was_back, &pool, new);
         }
         // 5. Every other wire of the nets touched goes; a cable member's place in its cable goes to
         //    the wire made in its place, else it stays unplaced or goes (`Core::off_line`).

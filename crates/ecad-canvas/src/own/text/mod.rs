@@ -36,6 +36,9 @@ use line::{Set, set_line};
 /// The name of the built-in drafting font.
 pub const BUILTIN_FONT: &str = "ECAD Stroke";
 
+/// How far a font that does not say it reaches below its baseline, as a part of the text's height.
+pub(crate) const DEPTH: f64 = 1.0 / 3.0;
+
 /// How wide `text` is in `font` (`None`: the built-in one) at `height`.
 /// Of several lines, the widest counts.
 pub fn width(fonts: &Fonts, font: Option<&Font>, text: &str, height: f64, width_factor: f64) -> f64 {
@@ -131,7 +134,7 @@ fn place_line(fonts: &Fonts, d: &Drawing, t: &Text) -> PlacedText {
         }
     }
     let (height, width) = (set.height, shaped.width);
-    let depth = font.and_then(Font::descent).unwrap_or(1.0 / 3.0) * height;
+    let depth = font.and_then(Font::descent).unwrap_or(DEPTH) * height;
     let from = Vec2::new(
         match t.halign {
             HAlign::Left | HAlign::Aligned | HAlign::Fit => 0.0,

@@ -629,10 +629,14 @@ fn far_cell(doc: &Document, o: &ReportModels, w: WireId, far: End, cx: &PageCx) 
     (cell.text(doc.reference_style()), comp)
 }
 
-/// The potential of the net connection point `t` is on; where a jumper bar or wire joins several, all of them.
+/// The potential connection point `t` is on; where a jumper bar or wire joins several, all of them, but for a return joined to earth: there
+/// the one of the two that the point is of.
 pub(crate) fn potential_at(doc: &Document, t: ConnectionPointId) -> Option<String> {
     let conn = doc.connectivity();
     let net = conn.net(conn.net_of_connection_point(t)?)?;
+    if ecad_model::connectivity::earthing::is_earthed(doc, net) {
+        return ecad_model::connectivity::earthing::potential_at(doc, t)?.name;
+    }
     let w = &doc.settings().wiring;
     let mut names: BTreeSet<String> = net.potentials.keys().map(|id| w.potential_name(*id)).collect();
     names.extend(ecad_model::connectivity::wiring::net_potential(doc, net).name);

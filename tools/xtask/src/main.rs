@@ -300,7 +300,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|package|release|release-plugin|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|sample|readme-shots|guide-pictures|package|release|release-plugin|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/localization.md)
@@ -328,6 +328,9 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   demo [<path.ecadproj>] [--force]
         write the demo project (default demo.ecadproj in ECADCraft in your
         Documents folder) from examples/demo/commands.jsonl; an existing file needs --force
+  sample <name> [<path.ecadproj>] [--force]
+        write the sample project samples/<name>.ecadproj from samples/<name>/commands.jsonl;
+        an existing file needs --force
   readme-shots [--out <folder>]
         retake the main README's pictures from the demo (release build; opens a window and drives it
         over the control channel): the control page as it prints, the window, the panel layout,
@@ -361,6 +364,18 @@ fn demo(args: &[String]) -> Result<(), String> {
         .current_dir(ecad_root()?))
 }
 
+/// A sample project (`ecad-sample`) from its list `samples/<name>/commands.jsonl`, with the other `args` passed through:
+/// `<name> [<path.ecadproj>] [--force]`.
+fn sample(args: &[String]) -> Result<(), String> {
+    let name = args.first().filter(|a| !a.starts_with('-')).ok_or("usage: cargo xtask sample <name> [<path.ecadproj>] [--force]")?;
+    let list = Path::new("samples").join(name).join("commands.jsonl");
+    run(Command::new(env!("CARGO"))
+        .args(["run", "--release", "--package", "ecad-mcp", "--bin", "ecad-sample", "--"])
+        .arg(list)
+        .args(&args[1..])
+        .current_dir(ecad_root()?))
+}
+
 /// The load benchmark in release, with `args` passed through. Never called by [`ci`]. It times whole calls through the
 /// `ecad-mcp` program, which is built first.
 fn bench(args: &[String]) -> Result<(), String> {
@@ -390,6 +405,9 @@ const READ_BY: &[(&str, &str)] = &[
     ("library/base/conductor_colours.csv", "ecad-model"),
     // The demo's command list, embedded by `ecad-mcp`'s demo module (`cargo xtask demo`).
     ("examples/", "ecad-mcp"),
+    // The samples: `ecad-engine` opens each, and `ecad-mcp` makes them from their lists (`cargo xtask sample`).
+    ("samples/", "ecad-engine"),
+    ("samples/", "ecad-mcp"),
     // The guides and their pictures, embedded by `ecad-app`'s Help, whose tests read them.
     ("docs/user/", "ecad-app"),
     ("docs/images/guides/", "ecad-app"),
@@ -609,6 +627,7 @@ fn work(args: &[String]) -> Result<(), String> {
         "bench" => bench(rest),
         "bench-gate" => bench_gate::bench_gate(rest),
         "demo" => demo(rest),
+        "sample" => sample(rest),
         "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
         "package" => package::package(rest),
@@ -940,6 +959,10 @@ mod tests {
         }
         // The demo's command list is embedded by ecad-mcp.
         assert_eq!(pick("examples/demo/commands.jsonl"), ["ecad-bench", "ecad-mcp"]);
+        // The samples are opened by ecad-engine's tests and made by ecad-mcp's.
+        assert!(
+            pick("samples/basic/commands.jsonl").iter().any(|c| c == "ecad-mcp") && pick("samples/samples.json").iter().any(|c| c == "ecad-engine")
+        );
         assert_eq!(pick("Cargo.toml").len(), meta["workspace_members"].as_array().map_or(0, Vec::len));
     }
 

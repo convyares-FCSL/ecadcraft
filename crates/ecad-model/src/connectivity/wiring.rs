@@ -516,17 +516,21 @@ pub struct NetPotential {
 }
 
 /// The potential of `net`, first match wins: the potential its conductors carry
-/// most (ties: the first by name); the name of a continuation in it that is in the table; none.
+/// most (ties: the first by name); the name of a continuation in it that is in the table; none. A return that is joined to
+/// earth is that return, however many wires the earth has: which of the two a wire or a point is of is
+/// [`potential_of_wire`](super::earthing::potential_of_wire) and [`potential_at`](super::earthing::potential_at).
 pub fn net_potential(doc: &Document, net: &NetData) -> NetPotential {
     let w = &doc.settings.wiring;
     let mixed = net.potentials.len() > 1;
+    let earthed = super::earthing::is_earthed(doc, net);
+    let counts = |p: Option<&PotentialDef>| !earthed || p.and_then(|p| p.kind).is_some_and(PotentialKind::goes_back);
     // The most carried; ties: the first by name.
-    let carried =
-        net.potentials.iter().map(|(id, n)| (w.potential_name(*id), *n)).max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(name, _)| name);
+    let carried = net.potentials.iter().filter(|(id, _)| counts(w.by_id(**id))).map(|(id, n)| (w.potential_name(*id), *n));
+    let carried = carried.max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(name, _)| name);
     let (name, from_continuation) = match carried {
         Some(n) => (Some(n), false),
         None => {
-            let named = net.names.iter().find_map(|k| w.potential(k).map(|p| p.name.to_string()));
+            let named = net.names.iter().find_map(|k| w.potential(k).filter(|p| counts(Some(p))).map(|p| p.name.to_string()));
             let from = named.is_some();
             (named, from)
         }
@@ -637,7 +641,8 @@ pub(crate) fn first_wire(doc: &Document, net: &NetData) -> Option<WireId> {
 /// the whole net, or each of its wires alone, in net order. Per net, a terminal block numbered
 /// [`TerminalNumbering::NewNumber`](crate::objects::devices::TerminalNumbering) splits it: the wires on
 /// its clamp 2 are a group of their own ([`split_at_terminals`]). A wire's group keeps the net's
-/// potentials and continuation names, so its prefix is the net's.
+/// potentials and continuation names, so its prefix is the net's. A return joined to earth and that earth are groups of their own, each
+/// with its own potential ([`super::earthing`]).
 ///
 /// With `wiring.number_cores` off ([`Numbering`]) every cable core is left out of its group, and a group left with no
 /// wire is no group.
@@ -677,6 +682,13 @@ fn without_cores<'a>(doc: &Document, u: Cow<'a, NetData>) -> Option<Cow<'a, NetD
 
 /// [`units`] with every wire, cores included.
 fn units_all<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
+    let Some(sides) = super::earthing::Sides::of(doc, net) else { return units_of_part(doc, net) };
+    let parts = sides.parts().filter(|part| !part.wires.is_empty());
+    parts.flat_map(|part| units_of_part(doc, part)).map(|u| Cow::Owned(u.into_owned())).collect()
+}
+
+/// [`units_all`] of a net, or of one side of an earthed one.
+fn units_of_part<'a>(doc: &Document, net: &'a NetData) -> Vec<Cow<'a, NetData>> {
     if doc.settings.wiring.number_by == NumberBy::Net || net.wires.len() < 2 {
         return split_at_terminals(doc, net);
     }
@@ -847,7 +859,8 @@ pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
             }
             // A new-number terminal block splits a net: the wire shows its own group's number.
             let of_its_group = || units(doc, net).into_iter().find(|u| u.wires.contains(&c)).and_then(|u| net_number(doc, &u));
-            number_at_once(doc, net, c).map(str::to_string).or_else(of_its_group)
+            let at_once = super::earthing::of_part_with(doc, c, |part| number_at_once(doc, part, c).map(str::to_string)).flatten();
+            at_once.or_else(of_its_group)
         }
         NumberBy::Conductor => own_number(doc, c).map(str::to_string),
     }
@@ -856,9 +869,8 @@ pub fn wire_number(doc: &Document, c: WireId) -> Option<String> {
 /// Whether the number wire `c` shows ([`wire_number`]) is fixed by hand: its net's when numbering per net, its own when numbering
 /// per conductor.
 pub fn wire_number_fixed(doc: &Document, c: WireId) -> bool {
-    let conn = doc.connectivity();
     match doc.settings.wiring.number_by {
-        NumberBy::Net => conn.net_of_conductor(c).and_then(|n| conn.net(n)).is_some_and(net_fixed),
+        NumberBy::Net => super::earthing::of_part_with(doc, c, net_fixed).unwrap_or(false),
         NumberBy::Conductor => doc.wires.get(&c).is_some_and(|w| w.number_fixed()),
     }
 }
@@ -1459,7 +1471,7 @@ pub fn label_numbered(
     let shows_number = (number.is_some() || provisional || rules.auto) && (rules.cores || !core);
     let unnumbered = match net {
         Some((_, n)) if provisional => {
-            let pot = net_potential(doc, n);
+            let pot = super::earthing::potential_of_wire(doc, c).unwrap_or_else(|| net_potential(doc, n));
             if pot.name.is_some() && pot.numbered { format!("{}?", pot.prefix) } else { "?".into() }
         }
         _ => "?".into(),
@@ -1471,7 +1483,7 @@ pub fn label_numbered(
         words.push(number.clone().unwrap_or(unnumbered));
         let said = cond.number.as_ref().map(|n| &n.kind);
         if potential
-            && let Some(p) = net.and_then(|(_, n)| net_potential(doc, n).name)
+            && let Some(p) = super::earthing::potential_of_wire(doc, c).and_then(|p| p.name)
             && !matches!(said, Some(NumberKind::AutoFrom(from)) if from.as_str() == p)
             && !number.as_deref().is_some_and(|n| n.len() >= p.len() && n.is_char_boundary(p.len()) && n[..p.len()].eq_ignore_ascii_case(&p))
         {
@@ -1485,8 +1497,8 @@ pub fn label_numbered(
         colour_part = colour.filter(|v| !v.trim().is_empty()).map(|c| doc.colour_writer().text(&c));
     }
     let error = match (net, number.as_deref()) {
-        (Some((id, n)), Some(num)) => match doc.settings.wiring.number_by {
-            NumberBy::Net => number_error(doc, id, n, num),
+        (Some((id, _)), Some(num)) => match doc.settings.wiring.number_by {
+            NumberBy::Net => super::earthing::of_part_with(doc, c, |part| number_error(doc, id, part, num)).unwrap_or(false),
             NumberBy::Conductor => wire_number_error(doc, num),
         },
         _ => false,
