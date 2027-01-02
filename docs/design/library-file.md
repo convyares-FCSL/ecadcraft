@@ -355,6 +355,15 @@ stands beside, and is only picked from.
 - **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
 - **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
   library and version on its tile and in Properties.
+- **A standard that stands on the base owes ISO nothing.** What just ISO says, its values, potentials, supplies, tag letters and symbols, is read only
+  in a project whose standard is ISO or stands on it. So such a standard gives each value that the base does not have itself: the paper, the date
+  format, the limits of volt drop, the sizes of glands and the rest. The [checker](#10-the-checker) lists each one that is missing by its key, no
+  file is made of a standard that lacks one, and one that is opened all the same can't be picked as a standard, nor can one that stands on it.
+  Its symbols and parts can still be picked.
+- **ISO is then a library beside the standard.** Its symbols are offered once a person turns them on, and a symbol that the standard does not have
+  is named, not drawn from ISO. One that was turned on and placed has its own tag letter, as a symbol of any library.
+- **What the program places by itself is still drawn by ISO's symbols,** with any standard: terminals and their types, PLC slots and channels,
+  connector halves and pins, reference arrows, cable marks, and the contacts of a device.
 - **It costs nothing to read.** The layers are joined once, when a project opens or its standard changes.
 
 ## 9. What a project stores, and updates
@@ -369,7 +378,8 @@ stands beside, and is only picked from.
 | Default values | A copy of those of its layers, once: 16 kB of the file (about 7 in the first step and 9 in the first snapshot), 48 kB as JSON. The drawing is read by it | The same |
 
 **A drawing is read by the copy,** the nearest layer first, and a group that is off is passed over. The program's own value is used for a key that no
-copy has: one that came later, or one whose group is off in every layer that says it. [Defaults](defaults.md) says how the code asks.
+copy has: one that came later, or one whose group is off in every layer that says it. Where the standard does not stand on ISO that is the base's value
+alone. One that the base does not have either stays as the standard says it, also with its group off, as nothing below could answer. [Defaults](defaults.md) says how the code asks.
 
 **A terminal type** is copied when a strip first names it, in the same step, and its copy goes with the last strip that does, unless it was edited in
 the project. Its ID is made from the library's and the type's key, so two branches that take one type have one copy. What a strip does with a type
@@ -430,9 +440,11 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
 | A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
 | A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
-| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer. A value that neither a standard nor its base gives. A terminal type with other levels than its symbol draws |
+| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer. A terminal type with other levels than its symbol draws |
 | | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
 
+- **A standard that stands on the base and lacks a value** is a fault of its own kind, one for each key: it can be opened and picked from, but it can't be
+  a standard, and **Build** makes no file of it.
 - **Blank is not wrong.** A part with a number alone is a good part.
 - **A bad library never stops the others,** and never a project: that has its copies.
 - **What a value may be,** its kind and range, stays in the program. No library can widen it.

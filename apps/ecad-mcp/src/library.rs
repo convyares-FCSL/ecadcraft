@@ -49,7 +49,8 @@ fn checked(out: &mut impl Write, named: &[String], libraries: &mut [Opened], mis
     for (name, library) in named.iter().zip(&*libraries) {
         report(out, Path::new(name), library).map_err(not_said)?;
     }
-    Ok(libraries.iter().all(|l| l.findings.count(Weight::Refused) + l.findings.count(Weight::LeftOut) == 0))
+    let faults = [Weight::Refused, Weight::NoStandard, Weight::LeftOut];
+    Ok(libraries.iter().all(|l| faults.iter().all(|w| l.findings.count(*w) == 0)))
 }
 
 /// Checks `libraries`, each with the others.
@@ -67,7 +68,7 @@ pub fn build(from: &str, to: &str) -> ExitCode {
         let mut library = [read(&disk)];
         let whole = checked(out, &[from.to_string()], &mut library, false)?;
         let [library] = library;
-        if library.findings.refused() {
+        if library.findings.refused() || !library.lacks.is_empty() {
             return Ok(false);
         }
         ecad_library::file::build(&disk, &library, Path::new(to), &ecad_engine::project::writer()).map_err(|e| format!("{to} was not made: {e}"))?;
@@ -96,7 +97,12 @@ fn report(out: &mut impl Write, path: &Path, l: &Opened) -> io::Result<()> {
         Some(h) => writeln!(out, "{} {} ({})", h.name, h.version, path.display())?,
         None => writeln!(out, "{}", path.display())?,
     }
-    let heads = [(Weight::Refused, "The library is refused"), (Weight::LeftOut, "Left out"), (Weight::Note, "Notes")];
+    let heads = [
+        (Weight::Refused, "The library is refused"),
+        (Weight::NoStandard, "It can't be a standard"),
+        (Weight::LeftOut, "Left out"),
+        (Weight::Note, "Notes"),
+    ];
     for (weight, head) in heads {
         let all = l.findings.count(weight);
         if all == 0 {

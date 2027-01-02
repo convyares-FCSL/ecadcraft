@@ -343,6 +343,8 @@ As in [`layout.md`](layout.md), and:
   step that makes the project, and is read by it. So a new version of the program or of a library changes no old drawing.
 - "Not set" is stored as not set, and the nearest layer that says a value gives it. A value that no copy says is the program's: a default that came
   later than the copy, or one whose group is off in every layer that says it.
+- A standard that stands on the base and not on ISO owes ISO nothing: no value, list, symbol or tag letter of ISO is read for it, and it gives each
+  value that the base does not have. One that lacks a value is named for it and can't be picked. ISO's symbols are then a library to turn on.
 - A library is one unit of a project: one op changes it, and a merge asks about it once. A copy is never written again by an edit of something else.
 - A house style is changed in the project, in the company's layer, by the ops that write one value there.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.

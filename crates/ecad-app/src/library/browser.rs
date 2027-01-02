@@ -252,7 +252,7 @@ impl Listing {
             });
         }
         let found = if query.trim().is_empty() { BTreeSet::new() } else { shelf.find(query).iter().map(|s| s.id).collect() };
-        let iso = shelf.offers_iso_symbols();
+        let iso = shelf.offers_iso_symbols(by.stands_on_iso());
         for s in symbols::catalogue::STARTERS.iter().filter(|s| iso && !s.is_size()) {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {

@@ -37,7 +37,7 @@ README.md, LICENSE              for people; they are not read
 | `short`, `name` | The word other files call it by, and its name for people |
 | `version` | Numbers with dots, as a text: `"1.2"` |
 | `made_by`, `language`, `licence` | Who made it, the language of its texts (English when left out), and what others may do with it |
-| `stands_on` | The `id` of the library below. With it the library can be a project's standard; without it, it is only picked from |
+| `stands_on` | The `id` of the library below. With it the library can be a project's standard, and one that stands on the base gives every value that the base does not have; without it, it is only picked from |
 | `[source]` | `from`: where its data comes from. `may_be_shared`: `"yes"` or `"no"` |
 | `[uses]` | The other libraries it names, each a word with an `id` |
 

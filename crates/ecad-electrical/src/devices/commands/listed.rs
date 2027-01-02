@@ -53,11 +53,12 @@ pub struct DeviceRow {
     pub pages: Vec<usize>,
 }
 
-/// `symbols {query?}`'s result.
-pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
+/// `symbols {query?}`'s result, with the built-in symbols where they are offered (`iso`).
+pub(crate) fn symbols(doc: &Document, query: Option<&str>, iso: bool) -> SymbolsReply {
     let q = query.unwrap_or("");
     let symbols = symbols::project::search(doc, q)
         .into_iter()
+        .filter(|_| iso)
         .map(|s| {
             let (w, h) = s.size();
             SymbolRow {

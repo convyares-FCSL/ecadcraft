@@ -105,6 +105,7 @@ pub(crate) fn symbol(key: &str, number: u32, points: &[&str], more: &str) -> Str
 pub(crate) fn lines(l: &Opened) -> Vec<String> {
     let word = |w| match w {
         Weight::Refused => "refused",
+        Weight::NoStandard => "no standard",
         Weight::LeftOut => "left out",
         Weight::Note => "note",
     };

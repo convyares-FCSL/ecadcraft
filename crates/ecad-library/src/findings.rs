@@ -57,7 +57,7 @@ impl fmt::Display for Finding {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Findings {
     kept: Vec<Finding>,
-    counts: [usize; 3],
+    counts: [usize; 4],
 }
 
 impl Findings {

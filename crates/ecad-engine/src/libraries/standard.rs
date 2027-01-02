@@ -2,8 +2,9 @@
 //! `librarystandard` and `librarygroup`.
 //!
 //! # Semantics
-//! - A library can be picked when it says what it stands on and everything below it is open here or built in. What it stands on comes with
-//!   it ([`Shelf::standard`]), each layer as a copy of the project's own.
+//! - A library can be picked when it says what it stands on, everything below it is open here or built in, and a standard among them gives
+//!   each value that the base does not. One that lacks some says which: nothing else answers for them, and ISO's are not taken in their place.
+//!   What it stands on comes with it ([`Shelf::standard`]), each layer as a copy of the project's own.
 //! - Each change is one step with one undo. With `preview` nothing is changed, and what it would do is answered ([`Reach`]).
 //! - A library is read here to pick it, and never again: the project has its copies.
 //!
@@ -68,6 +69,18 @@ impl Shelf {
     }
 }
 
+/// Why `l` can't be in a standard, with the first of the values it lacks.
+fn lacking(l: &Layer) -> String {
+    /// The most that are named. The check of the library names every one.
+    const NAMED: usize = 8;
+    let more = match l.lacks.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    let named = l.lacks.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    format!("{} can't be a standard: it gives no value for {named}{more}, and neither does what it stands on.", l.library.name)
+}
+
 /// The layers from library `id` down to the one that stands on nothing.
 fn chain(listed: &[Listed], id: LibraryId) -> Result<Vec<&Layer>, ProjectError> {
     let layer = |id: LibraryId| listed.iter().filter_map(|l| l.read.as_ref()).flat_map(|r| &r.layers).find(|l| l.id == id);
@@ -85,6 +98,9 @@ fn chain(listed: &[Listed], id: LibraryId) -> Result<Vec<&Layer>, ProjectError> 
             ProjectError::refused(format!("{above} stands on a library that is not open on this computer. Open it first. Its ID is {}.", id.hex()))
         };
         out.push(layer(id).ok_or_else(missing)?);
+    }
+    if let Some(l) = out.iter().find(|l| !l.lacks.is_empty()) {
+        return Err(ProjectError::refused(lacking(l)));
     }
     Ok(out)
 }

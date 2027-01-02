@@ -21,6 +21,8 @@ pub(crate) const STANDARD: &str = "standard";
 pub enum Weight {
     /// The library can't be used.
     Refused,
+    /// The library can't be a project's standard, as it lacks this. Things can still be picked from it.
+    NoStandard,
     /// One thing in it is not read; the rest is.
     LeftOut,
     /// Everything is read. Somebody may want to know.

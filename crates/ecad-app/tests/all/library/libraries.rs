@@ -197,7 +197,7 @@ fn find_symbol_lists_what_a_library_offers() {
     d.h.state_mut().start_pick(found[0].clone()).unwrap();
     d.h.run_steps(2);
     assert_eq!(running(&d.h).as_deref(), Some("place"));
-    d.shelf().offer(None, Group::Symbols, false).unwrap();
+    d.shelf().offer(None, Group::Symbols, false, true).unwrap();
     assert!(search::rows(None, &d.shelf(), "contactor").0.iter().all(|r| !matches!(r.pick, search::Pick::Symbol(_))));
 }
 
@@ -242,6 +242,24 @@ fn what_cannot_be_done_yet_is_grey_and_says_why() {
     d.h.state_mut().ribbon_run(Run::Shell(ShellRun::Library(LibraryRun::Libraries(LibrariesRun::Remove))));
     d.h.run_steps(4);
     assert_eq!((d.shelf().listed().len(), d.h.state().library.libraries.picked.clone()), (1, None));
+}
+
+/// "Can't be a standard" in the table of the same page: each value that is missing is named, and the list of Settings ▸ Standard has it grey.
+#[test]
+fn a_library_that_lacks_values_says_that_it_cant_be_a_standard() {
+    let mut d = Desk::new(1920.0, 1080.0);
+    d.open("north.ecadlib", &MadeUp::second_standard().without(&["page.sheet", "rating.method", "cable.prefix"]));
+    d.tab(Tab::Libraries);
+    assert!(d.h.query_all_by_label_contains("Can't be a standard").next().is_some());
+    press_id(&mut d.h, LEFT_OUT);
+    assert!(d.h.query_by_id(COPY).is_some(), "the list of what is missing");
+    save_both(&mut d.h, &d.deltas, "libraries-no-standard");
+    in_settings(&mut d);
+    save_both(&mut d.h, &d.deltas, "settings-no-standard");
+    let listed = d.h.query_all_by_label("Northern Standard").last().unwrap().rect().center();
+    common::click(&mut d.h, listed);
+    d.h.run_steps(6);
+    assert!(d.h.query_by_id(change::DO).is_none(), "a grey one is not picked");
 }
 
 /// The computer with the second standard and a company's library on it, the company's picked as the standard.
