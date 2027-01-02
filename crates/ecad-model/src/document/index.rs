@@ -88,6 +88,10 @@ pub(crate) struct Index {
     pub(crate) cpu_nodes: Multi<DeviceId, DeviceId>,
     /// Manufacturer Part No of a PLC part, in small letters → the records of it, the standard's before the project's.
     pub(crate) plc_parts: Multi<String, (crate::StyleLayer, crate::StyleRef)>,
+    /// Manufacturer Part No, in small letters → the records of the parts that the project took from a library.
+    pub(crate) kept_parts: Multi<String, crate::StyleRef>,
+    /// Manufacturer Part No, in small letters → the devices whose main part has it.
+    pub(crate) part_devices: Multi<String, DeviceId>,
     /// Network and address → the connections there: the device and its place in the device's list.
     pub(crate) network_places: Multi<crate::objects::network::NetworkPlace, (DeviceId, usize)>,
     /// A device's network port ([`crate::objects::network::port_key`]) → the cables with an end at it.
@@ -234,8 +238,10 @@ impl Index {
             rest.device_link(*id, l, Delta::Add);
         }
         rest.company(doc.company(), Delta::Add);
-        for (id, r) in doc.styles.get(&crate::StyleCatalogue::PlcPart).into_iter().flatten() {
-            rest.style(crate::StyleLayer::Project, id, r, Delta::Add);
+        for of in [crate::StyleCatalogue::PlcPart, crate::StyleCatalogue::Part] {
+            for (id, r) in doc.styles.get(&of).into_iter().flatten() {
+                rest.style(crate::StyleLayer::Project, id, r, Delta::Add);
+            }
         }
     }
 
@@ -318,6 +324,9 @@ impl Index {
         if let Some(k) = c.tag_key() {
             bump(&mut self.tags, k, id, delta);
         }
+        if let Some(no) = c.manufacturer_part_no() {
+            bump(&mut self.part_devices, no.trim().to_lowercase(), id, delta);
+        }
         // The listed part types of its accessories are used by it.
         for t in c.accessories.iter().filter_map(crate::objects::parts::Accessory::listed_type) {
             bump(&mut self.style_users, (t.text(), crate::objects::parts::PART_TYPE_KEY.to_string()), ObjectRef::Device(id), delta);
@@ -328,10 +337,13 @@ impl Index {
         self.style_choices(ObjectRef::Device(id), &c.properties, delta);
     }
 
-    /// A style record: only a PLC part is looked up by its name.
+    /// A style record: only a part is looked up by its name.
     pub(crate) fn style(&mut self, layer: crate::StyleLayer, id: &crate::StyleRef, r: &crate::objects::styles::StyleRecord, delta: Delta) {
         if r.body.plc_part().is_some() {
             bump(&mut self.plc_parts, r.name_str().to_lowercase(), (layer, id.clone()), delta);
+        }
+        if layer == crate::StyleLayer::Project && r.body.part().is_some() {
+            bump(&mut self.kept_parts, r.name_str().to_lowercase(), id.clone(), delta);
         }
     }
 

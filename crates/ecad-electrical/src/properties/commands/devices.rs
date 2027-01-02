@@ -108,6 +108,10 @@ pub(crate) fn rating_value(doc: &Document, o: ObjectRef, key: &str, value: Optio
             crate::devices::ratings::with_position_rating(d, &who, &crate::terminal_strips::terminal_blocks::fuse_positions(doc, c), p, value)
         }
         Some(n) => crate::devices::ratings::with_output_rating(d, &who, &crate::symbols::rules::outputs(doc, c), n, value),
+        // Blank is as its part says.
+        None if value.is_none_or(|v| v.trim().is_empty()) => {
+            crate::devices::ratings::with_rating(d, &who, None).map(|after| crate::libraries::parts::rated_as_its_part(doc, after))
+        }
         None => crate::devices::ratings::with_rating(d, &who, value),
     }?;
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))

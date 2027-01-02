@@ -272,6 +272,7 @@ pub(crate) fn place_project_key(
         // The place proposes.
         let proposed = crate::symbols::draw::plan_place(p, &plan.ops, modes, plan.component, page, at, None).map_err(CmdError::from)?;
         plan.ops.extend(proposed.ops.iter().cloned());
+        let part = params.part.as_deref().map(|n| crate::libraries::parts::with_placing(p, n, &mut plan.ops, plan.component)).transpose()?;
         p.apply_edit(pg, "place", &label, plan.ops)?;
         // The symbol's own points, as a built-in symbol's place gives them (a joined device's other points are not
         // this drawing's).
@@ -286,7 +287,7 @@ pub(crate) fn place_project_key(
             .collect();
         let joined = device.is_some();
         let proposed = crate::symbols::draw::finish_place(p, pg, plan.component, joined, &proposed);
-        on_wires_said.into_iter().for_each(|m| pg.echo(m));
+        on_wires_said.into_iter().chain(part.into_iter().flatten()).for_each(|m| pg.echo(m));
         if let Some(shared) = &plan.additional {
             pg.echo(ecad_electrical::devices::placing::additional_words(&plan.tag, shared));
         }

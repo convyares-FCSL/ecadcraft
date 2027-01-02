@@ -105,6 +105,16 @@ impl MadeUp {
     }
 }
 
+/// Builds the source folder `folder` as the library file `file`.
+///
+/// # Errors
+/// It can't be read or written, or something in it is refused.
+pub fn built(folder: &Path, file: &Path) -> io::Result<()> {
+    let files = ecad_library::disk::Disk::open(folder)?;
+    let opened = ecad_library::source::read(&files);
+    ecad_library::file::build(&files, &opened, file, "a test").map_err(|e| io::Error::other(e.to_string()))
+}
+
 /// The text of a library's source folder, kept in memory.
 struct Files(BTreeMap<String, String>);
 

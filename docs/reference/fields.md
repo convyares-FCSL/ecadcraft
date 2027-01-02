@@ -547,6 +547,31 @@ Stored as `Channel`.
 | Channel: range of its signal, safety | `range`, `safety` | typed | no |
 | Channel: test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
+## Part taken from a library
+
+What the library says of a part that a device has, kept in the project by its Manufacturer Part No. The device has the same values in its own
+fields, where a typed one stands over the part's.
+
+Stored as `KeptPart`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Manufacturer Part No | — | identity | identity |
+| Manufacturer, and the rest of its line on the BOM, with its contacts | `line` | from the library | no |
+| What it is, and its ratings | `device_type` | from the library | no |
+| The symbol it is drawn by | `symbol` | from the library | no |
+| Size, mounting, hole, heat and currents | `datasheet` | from the library | no |
+| Parts bought with it each time | `comes_with` | from the library | no |
+| Terminals, each with its point on the symbol and its place on the front | `points` | from the library | no |
+
+Stored as `PartPoint`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| What is printed at it | `label` | from the library | yes |
+| The point of the symbol that it is | `point` | from the library | no: a contact has none |
+| Where it is on the front | `seat` | from the library | no |
+
 ## PLC part
 
 The terminals of a slot's part, by its Manufacturer Part No, for every slot that has it.
@@ -941,6 +966,16 @@ Stored as `LayerCopy`.
 | Required fields and display names, checks turned on or off | `fields`, `checks` | taken; typed in a company's | no |
 | Conductor colours, core schemes, points of a channel, potentials | `lists` | taken | no |
 | The company's logo, and the one for a print in Black | `logo`, `logo_black` | typed (one of the project's images) | no |
+| Its symbols that take the place of one below | `replaces` | taken | no |
+
+One of those symbols.
+
+Stored as `StandIn`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its key in its library | `key` | taken | identity |
+| What a project knows it by | `symbol` | taken | identity |
 
 A style or a type on one of the project's or the standard's lists.
 
@@ -1192,7 +1227,7 @@ What a field above holds, where that is more than one word or number.
 | A tag prefix of one symbol | `PrefixRow` | `library`, `definition`, `prefix` |
 | Where a symbol came from | `Origin` | `library`, `definition`, `library_seq`, `content_hash` |
 | A library the project uses | `Library` | `name`, `short`, `version`, `stands_on`, `off`, `copy` |
-| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black` |
+| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black`, `replaces` |
 | A CPU | `Cpu` | `family` |
 | A drive | `Drive` | `kind`, `axes` |
 | A slot's attributes | `SlotAttributes` | `safety_rated`, `intrinsically_safe`, `calibration_certificate` |

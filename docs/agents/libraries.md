@@ -77,6 +77,8 @@ These do what [Library ▸ Libraries](../user/library.md#libraries) does, and re
 | `libraryopen {file, wait?}` | Opens a library file. An agent may not choose a file: a person or a script does |
 | `libraryoffer {library, group, on}` | Offers a group to pick from, or stops |
 | `libraryremove {library}` | Takes one off the list; its file stays |
+| `partfind {query?, kind?, manufacturer?, device?, limit?}` | Finds parts in the libraries, the best first; with `device`, those it can have |
+| `partshow {part, manufacturer?, library?}` | All that a library says of a part: fields, symbol, terminals, what it comes with and what fits it |
 
 These change the open project, each in one step of undo, as [Settings ▸ Standard](../user/styles.md#pick-the-standard) and
 [In this project](../user/library.md#in-this-project) do:
@@ -92,3 +94,12 @@ are `kept` because the project sets them itself.
 
 Files are read meanwhile: `wait` is how many seconds to wait for them, and `reading` in the reply says whether any is still being read. A symbol of
 a library is placed as a project's own is, by `short:key`, such as `example:part_2`. The project then has its own copy.
+
+## Parts out of a library
+
+`partpick {devices, part, manufacturer?, library?, accessories?}` gives devices a [part of a library](../user/library.md#parts), in one step of undo, and
+`place` takes `part` for a new device (`EX-K09`, or `EX-K09 by Example Works`). Find the number with `partfind` first: never make one up. Then read the reply:
+
+- `not_taken` says what of the part the device did not get, and why. What a person typed on the device is never replaced.
+- `to_draw` lists the contacts no page draws yet: `place` draws one, given `device` and `pin`.
+- `accessories` lists what else fits. Add one only when the task asks for it.

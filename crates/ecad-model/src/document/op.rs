@@ -1230,6 +1230,9 @@ impl Op {
                 if let Some(r) = after.as_ref().filter(|r| r.catalogue() != *catalogue) {
                     return Err(pre(format!("style {catalogue}/{id}: a {} record filed under {catalogue}", r.catalogue())));
                 }
+                if let Some(why) = after.as_ref().and_then(|r| r.body.part()).and_then(crate::objects::styles::KeptPart::problem) {
+                    return Err(pre(format!("style {catalogue}/{id}: {why}")));
+                }
                 let current = cats.get(catalogue).and_then(|c| c.get(id));
                 if checked && current != before.as_ref() {
                     return Err(pre(format!("style {catalogue}/{id} ({}) differs from the recorded value", layer.word())));

@@ -54,8 +54,7 @@ pub fn field_edit(doc: &Document, c: DeviceId, key: &str, value: Option<&str>) -
     if d.main.as_deref() == after.as_ref() {
         return Ok(None);
     }
-    let mut next = d.clone();
-    next.main = after.map(Box::new);
+    let next = crate::libraries::parts::renumbered(doc, c, d, ecad_model::Device { main: after.map(Box::new), ..d.clone() });
     Ok(Some(Op::ModifyDevice { id: c, before: d.clone(), after: next }))
 }
 
@@ -305,8 +304,8 @@ impl Generic for Partset {
         if before.main.as_deref() == main.as_ref() {
             return Ok(Outcome::answer(reply(false)));
         }
-        let mut after = before.clone();
-        after.main = main.map(Box::new);
+        let after = ecad_model::Device { main: main.map(Box::new), ..before.clone() };
+        let after = crate::libraries::parts::renumbered(cx.doc, c, before, after);
         crate::references::devices::parse::parts_fit(&after, &tag)?;
         let ops = vec![Op::ModifyDevice { id: c, before: before.clone(), after }];
         Ok(Outcome::edit("Part", ops, reply(true)))

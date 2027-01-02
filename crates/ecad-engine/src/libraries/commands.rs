@@ -178,7 +178,7 @@ impl Command for Libraryopen {
 pub struct LibraryofferParams {
     /// The library: its ID, its short name or its name.
     pub library: String,
-    /// The group: `symbols`.
+    /// The group: `symbols` or `parts`.
     pub group: String,
     /// Whether it is offered.
     pub on: bool,

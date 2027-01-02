@@ -100,6 +100,10 @@ pub fn pages_touched(doc: &Document, registry: &Registry, op: &Op) -> Option<BTr
         // A name and a version show on the Standard page only.
         Op::SetLibrary { before: Some(before), after: Some(after), .. } => (before.copy == after.copy).then(BTreeSet::new),
         Op::SetStyle { catalogue, id, .. } => {
+            // What the project keeps of a part is drawn by the devices that have it, which have its values themselves.
+            if *catalogue == StyleCatalogue::Part {
+                return Some(BTreeSet::new());
+            }
             let cat = registry.catalogue(*catalogue)?;
             if *catalogue == StyleCatalogue::Wire {
                 return Some(crate::wires::draws::pages_of_type(doc, id));

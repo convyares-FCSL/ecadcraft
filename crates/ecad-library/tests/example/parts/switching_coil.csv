@@ -1,2 +1,2 @@
-manufacturer,manufacturer_part_no,description,device_type,symbol,control,contacts,width (mm)
-Example Works,EX-R24,Relay,switching.coil,standard:coil,"24 V DC, 1 W",2CO,12.4
+manufacturer,manufacturer_part_no,description,device_type,symbol,control,contacts,width (mm),height (mm),mounting,comes_with,accessories
+Example Works,EX-R24,Relay,switching.coil,standard:coil,"24 V DC, 1 W",2CO,12.4,75,rail,EX-S2,2 x EX-D1

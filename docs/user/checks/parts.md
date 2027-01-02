@@ -44,6 +44,26 @@ row.
 
 **Settings.** **Settings ▸ Your own fields**: the field's **Kind** and **List values**.
 
+## Typed value differs from the part
+
+**What it means.** The device has a [part taken from a library](../library.md#parts), and a value typed on it is not what the library says of
+that part. The typed value is the one that counts. If the part is right, the drawing says something that the panel will not have.
+
+**The rule.** Each rating, size, mounting, hole, heat loss, current, supplier, address or list of contacts that the device and its part both
+say, and say differently, is a row: `-Q02: Rated current is 6 A, and its part EX-M04 says 4 A`.
+
+**Exceptions.** None.
+
+**What it leaves out.** A value that the library leaves blank, and one that the device leaves blank. A part that was typed by hand and came from
+no library. A part of another kind than the symbol has its own row, [Part and symbol say different kinds](devices.md#part-and-symbol-say-different-kinds).
+
+**Fine.** -Q02 has the part EX-M04, whose setting range goes to 4 A, and nothing else was typed. **Not fine.** Somebody typed 6 A on it later.
+
+**To put it right.** Clear the value: the part's own comes back. Or choose the part that has the value you need. If the value is meant, such as
+a device that is set lower than it can go, ignore the row.
+
+**Settings.** None.
+
 ## Fuses without an insert
 
 **What it means.** The fuse holder is on the BOM and the fuse that goes in it is not. The panel arrives with empty holders.

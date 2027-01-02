@@ -213,6 +213,7 @@ const PLACES: &[(Part, &[&str])] = &[
         &[
             "devices/device_list",
             "devices/device_list.rs",
+            "libraries/parts.rs",
             "plc/exchange.rs",
             "plc/iolist.rs",
             "plc/tagtable.rs",

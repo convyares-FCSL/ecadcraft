@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use ecad_model::geometry::units::Mm;
 use ecad_model::naming::text::Text;
+use ecad_model::objects::device_front::Seat;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::objects::panel::Datasheet;
-use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::parts::{PartLine, PartType};
 use ecad_model::objects::wire_range::WireRange;
 use ecad_model::{Definition, DeviceType, Language, LibraryId, SymbolFamily};
 
@@ -259,10 +260,23 @@ pub struct Part {
     pub width: Option<Mm>,
     pub height: Option<Mm>,
     pub depth: Option<Mm>,
-    /// Its other figures. The size is in the three above.
+    /// Its other figures, how it is mounted and its hole. The size is in the three above.
     pub datasheet: Datasheet,
+    /// What it is as an accessory of another part.
+    pub part_type: Option<PartType>,
+    /// The parts of the same manufacturer that are bought with it each time.
+    pub comes_with: Vec<GoesWith>,
+    /// The parts of the same manufacturer that fit it, for a person to pick from.
+    pub accessories: Vec<GoesWith>,
     /// For people.
     pub note: Option<String>,
+}
+
+/// A part that goes with another one of its manufacturer, and how many of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoesWith {
+    pub count: u16,
+    pub number: Text<64>,
 }
 
 /// A manufacturer and a number, compared as a parts list does: in upper or lower case.
@@ -309,6 +323,8 @@ pub struct PartTerminal {
     pub terminal: String,
     /// The key of the connection point of the part's symbol that it is.
     pub point: Option<String>,
+    /// Where it is on the front of the part.
+    pub seat: Option<Seat>,
     /// The PLC channel it is.
     pub channel: Option<String>,
     pub note: Option<String>,

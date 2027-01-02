@@ -162,11 +162,18 @@ pub fn rule_for(doc: &Document, object: ObjectRef, key: &str) -> &'static PropRu
 /// The row's refusal; a row of another kind.
 pub(crate) fn plan_record(doc: &Document, object: ObjectRef, key: &str, typed: Option<&str>) -> Result<Option<Op>, CmdError> {
     match rule_for(doc, object, key).build {
-        Build::Record(plan) => plan(doc, object, key, typed),
+        Build::Record(plan) => plan(doc, object, key, as_its_part(doc, object, key, typed).as_deref()),
         Build::Aspect | Build::Tag | Build::Device(_) | Build::Value(_) | Build::Points(_) | Build::Timer => {
             Err(CmdError::input("that property is set through its own rule"))
         }
     }
+}
+
+/// The value to set for `key`: `typed`, and where that is blank what the part of the device says.
+fn as_its_part(doc: &Document, object: ObjectRef, key: &str, typed: Option<&str>) -> Option<String> {
+    let own = typed.map(str::to_string);
+    let blank = typed.is_none_or(|t| t.trim().is_empty());
+    component(object).filter(|_| blank).and_then(|c| crate::libraries::parts::says(doc, c, key)).or(own)
 }
 
 fn is_component(o: ObjectRef) -> bool {
@@ -404,7 +411,7 @@ pub(crate) fn plan_many(
         let o = ObjectRef::Device(*c);
         match rule_for(doc, o, &key).build {
             Build::Record(plan) => {
-                if let Some(op) = plan(doc, o, &key, typed)? {
+                if let Some(op) = plan(doc, o, &key, as_its_part(doc, o, &key, typed).as_deref())? {
                     let new = crate::plc::channels::with_pins(doc, op)?;
                     if repeated {
                         apply_all(planned.to_mut(), &new)?;

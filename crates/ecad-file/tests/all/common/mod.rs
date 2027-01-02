@@ -677,6 +677,14 @@ pub(crate) fn fixture() -> Fixture {
                     }),
                 )),
             },
+            // What the project keeps of a part that it took from a library.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::Part,
+                id: ecad_model::objects::kept_part::part_ref(Some("Example Works"), "EX-09"),
+                before: None,
+                after: Some(kept_part()),
+            },
             // What the project keeps of a terminal type, with the library it came from.
             Op::SetStyle {
                 layer: ecad_model::objects::styles::StyleLayer::Project,
@@ -793,6 +801,8 @@ pub(crate) fn fixture() -> Fixture {
             copy.values.insert("symbol.coil.prefix".into(), "K".into());
             copy.field_values.entry(ecad_model::StyleCatalogue::Text).or_default().insert("height".into(), "2.5".into());
             let row = [("name", "L1"), ("prefix", "L1-")].map(|(k, v)| (k.to_string(), v.to_string()));
+            let coil = ecad_model::objects::library::StandIn { key: "wide_coil".parse().unwrap(), symbol: ecad_model::DefinitionId(0x5a2) };
+            copy.replaces.insert("coil".parse().unwrap(), coil);
             copy.lists.entry(ecad_model::LayerList::Potentials).or_default().insert("L1".parse().unwrap(), row.into());
         }
         let company = FieldRule { required: Some(true), ..FieldRule::default() };
@@ -2281,6 +2291,36 @@ fn origin_of(key: &str) -> ecad_model::objects::library::LibraryOrigin {
         key: key.parse().unwrap(),
         hash: ecad_model::ContentHash([0xab; 32]),
     }
+}
+
+/// A part a project keeps, with every field said.
+pub(crate) fn kept_part() -> ecad_model::StyleRecord {
+    use ecad_model::geometry::point::PointKey;
+    use ecad_model::naming::prefix::SymbolId;
+    use ecad_model::objects::device_front::{DeviceEdge, Seat};
+    use ecad_model::objects::kept_part::{KeptPart, PartPoint};
+    use ecad_model::objects::styles::StyleBody;
+    let point = |label: &str, point: Option<&str>, seat| PartPoint {
+        label: ecad_model::PointLabel::new(label).unwrap(),
+        point: point.map(|k| PointKey::parse(k).unwrap()),
+        seat,
+    };
+    let body = KeptPart {
+        line: ecad_model::objects::parts::PartLine {
+            manufacturer: Some("Example Works".parse().unwrap()),
+            description: Some("Contactor, 9 A".parse().unwrap()),
+            ..Default::default()
+        },
+        device_type: Some(serde_json::from_value(serde_json::json!({"switching": {"operator": {"coil": {}}}})).unwrap()),
+        symbol: Some(SymbolId { library: ecad_model::LibraryId(0x11), definition: ecad_model::DefinitionId(0x22) }),
+        datasheet: ecad_model::objects::panel::Datasheet {
+            size: Some(ecad_model::objects::panel::DeviceSize::new(45.0, 75.0, Some(80.0))),
+            ..Default::default()
+        },
+        comes_with: vec!["EX-S2".parse().unwrap()],
+        points: vec![point("A1", Some("A1"), Seat::new(DeviceEdge::Top, 1, 1)), point("13", None, None)],
+    };
+    ecad_model::StyleRecord { origin: Some(origin_of("EX-09")), ..ecad_model::StyleRecord::new("EX-09", StyleBody::Part(Box::new(body))) }
 }
 
 /// A terminal type a project keeps, with every field said.

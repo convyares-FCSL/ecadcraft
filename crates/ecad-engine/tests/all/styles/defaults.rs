@@ -75,6 +75,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "device.user_1",
                 // A wire number.
                 "{page}-{n}",
+                // The order of the cover's blocks.
+                "symbol_legend; notes 1, wire_colours 1; revisions 2, structure_tags 1",
             ]
             .iter()
             .map(|s| s.to_string())

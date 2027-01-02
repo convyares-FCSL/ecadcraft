@@ -200,8 +200,9 @@ ecad-engine/src/
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
-  libraries/       the library files of this computer: the shelf (mod), what one offers (read), the standard picked from them (standard); session
-                   commands: libraryfiles, libraryopen, libraryoffer, libraryremove, librarystandard, librarygroup
+  libraries/       the library files of this computer: the shelf (mod), what one offers (read), the standard picked from them (standard), their parts
+                   (parts); session commands: libraryfiles, libraryopen, libraryoffer, libraryremove, librarystandard, librarygroup, partfind,
+                   partshow, partpick
   underlay/        background drawings (commands, cache, draw) and the exchange folder (exchange_folder); session commands: underlay,
                    modifyunderlay, deleteunderlay, underlayinfo, panelexport
   from_3d/         session commands: panelfrom3dinfo, panelfrom3d

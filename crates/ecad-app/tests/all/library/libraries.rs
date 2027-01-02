@@ -133,7 +133,8 @@ fn a_library_is_opened_and_its_symbols_are_in_both_lists_until_they_are_not_offe
     assert!(d.h.query_by_id(&panel).is_some());
 
     d.tab(Tab::Libraries);
-    d.h.get_by_label("Toggle").click();
+    // The switch of its symbols, before that of its parts.
+    d.h.get_all_by_label("Toggle").next().unwrap().click();
     d.h.run_steps(4);
     assert!(!d.shelf().listed()[1].offers(Group::Symbols));
     d.draw();

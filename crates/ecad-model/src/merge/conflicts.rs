@@ -956,6 +956,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Frame => "Frame style",
         C::Wire => "Wire type",
         C::Connector => "Connector type",
+        C::Part => "Part",
         C::PartType => "Part type",
         C::PlcPart => "PLC part",
         C::TerminalType => "Terminal type",

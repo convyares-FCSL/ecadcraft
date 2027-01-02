@@ -12,15 +12,16 @@ use ecad_model::geometry::units::{Amps, Mm, Watts};
 use ecad_model::naming::web::WebAddress;
 use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::bom::PackSizes;
+use ecad_model::objects::device_front::{DeviceEdge, Seat};
 use ecad_model::objects::devices::fields::{FieldError, FieldType};
 use ecad_model::objects::devices::{DeviceGroup, RatingField};
 use ecad_model::objects::loose_part::{ItemUnit, Qty};
-use ecad_model::objects::panel::{Datasheet, DeviceSize};
-use ecad_model::objects::parts::OnBom;
+use ecad_model::objects::panel::{CutOutShape, Datasheet, DeviceSize, Mounting};
+use ecad_model::objects::parts::{OnBom, PartType};
 use ecad_model::objects::wire_range::WireRange;
 use ecad_model::{DeviceType, Language};
 
-use crate::contents::{Cells, Link, Other, Part, PartTerminal, TerminalType, Written};
+use crate::contents::{Cells, GoesWith, Link, Other, Part, PartTerminal, TerminalType, Written};
 use crate::rules::{KEY_WORDS, clip, is_key};
 use crate::table::{Is, Record, Value, Wrong, measured};
 use crate::units::{self, Quantity};
@@ -62,6 +63,7 @@ const FIGURES: &[(&str, &str)] = &[
     ("height", "mm"),
     ("depth", "mm"),
     ("behind", "mm"),
+    ("rail_at", "mm"),
     ("pitch", "mm"),
     ("heat_loss", "W"),
     ("current_drawn", "A"),
@@ -94,6 +96,9 @@ const LAST: &[&str] = &[
     "width",
     "height",
     "depth",
+    "mounting",
+    "rail_at",
+    "cut_out",
     "behind",
     "pitch",
     "heat_loss",
@@ -106,6 +111,9 @@ const LAST: &[&str] = &[
     "pack_size",
     "stock_length",
     "on_bom",
+    "part_type",
+    "comes_with",
+    "accessories",
     "wire_sizes",
     "datasheet",
     "link",
@@ -222,6 +230,7 @@ impl Part {
                 let mut sheet = self.datasheet.clone();
                 match word {
                     "behind" => sheet.behind = Some(Mm(x)),
+                    "rail_at" => sheet.rail_at = length()?,
                     "pitch" => sheet.pitch = length()?,
                     "heat_loss" => sheet.power.heat_loss = Some(Watts(x)),
                     "current_drawn" => sheet.power.current_drawn = Some(Amps(x)),
@@ -253,6 +262,11 @@ impl Record for Part {
         "on_bom",
         "contacts",
         "wire_sizes",
+        "mounting",
+        "cut_out",
+        "part_type",
+        "comes_with",
+        "accessories",
         "device_type",
         "symbol",
         "note",
@@ -295,6 +309,11 @@ impl Record for Part {
             "on_bom" => self.line.on_bom = one_of(t, OnBom::parse(t), &OnBom::WORDS.join(", "))?,
             "contacts" => self.contacts = Some(t.to_string()),
             "wire_sizes" => self.line.wire_sizes = one_of(t, WireRange::parse(t), "the thinnest and the thickest (0.14-4, 26-12 AWG)")?,
+            "mounting" => self.datasheet.mounting = one_of(t, Mounting::parse(t), &Mounting::WORDS.join(", "))?,
+            "cut_out" => self.datasheet.cut_out = one_of(t, CutOutShape::read(t), "a diameter in mm (22.5), or a width and a height (92x92)")?,
+            "part_type" => self.part_type = one_of(t, part_type(t), "contact_block, suppressor, mounting, cover or another kind of accessory")?,
+            "comes_with" => self.comes_with = goes_with(t)?,
+            "accessories" => self.accessories = goes_with(t)?,
             "device_type" => self.device_type = one_of(t, device_type(t), "a group, or a group and a kind of it (protection.mcb)")?,
             "symbol" => self.symbols = t.split(',').filter_map(|k| link(k.trim()).transpose()).collect::<Result<_, _>>()?,
             "note" => self.note = Some(t.to_string()),
@@ -316,8 +335,30 @@ impl Record for Part {
     }
 }
 
+/// A kind of accessory that `text` is the word of, or `custom:` and a name. A project's own list is not known to a library.
+fn part_type(text: &str) -> Option<PartType> {
+    PartType::parse(text).filter(|t| !matches!(t, PartType::Listed(_)))
+}
+
+/// The numbers in `text`, each with how many: `EX-S2, 2 x EX-L1`.
+fn goes_with(text: &str) -> Result<Vec<GoesWith>, Wrong> {
+    let one = |t: &str| {
+        let counted = t.split_once(" x ").and_then(|(n, number)| Some((n.trim().parse::<u16>().ok().filter(|n| *n > 0)?, number.trim())));
+        let (count, number) = counted.unwrap_or((1, t));
+        Ok(typed(number, number.parse())?.map(|number| GoesWith { count, number }))
+    };
+    text.split(',').map(str::trim).filter(|t| !t.is_empty()).filter_map(|t| one(t).transpose()).collect()
+}
+
+/// Where a terminal is on the front of its part: `top 1 3`, the third place of the first row at the top.
+fn seat(text: &str) -> Option<Seat> {
+    let mut words = text.split_whitespace();
+    let (edge, row, place) = (DeviceEdge::parse(words.next()?)?, words.next()?.parse().ok()?, words.next()?.parse().ok()?);
+    Seat::new(edge, row, place).filter(|_| words.next().is_none())
+}
+
 impl Record for PartTerminal {
-    const COLUMNS: &'static [&'static str] = &["manufacturer", "manufacturer_part_no", "terminal", "point", "channel", "note"];
+    const COLUMNS: &'static [&'static str] = &["manufacturer", "manufacturer_part_no", "terminal", "point", "front", "channel", "note"];
 
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
         let t = words(value);
@@ -326,6 +367,7 @@ impl Record for PartTerminal {
             "manufacturer_part_no" => self.manufacturer_part_no = typed(t, t.parse())?,
             "terminal" => self.terminal = t.to_string(),
             "point" => self.point = Some(t.to_string()),
+            "front" => self.seat = one_of(t, seat(t), "an edge, the row inwards from it and the place along it (top 1 3)")?,
             "channel" => self.channel = Some(t.to_string()),
             _ => self.note = Some(t.to_string()),
         }

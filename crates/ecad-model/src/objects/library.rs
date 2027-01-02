@@ -115,6 +115,8 @@ impl LibraryGroup {
             StyleCatalogue::RatingTable => LibraryGroup::Rules,
             StyleCatalogue::Connector | StyleCatalogue::PartType | StyleCatalogue::TerminalType => LibraryGroup::Terminals,
             StyleCatalogue::HeatTransfer => LibraryGroup::Panel,
+            // No layer has a part, so that no group turns one off.
+            StyleCatalogue::Part => LibraryGroup::Reports,
             StyleCatalogue::PlcPart => LibraryGroup::Plc,
         }
     }
