@@ -6,7 +6,6 @@ use crate::cables::cores::{CoreCount, count_cores};
 use crate::styles::cable::{
     CABLE_TYPE, CATALOGUE, DRAIN_PREFIX, MAX_GROUP, MAX_LABEL_CHARS, UNUSED_PREFIX, offer_has_earth, type_colours, type_offer,
 };
-use crate::styles::wire;
 use ecad_model::objects::styles::cable::CoreOffer;
 use ecad_model::objects::wire::WireSize;
 use ecad_model::registry::Value;
@@ -63,7 +62,7 @@ pub(crate) fn sizes_differ(doc: &Document, cab: &ecad_model::Cable) -> bool {
 
 /// [`core_size`] in mm²; `None` too for a gauge, which has none.
 pub(crate) fn core_area(doc: &Document, cab: &ecad_model::Cable, core: &ecad_model::Core) -> Option<f64> {
-    core_size(doc, cab, core).and_then(wire::area)
+    core_size(doc, cab, core).and_then(WireSize::area)
 }
 
 /// The size `core` has of its own: its wire's (what the wire list shows and a technician builds from), else the core's.

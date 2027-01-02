@@ -16,7 +16,7 @@ use ecad_model::objects::styles::wire_sizes::SizeLine;
 use ecad_model::objects::wire::WireSize;
 use ecad_model::{Document, StyleRef, WireId, Word as _};
 
-use super::wire::{CATALOGUE, WireDraw, WireDraws, area, gives_amps, size_line, size_lines};
+use super::wire::{CATALOGUE, WireDraw, WireDraws, gives_amps, size_line, size_lines};
 
 /// What a wire type leaves unsaid, for which its wires have no rated current though it gives amps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -82,9 +82,9 @@ impl Figures {
         Figures::of_draw(doc, &draws.draw(doc, w))
     }
 
-    /// The cross-section in mm², a gauge's too.
+    /// The area of its size in mm² ([`WireSize::area`]): `None` for a gauge.
     pub(crate) fn area(&self) -> Option<f64> {
-        self.size.and_then(area)
+        self.size.and_then(WireSize::area)
     }
 
     /// The amps of its size, whatever they are given for.

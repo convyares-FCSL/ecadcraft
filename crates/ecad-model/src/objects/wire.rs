@@ -244,20 +244,21 @@ impl NumberKind {
     }
 }
 
-/// A conductor size: a cross-section in mm², or an American wire gauge.
+/// A conductor size: a cross-section in mm², an American wire gauge, or above `4/0 AWG` an area in kcmil.
 ///
-/// Stored as its words: `2.5` (mm²), `18 AWG`, `2/0 AWG`.
+/// Stored as its words: `2.5` (mm²), `18 AWG`, `2/0 AWG`, `250 kcmil`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WireSize {
     Mm2(Mm2),
     Awg(Awg),
+    Kcmil(Kcmil),
 }
 
 /// The smallest and largest cross-section stored, in mm².
 pub(crate) const MM2_RANGE: std::ops::RangeInclusive<f64> = 0.05..=1000.0;
 
 impl WireSize {
-    /// The size `text` names: `2.5`, `2.5 mm²`, `2.5mm2`, `18 AWG`, `AWG 18`, `4/0 AWG`.
+    /// The size `text` names: `2.5`, `2.5 mm²`, `2.5mm2`, `18 AWG`, `AWG 18`, `4/0 AWG`, `250 kcmil`, `250 MCM`.
     ///
     /// # Example
     /// ```
@@ -265,6 +266,7 @@ impl WireSize {
     /// assert_eq!(WireSize::parse("2.5 mm²").map(|s| s.to_string()), Some("2.5".into()));
     /// assert_eq!(WireSize::parse("awg18").map(|s| s.to_string()), Some("18 AWG".into()));
     /// assert_eq!(WireSize::parse("2/0 AWG").map(|s| s.to_string()), Some("2/0 AWG".into()));
+    /// assert_eq!(WireSize::parse("250 MCM").map(|s| s.to_string()), Some("250 kcmil".into()));
     /// assert_eq!(WireSize::parse("thick"), None);
     /// ```
     pub fn parse(text: &str) -> Option<WireSize> {
@@ -275,6 +277,9 @@ impl WireSize {
         let lower = t.to_ascii_lowercase();
         if let Some(g) = lower.strip_suffix("awg").or_else(|| lower.strip_prefix("awg")) {
             return Awg::parse(g.trim()).map(WireSize::Awg);
+        }
+        if let Some(n) = lower.strip_suffix("kcmil").or_else(|| lower.strip_suffix("mcm")) {
+            return Kcmil::parse(n.trim()).map(WireSize::Kcmil);
         }
         let n = ["mm\u{b2}", "mm2", "mm^2", "mm"].iter().find_map(|u| lower.strip_suffix(u)).unwrap_or(&lower).trim();
         let n = n.replace(',', ".");
@@ -290,35 +295,45 @@ impl WireSize {
     pub fn mm2(self) -> Option<f64> {
         match self {
             WireSize::Mm2(x) => Some(x.0),
-            WireSize::Awg(_) => None,
+            WireSize::Awg(_) | WireSize::Kcmil(_) => None,
         }
     }
 
-    /// The order sizes are listed in: mm² before AWG, each the thinnest first. It does not say that a size in mm² is thinner
-    /// than one in AWG.
+    /// Its area in mm², for a calculation: of 250 kcmil it is 126.7, which is no mm² size. `None` for a gauge, whose area is not worked out.
+    pub fn area(self) -> Option<f64> {
+        match self {
+            WireSize::Mm2(x) => Some(x.0),
+            WireSize::Awg(_) => None,
+            WireSize::Kcmil(k) => Some(f64::from(k.0) * MM2_PER_KCMIL),
+        }
+    }
+
+    /// The order sizes are listed in: mm², then AWG, then kcmil, each the thinnest first. It does not say that a size in mm² is
+    /// thinner than one in AWG or kcmil.
     pub fn listed(&self, other: &WireSize) -> std::cmp::Ordering {
         match (self, other) {
             (WireSize::Mm2(a), WireSize::Mm2(b)) => a.0.total_cmp(&b.0),
-            (WireSize::Mm2(_), WireSize::Awg(_)) => std::cmp::Ordering::Less,
-            (WireSize::Awg(_), WireSize::Mm2(_)) => std::cmp::Ordering::Greater,
             // A larger gauge is a thinner wire.
             (WireSize::Awg(a), WireSize::Awg(b)) => b.cmp(a),
+            (WireSize::Kcmil(a), WireSize::Kcmil(b)) => a.cmp(b),
+            (WireSize::Mm2(_), _) | (WireSize::Awg(_), WireSize::Kcmil(_)) => std::cmp::Ordering::Less,
+            (_, WireSize::Mm2(_)) | (WireSize::Kcmil(_), WireSize::Awg(_)) => std::cmp::Ordering::Greater,
         }
     }
 
-    /// Whether it is thinner than `other`; `None` for one in mm² and one in AWG, which are not compared.
+    /// Whether it is thinner than `other`: every gauge is thinner than any size in kcmil. `None` for one in mm² and one that is not,
+    /// which are not compared.
     pub fn thinner_than(&self, other: &WireSize) -> Option<bool> {
-        let same_kind = matches!((self, other), (WireSize::Mm2(_), WireSize::Mm2(_)) | (WireSize::Awg(_), WireSize::Awg(_)));
-        same_kind.then(|| self.listed(other).is_lt())
+        (self.mm2().is_some() == other.mm2().is_some()).then(|| self.listed(other).is_lt())
     }
 }
 
 impl WireSize {
-    /// With its unit: `2.5 mm²`, `18 AWG`.
+    /// With its unit: `2.5 mm²`, `18 AWG`, `250 kcmil`.
     pub fn shown(&self) -> String {
         match self {
             WireSize::Mm2(_) => format!("{self} mm\u{b2}"),
-            WireSize::Awg(_) => self.to_string(),
+            WireSize::Awg(_) | WireSize::Kcmil(_) => self.to_string(),
         }
     }
 }
@@ -328,6 +343,7 @@ impl fmt::Display for WireSize {
         match self {
             WireSize::Mm2(x) => write!(f, "{}", x.0),
             WireSize::Awg(g) => write!(f, "{g} AWG"),
+            WireSize::Kcmil(k) => write!(f, "{k} kcmil"),
         }
     }
 }
@@ -344,7 +360,7 @@ impl<'de> Deserialize<'de> for WireSize {
         let text = String::deserialize(d)?;
         WireSize::parse(&text)
             .filter(|s| s.to_string() == text)
-            .ok_or_else(|| serde::de::Error::custom(format!("`{}` is not a wire size (`2.5`, `18 AWG`)", text.escape_debug())))
+            .ok_or_else(|| serde::de::Error::custom(format!("`{}` is not a wire size (`2.5`, `18 AWG`, `250 kcmil`)", text.escape_debug())))
     }
 }
 
@@ -392,6 +408,25 @@ impl Awg {
 impl fmt::Display for Awg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0 >= 1 { write!(f, "{}", self.0) } else { write!(f, "{}/0", 1 - self.0) }
+    }
+}
+
+/// An area in thousands of circular mils, as American wire thicker than `4/0 AWG` is sized: a whole number from 250 to 2000.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Kcmil(u16);
+
+/// One kcmil in mm²: a thousand circles of a thousandth of an inch across.
+const MM2_PER_KCMIL: f64 = 0.506_707_479;
+
+impl Kcmil {
+    fn parse(t: &str) -> Option<Kcmil> {
+        uint(t, 2000).and_then(|n| u16::try_from(n).ok()).filter(|n| *n >= 250).map(Kcmil)
+    }
+}
+
+impl fmt::Display for Kcmil {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
     }
 }
 

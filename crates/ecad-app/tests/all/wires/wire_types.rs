@@ -140,6 +140,14 @@ fn a_size_of_either_series_is_offered_and_any_other_typed() {
     press(&mut h, ADD_SIZE);
     press(&mut h, &format!("{ADD_SIZE}.14 AWG"));
     line(&mut h, "14 AWG");
+    press(&mut h, ADD_SIZE);
+    let kcmil = format!("{ADD_SIZE}.250 kcmil");
+    // Typed, as the list is longer than it is high.
+    h.get_by_id(&format!("{ADD_SIZE}.find")).type_text("250");
+    h.run_steps(3);
+    press(&mut h, &kcmil);
+    line(&mut h, "250 kcmil");
+    assert_eq!(view(&h).sizes.lines.iter().map(|l| l.size.to_string()).collect::<Vec<_>>(), ["18 AWG", "14 AWG", "250 kcmil"]);
 }
 
 /// Pictures of the tab, for a person to look at (only where a folder for them is set).

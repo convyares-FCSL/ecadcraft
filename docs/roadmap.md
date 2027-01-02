@@ -639,6 +639,7 @@ can be put right in the builder on the spot, and its schematic side, panel side 
 | UI-83 ✓ | The last words cut in a small window (1366x768), and one that reads wrongly | In Settings, on **Gland types**, the button that makes a new one is cut in French and German, and so is **New heat-transfer entry** in English. In the purchase list the last heading is under the Columns button until the list is scrolled. The column **Group** on **Standard** has the verb in French and German, as two messages have the same English | Review |
 | UI-84 | **The command that is running is named in the top bar,** whichever it is, with a cross to end it | Only the prompt says it | Owner |
 | UI-86 W | **The active place is marked, and Undo asks first** when the last change was made on another screen: it says what it was and where, and the next press undoes it ([the rule](design/keys.md#undo-and-redo)) | Undo works from every screen without a word | Owner |
+| UI-87 | A list to pick from scrolls with the mouse wheel when it is longer than it is high | It goes back to the row it opened at until an arrow key is pressed, so a row further down is reached by the arrows or by typing part of it: the wire sizes of the US series are such a list | Found with the sizes in kcmil |
 
 ## Release 0.5.1: parts and their data
 
@@ -686,6 +687,7 @@ either.
 | DRW-59 | **A large device on a ladder,** such as a drive or a PLC card, drawn as one box across many lines with its terminals on the lines they serve, broken off and gone on with further down or on another sheet, each part saying where the next one is | A PLC card goes on over further sheets; a drive is one symbol | Owner |
 | UI-72 | **Every length typed or read in inches** in a US project: spacing, snap, grid, distances, sizes on the panel | A project already says mm or inches and the drawing follows it in part; the window writes mm in about 25 places | Owner |
 | SYM-39 | **The US library,** made and gone through as the ISO one was: the symbols of SYM-9, tag letters, AWG sizes and wire colours, inch papers and title blocks, texts, and a value for every default | Not built. A standard that stands on the base and not on ISO works ([how](design/library-file.md#8-layers)), and the checker lists each value it lacks; the US one itself is not made | Owner |
+| WIR-117 W | **Wire sizes in kcmil**, for US wire thicker than 4/0 AWG: 250 to 2000, typed as kcmil or MCM, on wires, cables and potentials, and in what a terminal takes | Built ([how](user/wires.md#the-wire-types-table)): offered in the US series to 1000, listed and compared after 4/0 AWG, and the calculations know its area. They do not know a gauge's | The US library |
 
 **Your company's, and the others**
 

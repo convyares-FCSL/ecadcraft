@@ -59,7 +59,7 @@ fn units(field: F) -> &'static [(&'static str, f64)] {
 
 /// Whether `text`, as [`unit_words`] writes it, is a unit a wire's figure or its size is given in.
 pub(crate) fn is_unit(text: &str) -> bool {
-    matches!(text, "mm\u{b2}" | "mm2" | "awg")
+    matches!(text, "mm\u{b2}" | "mm2" | "awg" | "kcmil" | "mcm")
         || [F::Amps, F::OutsideDiameter, F::Weight, F::Resistance].into_iter().any(|f| units(f).iter().any(|(u, _)| *u == text))
 }
 
@@ -223,18 +223,24 @@ impl<'a> WireTypeRows<'a> {
         out
     }
 
-    /// The size `text` says; a bare number under a heading of AWG is a gauge.
+    /// The size `text` says; a bare number under a heading of AWG or kcmil is one of those.
     fn size(&self, text: &str, at: &Headings) -> Result<WireSize, CmdError> {
         if text.is_empty() {
             return refused("There is no size.");
         }
         let text = decimal(text, self.comma_is_decimal)?;
         let column = at.at(F::Size).and_then(|i| at.columns.get(i));
-        let by_gauge = column.is_some_and(|c| c.unit.as_deref() == Some("awg") || c.heading.to_lowercase().contains("awg"));
+        let heading = column.map(|c| format!("{} {}", c.heading, c.unit.as_deref().unwrap_or_default()).to_lowercase()).unwrap_or_default();
+        let units: Vec<&str> = ["awg", "kcmil", "mcm"].into_iter().filter(|u| heading.contains(u)).collect();
         let bare = !text.contains(char::is_alphabetic);
-        let said = if by_gauge && bare { format!("{text} AWG") } else { text };
-        WireSize::parse(&said).ok_or_else(|| {
-            CmdError::refused(format!("\"{}\" is not a size: give mm\u{b2} (2.5) or a gauge (18 AWG).", ecad_model::naming::text::clip(&said, 24)))
+        // No number is a size in both: a gauge ends at 40, and kcmil starts at 250.
+        let size =
+            if bare && !units.is_empty() { units.iter().find_map(|u| WireSize::parse(&format!("{text} {u}"))) } else { WireSize::parse(&text) };
+        size.ok_or_else(|| {
+            CmdError::refused(format!(
+                "\"{}\" is not a size: give mm\u{b2} (2.5) or a US size (18 AWG, 250 kcmil).",
+                ecad_model::naming::text::clip(&text, 24)
+            ))
         })
     }
 

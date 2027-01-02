@@ -358,8 +358,8 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         busbar colours conductor current_drawn display ends length net net_order number order_from potential protected_by rating size wire_type"),
     ("WireInputs", "basis bundling manual"),
     ("WireNumber", "kind text"),
-    ("WireRange", "awg mm2"),
-    ("WireSize", "Awg Mm2"),
+    ("WireRange", "mm2 us"),
+    ("WireSize", "Awg Kcmil Mm2"),
     ("WireSizes", "0"),
     ("WireType", "allowance amps_are datasheet description insulation link look manufacturer on_bom pack_size rated_voltage rating sizes supplier"),
     ("WiringSettings", "\

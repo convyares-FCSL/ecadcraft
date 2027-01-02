@@ -598,6 +598,6 @@ fn conductance(doc: &Document, draws: &WireDraws, w: WireId) -> Option<f64> {
         None => doc.wires().get(&w)?.length(),
         Some(k) => doc.cables().get(k)?.length(),
     };
-    let size = crate::styles::figures::size_of(doc, draws, w).and_then(crate::styles::wire::area);
+    let size = crate::styles::figures::size_of(doc, draws, w).and_then(ecad_model::objects::wire::WireSize::area);
     Some(size.filter(|x| *x > 0.0)? / metres.filter(|x| *x > 0.0)?)
 }

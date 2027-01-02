@@ -562,7 +562,7 @@ impl Record for Scheme {
 /// A wire size that is offered.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ListedSize {
-    /// Its key is the size as it is written: `2.5`, `14 AWG`.
+    /// Its key is the size as it is written: `2.5`, `14 AWG`, `250 kcmil`.
     pub row: Row,
     /// `None` until it was read.
     pub size: Option<WireSize>,
@@ -577,7 +577,7 @@ impl Record for ListedSize {
             "size" => {
                 // In the one form a project stores, so that a size is there once.
                 let read = WireSize::parse(t).filter(|s| s.to_string() == t);
-                self.size = one_of(t, read, "a wire size in mm² or a gauge (2.5, 14 AWG)")?;
+                self.size = one_of(t, read, "a wire size in mm², AWG or kcmil (2.5, 14 AWG, 250 kcmil)")?;
                 self.row.key = t.to_string();
             }
             "order" => drop(whole::<u16>(t)?),

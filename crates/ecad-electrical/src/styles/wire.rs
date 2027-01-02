@@ -53,10 +53,10 @@ fn is_voltage(s: &str) -> bool {
 
 const TEXT64: Kind = Kind::Parsed { max_chars: 64, parse: any_text };
 
-/// The sizes offered for a wire, the thinnest first: gauges (`awg`) or mm². Any other is typed.
-pub fn offered_sizes(awg: bool) -> Vec<WireSize> {
+/// The sizes offered for a wire, the thinnest first: the US ones, AWG and then kcmil (`us`), or mm². Any other is typed.
+pub fn offered_sizes(us: bool) -> Vec<WireSize> {
     let all = ecad_iso::wire_sizes().iter().filter_map(|s| s.size);
-    all.filter(|s| matches!(s, WireSize::Awg(_)) == awg).collect()
+    all.filter(|s| s.mm2().is_none() == us).collect()
 }
 
 /// The thicknesses offered for a line, in millimetres, the thinnest first. Any other is typed.
@@ -359,11 +359,6 @@ fn layers<'a>(doc: &'a Document, id: &StyleRef) -> Vec<&'a WireSizes> {
         r.body.wire().map(|w| &w.sizes)
     };
     [record(ecad_model::StyleLayer::Project), record(ecad_model::StyleLayer::Standard)].into_iter().flatten().collect()
-}
-
-/// The cross-section of `size` in mm²: a gauge's own, which is no mm² size.
-pub(crate) fn area(size: WireSize) -> Option<f64> {
-    crate::devices::ratings::parse::cross_section(&size.to_string())
 }
 
 /// Where a part of a line's look comes from.

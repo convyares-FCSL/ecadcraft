@@ -25,7 +25,7 @@ use crate::styles::{self, wire};
 pub struct WiresizeParams {
     /// The wire type, by name or ID.
     pub wire_type: String,
-    /// The size: mm² or AWG (`2.5`, `14 AWG`). 14 AWG and 2.5 mm² are two sizes.
+    /// The size: mm², AWG or kcmil (`2.5`, `14 AWG`, `250 kcmil`). 14 AWG and 2.5 mm² are two sizes.
     pub size: TextOrNumber,
     /// Every colour it is used in, in order: the whole list, in place of the one there was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,7 +212,8 @@ impl Generic for Wiresize {
         let doc = cx.doc;
         let id = styles::find(doc, &wire::CATALOGUE, &p.wire_type)?;
         let typed = p.size.text();
-        let size = WireSize::parse(&typed).ok_or_else(|| CmdError::refused(format!("{typed:?} is not a wire size, such as 2.5 or 14 AWG.")))?;
+        let size =
+            WireSize::parse(&typed).ok_or_else(|| CmdError::refused(format!("{typed:?} is not a wire size, such as 2.5, 14 AWG or 250 kcmil.")))?;
         let layer = super::styles::layer(doc, p.layer.as_ref().map(|l| l.0))?;
         let name = ecad_model::registry::styles::name(doc, &wire::CATALOGUE, &id);
         let before = ecad_model::registry::styles::record(doc, layer, StyleCatalogue::Wire, &id).cloned();

@@ -662,7 +662,7 @@ breaks a rule here is a read error, naming the field.
   `symbol.<library>/<definition>.description` (or `.rating`).
 - A **potential** (a row of `wiring.potentials`) has an `id`, which a wire and a route name in their
   `potential`. `prefix` (24 characters) is left out when its numbers have none, as is `unclassified_prefix`. Left out
-  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`, `custom`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm² or `20 AWG`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
+  when not typed: `supply`, `kind` (`phase`, `neutral`, `dc_plus`, `dc_minus`, `dc_0v`, `earth`, `pen`, `control`, `signal`, `safety`, `custom`), `fed_by` (a device ID), `protected_at` (what its own supply is protected at, in amperes), `wire_type` (a wire type's ID), `colours`, `smallest_size` (of its wires, `0.5` in mm², `20 AWG` or `250 kcmil`), `look`, `test_pulse` (`{"name": "T1", "from": "<device id>"}`, a safety
   potential's, `from` left out when not said) and `description`, what a person says of it (1 to 255 characters on one line).
   `look` is the parts of a wire type's `look` it has of its own. The rows are in phase order, `L1` before `L2`: a list
   sorted on screen never changes it. `follows_incoming` is `true`
@@ -703,7 +703,7 @@ breaks a rule here is a read error, naming the field.
   when nobody has said), `datasheet` and `link` (web addresses, up to 2000 characters, starting with `http://` or `https://`: a file with
   anything else there is refused as any bad value is), `stock_length` (metres) and `contacts` (the contacts one piece of it has, a list of the entries under
   [Devices](#devices)). `wire_sizes` is the wire sizes its own
-  terminals take, or a ferrule takes, as text: `0.14-4, 26-12 AWG`. `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
+  terminals take, or a ferrule takes, as text: `0.14-4, 26-12 AWG`, `1/0 AWG-500 kcmil`. `contacts` is a device's `main` part's and its `accessories`' only: on a loose item, a connector half or a strip's part it is
   refused, as is more than 32 contacts from a device's parts together. A device's own list, on its type, wins over them.
 - A loose item is its `part`, a part line whose `description` says what the item is, with its `location`, its `function` and, when it has one, its
   `tag`: plain text (`"-WD1"`), with no state, as nothing numbers it.
@@ -863,7 +863,7 @@ Each field is left out while empty.
 - A wire type's `sizes` (left out while empty) are its sizes, each once and thinnest first: `{"size", "colours", "amps",
   "resistance", "outside_diameter", "weight", "copper", "datasheet", "ferrule"}`, in amperes, Ω/km at 20 °C, mm and kg/km, each but the size left out
   when not given. `colours` is a list of `{"colours", "manufacturer_part_no",
-  "supplier_part_no"}`, the supplier being the type's `supplier`. A `datasheet` is of that size alone; left out, it is the type's. `14 AWG` and `2.5` are two sizes. A size
+  "supplier_part_no"}`, the supplier being the type's `supplier`. A `datasheet` is of that size alone; left out, it is the type's. `14 AWG` and `2.5` are two sizes, and above `4/0 AWG` come `250 kcmil` to `2000 kcmil`. A size
   twice, or out of order, is a read error.
 - A **core offer** (a cable's `offer`, a cable type's `cores`) is `{"counted": {n, earth, size}}` (`earth`
   is `with` or `without`, left out when unsaid; `size` left out when none), `{"grouped": {groups, per_group, size}}`,

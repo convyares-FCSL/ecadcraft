@@ -677,7 +677,7 @@ fn rated_core(doc: &Paths<'_>, ctx: &mut Context, k: CableId, device: Option<&su
     let cab = doc.cables().get(&k)?;
     let size_of = |m: &ecad_model::Core| cable::core_area(doc, cab, m);
     if !cable::sizes_differ(doc, cab) {
-        return cable::given_size(doc, cab).and_then(wire::area);
+        return cable::given_size(doc, cab).and_then(WireSize::area);
     }
     let conductors = || cab.cores.iter().filter(|m| !m.is_drain());
     let cores: Vec<(WireId, Option<f64>)> = conductors().filter_map(|m| m.wire().map(|w| (w, size_of(m)))).collect();
