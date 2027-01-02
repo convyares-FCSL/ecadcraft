@@ -106,6 +106,10 @@ pub const CONFIGURE: &[(&str, &str)] = &[
         "shell/reference_card.rs",
         "one end or two, the description and the direction of the next reference, each a parameter of its command; reads the ends that wait",
     ),
+    (
+        "shell/single_line_card.rs",
+        "what the single-line tools draw next, each a parameter of its command: symbol, device, cable, conductors, name and supply",
+    ),
     ("shell/terminal_card.rs", "the choices Terminal places with, each a parameter of its command; a new strip's tag an agent sets by a rename"),
     ("shell/undoing.rs", "what Undo and Redo ask the person first, and whether the next press does it"),
     ("shell/wire_card.rs", "the choices Wire draws with, each a parameter of its command: potential, type, colour and size"),
@@ -145,6 +149,7 @@ pub const fn of_app(app: App) -> Reach {
         App::Select => Window("ends the person's running command; an agent runs JSON forms, which prompt for nothing"),
         App::Properties => Command("deviceprops"),
         App::GotoOther => Command("contacts"),
+        App::OtherPicture => Command("refgoto"),
         App::Lock(_) => Command("locksymbols"),
         App::EditBox(of) => match of {
             BoxOf::CableTag => Command("cableedit"),

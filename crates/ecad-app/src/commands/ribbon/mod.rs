@@ -280,9 +280,11 @@ pub const STAYS: u8 = u8::MAX;
 /// The type of the page shown, which says whether Draw has its drawing tabs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PageType {
-    /// A page that is drawn: a schematic, or a single-line diagram.
+    /// A page that is drawn: a schematic.
     #[default]
     Schematic,
+    /// A single-line page: Draw's first tab has its tools.
+    SingleLine,
     /// A generated page (a parts list, a terminal plan): nothing draws.
     Report,
     /// A panel layout page (shown in Panels ▸ 2D Layout).

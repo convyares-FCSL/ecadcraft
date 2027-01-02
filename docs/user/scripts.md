@@ -964,3 +964,22 @@ A way to try the basics by typing. Type each line in the command window and pres
 9. **Close and reopen:** the drawing, the connections and the undo history are as they were. The first `u` asks, as the change is from before you opened the
    project; `u` again undoes it. `redo` then brings it back without asking.
 10. **The ID is the same:** `setprop {"device":"<the ID you noted>","key":"tag","value":"-K1"}` is accepted.
+
+## Single-line drawings
+
+`singlelinesymbol`, `singlelinefeed` and `singlelinebusbar` draw on a [Single-line page](single-line.md).
+
+```text
+newpage {"title": "Single-line", "type": "singleline"}
+singlelinebusbar {"from": [40, 220], "to": [300, 220], "name": "Main busbar", "supply": "400/230 V 3~ 50 Hz"}
+singlelinesymbol {"symbol": "sl-breaker", "at": [100, 180]}
+singlelinesymbol {"symbol": "sl-motor", "at": [100, 100], "device": "-M01"}
+singlelinefeed {"from": [100, 220], "to": [100, 190], "conductors": "3+PE"}
+singlelinefeed {"from": [100, 170], "to": [100, 110], "new_cable": {"cable_type": "H07RN-F 4G1.5", "length": 12}}
+setprop {"aids": ["<id>"], "key": "cable", "value": "-W01"}
+refgoto {"source": "<representation id>"}
+```
+
+A symbol is a single-line one when `symbolnew` is given `"defaults": {"aliases": "single_line"}`; it has a connection point wherever a feed
+ends. `singlelinesymbol` answers with the places its feeds end on. `setprop` takes `cable` and `conductors` of a feed, and `name` and `supply`
+of a busbar.

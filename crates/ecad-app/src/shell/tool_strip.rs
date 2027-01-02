@@ -202,6 +202,8 @@ pub struct ToolStrip {
     pub builder: crate::shell::connector::State,
     /// What the PLC tool's lines keep between frames.
     pub(crate) plc: crate::shell::plc_card::Boxes,
+    /// What the single-line tools' lines keep between frames.
+    pub(crate) single_line: Option<crate::shell::single_line_card::Read>,
     /// The tool card this frame ([`crate::shell::tool_card`]).
     pub card: crate::shell::tool_card::Now,
     /// How far the strip is scrolled (a window too short for it), and its content's height last

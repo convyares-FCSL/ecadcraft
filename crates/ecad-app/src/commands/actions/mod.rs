@@ -45,6 +45,7 @@ mod release;
 mod reports;
 mod settings;
 mod simulation;
+mod single_line;
 mod terminals;
 mod wires;
 
@@ -340,6 +341,8 @@ pub enum App {
     Properties,
     /// Go to the device's next symbol on another page (its contacts or coil).
     GotoOther,
+    /// Go to the other picture: from a single-line page to the schematic, or back.
+    OtherPicture,
     /// Lock the symbols in place, or unlock them (`locksymbols {symbols, locked}`).
     Lock(bool),
     /// Ask for one text of the object in a small box, the text it has picked to type over.
@@ -754,6 +757,7 @@ const ACTION_PARTS: &[&[Action]] = &[
     devices::CONNECTOR,
     wires::TOOLS,
     cables::TOOLS,
+    single_line::ACTIONS,
     draw::TOOLS,
     devices::WHEEL,
     edit::SELECTION,

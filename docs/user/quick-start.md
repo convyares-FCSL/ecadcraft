@@ -56,7 +56,8 @@ A click on a panel's header opens or closes it. `]` folds the panels on the righ
 
 - **Draw:** [Drawing](drawing.md), [Pages](pages.md), [Devices](devices.md), [References](references.md), [Locations](locations.md),
   [Properties](properties.md), [Styles](styles.md), [Library](library.md).
-- **Connect:** [Wires](wires.md), [Cables](cables.md), [Terminal strips](terminal-strips.md), [Connectors](connectors.md), [PLC](plc.md).
+- **Connect:** [Wires](wires.md), [Cables](cables.md), [Terminal strips](terminal-strips.md), [Connectors](connectors.md), [PLC](plc.md),
+  [Single-line drawings](single-line.md).
 - **Check and hand over:** [Checks](checks.md), [Circuits](circuits.md), [Reports](reports.md), [Releases](releases.md),
   [Publish](publish.md).
 - **The project:** [Projects](projects.md), [History](history.md), [Agent access](agent-access.md).

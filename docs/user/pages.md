@@ -98,6 +98,7 @@ properties](properties.md#a-page).
   plan, cable schedule, PLC or network page is a **Report**; anything else is a **Schematic**.
 - **What a page shows** never changes: a drawn page stays drawn, a parts list stays a parts list. Its type can change.
 - **A sheet given to the page itself** is used in place of the type's.
+- **Single-line** is for a [single-line drawing](single-line.md): its own symbols, and lines that are no wires.
 - **Plain** is for imported drawings and notes: its **Checks and references** is off. The pages of such a type get no electrical checks, no
   cross-references and no device or wire numbers.
 

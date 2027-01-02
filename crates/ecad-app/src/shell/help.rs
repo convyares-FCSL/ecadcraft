@@ -99,6 +99,7 @@ const GUIDES: &[Guide] = &[
     guide!(Start, "The panels", "panels"),
     guide!(Draw, "Drawing", "drawing"),
     guide!(Draw, "Pages", "pages"),
+    guide!(Draw, "Single-line drawings", "single-line"),
     guide!(Draw, "Devices", "devices"),
     guide!(Draw, "References", "references"),
     guide!(Draw, "Locations", "locations"),

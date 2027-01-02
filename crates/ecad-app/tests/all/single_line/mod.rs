@@ -1,0 +1,251 @@
+//! A single-line page in the window (`docs/user/single-line.md`), on the demo project.
+
+use ecad_app::commands::actions::find;
+use ecad_app::shell::single_line_card::{CABLE_TAG, DEVICE, DEVICE_TAG, LENGTH, NAME, PICK_CONDUCTORS, SUPPLY, SYMBOL, WHICH_CABLE, WHICH_DEVICE};
+use ecad_model::objects::single_line::Conductors;
+use ecad_model::{DeviceId, PageId, Subject};
+use eframe::egui::{Event, Key, Modifiers, pos2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use serde_json::{Value, json};
+
+use crate::canvas::mouse::{Deltas, screen, shot};
+use crate::common::{self, ById, click_page as click, pointer_to, press_id as press};
+use crate::pages::project_panel::{doc, new_app};
+use crate::shell::on_the_demo::H;
+
+const BREAKER: &str = "sl-breaker";
+const MOTOR: &str = "sl-motor";
+
+fn window(deltas: Deltas) -> (tempfile::TempDir, H) {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = crate::checks::ui::demo_file(tmp.path());
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas)).app(new_app()));
+    h.state_mut().close_project();
+    h.run_steps(2);
+    h.state_mut().open_project(&path).unwrap();
+    h.run_steps(6);
+    (tmp, h)
+}
+
+fn run(h: &mut H, id: &str, p: Value) -> Value {
+    let r = h.state_mut().cad.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+    h.run_steps(4);
+    r
+}
+
+/// Two made-up symbols and a page for them, shown whole.
+fn page(h: &mut H) -> PageId {
+    let line = |a: [f64; 2], b: [f64; 2]| json!({"kind": "line", "a": a, "b": b});
+    let breaker = json!([
+        line([0., 10.], [0., 4.]),
+        line([0., -4.], [0., -10.]),
+        line([0., -4.], [-3.5, 4.]),
+        line([-1.25, 2.75], [1.25, 5.25]),
+        line([-1.25, 5.25], [1.25, 2.75])
+    ]);
+    let motor = json!([line([0., 10.], [0., 7.5]), {"kind": "circle", "center": [0, 0], "radius": 7.5}, {"kind": "text", "at": [0, 0], "height": 5, "rotation": 0, "value": "M", "halign": "center", "valign": "middle"}]);
+    let points = [json!([{"key": "1", "at": [0, 10]}, {"key": "2", "at": [0, -10]}]), json!([{"key": "1", "at": [0, 10]}])];
+    let symbols = [(BREAKER, "Breaker, single-line", "Q", breaker, 5.0), (MOTOR, "Motor, single-line", "M", motor, 10.0)];
+    for ((key, name, prefix, graphics, tag), points) in symbols.into_iter().zip(points) {
+        let slots = json!([{"text": "tag", "at": [tag, 0], "v": "middle"}]);
+        let defaults = json!({"prefix": prefix, "aliases": "single_line"});
+        run(h, "symbolnew", json!({"name": name, "key": key, "graphics": graphics, "points": points, "slots": slots, "defaults": defaults}));
+    }
+    let v = run(h, "newpage", json!({"type": "singleline", "title": "Distribution"}));
+    let page = PageId::parse(v["page"].as_str().unwrap()).unwrap();
+    h.state_mut().show_page(page).unwrap();
+    h.run_steps(6);
+    run(h, "zoom", json!({"mode": "window", "p1": [0, 0], "p2": [420, 297]}));
+    h.run_steps(20);
+    page
+}
+
+fn start(h: &mut H, action: &str) {
+    h.state_mut().start_tool(find(action).unwrap());
+    h.run_steps(6);
+}
+
+fn typed(h: &mut H, id: &str, text: &str) {
+    press(h, id);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.event(Event::Text(text.into()));
+    h.run_steps(4);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+}
+
+fn pick(h: &mut H, id: &str, words: &str) {
+    press(h, id);
+    h.get_all_by_label_contains(words).last().unwrap().click();
+    h.run_steps(6);
+}
+
+/// One of a row of choices, by its words.
+fn choose(h: &mut H, row: &str, words: &str) {
+    assert!(h.query_by_id(row).is_some() || h.query_all_by_label(words).next().is_some(), "{row}");
+    h.get_all_by_label(words).last().unwrap().click();
+    h.run_steps(6);
+}
+
+/// The page as an engineer draws it: an incoming breaker, a busbar and three feeders, each with its breaker, cable and motor.
+fn distribution(h: &mut H) {
+    run(h, "singlelinebusbar", json!({"from": [185, 272.5], "to": [235, 272.5], "name": "Incoming supply", "supply": "400/230 V 3~ 50 Hz"}));
+    run(h, "singlelinebusbar", json!({"from": [60, 205], "to": [360, 205], "name": "Main busbar", "supply": "400/230 V 3~ 50 Hz"}));
+    run(h, "singlelinesymbol", json!({"symbol": BREAKER, "at": [210, 230], "tag": "-Q100"}));
+    let cable = |tag: &str, ty: &str| json!({"tag": tag, "cable_type": ty, "length": 25});
+    run(h, "singlelinefeed", json!({"from": [210, 272.5], "to": [210, 240], "new_cable": cable("-W100", "H07RN-F 5G6"), "conductors": "3+N+PE"}));
+    run(h, "singlelinefeed", json!({"from": [210, 220], "to": [210, 205], "conductors": "3+N+PE"}));
+    for (i, (what, x)) in [("Feed pump", 90), ("Agitator", 190), ("Extract fan", 290)].into_iter().enumerate() {
+        let n = 101 + i;
+        run(h, "singlelinesymbol", json!({"symbol": BREAKER, "at": [x, 175], "tag": format!("-Q{n}")}));
+        let m = run(h, "singlelinesymbol", json!({"symbol": MOTOR, "at": [x, 85], "tag": format!("-M{n}")}));
+        run(h, "setprop", json!({"device": m["device"], "key": "description", "value": what}));
+        run(h, "singlelinefeed", json!({"from": [x, 205], "to": [x, 185], "conductors": "3+PE"}));
+        let ty = cable(&format!("-W{n}"), "H07RN-F 4G1.5");
+        run(h, "singlelinefeed", json!({"from": [x, 165], "to": [x, 95], "new_cable": ty, "conductors": "3+PE"}));
+    }
+}
+
+#[test]
+fn the_cards_say_what_each_tool_puts_down() {
+    let (_tmp, mut h) = window(Deltas::default());
+    let page = page(&mut h);
+    start(&mut h, "singleline.busbar");
+    typed(&mut h, NAME, "Main");
+    typed(&mut h, SUPPLY, "24 V DC");
+    click(&mut h, 60.0, 205.0);
+    click(&mut h, 250.0, 205.0);
+    // A new device, by the symbol picked.
+    start(&mut h, "singleline.symbol");
+    pick(&mut h, SYMBOL, "Motor");
+    typed(&mut h, DEVICE_TAG, "-M201");
+    click(&mut h, 120.0, 105.0);
+    let d = doc(&mut h);
+    let motor = d.components_tagged("-M201").into_iter().next().expect("a new device");
+    assert_eq!((d.single_line_symbols_of(motor).len(), d.representations_of(Subject::Device(motor)).count()), (1, 0));
+    // One the project has.
+    pick(&mut h, SYMBOL, "Breaker");
+    choose(&mut h, WHICH_DEVICE, "Of the project");
+    press(&mut h, DEVICE);
+    h.event(Event::Text("-Q".into()));
+    h.run_steps(6);
+    let first = h.get_all_by_label_contains("-Q").last().unwrap().accesskit_node().label().unwrap_or_default();
+    h.get_all_by_label_contains("-Q").last().unwrap().click();
+    h.run_steps(6);
+    let devices = doc(&mut h).devices().len();
+    click(&mut h, 200.0, 155.0);
+    let d = doc(&mut h);
+    assert_eq!(d.devices().len(), devices, "no new one: {first}");
+    assert_eq!(d.aids().values().filter(|a| a.as_single_line().is_some()).count(), 3);
+    // A feed with no cable, as it starts, with the conductors picked; then a cable.
+    start(&mut h, "singleline.feed");
+    assert!(h.query_by_id(CABLE_TAG).is_none(), "no cable until it is asked for");
+    pick(&mut h, PICK_CONDUCTORS, "3+PE");
+    click(&mut h, 200.0, 205.0);
+    click(&mut h, 200.0, 165.0);
+    let cables = doc(&mut h).cables().len();
+    choose(&mut h, WHICH_CABLE, "New");
+    typed(&mut h, CABLE_TAG, "-W201");
+    typed(&mut h, LENGTH, "12");
+    // Clear of the card, with a bend over the motor.
+    click(&mut h, 160.0, 205.0);
+    click(&mut h, 120.0, 150.0);
+    click(&mut h, 120.0, 115.0);
+    let d = doc(&mut h);
+    assert_eq!(d.cables().len(), cables + 1);
+    let feeds: Vec<_> = ecad_electrical::single_line::lines_on(&d, page).collect();
+    assert_eq!(feeds.len(), 2);
+    let picked = Conductors { lines: 3, neutral: false, earth: true };
+    assert!(feeds.iter().all(|f| f.line.conductors == Some(picked)) && feeds.iter().filter(|f| f.line.cable.is_some()).count() == 1);
+}
+
+/// Other picture, for what is picked.
+fn other(h: &mut H) {
+    let target = h.state_mut().target_from_selection();
+    h.state_mut().run_action(find("singleline.other").unwrap(), target.as_ref(), None).unwrap();
+}
+
+#[test]
+fn other_picture_goes_there_and_back() {
+    let (_tmp, mut h) = window(Deltas::default());
+    let page = page(&mut h);
+    let d = doc(&mut h);
+    let shown = |d: &ecad_model::Document, c: &DeviceId| d.representations_of(Subject::Device(*c)).count() == 1;
+    let c = *d
+        .devices()
+        .iter()
+        .find(|(c, _)| ecad_electrical::devices::tags::tag_words(&d, **c).starts_with("-M") && shown(&d, c))
+        .expect("a motor on one page")
+        .0;
+    let schematic = d.representations_of(Subject::Device(c)).next().unwrap().1.page;
+    run(&mut h, "singlelinesymbol", json!({"symbol": MOTOR, "at": [120, 105], "device": c.hex()}));
+    click(&mut h, 120.0, 105.0);
+    other(&mut h);
+    h.run_steps(10);
+    assert_eq!(h.state().panel.active, Some(schematic));
+    other(&mut h);
+    h.run_steps(10);
+    assert_eq!(h.state().panel.active, Some(page), "and back");
+}
+
+/// Pictures of the page, its tools and its print in the folder `ECAD_SINGLE_LINE_SHOTS` names.
+#[test]
+#[ignore = "run by hand with ECAD_SINGLE_LINE_SHOTS set: writes pictures"]
+fn child_pictures_of_a_single_line_page() {
+    let Some(out) = std::env::var_os("ECAD_SINGLE_LINE_SHOTS").map(std::path::PathBuf::from) else { return };
+    std::fs::create_dir_all(&out).unwrap();
+    ecad_app::canvas::register_sheet_faces();
+    let deltas = Deltas::default();
+    let (_tmp, mut h) = window(deltas.clone());
+    let page = page(&mut h);
+    distribution(&mut h);
+    let scope = json!({"page": page.hex(), "sheet": 0});
+    for colour in ["colour", "mono"] {
+        run(&mut h, "printbook", json!({"path": out.join(format!("printed-{colour}.pdf")), "scope": scope, "colour": colour}));
+    }
+    for (name, theme) in [("light", ecad_widgets::Theme::LIGHT), ("dark", ecad_widgets::Theme::DARK)] {
+        h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
+        h.run_steps(6);
+        let save = |h: &H, what: &str| _ = shot(h, &deltas, &out.join(format!("{what}-{name}.png")));
+        let over = |h: &mut H, x: f64, y: f64| {
+            let at = screen(h, x, y);
+            pointer_to(h, at);
+            h.run_steps(20);
+        };
+        save(&h, "1-page");
+        start(&mut h, "singleline.symbol");
+        pick(&mut h, SYMBOL, "Motor");
+        over(&mut h, 350.0, 85.0);
+        save(&h, "2-symbol");
+        choose(&mut h, WHICH_DEVICE, "Of the project");
+        press(&mut h, DEVICE);
+        h.run_steps(20);
+        save(&h, "3-symbol-of-the-project");
+        h.state_mut().cad.session.cancel();
+        h.run_steps(4);
+        start(&mut h, "singleline.symbol");
+        choose(&mut h, WHICH_DEVICE, "New");
+        h.state_mut().cad.session.cancel();
+        h.run_steps(4);
+        start(&mut h, "singleline.feed");
+        choose(&mut h, WHICH_CABLE, "New");
+        click(&mut h, 340.0, 205.0);
+        over(&mut h, 340.0, 120.0);
+        save(&h, "4-feed");
+        h.state_mut().cad.session.cancel();
+        h.run_steps(4);
+        start(&mut h, "singleline.busbar");
+        over(&mut h, 60.0, 40.0);
+        save(&h, "5-busbar");
+        h.state_mut().cad.session.cancel();
+        h.run_steps(4);
+        for (what, x, y) in [("6-motor-picked", 90.0, 85.0), ("7-cable-picked", 90.0, 130.0), ("8-busbar-picked", 250.0, 205.0)] {
+            pointer_to(&mut h, pos2(1000.0, 1000.0));
+            click(&mut h, x, y);
+            h.run_steps(20);
+            save(&h, what);
+        }
+        h.state_mut().cad.session.cancel();
+        h.run_steps(4);
+    }
+}
