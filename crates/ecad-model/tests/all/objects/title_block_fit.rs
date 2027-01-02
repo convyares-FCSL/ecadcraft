@@ -116,3 +116,71 @@ fn what_a_block_says_is_checked_and_what_it_does_not_is_left_out() {
         assert_eq!(on(&b, 300.0).layout.size, (180.0, 40.0), "{want}: it is drawn as it is");
     }
 }
+
+/// An item goes back to the block from where it stands on the sheet: what stays there keeps its figures, also beside a column that was left
+/// out, and what is moved stands where it was put.
+#[test]
+fn what_stands_on_the_sheet_goes_back_to_the_block() {
+    let mut body = strip();
+    body["items"].as_array_mut().unwrap().push(json!({"kind": "line", "a": [0, 0], "b": [200, 0]}));
+    let b = block(body);
+    for width in [300.0, 135.0, 211.3] {
+        let f = on(&b, width);
+        for (shown, i) in f.layout.items.iter().zip(&f.from) {
+            let back = f.stored(shown.clone(), Some(&b.items[*i]));
+            assert_eq!(back.bounds(), b.items[*i].bounds(), "item {i} on {width}");
+        }
+    }
+    let f = on(&b, 135.0);
+    // The bottom line, drawn up by 10: its left end stays at the block's edge, under the column that is not there.
+    let up = BlockItem::Line { a: (0.0, 10.0), b: (135.0, 10.0), weight: Default::default() };
+    let BlockItem::Line { a, b: to, .. } = f.stored(up, b.items.last()) else { panic!() };
+    assert_eq!((a.0, to.0), (0.0, 200.0));
+    // What is put in the squeezed column is there again when the block is laid out.
+    let new = BlockItem::Line { a: (30.0, 0.0), b: (30.0, 20.0), weight: Default::default() };
+    let mut with = b.clone();
+    with.items.push(f.stored(new.clone(), None));
+    let again = on(&with, 135.0);
+    let (got, want) = (again.layout.items.last().unwrap().bounds().unwrap(), new.bounds().unwrap());
+    assert!((got.x - want.x).abs() < 0.001 && (got.h - want.h).abs() < 0.001, "{got:?}");
+}
+
+/// Columns and rows as a person changes them in the editor: sizes from elsewhere, typed ones, one made two, two made one, and an edge moved.
+#[test]
+fn columns_and_rows_are_changed_one_at_a_time() {
+    use ecad_model::objects::title_block::Axis::{Columns, Rows};
+    let b = block(strip());
+    let asks = |b: &TitleBlockLayout| on(b, 300.0).columns.iter().map(|s| s.size()).collect::<Vec<_>>();
+    let froms = |b: &TitleBlockLayout| b.columns.iter().map(|t| (t.from, t.size)).collect::<Vec<_>>();
+    assert_eq!(asks(&b), [210.0, 70.0, 20.0]);
+
+    // A typed width: what lies beyond moves along, and the block is as much wider.
+    let wide = b.track_drawn(Columns, 1, 90.0).unwrap();
+    assert_eq!((wide.size.0, wide.items[2].bounds().unwrap().x), (220.0, 190.0));
+    assert_eq!(wide.track_drawn(Columns, 1, 70.0).unwrap(), b, "and back");
+
+    // Another takes what is left: the one that did is as wide as it was on the sheet.
+    let other = b.track_from(Columns, 1, TrackSize::Rest, &asks(&b)).unwrap();
+    assert_eq!(froms(&other), [(0.0, TrackSize::Drawn), (210.0, TrackSize::Rest), (280.0, TrackSize::RevBox)]);
+    assert_eq!(asks(&other), asks(&b), "nothing moves on this sheet");
+    assert_eq!(other.columns[0].least, None);
+
+    // Made two and one again.
+    let two = b.track_split(Columns, 1, &asks(&b)).unwrap();
+    assert_eq!(froms(&two)[1..3], [(100.0, TrackSize::Drawn), (135.0, TrackSize::Drawn)]);
+    assert_eq!((&two.items, two.track_joined(Columns, 2).unwrap()), (&b.items, b.clone()));
+    // An edge is where the next line is: nothing drawn moves.
+    let moved = two.track_edge(Columns, 2, 150.0).unwrap();
+    assert_eq!((moved.columns[2].from, &moved.items), (150.0, &b.items));
+    assert_eq!(two.track_edge(Columns, 2, 500.0).unwrap().columns[2].from, 169.5, "no further than the next one");
+    // The first is joined to the next, and goes on taking what is left.
+    let joined = b.track_joined(Columns, 0).unwrap();
+    assert_eq!(froms(&joined), [(0.0, TrackSize::Rest), (170.0, TrackSize::RevBox)]);
+
+    // A rule that would be broken is told, and a block that says nothing of its columns still says nothing.
+    assert!(b.track_joined(Rows, 1).unwrap().rows[0].size == TrackSize::Rest);
+    let refused = b.track_from(Rows, 0, TrackSize::Drawn, &[28.0, 12.0]).unwrap_err().to_string();
+    assert!(refused.contains("One row takes what is left"), "{refused}");
+    let bare = TitleBlockLayout { columns: Vec::new(), rows: Vec::new(), ..b.clone() };
+    assert_eq!(bare.track_split(Columns, 0, &[200.0]).unwrap().track_joined(Columns, 1).unwrap(), bare);
+}

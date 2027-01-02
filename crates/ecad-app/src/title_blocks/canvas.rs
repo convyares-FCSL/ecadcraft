@@ -1,15 +1,15 @@
-//! The editor's main view: the block on paper at print size, with 20 mm of the frame around it; fields as dashed boxes;
-//! the tools. It opens fitted, and stays fitted as the window changes until it is zoomed or moved; the mouse and the zoom
+//! The editor's main view: the block as it prints on its sheet ([`super::on_sheet`]), with 20 mm of the paper around it; fields as dashed
+//! boxes; the tools. It opens fitted, and stays fitted as the window changes until it is zoomed or moved; the mouse and the zoom
 //! are the page's own ([`ecad_canvas::view::navigate`], [`crate::title_blocks::head`]).
 //!
-//! Coordinates: the block's own millimetres, from its bottom-left corner, y up ([`View`]).
+//! Coordinates: millimetres on the sheet, from the block's bottom-left corner, y up ([`View`]).
 
 use std::borrow::Cow;
 
 use ecad_canvas::view::navigate::{Ask, Mouse};
 use ecad_electrical::pages::frames;
 use ecad_electrical::title_blocks::bind;
-use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, RevRows, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Align, Axis, BlockItem, Ink, LineWeight, Newest, Rect as BRect, RevRows, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
@@ -20,7 +20,8 @@ use crate::shell::status_bar::{ZOOM_STEPS, ZoomAsk, percent_of};
 use crate::sketch::{Board, Grid, Inks, Place, paint_shape};
 use crate::title_blocks::draft;
 use crate::title_blocks::fields::{self, Drops, PALETTE};
-use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool, head};
+use crate::title_blocks::on_sheet::OnSheet;
+use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool, head, rulers};
 
 /// The words at the footer's right, and how far above centre the paper sits.
 const USED_BY_W: f32 = 160.0;
@@ -68,9 +69,10 @@ impl View {
 }
 
 impl View {
-    /// All of a block of `size` in `area`, with the paper round it.
+    /// All of a block of `size` in `area`, with the paper round it and the rulers beside that.
     fn fitted(area: Rect, size: (f64, f64)) -> View {
         let span = paper_of(size);
+        let area = Rect::from_min_max(area.min + vec2(rulers::WIDTH, rulers::HEIGHT), area.max);
         let room = area.shrink(24.0);
         let k = (room.width() / span.0 as f32).min((room.height() - 30.0).max(10.0) / span.1 as f32).max(0.1);
         let middle = area.center() - vec2(0.0, PAPER_RISE);
@@ -124,6 +126,9 @@ pub struct CanvasState {
     pub area: Option<Rect>,
     /// A key changed the block.
     changed: bool,
+    /// The column or the row picked on a ruler, and the edge of one that is dragged.
+    pub track: Option<(Axis, usize)>,
+    pub(super) edge: Option<rulers::Edge>,
     /// A text item whose text the inspector should focus.
     pub edit_text: Option<usize>,
 }
@@ -243,10 +248,10 @@ pub(crate) fn own_height(mut draw: TextDraw, sample: Option<&Sample>) -> TextDra
     draw
 }
 
-/// Paint the text `value` in box `r` (screen) with `draw`; returns whether it was cut.
-fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, draw: &TextDraw, ink: Color32) -> bool {
+/// Paint the text `value` in box `r` (screen) with `draw`.
+fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, draw: &TextDraw, ink: Color32) {
     if value.is_empty() {
-        return false;
+        return;
     }
     let room = r.w - 2.0;
     let y = r.y + (r.h - top_gap).max(0.0) / 2.0;
@@ -255,12 +260,10 @@ fn paint_text(p: &egui::Painter, v: View, r: &BRect, top_gap: f64, value: &str, 
         for (up, line) in f.placed() {
             paint_line(p, v, r, (y + up, f.mm, f.squeeze), line.to_string(), draw, ink);
         }
-        return f.cut;
+        return;
     }
     let (shown, wf) = frames::fit(value, draw.size, Some(room));
-    let cut = shown.ends_with('…') && !value.ends_with('…');
     paint_line(p, v, r, (y, draw.size, wf), shown, draw, ink);
-    cut
 }
 
 /// Paint one line of a text in box `r`: its middle at `y`, its capitals `mm` high and made narrower by `wf`.
@@ -287,22 +290,17 @@ fn dashed_rect(p: &egui::Painter, r: Rect, stroke: Stroke) {
     p.extend(Shape::dashed_line(&pts, stroke, 5.0, 3.0));
 }
 
-/// Paint the items of block `l` in `v`, with their editor marks when `marks`.
-#[allow(clippy::too_many_arguments)]
+/// Paint the items of block `l` in `v`: a small picture of it, or one with no page to fill it from.
 pub(crate) fn paint_items(
     ui: &egui::Ui, v: View, l: &TitleBlockLayout, logos: &super::Logos, sample: Option<&Sample>, sample_on: bool, sheet: &ecad_model::palette::Sheet,
-    marks: bool,
 ) {
     let p = ui.painter();
-    let s = ecad_widgets::SHELL;
     let ink = c32(sheet.ink);
     let ink2 = c32(sheet.ink_2);
     let red = c32(sheet.error);
-    let accent = c32(s.accent);
     let thin = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ink);
     let thick = Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, ink);
-    let outside = if marks { draft::outside(l) } else { Vec::new() };
-    for (i, item) in l.items.iter().enumerate() {
+    for item in &l.items {
         let colour = |draw: &TextDraw| if draw.colour == Ink::Red { red } else { ink };
         let item = as_printed(item, sample);
         match item.as_ref() {
@@ -311,12 +309,9 @@ pub(crate) fn paint_items(
             }
             BlockItem::Shape { shape, weight } => paint_shape(p, v.place(), shape, if *weight == LineWeight::Thick { thick } else { thin }, false),
             BlockItem::Text { at, text, draw } => {
-                if paint_text(p, v, at, 0.0, text, draw, colour(draw)) && marks {
-                    cut_mark(p, v.rect(at), sheet);
-                }
+                paint_text(p, v, at, 0.0, text, draw, colour(draw));
             }
             BlockItem::Field { at, bind: b, label, draw, if_empty, .. } => {
-                let r = v.rect(at);
                 let mut gap = 0.0;
                 if let Some(l) = label.as_deref().filter(|l| !l.is_empty()) {
                     let mm = sample.map_or(CAPTION_MM, |s| s.input.text.caption.mm);
@@ -326,32 +321,40 @@ pub(crate) fn paint_items(
                 }
                 let (value, name) = field_text(sample, sample_on, b, if_empty);
                 let c = if name { ink2 } else { colour(draw) };
-                if paint_text(p, v, at, gap, &value, draw, c) && marks && !name {
-                    cut_mark(p, r, sheet);
-                }
-                if marks {
-                    dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
-                }
+                paint_text(p, v, at, gap, &value, draw, c);
             }
             BlockItem::RevTable { at, rows, header, newest } => {
                 paint_table(p, v, at, rows.count(REVISION_ROWS), *header, *newest, sample.filter(|_| sample_on), ink, ink2)
             }
+            BlockItem::Logo { at, prims, image, .. } => match logos.of(*image, prims) {
+                Some((_, Some(picture))) => ecad_widgets::table::paint_picture(ui, v.rect(at), picture),
+                _ if image.is_none() => paint_logo(p, v, at, prims, ink),
+                _ => {}
+            },
+        }
+    }
+}
+
+/// Mark the items of the block `l` in `v`: the boxes of the fields and the logos, the texts of `cut`, which did not go in whole, and what is
+/// outside the block.
+fn paint_marks(p: &egui::Painter, v: View, l: &TitleBlockLayout, logos: &super::Logos, cut: &[usize], sheet: &ecad_model::palette::Sheet) {
+    let accent = c32(ecad_widgets::SHELL.accent);
+    let dashes = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent);
+    let outside = draft::outside(l);
+    for (i, item) in l.items.iter().enumerate() {
+        match item {
+            BlockItem::Field { at, .. } => dashed_rect(p, v.rect(at).shrink(1.0), dashes),
             BlockItem::Logo { at, prims, image, .. } => {
                 let r = v.rect(at);
-                if let Some((_, Some(picture))) = logos.of(*image, prims) {
-                    ecad_widgets::table::paint_picture(ui, r, picture);
-                    if marks {
-                        dashed_rect(p, r, Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
-                    }
-                } else if prims.is_empty() || image.is_some() {
-                    if marks {
-                        dashed_rect(p, r.shrink(1.0), Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, accent));
-                        p.text(r.center(), Align2::CENTER_CENTER, tr!("title_blocks.canvas.logo"), ecad_widgets::style::ui_font(13.0), accent);
-                    }
-                } else {
-                    paint_logo(p, v, at, prims, ink);
+                dashed_rect(p, r.shrink(1.0), dashes);
+                if logos.of(*image, prims).is_none() && (prims.is_empty() || image.is_some()) {
+                    p.text(r.center(), Align2::CENTER_CENTER, tr!("title_blocks.canvas.logo"), ecad_widgets::style::ui_font(13.0), accent);
                 }
             }
+            BlockItem::Text { .. } | BlockItem::Line { .. } | BlockItem::Shape { .. } | BlockItem::RevTable { .. } => {}
+        }
+        if let Some(b) = item.bounds().filter(|_| cut.contains(&i)) {
+            cut_mark(p, v.rect(&b), sheet);
         }
         if outside.contains(&i)
             && let Some(b) = item.bounds()
@@ -474,8 +477,8 @@ impl Editor {
         let Some(d) = self.draft.as_mut() else { return };
         let (before, edit) = (d.now.layout.clone(), !d.builtin);
         let board = &mut self.canvas.board;
-        let grid = grid_of(self.snap, d.now.layout.size);
-        board.keys(ctx, d, &mut self.tool, grid, edit);
+        let grid = grid_of(self.snap, self.lay.fitted(&before).layout.size);
+        board.keys(ctx, &mut OnSheet::new(d, &self.lay), &mut self.tool, grid, edit);
         self.canvas.changed |= before != d.now.layout;
         if !board.is_busy() {
             for (t, key) in super::TOOL_KEYS {
@@ -493,7 +496,8 @@ impl Editor {
             self.canvas.fit();
         }
         if crate::shell::keymap::take(ctx, "zoom_selection") {
-            let picked = d.selected.iter().filter_map(|i| d.now.layout.items.get(*i)?.bounds());
+            let fitted = self.lay.fitted(&d.now.layout);
+            let picked = d.selected.iter().filter_map(|i| fitted.layout.items.get(fitted.place_of(*i)?)?.bounds());
             let mm = |r: BRect| Rect::from_min_max(pos2(r.x as f32, r.y as f32), pos2(r.right() as f32, r.top() as f32));
             if let Some(all) = picked.map(mm).reduce(|a, b| a.union(b)) {
                 self.canvas.show_all_of(area, all);
@@ -555,7 +559,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
         );
         return acts;
     };
-    let (w, h) = d.now.layout.size;
+    let (w, h) = ed.lay.fitted(&d.now.layout).layout.size;
     let (w, h) = (if w.is_finite() { w.max(1.0) } else { 180.0 }, if h.is_finite() { h.max(1.0) } else { 40.0 });
     // The mouse moves and zooms the block as it does a page.
     let inside = ui.input(|i| i.pointer.hover_pos()).is_some_and(|q| area.contains(q) && ui.ctx().layer_id_at(q) == Some(ui.layer_id()));
@@ -576,6 +580,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
         _ => {}
     }
     let Some(d) = ed.draft.as_mut() else { return acts };
+    let fitted = ed.lay.fitted(&d.now.layout);
     let v = ed.canvas.view_in(area, (w, h));
     let k = v.k;
     let (paper_w, paper_h) = paper_of((w, h));
@@ -585,9 +590,10 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     let p = ui.painter_at(area);
     p.rect_filled(paper, 0.0, c32(sheet.sheet));
     let ink2 = Stroke::new(ecad_widgets::tokens::line::ICON_STROKE_PX, c32(sheet.ink_2));
-    // The frame around the block: its bottom and right edges, and 20 mm beyond.
-    p.line_segment([v.at(-AROUND_MM, 0.0), v.at(w, 0.0)], ink2);
-    p.line_segment([v.at(w, 0.0), v.at(w, h + AROUND_MM)], ink2);
+    // The frame beyond the block: over its right end, and over its left one where it fills the frame; else its foot goes on.
+    p.line_segment([v.at(w, h), v.at(w, h + AROUND_MM)], ink2);
+    let fills = w > ed.lay.width - 0.5;
+    p.line_segment(if fills { [v.at(0.0, h), v.at(0.0, h + AROUND_MM)] } else { [v.at(-AROUND_MM, 0.0), v.at(0.0, 0.0)] }, ink2);
     for x in [w * 0.15, w * 0.55] {
         p.line_segment([v.at(x, -4.0), v.at(x + 6.0, -4.0)], Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, c32(sheet.ink_2)));
     }
@@ -603,9 +609,21 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     }
     ui.scope(|ui| {
         ui.set_clip_rect(area.intersect(ui.clip_rect()));
-        paint_items(ui, v, &d.now.layout, &ed.logos, sample_data.as_ref(), ed.sample, sheet, true);
+        // What was changed in this frame is drawn in the next.
+        let cut = match &mut ed.picture {
+            Some(picture) => {
+                picture.paint(ui, v, area);
+                picture.picture.cut.as_slice()
+            }
+            None => {
+                paint_items(ui, v, &fitted.layout, &ed.logos, sample_data.as_ref(), ed.sample, sheet);
+                &[]
+            }
+        };
+        rulers::tint(ui.painter(), ed.canvas.track, v, &fitted);
+        paint_marks(ui.painter(), v, &fitted.layout, &ed.logos, cut, sheet);
     });
-    if d.now.layout.items.is_empty() {
+    if d.block().items.is_empty() {
         p.text(
             v.at(w / 2.0, h / 2.0),
             Align2::CENTER_CENTER,
@@ -617,7 +635,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     // Selection: solid outline and handles; one item's name tag above it.
     let accent = c32(s.accent);
     for i in d.selected.iter().copied() {
-        let Some(item) = d.now.layout.items.get(i) else { continue };
+        let Some(item) = fitted.place_of(i).and_then(|i| fitted.layout.items.get(i)) else { continue };
         match item {
             BlockItem::Line { .. } | BlockItem::Shape { .. } => {
                 paint_shape(&p, v.place(), &draft::piece(item).shape, Stroke::new(ecad_widgets::tokens::line::EMPHASIS_PX, accent), false);
@@ -641,7 +659,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
             p.text(tag.center(), Align2::CENTER_CENTER, text, font, c32(s.on_accent));
         }
     }
-    ed.canvas.board.paint(ui, &p, d, v.place(), Inks { preview: accent, selected: accent, going: c32(sheet.error) });
+    ed.canvas.board.paint(ui, &p, &mut OnSheet::new(d, &ed.lay), v.place(), Inks { preview: accent, selected: accent, going: c32(sheet.error) });
 
     // Banners.
     if ed.meanwhile {
@@ -734,18 +752,11 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
             if let (Some(b), Some(d)) = (choice, ed.draft.as_mut())
                 && let Ok(bind) = ecad_model::objects::title_block::Binding::parse(b)
             {
-                let label = PALETTE
-                    .iter()
-                    .find_map(|row| match row.drops {
-                        Drops::Fields(f) => f.iter().find(|x| x.0 == b).map(|x| x.1.to_string()),
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| bind::name(&bind));
-                d.add(BlockItem::Field {
+                OnSheet::new(d, &ed.lay).add(BlockItem::Field {
                     at: r,
                     bind,
-                    label: Some(label),
-                    own_caption: false,
+                    label: None,
+                    own_caption: true,
                     draw: TextDraw::default(),
                     if_empty: Default::default(),
                 });
@@ -761,6 +772,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     // The canvas carries a stable id for the UI tests.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("inspector.page.title_block")));
     ecad_widgets::prim::author_id(&resp, crate::title_blocks::CANVAS);
+    rulers::show(ui, ed, v, area, paper, &fitted);
     let pointer = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
     let mm = pointer.map(|p| v.mm(p));
     let block = BRect::new(0.0, 0.0, w, h);
@@ -796,7 +808,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     }
     if let Some(i) = ed.canvas.drop_free.take()
         && let Some(row) = PALETTE.get(i)
-        && let Some(at) = ed.draft.as_ref().map(|d| free_place(&d.now.layout, row.size()))
+        && let Some(at) = ed.draft.as_ref().map(|d| free_place(&ed.lay.fitted(&d.now.layout).layout, row.size()))
     {
         drop_row(ed, row, at, &mut acts);
         return acts;
@@ -811,8 +823,10 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     let board = &mut ed.canvas.board;
     if resp.clicked() || resp.drag_started_by(egui::PointerButton::Primary) {
         ed.notice = None;
+        ed.canvas.track = None;
     }
-    board.pointer(ui, &resp, d, &mut ed.tool, v.place(), grid, !read_only);
+    let mut on = OnSheet::new(d, &ed.lay);
+    board.pointer(ui, &resp, &mut on, &mut ed.tool, v.place(), grid, !read_only);
     let own = match ed.tool {
         Tool::Select => None,
         Tool::Field | Tool::Logo => Some(Some(drag_a_box(ed.tool))),
@@ -820,18 +834,20 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
         _ => Some(None),
     };
     if let Some(own) = own {
-        board.ask(ui, area, v.place(), d, &mut ed.tool, own);
+        board.ask(ui, area, v.place(), &mut on, &mut ed.tool, own);
     }
+    drop(on);
     if let Some((why, _)) = board.take_said() {
         ed.notice = Some(why);
     }
     // The values shown are read again for what changed.
     if std::mem::take(&mut ed.canvas.changed) || before != d.now.layout {
         acts.push(Act::Resample);
+        ui.ctx().request_repaint();
     }
     let Some((at, _)) = board.cursor else { return acts };
     if ed.tool == Tool::Text && resp.clicked() && inside((at.x, at.y)) {
-        let i = d.add(BlockItem::Text {
+        let i = OnSheet::new(d, &ed.lay).add(BlockItem::Text {
             at: BRect::new(at.x, (at.y - 6.0).max(0.0), 30.0, 6.0),
             text: tr!("commands.actions.text").into(),
             draw: TextDraw::default(),
@@ -886,9 +902,11 @@ fn drop_row(ed_state: &mut Editor, row: &fields::PaletteRow, at: (f64, f64), act
                 return;
             }
             d.step();
-            let start = d.now.layout.items.len();
-            d.now.layout.items.extend(items);
-            d.selected = (start..d.now.layout.items.len()).collect();
+            let fitted = ed_state.lay.fitted(&d.now.layout);
+            let all = &mut d.block_mut().items;
+            let start = all.len();
+            all.extend(items.into_iter().map(|i| fitted.stored(i, None)));
+            d.selected = (start..d.block().items.len()).collect();
             // Its words are typed next.
             ed_state.canvas.edit_text = (row.drops == Drops::Notice).then_some(start);
             acts.push(Act::Resample);

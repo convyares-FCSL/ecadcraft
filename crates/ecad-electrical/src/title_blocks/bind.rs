@@ -87,6 +87,9 @@ pub fn user_no(b: &Binding) -> Option<ecad_model::UserFieldNo> {
 
 /// The value `b` shows on the page `input` describes.
 pub fn value(input: &FrameInput, b: &Binding) -> String {
+    if input.names {
+        return name(b);
+    }
     match b {
         Binding::Project(k) => input.project.get(k.as_str()).cloned().unwrap_or_default(),
         Binding::Page(f) => match f {

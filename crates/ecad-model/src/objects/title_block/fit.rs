@@ -7,6 +7,7 @@
 //!   would be narrower than its least width, it goes, with all that lies wholly in it, and the others share the width.
 //! - Below a width a block may have another arrangement ([`Narrow`]): boxes of its own, its own height, and its own columns and rows.
 //! - A block with no tracks is drawn as it is.
+//! - [`Fitted::stored`] is the way back: what is moved on the sheet, in the block's own millimetres.
 //!
 //! Excluded: drawing, the values of the fields, and the words of a caption.
 
@@ -20,7 +21,7 @@ pub const MAX_TRACKS: usize = 24;
 /// The narrowest a block that takes what is left of the frame gets, in millimetres: on a small sheet with wide margins.
 const MIN_WIDTH_MM: f64 = 100.0;
 /// Two edges this near each other are one.
-const NEAR: f64 = 1e-6;
+pub(super) const NEAR: f64 = 1e-6;
 
 crate::word_enum! {
     /// Where the size of a column or a row comes from.
@@ -106,13 +107,32 @@ pub struct Fitted {
     pub from: Vec<usize>,
     /// Whether that is the block's arrangement for narrow sheets.
     pub narrow: bool,
+    /// Where each of its columns, and of its rows, stands.
+    pub columns: Vec<Span>,
+    pub rows: Vec<Span>,
 }
 
-/// Where a track was drawn, and where it stands on the sheet.
-#[derive(Debug, Clone, Copy)]
-struct Span {
-    drawn: (f64, f64),
-    now: (f64, f64),
+/// A column or a row of a block on a sheet, each from one edge to the other, in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Span {
+    /// In the block as it is stored.
+    pub drawn: (f64, f64),
+    /// On the sheet.
+    pub now: (f64, f64),
+    /// The size it has where there is room for it; none for the one that takes what is left.
+    pub asks: Option<f64>,
+}
+
+impl Span {
+    /// Its size on the sheet.
+    pub fn size(&self) -> f64 {
+        self.now.1 - self.now.0
+    }
+
+    /// Whether there is no room for it, so that it is left out.
+    pub fn is_out(&self) -> bool {
+        self.size() <= 0.0
+    }
 }
 
 /// The spans of `tracks` over `drawn` millimetres, with `room` for them all; none for a block that has no tracks there.
@@ -136,13 +156,13 @@ fn spans(tracks: &[Track], drawn: f64, room: f64, length: &dyn Fn(TrackSize) -> 
     let place = |(drawn, size): ((f64, f64), Option<f64>)| {
         let from = at;
         at += size.map_or(rest, |s| s * share);
-        Span { drawn, now: (from, at) }
+        Span { drawn, now: (from, at), asks: size }
     };
     ends.into_iter().zip(sizes).map(place).collect()
 }
 
 /// Where the point `p` of an axis comes to stand.
-fn moved(spans: &[Span], p: f64) -> f64 {
+pub(super) fn moved(spans: &[Span], p: f64) -> f64 {
     let Some(s) = spans.iter().find(|s| p <= s.drawn.1 + NEAR).or(spans.last()) else { return p };
     let ((a, b), (c, d)) = (s.drawn, s.now);
     let by = (d - c) / (b - a);
@@ -150,10 +170,18 @@ fn moved(spans: &[Span], p: f64) -> f64 {
     if (by - 1.0).abs() < 1e-12 { c + (p - a) } else { c + (p - a) * by }
 }
 
+/// The point of the block that stands at `p`: [`moved`] the other way, to a thousandth of a millimetre.
+fn back(spans: &[Span], p: f64) -> f64 {
+    let shown = || spans.iter().filter(|s| !s.is_out());
+    let Some(s) = shown().find(|s| p <= s.now.1 + NEAR).or_else(|| shown().next_back()) else { return p };
+    let ((a, b), (c, d)) = (s.drawn, s.now);
+    let at = a + (p - c) * ((b - a) / (d - c));
+    (at * 1000.0).round() / 1000.0
+}
+
 /// Whether what runs from `lo` to `hi` lies wholly in a track that was left out. What only stands on its edge does not.
 fn gone(spans: &[Span], lo: f64, hi: f64) -> bool {
-    let out =
-        |s: &Span| s.now.1 - s.now.0 <= 0.0 && lo >= s.drawn.0 - NEAR && hi <= s.drawn.1 + NEAR && lo < s.drawn.1 - NEAR && hi > s.drawn.0 + NEAR;
+    let out = |s: &Span| s.is_out() && lo >= s.drawn.0 - NEAR && hi <= s.drawn.1 + NEAR && lo < s.drawn.1 - NEAR && hi > s.drawn.0 + NEAR;
     spans.iter().any(out)
 }
 
@@ -221,13 +249,53 @@ impl TitleBlockLayout {
         }
         let end = |s: &[Span], drawn: f64| s.last().map_or(drawn, |s| s.now.1);
         let size = (end(&xs, of.size.0), end(&ys, of.size.1));
-        Fitted { layout: TitleBlockLayout { size, items, ..TitleBlockLayout::default() }, from, narrow: !std::ptr::eq(of, self) }
+        let layout = TitleBlockLayout { size, items, ..TitleBlockLayout::default() };
+        Fitted { layout, from, narrow: !std::ptr::eq(of, self), columns: xs, rows: ys }
+    }
+}
+
+impl Fitted {
+    /// `item`, whose points are where they stand on the sheet, with them in the block's own millimetres. A point that is still where that of
+    /// `was` stands, the item as it is stored, keeps its figures.
+    #[must_use]
+    pub fn stored(&self, mut item: BlockItem, was: Option<&BlockItem>) -> BlockItem {
+        let (xs, ys) = was.map(BlockItem::points).unwrap_or_default();
+        let on = |spans: &[Span], kept: &[f64], p: f64| {
+            let still = kept.iter().find(|k| (moved(spans, **k) - p).abs() < NEAR);
+            still.copied().unwrap_or_else(|| back(spans, p))
+        };
+        item.place(|p| on(&self.columns, &xs, p), |p| on(&self.rows, &ys, p));
+        item
+    }
+
+    /// The point `at` of the sheet, across for `axis` columns and up for rows, in the block's own millimetres.
+    pub fn edge_at(&self, axis: super::Axis, at: f64) -> f64 {
+        match axis {
+            super::Axis::Columns => back(&self.columns, at),
+            super::Axis::Rows => back(&self.rows, at),
+        }
+    }
+
+    /// The place in [`Self::layout`] of item `stored` of the arrangement, unless it is left out.
+    pub fn place_of(&self, stored: usize) -> Option<usize> {
+        self.from.iter().position(|i| *i == stored)
     }
 }
 
 impl BlockItem {
+    /// Where its points are, across and up.
+    fn points(&self) -> (Vec<f64>, Vec<f64>) {
+        let seen = (std::cell::RefCell::new(Vec::new()), std::cell::RefCell::new(Vec::new()));
+        let note = |of: &std::cell::RefCell<Vec<f64>>, p: f64| {
+            of.borrow_mut().push(p);
+            p
+        };
+        self.clone().place(|p| note(&seen.0, p), |p| note(&seen.1, p));
+        (seen.0.take(), seen.1.take())
+    }
+
     /// Moves each of its points, across by `x` and up by `y`. The radius of an arc stays.
-    fn place(&mut self, x: impl Fn(f64) -> f64, y: impl Fn(f64) -> f64) {
+    pub(super) fn place(&mut self, x: impl Fn(f64) -> f64, y: impl Fn(f64) -> f64) {
         let point = |p: &mut Pt| *p = Pt::new(x(p.x), y(p.y));
         match self {
             BlockItem::Line { a, b, .. } => (*a, *b) = ((x(a.0), y(a.1)), (x(b.0), y(b.1))),

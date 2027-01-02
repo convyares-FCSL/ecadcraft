@@ -202,11 +202,47 @@ The rows, the columns and the number of revisions of the built-in one are set in
 **Rename**, **Copy** and **Delete** are over the block, and in the same menu with **Promote to standard**. A copy is for the same paper. **Delete**
 names the page types and pages that use the block; they get the built-in one, and Undo brings it all back.
 
+### The sheet it is shown on
+
+The editor draws the block as it prints, with what it says of the page that is open. **Show on**, over the block, draws it on another paper: pick A4, or
+ANSI B, to see what moves, what is narrower and what has no room there. It changes no page.
+
+- What you move, draw or type is in millimetres on the paper shown. ECAD keeps it in the block so that it stands right on the others too.
+- What the paper has no room for stays in the block. Pick a wider paper to see it again.
+- A block that has another arrangement for narrow sheets, as the built-in one has for A4 portrait, shows that one there, and what you change is
+  changed in that one alone.
+
+### Columns and rows
+
+The ruler over the block shows its columns, and the one beside it its rows, each with its size on the paper shown and where that comes from. `76 of 80`
+is a column made narrower, as the paper has no room for all of it. Click one, and Properties has:
+
+- **As drawn**: the size you type. What lies in it keeps its share of it, and what is beyond it moves along.
+- **From Settings**: one of the title block's sizes in **Settings ▸ Sheets**. **Change in Settings** goes there.
+- **Takes what is left**: what the others leave of the frame's width, or of the block's height. One column and one row can have that. A column can be
+  **Left out below** a width, with all that is in it; the others then share the paper. On the ruler it stands at the side, with dashes round it, so that
+  you can still pick it.
+- **Split in two** and **Remove**. Nothing that is drawn is moved or taken away: a column that is removed becomes part of the one beside it.
+
+A new block is one column and one row. Split them, then drag the edge between two on the ruler to a line of the block. An
+edge beside a size from Settings stays where that size puts it.
+
+### What a text looks like
+
+Pick a field or a text on the block. In Properties, under **Style**:
+
+- **Caption** of a field is **Its own**, which is printed in the language of the drawings, one that is **Typed**, or **None**.
+- **Size** is a **Text style**, which follows the title block's text styles in **Settings ▸ Text styles**, or a **Height** of its own: one of those
+  offered, or any that you type.
+- **Lines at most** lets a long value go on over more lines before it is made narrower.
+
+A revision table has as many **Rows** as Settings says, or as you type.
+
 ### Fields and tools
 
 - **Fields** are those of the project, the page and the revision. **Project field…** is a project property of your own, and **Notice** a text that is
   the same on every page. A field's **Filled from**, in Properties, also has the page's **User field 1** to **5** ([User
-  fields](properties.md#user-fields)); one with no name prints nothing.
+  fields](properties.md#user-fields)); one with no name prints nothing. A new field has the caption of its own.
 - **Field** and **Logo** are placed by dragging a box. A logo is a PNG or JPEG, kept with the project's [images](images.md#as-a-logo), or a drawing
   from a DXF. It is fitted to its box and keeps its shape. An empty logo box shows the project's logo.
 - **Line** and **Polyline** go straight across or up; hold Shift to slope them. A line is **Thin** or **Thick**. **Match properties** gives that, or a

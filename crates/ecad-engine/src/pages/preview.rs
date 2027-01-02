@@ -18,6 +18,7 @@ use ecad_electrical::pages::frames::AsOf;
 use ecad_model::document::sheet::{SheetSpec, unit_scale};
 use ecad_model::look::FrameDraw;
 use ecad_model::objects::output_set::OutputSettings;
+use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_model::{LengthUnit, PageId, Pt, RepresentationId, StyleRef, Subject};
 
 use crate::project::{HandleMap, Project, base_drawing, project_page_framed, project_page_with};
@@ -164,6 +165,39 @@ pub fn block_drawing(p: &Project, page: PageId, typed: &BTreeMap<String, String>
     let mut pen = crate::title_blocks::layout::Pen::new(unit_scale(input.unit));
     crate::title_blocks::layout::block(&mut pen, &input, &input.block.layout, (0.0, 0.0));
     frame_parts(p, &input, &pen.out, crate::pages::frame::line_colour(doc, page, colours), colours)
+}
+
+/// A title block as it prints on a sheet, and what of it is cut.
+#[derive(Debug, Clone)]
+pub struct BlockPicture {
+    /// The block alone, its bottom-left corner at the origin.
+    pub drawing: Drawing,
+    /// The items whose text did not go in whole, by their place in the block as it is laid out.
+    pub cut: Vec<usize>,
+}
+
+/// What a picture of a title block is drawn with.
+pub struct BlockOn<'a> {
+    /// The frame whose block it is, and the sheet it is drawn on.
+    pub frame: &'a StyleRef,
+    pub sheet: SheetSpec,
+    /// The colours it is drawn in.
+    pub colours: &'static ecad_model::palette::Sheet,
+    /// Whether its fields show what they are filled from, in place of the values of the page.
+    pub names: bool,
+}
+
+/// The title block `layout`, laid out on its sheet already, as `page` would print it. It need not be one the project holds.
+pub fn block_picture(p: &Project, page: PageId, layout: &TitleBlockLayout, on: &BlockOn<'_>) -> BlockPicture {
+    let doc = p.ledger.document();
+    let draw = ecad_drawing_style::catalogues::frame::draw_of(doc, on.frame);
+    let ink = crate::cables::draw::colour_rgb(doc.colours(), &draw.colour, on.colours);
+    let mut input = crate::pages::generated::input_of(doc, page, p.last_reports()).0.in_frame(doc, on.frame, draw, on.sheet);
+    input.names = on.names;
+    let input = input.0.with_layout(doc, layout.clone(), &crate::styles::draw::LOOK);
+    let mut pen = crate::title_blocks::layout::Pen::new(unit_scale(input.unit));
+    let drawn = crate::title_blocks::layout::block(&mut pen, &input, &input.block.layout, (0.0, 0.0));
+    BlockPicture { drawing: frame_parts(p, &input, &pen.out, ink, on.colours), cut: drawn.cut }
 }
 
 /// The cover of a project as it prints, and where its blocks are.
