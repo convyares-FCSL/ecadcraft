@@ -15,4 +15,5 @@ pub mod project;
 pub mod rev;
 pub mod sheet;
 pub mod strict;
+pub mod symbols_here;
 pub mod view;

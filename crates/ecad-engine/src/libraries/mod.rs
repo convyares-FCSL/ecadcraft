@@ -581,14 +581,8 @@ impl Shelf {
         inner.listed.iter().find(|l| l.file.is_none()).is_none_or(|l| !l.off.contains(&Group::Symbols))
     }
 
-    /// Whether the built-in symbols, which are ISO's, can be picked in `doc`: always where it stands on ISO, as they are its standard's, and
-    /// else once a person turned them on.
-    #[must_use]
-    pub fn has_iso_symbols(&self, doc: &ecad_model::Document) -> bool {
-        doc.stands_on_iso() || self.offers_iso_symbols(false)
-    }
-
-    /// The symbols offered, of the opened libraries, that `query` finds; all of them for an empty one. A ready size of another symbol is not among them. The symbols are gone through once for
+    /// The symbols offered, of the opened libraries, that `query` finds; all of them for an empty one. A ready size of another symbol is not among them; one
+    /// that can be placed only by a project whose standard it is, is ([`LibrarySymbol::placed`]). The symbols are gone through once for
     /// a query, until a library changes.
     #[must_use]
     pub fn find(&self, query: &str) -> Found {
@@ -602,11 +596,7 @@ impl Shelf {
         };
         let offered = listed.iter().filter(|l| l.file.is_some() && l.offers(Group::Symbols)).filter_map(|l| l.read.as_ref());
         let found: Found = Arc::new(
-            offered
-                .flat_map(|r| r.symbols.iter())
-                .filter(|s| s.about.size_of.is_none() && s.placed() && search_finds(&s.definition, q))
-                .cloned()
-                .collect(),
+            offered.flat_map(|r| r.symbols.iter()).filter(|s| s.about.size_of.is_none() && search_finds(&s.definition, q)).cloned().collect(),
         );
         let mut inner = self.lock();
         inner.searches += 1;
@@ -658,12 +648,22 @@ impl Shelf {
     }
 }
 
+impl ecad_model::SymbolsHere for Shelf {
+    fn symbol(&self, symbol: DefinitionId) -> Option<Arc<ecad_model::Definition>> {
+        self.symbol(symbol)?.standing()
+    }
+
+    fn offers_iso(&self) -> bool {
+        self.offers_iso_symbols(false)
+    }
+}
+
 /// How many things of each group the project `doc` took from `library`, and which, by name. Only symbols say where they came from.
 #[must_use]
 pub fn used(doc: &ecad_model::Document, library: LibraryId) -> Vec<Used> {
     use ecad_electrical::symbols::{catalogue, project, taken};
     let mut out: Vec<Used> = if library == STARTER_LIBRARY {
-        let held = |d: &ecad_model::Definition| catalogue::of_definition(d);
+        let held = |d: &ecad_model::Definition| catalogue::built_in(d);
         let all: std::collections::BTreeMap<DefinitionId, (&'static str, u64, usize)> =
             doc.definitions().iter().filter_map(|(id, d)| held(d).map(|s| (s, *id))).fold(Default::default(), |mut all, (s, id)| {
                 all.entry(s.id).or_insert((s.name, s.library_seq(), 0)).2 += doc.items_using(id).len();

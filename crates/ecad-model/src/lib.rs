@@ -67,6 +67,7 @@ pub use crate::document::rev::{
     LetterSet, PointKind, PointName, Rev, RevError, RevKind, RevPrefix, RevScheme, RevSchemeError, RevStage, StageKindWord, StageWords, VersionName,
 };
 pub use crate::document::sheet::{GridLabels, PageColumn, PageRow, SheetSpec};
+pub use crate::document::symbols_here::SymbolsHere;
 pub use crate::error::{ModelError, Noun, ParseError, Parsed, Result};
 pub use crate::geometry::geom::{Placement, Pt};
 pub use crate::geometry::point::{ChannelRole, Compass, PointKey};

@@ -582,7 +582,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     let keys: Option<Vec<(Side, String)>> = sides.iter().map(|side| Some((*side, family.half_key(*side, n)?))).collect();
     let Some(keys) = keys else {
         let starter = crate::devices::json::starter(pin_key(halves))?;
-        let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
+        let def = crate::symbols::drawn::definition_for(doc, ids, starter, &mut ops)?;
         let (component, tag, new) = match made {
             Some(made) => made,
             None => {
@@ -593,14 +593,14 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
         for (i, name) in pin_names.iter().enumerate() {
             let along = i as f64 * PIN_STEP;
             let placement = placed(Pt::new(at.x + cos * along, at.y + sin * along), rot, swap);
-            let (_, _, sh) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(name), placement, &mut ops)?;
+            let (_, _, sh) = cn::symbol_ops(doc, ids, page, style.clone(), def, starter, component, std::slice::from_ref(name), placement, &mut ops)?;
             shown.extend(sh);
         }
         return Ok(Made { component, tag, new, shown, splits: Vec::new(), ops });
     };
     for (side, key) in keys {
         let starter = crate::devices::json::starter(&key)?;
-        let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
+        let def = crate::symbols::drawn::definition_for(doc, ids, starter, &mut ops)?;
         let origin = if side == Side::Socket && halves == Side::Both { Pt::new(at.x - sin * up, at.y + cos * up) } else { at };
         let placement = placed(origin, rot, swap);
         let c = match &made {
@@ -611,7 +611,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
                 c
             }
         };
-        let (_, _, sh) = cn::symbol_ops(ids, page, style.clone(), def, starter, c, &pin_names, placement, &mut ops)?;
+        let (_, _, sh) = cn::symbol_ops(doc, ids, page, style.clone(), def, starter, c, &pin_names, placement, &mut ops)?;
         shown.extend(sh);
     }
     let (component, tag, new) = made.ok_or(CmdError::refused("Nothing to place."))?;
@@ -685,7 +685,7 @@ fn place_pins(
     }
     let starter: &Starter = crate::devices::json::starter(pin_key(halves))?;
     let mut ops = Vec::new();
-    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::drawn::definition_for(doc, ids, starter, &mut ops)?;
     // A new connector: its names first, then numbers past them (Numbers only).
     let (component, tag, new, mut fresh) = match device {
         Some(c) => (c, crate::devices::tags::tag_words(doc, c), false, Vec::new()),
@@ -774,7 +774,7 @@ fn place_pins(
         take(halves, &name, &mut taken);
         let turn = if a.turned { std::f64::consts::PI } else { 0.0 };
         let placement = placed(on.at, Radians(along_wire(doc, &on).0 + turn), a.swap);
-        let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
+        let (_, _, shown) = cn::symbol_ops(doc, ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
         let land =
             cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {
                 Some(w) => CmdError::refused(format!("{e} (wire {})", crate::cables::slash::wire_words(doc, w))),

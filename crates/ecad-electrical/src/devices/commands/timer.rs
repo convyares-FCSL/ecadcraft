@@ -39,8 +39,8 @@ pub fn redrawn(doc: &Document, ids: &mut IdAllocator, c: DeviceId, after: &Devic
     let mut ops = Vec::new();
     for (key, reps) in to {
         let s = crate::symbols::catalogue::starter(key);
-        let id = crate::symbols::catalogue::definition_for(doc, ids, s, &mut ops)?;
-        ops.extend(crate::symbols::commands::drawn_with(doc, ids, &reps, id, s.definition()?)?);
+        let id = crate::symbols::drawn::definition_for(doc, ids, s, &mut ops)?;
+        ops.extend(crate::symbols::commands::drawn_with(doc, ids, &reps, id, &*crate::symbols::drawn::drawn(doc, s)?)?);
     }
     Ok(ops)
 }

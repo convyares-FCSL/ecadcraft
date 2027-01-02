@@ -22,7 +22,7 @@ use crate::terminal_strips::terminal_blocks as tt;
 use crate::terminal_strips::{self, connection_point_words};
 use crate::wires::placing::OnRoute;
 
-use crate::symbols::catalogue::definition_for;
+use crate::symbols::drawn::definition_for;
 
 /// Most wires one Place Terminals line lands on.
 pub const MAX_FENCE: usize = 200;
@@ -41,7 +41,7 @@ pub fn on_the_wire(doc: &Document, starter: &crate::symbols::Starter, on: &OnRou
     if placement.rotation.0 != 0.0 {
         return (placement, texts);
     }
-    if let (Some((ty, None)), Ok(d)) = (tt::of_starter(starter.key), starter.definition())
+    if let (Some((ty, None)), Ok(d)) = (tt::of_starter(starter.key), crate::symbols::drawn::drawn(doc, starter))
         && ty.multi()
     {
         let below = ecad_model::TextPlace { place: Some(ecad_model::Place::Anchor(ecad_model::Compass8::Se)), ..Default::default() };
@@ -160,7 +160,7 @@ pub(crate) fn plan_fence_typed(
         let upright = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
         let (placement, texts) = on_the_wire(doc, starter, &on, upright);
         let position = chooser.choose(doc, kind.ty, kind.level, named.take().as_deref())?;
-        let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
+        let shown = level_symbol(doc, ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;
         let land = land_level_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| on_wire(e, m.position))?;
         ops.extend(land.ops);
         let t = shown.first().map(|(_, t, _)| *t).ok_or(CmdError::refused("The symbol has no connection point."))?;
@@ -192,13 +192,13 @@ fn typed_as(doc: &Document, ops: &[Op], c: DeviceId, ty: &'static tt::BlockType,
 /// through explicit connection points, its texts at `texts`. Returns (key, terminal, local point) in definition order.
 ///
 /// # Errors
-/// The starter's definition could not be built.
+/// The project's standard has no such symbol.
 #[allow(clippy::too_many_arguments)]
 pub fn level_symbol(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, starter: &crate::symbols::Starter, strip: DeviceId, position: &str,
-    placement: Placement, texts: ecad_model::TextPlaces, ops: &mut Vec<Op>,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, starter: &crate::symbols::Starter, strip: DeviceId,
+    position: &str, placement: Placement, texts: ecad_model::TextPlaces, ops: &mut Vec<Op>,
 ) -> Result<Vec<(PointKey, ConnectionPointId, Pt)>, CmdError> {
-    let d = starter.definition()?;
+    let d = crate::symbols::drawn::drawn(doc, starter)?;
     let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let mut cps = BTreeMap::new();
     let mut out = Vec::new();
@@ -212,7 +212,7 @@ pub fn level_symbol(
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
                 polarity: td.polarity,
-                protective_earth: crate::symbols::seeds_pe(d, &td.key),
+                protective_earth: crate::symbols::seeds_pe(&d, &td.key),
                 not_used: false,
                 heading: None,
                 seat: None,

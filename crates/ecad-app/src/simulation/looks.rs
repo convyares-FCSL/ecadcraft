@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use ecad_electrical::devices::tags::rep_definition;
 use ecad_electrical::references::devices::classify::connection_point_points;
-use ecad_electrical::symbols::{StarterKey, catalogue::starter};
+use ecad_electrical::symbols::{StarterKey, catalogue::starter, drawn::drawn};
 use ecad_model::geometry::geom::placed;
 use ecad_model::{Document, Form, ItemKind, PageId, Primitive, Pt, Representation, RepresentationId, Subject};
 use ecad_simulation::model::{Kind, Moves, Part, Shows, Way};
@@ -83,17 +83,17 @@ pub(crate) struct Drawn {
     pub(crate) comes: Vec<[Pt; 2]>,
 }
 
-/// The contacts of the library that are open and closed at rest, each with what of it moves or is touched.
+/// The contacts of the project's standard that are open and closed at rest, each with what of it moves or is touched.
 struct Pair {
     open: (Blade, Vec<[Pt; 2]>),
     closed: (Blade, Vec<[Pt; 2]>),
 }
 
 impl Pair {
-    /// `None`: the library has them otherwise than as two leads and a blade.
-    fn of_library() -> Option<Pair> {
+    /// `None`: the standard has none, or has them otherwise than as two leads and a blade.
+    fn of(doc: &Document) -> Option<Pair> {
         let of = |key: StarterKey| {
-            let definition = starter(key).definition().ok()?;
+            let definition = drawn(doc, starter(key)).ok()?;
             let lines: Vec<[Pt; 2]> = definition.graphics.iter().flat_map(|g| straight(&g.shape)).collect();
             let mut points = definition.connection_points.iter().map(|p| p.at);
             let ends = [points.next()?, points.next()?];
@@ -179,7 +179,7 @@ pub(crate) type Looks = BTreeMap<(RepresentationId, Part), Look>;
 /// What the symbols of `page` look like.
 pub(crate) fn looks(doc: &Document, read: &Read, page: PageId) -> Looks {
     let mut out = Looks::new();
-    let pair = Pair::of_library();
+    let pair = Pair::of(doc);
     for (id, r) in doc.representations_on(page) {
         let Subject::Device(device) = r.subject else { continue };
         if matches!(r.form, Form::Footprint(_)) {
@@ -323,7 +323,7 @@ mod tests {
         let (common, closed, open) = (p(0.0, -10.0), p(-5.0, 10.0), p(5.0, 10.0));
         let lines = [[common, p(0.0, -4.0)], [closed, p(-5.0, 4.0)], [open, p(5.0, 4.0)], [p(0.0, -4.0), p(-4.0, 5.0)]];
         let way = |end: Pt, closed: bool| Lies { ends: [common, end], closed, by_default: closed, power: false };
-        let pair = Pair::of_library();
+        let pair = Pair::of(&Document::default());
         let drawn = contacts(&lines, &[way(closed, true), way(open, false)], pair.as_ref());
         let [from, to] = drawn.as_slice() else { panic!("two sides") };
         // Both know the one blade, and only the side it goes to draws it there.
@@ -342,7 +342,7 @@ mod tests {
         let one_line = Primitive::Polyline { vertices: vec![lower, p(0.0, -5.0), p(-4.0, 6.0)], closed: false, bulges: Default::default() };
         let ways = [Lies { ends: [upper, lower], closed: false, by_default: false, power: false }];
         for lines in [vec![[lower, p(-5.0, 9.0)]], straight(&one_line)] {
-            let drawn = contacts(&lines, &ways, Pair::of_library().as_ref());
+            let drawn = contacts(&lines, &ways, Pair::of(&Document::default()).as_ref());
             let [one] = drawn.as_slice() else { panic!("one contact") };
             let blade = one.blade.unwrap_or_else(|| panic!("no blade in {lines:?}"));
             assert_eq!((blade.to, blade.at), (upper, 1));

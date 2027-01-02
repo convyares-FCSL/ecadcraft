@@ -55,6 +55,9 @@ Rows are numbered as a spreadsheet does it, with the head as row 1. The first 10
 A library whose `stands_on` is the base is a standard beside ISO. Nothing of ISO is read for it, so it has to give each value that the base does not have,
 also where its value is the same as ISO's. `library/iso/defaults.toml` has all of them. One that stands on ISO, or on another standard, gives only what differs.
 
+Give it a symbol for every key of `library/iso/symbols` too, with the same `joins` and the same keys of its points: the program places terminals, channels,
+connector halves, arrows and contacts by key. A key that it lacks is refused by name wherever it is needed (`<standard> has no symbol …`).
+
 ## Making one file of it
 
 `--build-library` checks the folder first and prints what it finds. Nothing is made of a library that is refused, or of one that can't be a standard. What is **left out** is not in the

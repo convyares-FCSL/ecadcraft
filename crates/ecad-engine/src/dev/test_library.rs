@@ -21,6 +21,8 @@ pub struct MadeUp {
     pub faults: bool,
     /// The ID of the library it stands on, so that it can be a standard; blank for one that is only picked from.
     pub stands_on: &'static str,
+    /// It has a symbol of its own for every key of the program but these. `None`: only the symbols above and those in `files`.
+    pub every_key_but: Option<&'static [&'static str]>,
     /// Other files of its folder, each with its text.
     pub files: Vec<(&'static str, String)>,
 }
@@ -72,6 +74,7 @@ impl Default for MadeUp {
             parts: 0,
             faults: false,
             stands_on: "",
+            every_key_but: None,
             files: Vec::new(),
         }
     }
@@ -121,6 +124,13 @@ impl MadeUp {
         }
     }
 
+    /// [`MadeUp::second_standard`] with a symbol of its own for every key of the program but `lacks`. They are ISO's under other names, but for its
+    /// coil, its terminal, which is larger, and its open reference arrow, which is longer.
+    #[must_use]
+    pub fn whole_standard(lacks: &'static [&'static str]) -> MadeUp {
+        MadeUp { symbols: 0, every_key_but: Some(lacks), ..MadeUp::second_standard() }
+    }
+
     /// It without the values of `keys`, each a key of `[values]`.
     #[must_use]
     pub fn without(mut self, keys: &[&str]) -> MadeUp {
@@ -150,7 +160,10 @@ impl MadeUp {
 }
 
 /// The text of a library's source folder, kept in memory.
-struct Files(BTreeMap<String, String>);
+struct Files(Texts);
+
+/// The text of each file, by its path in the folder.
+type Texts = BTreeMap<String, String>;
 
 impl Folder for Files {
     fn list(&self, folder: &str) -> io::Result<Vec<Entry>> {
@@ -165,6 +178,34 @@ impl Folder for Files {
         let text = self.0.get(file).ok_or(io::ErrorKind::NotFound)?;
         Ok(text.bytes().take(usize::try_from(most).unwrap_or(usize::MAX)).collect())
     }
+}
+
+/// Adds to `files` a symbol for every key of the program, each in the place of ISO's, but for the keys `lacks`.
+fn every_key(lacks: &[&str], files: &mut Texts) -> io::Result<()> {
+    let of = |text: Vec<u8>| String::from_utf8(text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
+    let iso = ecad_library::disk::Disk::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/iso"))?;
+    for group in iso.list("symbols")? {
+        for file in iso.list(&format!("symbols/{}", group.name))? {
+            let at = format!("symbols/{}/{}", group.name, file.name);
+            let key = file.name.trim_end_matches(".toml");
+            if lacks.contains(&key) || files.contains_key(&at) {
+                continue;
+            }
+            let text = of(iso.read(&at, u64::MAX)?)?.replacen("\nname = \"", "\nname = \"Northern ", 1);
+            let text = match key {
+                "terminal_block" => text
+                    .replace("[0, 1]", "[0, 1.5]")
+                    .replace("[1, 0]", "[1.5, 0]")
+                    .replace("[0, -1]", "[0, -1.5]")
+                    .replace("[-1, 0]", "[-1.5, 0]")
+                    .replace("[0, 0, 1]", "[0, 0, 1.5]"),
+                "continuation" => text.replace("0, -5]", "0, -7.5]").replace("-2.5]", "-5]"),
+                _ => text,
+            };
+            files.insert(at, text);
+        }
+    }
+    Ok(())
 }
 
 impl MadeUp {
@@ -191,6 +232,9 @@ impl MadeUp {
             files.insert("parts/example.csv".into(), table);
         }
         files.extend(self.files.iter().map(|(at, text)| ((*at).to_string(), text.clone())));
+        if let Some(lacks) = self.every_key_but {
+            every_key(lacks, &mut files)?;
+        }
         if disk::exists(file) {
             disk::remove_file(file)?;
         }

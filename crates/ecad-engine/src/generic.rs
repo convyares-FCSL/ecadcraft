@@ -427,7 +427,6 @@ fn plan<P: Declared>(
             designation_uses: &mut proj.indexes.designation_uses,
             derived: &mut proj.derived,
             off_release_line,
-            iso_symbols: proj.display.libraries.has_iso_symbols(proj.ledger.document()),
             metrics: &crate::styles::draw::EngineMetrics,
             look: &crate::styles::draw::LOOK,
             registry: &ecad_drawing_style::REGISTRY,

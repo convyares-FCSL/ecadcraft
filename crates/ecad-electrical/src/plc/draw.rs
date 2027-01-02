@@ -242,11 +242,11 @@ fn lone_cell_parts(doc: &Document, rid: RepresentationId, r: &ecad_model::Repres
     if piece(doc, c, rid, r).is_some() {
         return;
     }
-    let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) else { return };
+    let Some((drawn, pl)) = crate::devices::tags::rep_definition(doc, r) else { return };
     let (h, div) = (w / 2.0, CELL_TOP - HEADER_BAND);
     let lines = [((-h, CELL_TOP), (h, CELL_TOP)), ((-h, CELL_TOP), (-h, div)), ((h, CELL_TOP), (h, div))];
     let mut shapes: Vec<Shape> = lines.iter().map(|(a, b)| Shape::Line(pl.apply(Pt::new(a.0, a.1)), pl.apply(Pt::new(b.0, b.1)))).collect();
-    shapes.extend(marks::lines_of(&crate::symbols::cells::mark(s.key), |p| pl.apply(p)));
+    shapes.extend(marks::lines_of(&crate::symbols::cells::mark(s.key, drawn), |p| pl.apply(p)));
     shapes.extend(marks::roles_of(doc, s.key).map(|(name, x)| Shape::Text {
         kind: TextKind::PointLabel,
         at: pl.apply(Pt::new(x, CELL_TOP - ROLE_DEPTH)),

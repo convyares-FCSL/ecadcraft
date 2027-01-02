@@ -32,8 +32,8 @@ pub fn stale(doc: &Document) -> Vec<Stale> {
 pub(crate) fn stale_one(doc: &Document, id: DefinitionId) -> Option<Stale> {
     let d = doc.definitions().get(&id)?;
     let o = d.origin.as_ref().filter(|o| o.library == STARTER_LIBRARY)?;
-    let s = catalogue::of_definition(d)?;
-    let now = s.definition().ok()?.origin.as_ref()?.content_hash;
+    let s = catalogue::built_in(d)?;
+    let now = s.iso_definition().ok()?.origin.as_ref()?.content_hash;
     let copies = doc.items_using(id).len();
     let used = copies > 0 || !doc.components_using(id).is_empty();
     (used && o.content_hash != now).then(|| Stale { key: s.key.to_string(), from: o.content_hash.hex(), to: now.hex(), copies, definition: id })

@@ -84,7 +84,7 @@ impl Generic for Cablemark {
             f.placement.scale = crate::cables::marks::scale(cx.doc);
             wide_screen_for(cx.doc, cx.ids, f.span / f.placement.scale, &mut ops)?
         } else {
-            crate::symbols::catalogue::definition_for(cx.doc, cx.ids, starter, &mut ops)?
+            crate::symbols::drawn::definition_for(cx.doc, cx.ids, starter, &mut ops)?
         };
         let (item, rep): (ItemId, RepresentationId) = (cx.ids.fresh(), cx.ids.fresh());
         ops.push(Op::AddItem {

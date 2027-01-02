@@ -141,7 +141,7 @@ impl Placing {
         } else {
             out.push(("ok", tr!("inspector.placing_view.adds_device_tag_where_you_click", tag = tag.to_string())));
         }
-        let labels = if self.labels.is_empty() { self.symbol.map(|s| s.labels()).unwrap_or_default() } else { self.labels.clone() };
+        let labels = if self.labels.is_empty() { self.symbol.map(|s| s.iso_labels()).unwrap_or_default() } else { self.labels.clone() };
         if !labels.is_empty() {
             let list = match labels.as_slice() {
                 [one] => one.clone(),

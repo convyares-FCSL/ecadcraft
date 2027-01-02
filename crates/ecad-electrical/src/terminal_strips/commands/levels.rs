@@ -329,7 +329,7 @@ pub(crate) fn plan_toposition(
     let starter = crate::devices::json::starter("terminal_block_fuse")?;
     let ty = tt::by_key(crate::symbols::StarterKey::TerminalBlockFuse).map(|t| tt::as_kept(doc, t)).ok_or(CmdError::refused("no fuse type"))?;
     let mut ops = Vec::new();
-    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::drawn::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));
     let pos = chooser.choose(doc, ty, Some(1), position)?;
     let pos_label = crate::devices::point_label(&pos)?;
@@ -385,7 +385,7 @@ pub(crate) fn plan_toposition(
         si.definition = def;
     }
     ops.push(Op::ModifyItem { id: item, before: item_before, after: item_after });
-    let d = starter.definition()?;
+    let d = crate::symbols::drawn::drawn(doc, starter)?;
     let mut cps = BTreeMap::new();
     for td in &d.connection_points {
         cps.insert(if td.key.clamp_number() == Some(1) { tin } else { tout }, td.at);

@@ -647,7 +647,7 @@ fn older_coil(c: &mut Client) {
     c.s.with_session(|s, p| {
         p.configure(s, |p| {
             let doc = p.ledger.document();
-            let current = ecad_electrical::symbols::catalogue::by_key("coil").and_then(|k| k.definition().ok()).unwrap();
+            let current = ecad_electrical::symbols::catalogue::by_key("coil").and_then(|k| k.iso_definition().ok()).unwrap();
             let now = doc.definitions().iter().find(|(_, d)| d.origin == current.origin).map(|(id, _)| *id).unwrap();
             let mut older = current.clone();
             older.graphics.pop();

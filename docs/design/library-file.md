@@ -349,8 +349,10 @@ stands beside, and is only picked from.
 | A symbol, type, title block or report | A whole one that says `replaces = "coil"`. It must have the points of the one it replaces |
 | Something new | A key of its own, with no `replaces` |
 
-- **A standard with a symbol of its own for a built-in key** (a second standard's `coil`) draws that one, as one that replaces it. Only devices and parts do so:
-  contacts are numbered by the program, and terminals and channels are not placed from a library yet.
+- **A standard with a symbol of its own for a built-in key** (a second standard's `coil`) draws that one, where it is the same thing: a contact for a
+  contact, a terminal for a terminal. The program knows it by its key from then on, and its points by theirs, never by their place. It is copied with that key.
+- **Only a device or a part of one may replace a symbol under another key.** What is numbered and joined by what it is (contacts, terminals, channels, halves)
+  has the key of the program.
 - **The project notes which symbols replace which,** and copies a symbol when it is first placed.
 - **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
 - **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
@@ -362,8 +364,12 @@ stands beside, and is only picked from.
   Its symbols and parts can still be picked.
 - **ISO is then a library beside the standard.** Its symbols are offered once a person turns them on, and a symbol that the standard does not have
   is named, not drawn from ISO. One that was turned on and placed has its own tag letter, as a symbol of any library.
-- **What the program places by itself is still drawn by ISO's symbols,** with any standard: terminals and their types, PLC slots and channels,
-  connector halves and pins, reference arrows, cable marks, and the contacts of a device.
+- **One question gives the symbol for a key** (`ecad_electrical::symbols::drawn`): the project's own copy, else its standard's, else the one of the layer
+  below, else none, which is said by name. What the program places by itself asks it too: terminals, PLC slots and channels, connector halves and pins,
+  reference arrows, cable marks, and the contacts of a device. Guard G17 of `cargo xtask layers` refuses a way round it.
+- **A standard's symbol that was not placed yet is read from the library on this computer,** and is copied into the project in the step that places it.
+- **Terminal types are the program's** with any standard, drawn with the standard's symbols. So are the signs in a contact table
+  and the mark over a cable with more than two cores, which are in no library.
 - **It costs nothing to read.** The layers are joined once, when a project opens or its standard changes.
 
 ## 9. What a project stores, and updates

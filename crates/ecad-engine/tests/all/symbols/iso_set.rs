@@ -22,7 +22,7 @@ fn labels(h: &mut H, c: DeviceId) -> BTreeSet<String> {
 
 /// The numbers a symbol may draw.
 fn allowed(s: &Starter) -> Vec<usize> {
-    s.definition().unwrap().smart.as_ref().and_then(|x| x.repeat.as_ref()).map(|r| r.allowed.all()).unwrap_or_default()
+    s.iso_definition().unwrap().smart.as_ref().and_then(|x| x.repeat.as_ref()).map(|r| r.allowed.all()).unwrap_or_default()
 }
 
 /// Every one of them is drawn with the fewest and with the most it may have: each point on the grid, and no name twice on its device.
@@ -100,7 +100,7 @@ fn an_earth_bar_with_more_screws_is_still_one_net_of_earth() {
 /// So has a copy of it in the project, with more screws than it starts with.
 #[test]
 fn a_copy_of_the_earth_bar_is_one_net_too() {
-    let bar = by_key("earthbar").unwrap().definition().unwrap();
+    let bar = by_key("earthbar").unwrap().iso_definition().unwrap();
     let smart = bar.smart.as_ref().unwrap();
     let shape = |g: &ecad_model::Graphic| serde_json::to_value(ecad_file::records::Primitive::from(&g.shape)).unwrap();
     let graphics: Vec<_> = smart.graphics.iter().map(|g| json!({"graphic": shape(&g.piece), "more": g.more})).collect();
@@ -163,7 +163,7 @@ fn a_single_line_symbol_is_not_put_on_a_page() {
     let schematic: BTreeSet<String> = STARTERS
         .iter()
         .filter(|s| s.goes_on_a_page())
-        .flat_map(|s| s.definition().unwrap().connection_points.iter().map(|p| p.key.to_string()))
+        .flat_map(|s| s.iso_definition().unwrap().connection_points.iter().map(|p| p.key.to_string()))
         .collect();
     let mut h = H::new(5105);
     let listed = h.run("symbols", json!({})).unwrap();
@@ -172,7 +172,7 @@ fn a_single_line_symbol_is_not_put_on_a_page() {
     let (motor, _) = place(&mut h, "motor3", (100.0, 200.0));
     let head = h.head();
     for s in single {
-        for p in &s.definition().unwrap().connection_points {
+        for p in &s.iso_definition().unwrap().connection_points {
             assert!(!schematic.contains(&p.key.to_string()), "{} {}", s.key, p.key);
         }
         for p in

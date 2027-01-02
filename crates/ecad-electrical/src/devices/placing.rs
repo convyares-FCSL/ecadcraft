@@ -54,7 +54,7 @@ const MAIN_POINTS: usize = 8;
 /// # Errors
 /// The joining refusals.
 pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<String>) -> Result<Vec<String>, CmdError> {
-    if let Some(why) = s.definition().ok().and_then(symbols::panel_side::not_on_a_page) {
+    if let Some(why) = symbols::drawn::drawn(doc, s).ok().and_then(|d| symbols::panel_side::not_on_a_page(&d)) {
         return Err(CmdError::refused(why));
     }
     let mut used = labels_of(doc, c);
@@ -93,7 +93,7 @@ pub fn join_labels(doc: &Document, c: DeviceId, s: &Starter, extra: &BTreeSet<St
             s.name.to_lowercase()
         ))),
         Kind::Fixed { exclusive } => {
-            let labels = s.labels();
+            let labels = symbols::drawn::drawn(doc, s)?.labels();
             // A head joining a device that has its head is an additional main symbol: a label
             // the device has is that same point, shown again.
             if exclusive && crate::symbols::reps::head(doc, c).is_some() {
@@ -184,20 +184,16 @@ pub(crate) fn plan_place_of(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, s: &Starter, definition: Option<DefinitionId>,
     placement: Placement, target: Target,
 ) -> Result<Placed, CmdError> {
-    if let Some(why) = symbols::panel_side::not_on_a_page(s.definition()?) {
+    let doc = ledger.document();
+    let def = symbols::drawn::drawn(doc, s)?;
+    if let Some(why) = symbols::panel_side::not_on_a_page(&def) {
         return Err(CmdError::refused(why));
     }
-    let doc = ledger.document();
     let mut ops = Vec::new();
-    let definition = match definition.or_else(|| symbols::catalogue::embedded(doc, s)) {
+    let definition = match definition {
         Some(d) => d,
-        None => {
-            let d: DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-            d
-        }
+        None => symbols::drawn::definition_for(doc, ids, s, &mut ops)?,
     };
-    let def = s.definition()?;
     // A typed tag a device already holds is that device (a tag is an identity).
     let target = match target {
         Target::New(Some(tag::Entry::Tag(g))) => match holder_of(doc, &g.key(), None) {
@@ -345,12 +341,12 @@ pub(crate) fn plan_place_of(
                         }),
                         accepts: td.accepts,
                         polarity: terminal.map_or(td.polarity, ecad_model::objects::slot_terminals::TerminalRole::polarity),
-                        protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                        protective_earth: crate::symbols::seeds_pe(&def, &td.key),
                         not_used: false,
                         heading: None,
                         seat: None,
                         test_pulse: None,
-                        role: crate::symbols::starts_on(device_type, def, td, label),
+                        role: crate::symbols::starts_on(device_type, &def, td, label),
                     },
                 });
                 cps.insert(tid, td.at);
@@ -472,7 +468,7 @@ pub fn with_offer(s: &Starter, plan: &mut Placed, text: &str) -> Result<(), CmdE
 
 /// The type a new device of starter `s` has.
 pub(crate) fn declared(doc: &Document, s: &Starter) -> ecad_model::DeviceType {
-    crate::plc::types::new_type(doc, &s.device_type())
+    crate::plc::types::new_type(doc, &symbols::drawn::device_type(doc, s))
 }
 
 /// A new device of starter `s` (its symbol definition `definition`, embedded) tagged `t`: its ops appended to
@@ -481,7 +477,7 @@ pub(crate) fn declared(doc: &Document, s: &Starter) -> ecad_model::DeviceType {
 fn new_device_ops(
     doc: &Document, ids: &mut IdAllocator, s: &Starter, definition: DefinitionId, t: &tag::Given, points: bool, ops: &mut Vec<Op>,
 ) -> Result<(DeviceId, Vec<(PointKey, String, ConnectionPointId)>), CmdError> {
-    let def = s.definition()?;
+    let def = symbols::drawn::drawn(doc, s)?;
     let c: DeviceId = ids.fresh();
     let device_type = declared(doc, s);
     ops.push(Op::CreateDevice {
@@ -507,14 +503,14 @@ fn new_device_ops(
                 key: Some(td.key.clone()),
                 accepts: td.accepts,
                 polarity: td.polarity,
-                protective_earth: crate::symbols::seeds_pe(def, &td.key),
+                protective_earth: crate::symbols::seeds_pe(&def, &td.key),
                 not_used: false,
                 heading: None,
                 seat: None,
                 test_pulse: None,
                 role: crate::symbols::starts_on(
                     Some(&device_type),
-                    def,
+                    &def,
                     td,
                     &td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
                 ),
@@ -534,14 +530,7 @@ fn new_device_ops(
 pub fn plan_unplaced(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, s: &Starter) -> Result<(DeviceId, String, Vec<Op>), CmdError> {
     let doc = ledger.document();
     let mut ops = Vec::new();
-    let definition = match symbols::catalogue::embedded(doc, s) {
-        Some(d) => d,
-        None => {
-            let d: DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-            d
-        }
-    };
+    let definition = symbols::drawn::definition_for(doc, ids, s, &mut ops)?;
     let t = high.given(ledger, None, &prefix_for(doc, s))?;
     let (c, _) = new_device_ops(doc, ids, s, definition, &t, false, &mut ops)?;
     Ok((c, t.shown(), ops))
@@ -576,11 +565,4 @@ pub struct InLineWire {
     pub to: ConnectionPointId,
     /// The two points in words (`-K1:1 to -Q1:2`).
     pub words: String,
-}
-
-/// Why the built-in symbol `of` begins no device in a project that does not stand on ISO.
-#[must_use]
-pub fn not_in_the_standard(doc: &Document, of: &Starter) -> String {
-    let standard = doc.picked_standard().map_or("The standard", |(_, l)| l.name.as_str());
-    format!("{standard} has no symbol `{}`. ISO has one: turn on its symbols in Library ▸ Libraries to use it here.", of.key)
 }

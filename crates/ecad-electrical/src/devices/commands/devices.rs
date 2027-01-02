@@ -441,7 +441,7 @@ impl Generic for Symbols {
     const ACCESS: Access = Access::Reads;
 
     fn run(p: SymbolsParams, cx: &mut Cx<'_>) -> Result<Outcome<devices::json::SymbolsReply>, CmdError> {
-        Ok(Outcome::answer(super::listed::symbols(cx.doc, p.query.as_deref(), cx.iso_symbols)))
+        Ok(Outcome::answer(super::listed::symbols(cx.doc, p.query.as_deref())))
     }
 }
 

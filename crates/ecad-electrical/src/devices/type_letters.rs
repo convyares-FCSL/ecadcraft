@@ -123,7 +123,7 @@ pub fn table(doc: &Document) -> BTreeMap<String, TypeLetter> {
             CABLE_KEY => Some(LetterKind::Cable),
             // What the symbol's definition declares, as for the project's own symbols below.
             _ => crate::symbols::StarterKey::parse(&key)
-                .and_then(|k| crate::symbols::catalogue::starter(k).definition().ok())
+                .and_then(|k| crate::symbols::drawn::drawn(doc, crate::symbols::catalogue::starter(k)).ok())
                 .and_then(|d| LetterKind::of(&d.device_type)),
         });
     }

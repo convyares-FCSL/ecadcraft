@@ -81,7 +81,7 @@ fn the_symbol_declares_the_type_and_joining_keeps_it() {
     assert_eq!(h.doc().devices()[&k].device_type.group(), DeviceGroup::Switching);
     // The starter's definition declares it.
     let lamp = STARTERS.iter().find(|s| s.key == StarterKey::Lamp).unwrap();
-    assert_eq!(lamp.definition().unwrap().device_type.group(), DeviceGroup::Indicator);
+    assert_eq!(lamp.iso_definition().unwrap().device_type.group(), DeviceGroup::Indicator);
 }
 
 /// A project symbol's tag prefix and description override are keyed by the symbol's identity (its

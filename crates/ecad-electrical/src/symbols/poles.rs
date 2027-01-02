@@ -139,7 +139,7 @@ mod tests {
         use crate::devices::traits::Protects;
         use crate::symbols::StarterKey;
         for s in crate::symbols::catalogue::STARTERS.iter() {
-            let d = s.definition().unwrap();
+            let d = s.iso_definition().unwrap();
             let ecad_model::DeviceType::Protection(p) = &d.device_type else { continue };
             // A protector's feed and reset input are drawn apart from its channels.
             if !p.overcurrent() || matches!(s.key, StarterKey::Ecpfeed | StarterKey::Ecpreset) {

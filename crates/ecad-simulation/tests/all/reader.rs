@@ -121,7 +121,7 @@ impl Board {
         let at = self.placement();
         let found = self.doc().definitions().iter().find(|(_, d)| d.name == name).map(|(id, d)| (*id, d.clone()));
         let (id, own) = found.unwrap_or_else(|| {
-            let like = starter(K::Lamp).definition().unwrap();
+            let like = starter(K::Lamp).iso_definition().unwrap();
             let mut own = Definition { graphics: like.graphics.clone(), ..Definition::new(name.parse().unwrap()) };
             for (i, label) in labels.iter().enumerate() {
                 let (key, at) = (PointKey::def(label), Pt::new(5.0 * i as f64, 5.0));
@@ -148,10 +148,10 @@ impl Board {
 
     /// Terminal `key` at position `position` of strip `strip`, a new one when none is given: the strip.
     pub(super) fn terminal(&mut self, page: u128, key: K, strip: Option<DeviceId>, position: &str) -> DeviceId {
-        let (at, s, mut ops) = (self.placement(), starter(key), Vec::new());
+        let (at, s, doc, mut ops) = (self.placement(), starter(key), self.doc().clone(), Vec::new());
         let definition = catalogue::embedded(self.doc(), s).unwrap_or_else(|| {
             let id = self.ids.fresh();
-            ops.push(Op::EmbedDefinition { id, definition: s.definition().unwrap().clone() });
+            ops.push(Op::EmbedDefinition { id, definition: s.iso_definition().unwrap().clone() });
             id
         });
         let strip = strip.unwrap_or_else(|| {
@@ -160,7 +160,7 @@ impl Board {
             id
         });
         let page = PageId(page);
-        level_symbol(&mut self.ids, page, Self::style(), definition, s, strip, position, at, Default::default(), &mut ops).unwrap();
+        level_symbol(&doc, &mut self.ids, page, Self::style(), definition, s, strip, position, at, Default::default(), &mut ops).unwrap();
         self.commit(ops);
         strip
     }

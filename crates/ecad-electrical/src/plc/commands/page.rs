@@ -178,13 +178,15 @@ pub struct SlotSheet<'a> {
     pub channels: Vec<u32>,
     /// Whether the body is on it, after everything else.
     body: Option<&'static Starter>,
+    /// How many terminals that takes.
+    body_places: usize,
 }
 
 impl SlotSheet<'_> {
     /// How many terminals stand side by side on it, its body's included.
     pub fn places(&self) -> usize {
         let row: usize = self.row.iter().map(|s| if let Stood::Channel(_, s) = s { roles_of(s).len() } else { 1 }).sum();
-        row + self.body.map_or(0, body_places)
+        row + self.body_places
     }
 
     /// What stands at each place, left to right: the channel, or none for a terminal of the slot's own.
@@ -193,7 +195,7 @@ impl SlotSheet<'_> {
             Stood::Channel(i, s) => vec![Some(*i); roles_of(s).len()],
             Stood::Terminal(_) => vec![None],
         });
-        row.chain(std::iter::repeat_n(None, self.body.map_or(0, body_places))).collect()
+        row.chain(std::iter::repeat_n(None, self.body_places)).collect()
     }
 }
 
@@ -295,8 +297,8 @@ fn next_in(rest: &[Group<'_>], used: (f64, usize), room: Room, empty: bool) -> u
 }
 
 /// How many places a body takes: a step of the grid for each of its points on one edge.
-fn body_places(s: &Starter) -> usize {
-    (s.size().0 / POINT_PITCH).round().max(1.0) as usize
+fn body_places(doc: &Document, s: &Starter) -> usize {
+    (crate::symbols::drawn::width(doc, s) / POINT_PITCH).round().max(1.0) as usize
 }
 
 /// How many terminals stand side by side, and how many of them may be channels'.
@@ -325,7 +327,8 @@ fn in_rows<'a>(doc: &'a Document, pc: &PageSlot, room: Room, later: &BTreeSet<u3
         (true, None) => return Err(CmdError::refused("No body symbol for that type.")),
         (false, _) => None,
     };
-    let ending = (last.len() + body.map_or(0, body_places)) as f64;
+    let body_places = body.map_or(0, |s| body_places(doc, s));
+    let ending = (last.len() + body_places) as f64;
     let side_by_side = room.places as usize;
     // Beside the first channels while they leave half the sheet to those, else on a sheet of its own.
     let beside = ending <= (room.places / 2.0).floor();
@@ -356,14 +359,14 @@ fn in_rows<'a>(doc: &'a Document, pc: &PageSlot, room: Room, later: &BTreeSet<u3
         let mut last = last.into_iter();
         if let Some(sheet) = out.first_mut() {
             sheet.row.extend(last.by_ref().take(side_by_side));
-            sheet.body = body;
+            (sheet.body, sheet.body_places) = (body, body_places);
         }
         let more: Vec<Stood<'a>> = last.collect();
         out.extend(more.chunks(side_by_side).map(|c| SlotSheet { row: c.to_vec(), ..SlotSheet::default() }));
     } else {
         out.extend(last.chunks(side_by_side).map(|c| SlotSheet { row: c.to_vec(), ..SlotSheet::default() }));
         if let Some(sheet) = out.last_mut() {
-            sheet.body = body;
+            (sheet.body, sheet.body_places) = (body, body_places);
         }
     }
     Ok(out)
@@ -545,27 +548,27 @@ pub fn plan_row(
                 let roles = roles_of(s);
                 let pins = pins_for(doc, Some(slot), numbered, *i, &roles, used);
                 let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
-                let w = s.size().0;
+                let w = crate::symbols::drawn::width(doc, s);
                 let pl = stand.place(Pt::new(0.0, crate::symbols::cells::CELL_TOP), Pt::new((x + w / 2.0) * k, y * k));
                 let def = defs.get(&s.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
-                plan_cell(ids, id, style.clone(), def, s, slot, &join, pl, ops)?;
+                plan_cell(doc, ids, id, style.clone(), def, s, slot, &join, pl, ops)?;
                 x += w;
             }
             Stood::Terminal(t) => {
                 let def = edge::definition(doc, ids, ops)?;
-                edge::plan(ids, id, style, def, slot, t, Pt::new((x + POINT_PITCH / 2.0) * k, y * k), stand, ops)?;
+                edge::plan(doc, ids, id, style, def, slot, t, Pt::new((x + POINT_PITCH / 2.0) * k, y * k), stand, ops)?;
                 x += POINT_PITCH;
             }
         }
     }
     if let Some(s) = shown.body {
-        let def = s.definition()?;
+        let def = crate::symbols::drawn::drawn(doc, s)?;
         // Its points on the line of the others: it is the run's power end.
         let line = def.connection_points.first().map_or(0.0, |td| td.at.y);
-        let at = Pt::new((x + s.size().0 / 2.0) * k, y * k);
+        let at = Pt::new((x + crate::symbols::drawn::width(doc, s) / 2.0) * k, y * k);
         let pl = stand.place(Pt::new(0.0, line), at);
         // One edit may draw the bodies of several slots: they share one definition.
-        let of = crate::symbols::catalogue::definition_for(doc, ids, s, ops)?;
+        let of = crate::symbols::drawn::definition_for(doc, ids, s, ops)?;
         let target = crate::devices::placing::Target::Join(slot);
         let plan = crate::devices::placing::plan_place_of(ledger, ids, high, id, style.clone(), s, Some(of), pl, target)?;
         ops.extend(plan.ops);
