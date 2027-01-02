@@ -79,6 +79,9 @@ Each entry of `drawing` is one of these:
 | `{ path = [[x, y], ...] }` | Lines from point to point |
 | `{ shape = [[x, y], ...] }` | The same, closed |
 | `{ circle = [x, y, radius] }` | A circle |
+| `{ arc = [x, y, radius, start, end] }` | An arc, anticlockwise; the angles in radians |
+| `{ point = [x, y] }` | A dot |
+| `{ shape = [...], bulges = [0, 0.5, ...] }` | A path or shape with round sides: a number for each point, 0 for a straight side after it and 1 for half a circle |
 | `{ dashed = [x1, y1, x2, y2] }` | A link, level or upright. `dash` and `gap` set its lengths, 0.75 and 0.5 when left out |
 | `{ text = "M", at = [x, y], height = 1.5 }` | A text |
 
@@ -132,7 +135,7 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | --- | --- |
 | `parts/*.csv` | `manufacturer`, `manufacturer_part_no` (the one a row must have), `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`, `unit`, `pack_size`, `stock_length`, `on_bom`, `wire_sizes`, `contacts`, `device_type`, `symbol`, `width`, `height`, `depth`, `behind`, `pitch`, `heat_loss`, `current_drawn`, `inrush`, `boost`, `note`, and the ratings of its device type |
 | `part_terminals/*.csv` | `manufacturer`, `manufacturer_part_no`, `terminal` (what is printed at it), `point` (of the symbol), `channel`, `note` |
-| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `wire_sizes` (what a clamp takes: `"0.14-4, 26-12 AWG"`), `replaces`, `was` |
+| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `rated_current (A)` and `rated_voltage (V)`, `wire_sizes` (what a clamp takes: `"0.14-4, 26-12 AWG"`), `replaces`, `was` |
 | `connector_families.csv` | `key`, `name`, `group` (its heading in the list), `pins` (the usual numbers of them), `pin_names` (for each number whose pins are not just numbered), `earth` (`yes`: the last pin is PE), `socket` and `plug` (what each half is called, with `{n}` for the pins; the name and the usual words when left out), `picture` (`plain`, `m12`, `dsub`), `one_piece` (the symbol of one with no halves; it has no `pins` then), `also` (other words it is typed by), `order`, `replaces` |
 | `supplies.csv` | `key`, `phases` (`3` or `1`), `line_to_line (V AC)`, `line_to_neutral (V AC)`, `frequency (Hz)`, or `direct (V DC)` alone; `incoming` and `simulation` (its place among those a project is fed with, and among those a circuit is tried with), `source`, `replaces` |
 | `potentials.csv` | `name`, `kind` (blank for a voltage, whose name says it), and for one that a new project has: `prefix` and `numbered` (its wire numbers), `wire_type`, `colours`, `smallest_size`, `line_colour`, `line_weight (mm)`, `order`; `replaces` |
@@ -141,6 +144,8 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | `wire_sizes.csv` | `size` (`2.5`, `14 AWG`), `order`, `replaces` |
 | `channel_points.csv` | `key` (`di`, `dq`, `ai`, `ao`, `rtd`, `thermocouple`, `iol`), `points` (as its cell draws them, in order), `replaces` |
 | `papers.csv` | `name` (`A3`; the sheet on its short side is `A3 portrait`), `long (mm)` and `short (mm)`, `columns` and `rows` of the grid on its long side, `series` (`iso_a`: a sheet of no paper's size prints on the smallest of these that holds it; `us`), `also` (another name it is known by), `print_name` (what a printer calls it, by PWG 5101.1), `order`, `replaces` |
+
+| `cables.csv` | `key`, `name`, and what a cable type of a project has: `manufacturer`, `manufacturer_part_no`, `description`, `cores`, `size`, `core_colours`, `core_scheme`, `shield`, `armoured`, `outer_diameter (mm)`, `rated_voltage`, `rated_current (A)`, `rated_at (°C)`, `max_temperature (°C)`, `material`, `conductor_class`, `sheath`, `approval`, `supplied`, `pack_size`, `on_bom`, `supplier`, `supplier_part_no`, `datasheet`, `link`; `replaces` |
 
 A cell with more than one value has commas between them, and `;` between two lists: `"BN,BU;BN,BK,GY"`. The rows of a list stand in their `order`, the others
 by their keys.

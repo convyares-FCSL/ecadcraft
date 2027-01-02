@@ -8,7 +8,7 @@
 
 use std::fmt::Display;
 
-use ecad_model::geometry::units::{Amps, Mm, Watts};
+use ecad_model::geometry::units::{Amps, Mm, Volts, Watts};
 use ecad_model::naming::web::WebAddress;
 use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::bom::PackSizes;
@@ -358,13 +358,33 @@ impl Record for TerminalType {
         "breaks",
         "pe_level",
         "order",
+        "rated_current",
+        "rated_voltage",
         "wire_sizes",
         "replaces",
         "was",
     ];
     const TRANSLATED: Option<&'static str> = Some("name");
 
+    fn column(word: &str) -> Option<Is> {
+        match word {
+            "rated_current" => Some(Is::Figure("A")),
+            "rated_voltage" => Some(Is::Figure("V")),
+            _ => Self::COLUMNS.contains(&word).then_some(Is::Words),
+        }
+    }
+
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
+        if let Value::Figure { x, unit, own } = value {
+            let is = unit.to(x, own).filter(|x| *x > 0.0);
+            let is = one_of(&x.to_string(), is, "a figure above 0")?;
+            match word {
+                "rated_current" => self.rated_current = is.map(Amps),
+                _ => self.rated_voltage = is.map(Volts),
+            }
+            self.written.insert(word.to_string(), Written { text: x.to_string(), unit: Some(unit) });
+            return Ok(());
+        }
         let t = words(value);
         let level = |n: &str| n.trim().parse::<u8>().ok().filter(|n| *n > 0);
         match word {

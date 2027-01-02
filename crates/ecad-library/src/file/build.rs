@@ -161,14 +161,24 @@ fn fill(path: &Path, from: &dyn Folder, c: &Contents, writer: &str) -> Result<()
 /// # Errors
 /// The library is refused; `path` is something else; somebody else is writing it; or it can't be written.
 pub fn build(from: &dyn Folder, library: &Opened, path: &Path, writer: &str) -> Result<(), LibraryError> {
+    build_locked(&lock(path, writer)?, from, library, path, writer)
+}
+
+/// The writer lock of the library file `path`, for as long as it is kept.
+pub(super) fn lock(path: &Path, writer: &str) -> Result<WriterLock, LibraryError> {
+    let refused = |e: std::io::Error| LibraryError::Refused(e.to_string());
+    match WriterLock::try_acquire(path, &disk::holder_record(writer, disk::now_secs())).map_err(refused)? {
+        LockAttempt::Acquired { lock, .. } => Ok(lock),
+        LockAttempt::HeldByOther { .. } => Err(LibraryError::Store(StoreError::Busy)),
+    }
+}
+
+/// [`build`] with the lock that is held already.
+pub(super) fn build_locked(_: &WriterLock, from: &dyn Folder, library: &Opened, path: &Path, writer: &str) -> Result<(), LibraryError> {
     let refused = |e: std::io::Error| LibraryError::Refused(e.to_string());
     let c = &library.contents;
     let Some(header) = c.header.as_ref().filter(|_| !library.findings.refused()) else {
         return Err(LibraryError::Refused("the library is refused, so no file is made of it".into()));
-    };
-    let _lock = match WriterLock::try_acquire(path, &disk::holder_record(writer, disk::now_secs())).map_err(refused)? {
-        LockAttempt::Acquired { lock, .. } => lock,
-        LockAttempt::HeldByOther { .. } => return Err(LibraryError::Store(StoreError::Busy)),
     };
     let there = disk::exists(path);
     if there {

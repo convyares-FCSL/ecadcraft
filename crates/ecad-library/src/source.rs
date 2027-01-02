@@ -121,7 +121,6 @@ const PLACES: &[(&str, Holds)] = &[
     (HEADER, Holds::Header),
     ("defaults.toml", Holds::Defaults),
     ("symbols/", Holds::Symbols),
-    ("cables.csv", Holds::OtherTable),
     ("wire_types.csv", Holds::OtherTable),
     ("glands.csv", Holds::OtherTable),
     ("parts/", Holds::Parts),

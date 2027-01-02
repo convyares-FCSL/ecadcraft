@@ -11,7 +11,7 @@ use ecad_model::{Ledger, ProjectId};
 
 use crate::common::{Memory, PARTS, base, built_in, checked, disk, empty, example, header, iso, lines, symbol};
 
-const WRITER: &str = "a test";
+pub(crate) const WRITER: &str = "a test";
 /// The start of a PNG and of a PDF, with something after it.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot a whole picture";
 const PDF: &[u8] = b"%PDF-1.7 not a whole sheet, but the same words again and again, again and again, again and again";
@@ -21,7 +21,7 @@ fn read_one(folder: &Memory) -> Opened {
 }
 
 /// The library `folder` as a file of the folder `dir`.
-fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
+pub(crate) fn file_of(dir: &Path, name: &str, folder: &Memory) -> PathBuf {
     let path = dir.join(name);
     build(folder, &read_one(folder), &path, WRITER).unwrap();
     path
@@ -60,7 +60,8 @@ ways = [{ closed_in = [0], points = ["c1-1", "c1-2"], pole = "no" }, { closed_in
 fn whole_example() -> Memory {
     let mut l = example()
         .with("symbols/other/bank.toml", BANK)
-        .with("cables.csv", "key;cores\r\nex_cable;3\r\n")
+        .with("wire_types.csv", "key;size\r\nex_wire;2.5\r\n")
+        .with("cables.csv", CABLES)
         .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
         .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
         .with("reports/fuses.toml", REPORT)
@@ -84,7 +85,7 @@ fn said(bytes: &[u8]) -> Vec<String> {
 }
 
 /// The lists, which are written out in the program's own way.
-const LISTS: [&str; 9] = [
+const LISTS: [&str; 10] = [
     "terminal_types.csv",
     "connector_families.csv",
     "supplies.csv",
@@ -94,7 +95,11 @@ const LISTS: [&str; 9] = [
     "wire_sizes.csv",
     "channel_points.csv",
     "papers.csv",
+    "cables.csv",
 ];
+
+const CABLES: &str = "key,name,name.german,manufacturer,manufacturer_part_no,cores,core_colours,shield,armoured,outer_diameter (mm),rated_voltage,rated_current (A)\n\
+    ex_control,Control cable,Steuerleitung,Example Works,EX-C3,3G1.5,\"BN,BU,GN/YE\",overall,no,7.2,300/500 V,18\n";
 
 const TITLE_BLOCK: &str = "format = 1\nkey = \"ex_a4\"\nname = \"Example A4\"\nframe = \"ex_a4\"\nsize = [190, 20.50]\n\
     items = [{ kind = \"line\", a = [0, 20.5], b = [190, 20.5] }]\n";
@@ -274,8 +279,9 @@ fn a_file_is_replaced_by_the_same_library_only() {
     assert!(to(&example(), &path).unwrap_err().contains("another process"));
     drop(held);
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    to(&example().with("cables.csv", "key\nx\n"), &path).unwrap();
-    assert!(LibraryFile::open(&path).unwrap().hashes().unwrap().contains_key("file/cables.csv"));
+    to(&example().with("cables.csv", "key,name\nx,Example\n").with("glands.csv", "key\nx\n"), &path).unwrap();
+    let hashes = LibraryFile::open(&path).unwrap().hashes().unwrap();
+    assert!(hashes.contains_key("cable_type/x") && hashes.contains_key("file/glands.csv"));
     // Nothing of a refusal or of the lock stays behind.
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     assert!(LibraryFile::open(&path).unwrap().write_out(dir.path()).unwrap_err().to_string().starts_with("the folder has something in it"));
