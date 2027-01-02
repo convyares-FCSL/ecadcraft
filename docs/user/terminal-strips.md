@@ -203,6 +203,7 @@ Feed-through, PE, two-level, three-level, L/N/PE, sensor, two-deck sensor, disco
 `1.1S`, `1.1+`, `1.1-`, `1.2S`, `1.2+`, `1.2-`.
 
 - A feed-through or PE block has a point on each side of its circle: top and left are clamp 1, bottom and right clamp 2. The four are one net.
+- The PE level of an L/N/PE block is protective earth, as a PE block is; its L and N levels are not.
 - Every built-in terminal has two clamps a level. A symbol of your own may have more (`.1.3`: level 1, clamp 3), listed on clamp 2's side as `clamp 3: L1-01`. A level with one clamp is an error in Checks: draw it with a symbol that has two.
 - A project has its own copy of each type it uses. [A command](scripts.md#terminal-strips) changes that copy: its names, levels and
   bridges, its symbol, its rated current and voltage, and the wire sizes a clamp takes. Every terminal of the type follows, in this project only.

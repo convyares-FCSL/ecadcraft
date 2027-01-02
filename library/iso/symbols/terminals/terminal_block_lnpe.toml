@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "terminal_block_lnpe"
 number = 0x50e
-version = 1
+version = 2
 name = "L/N/PE terminal"
 search = ["installation terminal", "l/n/pe", "stacked", "terminal", "mains terminal", "live neutral earth"]
 group = "terminals"
@@ -21,8 +21,8 @@ terminals = [
   { key = ".1.2", label = "", at = [5, 0] },
   { key = ".2.1", label = "", at = [-5, -5] },
   { key = ".2.2", label = "", at = [5, -5] },
-  { key = ".3.1", label = "", at = [-5, -10] },
-  { key = ".3.2", label = "", at = [5, -10] },
+  { key = ".3.1", label = "", at = [-5, -10], earth = true },
+  { key = ".3.2", label = "", at = [5, -10], earth = true },
 ]
 
 # What is drawn

@@ -122,3 +122,28 @@ fn a_symbol_made_from_a_drawing_keeps_which_points_are_earth() {
     };
     assert_eq!([of("1"), of("2"), of("PE")], [Some(true), None, Some(false)]);
 }
+
+/// Of an L/N/PE terminal the PE level is earth and the two others are not, drawn whole or a level at a time, and its strip
+/// shows that level alone as PE.
+#[test]
+fn of_an_lnpe_terminal_the_pe_level_alone_is_earth() {
+    use ecad_electrical::{reports::PageCx, reports::kept::ReportModels, terminal_strips::strip_model::Strips};
+    let mut h = H::new(0x00d4_0505);
+    let whole: DeviceId = id(&crate::common::place(&mut h, "terminal_block_lnpe", (100.0, 200.0)), "device");
+    let apart: DeviceId = id(&crate::common::place(&mut h, "terminal_block_lnpe.1", (200.0, 200.0)), "device");
+    for (symbol, x) in [("terminal_block_lnpe.2", 220), ("terminal_block_lnpe.3", 240)] {
+        h.run("place", json!({"symbol": symbol, "at": [x, 200], "device": apart.hex(), "position": "1"})).unwrap();
+    }
+    let doc = h.doc();
+    for c in [whole, apart] {
+        let mut points: Vec<(String, bool)> =
+            doc.connection_points_of(c).map(|(_, p)| (p.key.as_ref().map(ToString::to_string).unwrap_or_default(), p.protective_earth)).collect();
+        points.sort();
+        let want = [(".1.1", false), (".1.2", false), (".2.1", false), (".2.2", false), (".3.1", true), (".3.2", true)];
+        assert_eq!(points, want.map(|(k, pe)| (k.to_string(), pe)));
+    }
+    let built = Strips::build(&doc, &ReportModels::build(&doc), &PageCx::of(&doc));
+    let rows: Vec<Vec<(u32, bool)>> = built.sorted().iter().map(|s| s.rows.iter().map(|r| (r.level, r.pe)).collect()).collect();
+    assert_eq!(rows, vec![vec![(1, false), (2, false), (3, true)]; 2]);
+    assert!(mismatches(&mut h).is_empty(), "{:?}", mismatches(&mut h));
+}

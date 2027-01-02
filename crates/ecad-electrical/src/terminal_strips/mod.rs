@@ -64,7 +64,7 @@ pub(crate) fn rep_is_pe(doc: &Document, r: &ecad_model::Representation) -> bool 
     crate::devices::merge::shown_connection_points(doc, c, r).iter().any(|(t, _)| doc.connection_points().get(t).is_some_and(|p| p.protective_earth))
 }
 
-/// A strip's drawn terminal blocks: (its connection point, its representation, whether PE).
+/// A strip's drawn terminal blocks: (its connection point, its representation, whether the point is PE).
 pub fn drawn_connection_points(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, RepresentationId, bool)> {
     drawn_at(doc, c).into_iter().map(|(t, rid, pe, _)| (t, rid, pe)).collect()
 }
@@ -75,7 +75,6 @@ fn drawn_at(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Representati
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for (rid, r) in doc.representations_of(Subject::Device(c)) {
-        let pe = rep_is_pe(doc, r);
         let placement = crate::devices::tags::rep_definition(doc, r).map(|(_, pl)| pl);
         for (t, p) in crate::devices::merge::shown_connection_points(doc, c, r) {
             let at = match (&r.form, placement) {
@@ -85,6 +84,8 @@ fn drawn_at(doc: &Document, c: DeviceId) -> Vec<(ConnectionPointId, Representati
                 (ecad_model::Form::Footprint(_), _) => None,
             };
             if seen.insert(t) {
+                // Each point says it for itself: of a block drawn whole, one level is PE and the others are not.
+                let pe = doc.connection_points().get(&t).is_some_and(|p| p.protective_earth);
                 out.push((t, rid, pe, at));
             }
         }

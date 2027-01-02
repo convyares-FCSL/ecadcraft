@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "terminal_block_lnpe.3"
 number = 0x50d
-version = 1
+version = 2
 name = "L/N/PE terminal, level PE"
 search = ["installation terminal", "l/n/pe", "stacked", "terminal", "mains terminal", "live neutral earth"]
 group = "terminals"
@@ -17,8 +17,8 @@ bridges = [[".1.1", ".1.2"], [".2.1", ".2.2"], [".3.1", ".3.2"]]
 
 # Where wires join
 terminals = [
-  { key = ".3.1", label = "", at = [0, 1.5] },
-  { key = ".3.2", label = "", at = [0, -1.5] },
+  { key = ".3.1", label = "", at = [0, 1.5], earth = true },
+  { key = ".3.2", label = "", at = [0, -1.5], earth = true },
 ]
 
 # What is drawn
