@@ -1,0 +1,77 @@
+# USB-C bulkhead
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "usbc"
+number = 0x6ef
+version = 1
+name = "USB-C bulkhead"
+search = ["usb", "usb-c", "type-c", "bulkhead", "connector", "usb port", "usb bulkhead", "panel usb"]
+group = "connectors"
+letter = "X"
+joins = "device"
+may_stay_unwired = true
+part = "head"
+device = { connector = { family = "usbc" } }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 0] },
+  { key = "A2", at = [5, 0] },
+  { key = "A3", at = [10, 0] },
+  { key = "A4", at = [15, 0] },
+  { key = "A5", at = [20, 0] },
+  { key = "A6", at = [25, 0] },
+  { key = "A7", at = [30, 0] },
+  { key = "A8", at = [35, 0] },
+  { key = "A9", at = [40, 0] },
+  { key = "A10", at = [45, 0] },
+  { key = "A11", at = [50, 0] },
+  { key = "A12", at = [55, 0] },
+  { key = "B1", at = [60, 0] },
+  { key = "B2", at = [65, 0] },
+  { key = "B3", at = [70, 0] },
+  { key = "B4", at = [75, 0] },
+  { key = "B5", at = [80, 0] },
+  { key = "B6", at = [85, 0] },
+  { key = "B7", at = [90, 0] },
+  { key = "B8", at = [95, 0] },
+  { key = "B9", at = [100, 0] },
+  { key = "B10", at = [105, 0] },
+  { key = "B11", at = [110, 0] },
+  { key = "B12", at = [115, 0] },
+  { key = "SH", at = [120, 0] },
+]
+
+# What is drawn
+drawing = [
+  { circle = [0, 0, 1.5] },
+  { circle = [5, 0, 1.5] },
+  { circle = [10, 0, 1.5] },
+  { circle = [15, 0, 1.5] },
+  { circle = [20, 0, 1.5] },
+  { circle = [25, 0, 1.5] },
+  { circle = [30, 0, 1.5] },
+  { circle = [35, 0, 1.5] },
+  { circle = [40, 0, 1.5] },
+  { circle = [45, 0, 1.5] },
+  { circle = [50, 0, 1.5] },
+  { circle = [55, 0, 1.5] },
+  { circle = [60, 0, 1.5] },
+  { circle = [65, 0, 1.5] },
+  { circle = [70, 0, 1.5] },
+  { circle = [75, 0, 1.5] },
+  { circle = [80, 0, 1.5] },
+  { circle = [85, 0, 1.5] },
+  { circle = [90, 0, 1.5] },
+  { circle = [95, 0, 1.5] },
+  { circle = [100, 0, 1.5] },
+  { circle = [105, 0, 1.5] },
+  { circle = [110, 0, 1.5] },
+  { circle = [115, 0, 1.5] },
+  { circle = [120, 0, 1.5] },
+  { shape = [[-4, -4], [124, -4], [124, 4], [-4, 4]] },
+  { line = [-5, -5, -5, 5] },
+  { line = [125, -5, 125, 5] },
+]

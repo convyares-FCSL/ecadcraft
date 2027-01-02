@@ -151,6 +151,34 @@ fn across(t: &Tried, a: At, b: At) -> f64 {
     t.run.between(point(a), point(b)).map_or(0.0, |v| v.size())
 }
 
+/// An ammeter and a choke stand in the line and carry it on.
+#[test]
+fn what_stands_in_the_line_carries_it_on() {
+    for key in [K::Ammeter, K::Inductor] {
+        let mut b = Board::new();
+        b.dc_24v();
+        let between = b.place(1, key);
+        let lamp = lamp_behind(&mut b, (between, "1"), (between, "2"));
+        let t = Tried::of(&b.finish(), "{}");
+        assert!(is_lit(&t, lamp), "{key:?}");
+    }
+}
+
+/// An LED lights as a lamp does.
+#[test]
+fn an_led_lights_while_it_is_fed() {
+    for fed in [true, false] {
+        let mut b = Board::new();
+        b.dc_24v();
+        let led = b.place(1, K::Led);
+        if fed {
+            b.arrow_to(1, "24V", (led, "A"));
+        }
+        b.arrow_to(1, "0V", (led, "K"));
+        assert_eq!(is_lit(&Tried::of(&b.finish(), "{}"), led), fed);
+    }
+}
+
 /// A battery is fed by nothing.
 #[test]
 fn a_battery_gives_its_voltage_by_itself() {
@@ -251,9 +279,14 @@ fn a_motor_with_six_terminals_turns_in_delta() {
 
 #[test]
 fn what_only_draws_a_current_works_while_it_is_fed() {
-    for (key, dc, [a, z]) in
-        [(K::Lightemitter, true, ["1", "3"]), (K::Netswitch, true, ["+", "-"]), (K::Resistor, true, ["1", "2"]), (K::Outlet, false, ["L", "N"])]
-    {
+    for (key, dc, [a, z]) in [
+        (K::Lightemitter, true, ["1", "3"]),
+        (K::Netswitch, true, ["+", "-"]),
+        (K::Resistor, true, ["1", "2"]),
+        (K::Voltmeter, true, ["1", "2"]),
+        (K::Hourmeter, true, ["1", "2"]),
+        (K::Outlet, false, ["L", "N"]),
+    ] {
         for fed in [true, false] {
             let mut b = Board::new();
             b.incoming();

@@ -1,0 +1,30 @@
+# Capacitor, polarised
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "capacitorpol"
+number = 0x6e1
+version = 1
+name = "Capacitor, polarised"
+search = ["capacitor", "electrolytic", "polarised", "polarized", "smoothing", "buffer"]
+group = "actuators"
+letter = "C"
+joins = "device"
+part = "head"
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [0, 5], polarity = "plus" },
+  { key = "-", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 0.5] },
+  { line = [-2, 0.5, 2, 0.5] },
+  { line = [-2, -0.5, 2, -0.5] },
+  { line = [0, -0.5, 0, -5] },
+  { text = "+", at = [-1.6, 1], height = 1.8, halign = "center" },
+]

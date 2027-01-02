@@ -1,0 +1,33 @@
+# LED
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "led"
+number = 0x6e7
+version = 1
+name = "LED"
+search = ["led", "light emitting diode", "indicator", "lamp", "pilot light"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+device = { indicator = { signal = "steady" } }
+defaults = { has_polarity = true }
+
+# Where wires join
+terminals = [
+  { key = "A", at = [0, 5], polarity = "plus" },
+  { key = "K", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, -5] },
+  { shape = [[-1.4, 1.2], [1.4, 1.2], [0, -1.2]] },
+  { line = [-1.4, -1.2, 1.4, -1.2] },
+  { line = [1.7, 0.2, 3.3, 1.4] },
+  { path = [[2.6, 1.4], [3.3, 1.4], [3.1, 0.7]] },
+  { line = [1.7, -1.1, 3.3, 0.1] },
+  { path = [[2.6, 0.1], [3.3, 0.1], [3.1, -0.6]] },
+]

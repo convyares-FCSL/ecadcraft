@@ -167,6 +167,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Rj45one
         | K::Usbaone
         | K::Usbbone
+        | K::Usbcone
+        | K::Usbc
         | K::Sloutlet => vec![tag, description],
         K::Coil
         | K::No
@@ -340,6 +342,20 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Resistor
         | K::Diode
         | K::Varistor
+        | K::Capacitor
+        | K::Capacitorpol
+        | K::Potentiometer
+        | K::Inductor
+        | K::Bridge
+        | K::Rc
+        | K::Surge
+        | K::Led
+        | K::Ammeter
+        | K::Voltmeter
+        | K::Hourmeter
+        | K::Ct
+        | K::Earthfe
+        | K::Frame
         | K::Ptc
         | K::Earthbar
         | K::Netswitch

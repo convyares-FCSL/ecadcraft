@@ -943,12 +943,12 @@ fn every_built_in_symbol_has_its_kind() {
         ("drawing only", 9),
         ("drive", 2),
         ("fed sensor", 4),
-        ("load", 19),
+        ("load", 22),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
         // drive without its power, the black box, which a person says the kind of, and the parts of the ISO set named below,
         // and each coil of a latching relay, which needs one that sets it and one that resets it.
-        ("not yet", 21),
-        ("passthrough", 72),
+        ("not yet", 28),
+        ("passthrough", 78),
         ("safety relay", 2),
         ("sensor", 13),
         ("springs back", 2),
@@ -958,7 +958,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("turns", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 238);
+    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 254);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -970,7 +970,8 @@ fn every_built_in_symbol_has_its_kind() {
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect isolator isolatorfuse");
     assert_eq!(
         of("load"),
-        "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim outlet motor6 fan1 fan3 horn buzzer beacon lightemitter resistor netswitch"
+        "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim outlet motor6 fan1 fan3 horn buzzer beacon lightemitter resistor netswitch \
+         led voltmeter hourmeter"
     );
     assert_eq!(of("fed sensor"), "prox3 photo3 photo4 lightreceiver");
     assert_eq!(of("PLC card"), "di do plcdi plcdq plcai plcao plcrtd chdi chdq chai chao chrtd chtc chterm");
@@ -988,7 +989,8 @@ fn every_built_in_symbol_has_its_kind() {
         ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3 sel3back sel3back2".into())
     );
     // What is not tried yet is a PLC or a sensor or one of these, never something else that was forgotten.
-    let others = "drivectl blackbox coil_latching coil_set coil_reset diode varistor";
+    let others = "drivectl blackbox coil_latching coil_set coil_reset diode varistor capacitor capacitorpol potentiometer bridge \
+                  rc surge ct";
     let others: Vec<&str> = others.split(' ').collect();
     assert!(others.iter().all(|key| by_kind["not yet"].iter().any(|k| k == key)));
     for key in by_kind["not yet"].iter().filter(|key| !others.contains(&key.as_str())) {

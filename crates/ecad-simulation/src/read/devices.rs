@@ -153,6 +153,8 @@ impl Drawn<'_, '_> {
             DeviceType::General if x.own_points().is_empty() && !x.symbols.iter().any(|s| s.points.is_empty()) => {
                 found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new()));
             }
+            // A wire ends on it, as on a functional earth: with one point there is nothing for it to join or part.
+            DeviceType::General if x.is_one_end() => found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new())),
             DeviceType::General if x.is_release => found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Release])),
             DeviceType::PlcNode(_) | DeviceType::General => {
                 found.devices.push(x.moving(None, Vec::new(), Moves::WithDevice));
@@ -298,6 +300,11 @@ impl<'s, 'd> Drawn<'s, 'd> {
     fn numbered(&self) -> impl Iterator<Item = &Pole> {
         let is_shown = |t: ConnectionPointId| self.symbols.iter().any(|s| s.points.contains(&t));
         self.poles.iter().filter(move |p| p.used == Use::Contact && p.drawn_by.is_none() && is_shown(p.a))
+    }
+
+    /// Whether it is drawn and has one point in all, its earth counted.
+    fn is_one_end(&self) -> bool {
+        self.symbols.iter().all(|s| s.rep.is_some()) && self.source.doc.connection_points_of(self.id).count() == 1
     }
 
     /// The points of its symbols that are no contacts, without its earth, each once.

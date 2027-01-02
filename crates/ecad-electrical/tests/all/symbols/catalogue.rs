@@ -296,6 +296,22 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("sldevice", 0x0000_ecad_0018_5ea1_0000_0000_0001_06de),
     ("coil_set", 0x0000_ecad_0018_5ea1_0000_0000_0001_061f),
     ("coil_reset", 0x0000_ecad_0018_5ea1_0000_0000_0001_0620),
+    ("capacitor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e0),
+    ("capacitorpol", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e1),
+    ("potentiometer", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e2),
+    ("inductor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e3),
+    ("bridge", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e4),
+    ("rc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e5),
+    ("surge", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e6),
+    ("led", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e7),
+    ("ammeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e8),
+    ("voltmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e9),
+    ("hourmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ea),
+    ("ct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06eb),
+    ("earthfe", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ec),
+    ("frame", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ed),
+    ("usbcone", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ee),
+    ("usbc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ef),
 ];
 
 #[test]
@@ -358,8 +374,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), timers (8),
-    // coils of their own sort (5), the rest of the ISO set (55), and single-line symbols (30).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 5 + 55 + 30);
+    // coils of their own sort (5), the rest of the ISO set (55), single-line symbols (30), and the everyday parts (16).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 5 + 55 + 30 + 16);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -601,6 +617,22 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("sldevice", 10.0, 20.0, "SL-IN/SL-OUT"),
     ("coil_set", 5.0, 10.0, "A1/A2"),
     ("coil_reset", 5.0, 10.0, "B1/B2"),
+    ("capacitor", 4.0, 10.0, "1/2"),
+    ("capacitorpol", 4.0, 10.0, "+/-"),
+    ("potentiometer", 6.0, 10.0, "1/3/2"),
+    ("inductor", 0.6, 10.0, "1/2"),
+    ("bridge", 10.0, 10.0, "AC1/AC2/+/-"),
+    ("rc", 5.0, 10.0, "1/2"),
+    ("surge", 3.6, 10.0, "L/PE"),
+    ("led", 4.7, 10.0, "A/K"),
+    ("ammeter", 6.0, 10.0, "1/2"),
+    ("voltmeter", 6.0, 10.0, "1/2"),
+    ("hourmeter", 6.0, 10.0, "1/2"),
+    ("ct", 6.8, 10.0, "P1/P2/S1/S2"),
+    ("earthfe", 5.2, 5.7, "FE"),
+    ("frame", 5.8, 4.6, "1"),
+    ("usbcone", 12.0, 12.5, "1"),
+    ("usbc", 130.0, 10.0, "A1/A2/A3/A4/A5/A6/A7/A8/A9/A10/A11/A12/B1/B2/B3/B4/B5/B6/B7/B8/B9/B10/B11/B12/SH"),
 ];
 
 #[test]
@@ -851,7 +883,10 @@ fn search_table() {
             "isolatorfuse",
             "rcd",
             "diode",
-            "varistor"
+            "varistor",
+            "bridge",
+            "rc",
+            "surge"
         ]
     );
     assert!(keys("xyz").is_empty());

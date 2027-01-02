@@ -1,0 +1,28 @@
+# Capacitor
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "capacitor"
+number = 0x6e0
+version = 1
+name = "Capacitor"
+search = ["capacitor", "condenser", "smoothing", "start capacitor", "run capacitor", "power factor"]
+group = "actuators"
+letter = "C"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 0.5] },
+  { line = [-2, 0.5, 2, 0.5] },
+  { line = [-2, -0.5, 2, -0.5] },
+  { line = [0, -0.5, 0, -5] },
+]

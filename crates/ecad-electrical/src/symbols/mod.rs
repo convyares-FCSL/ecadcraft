@@ -476,6 +476,22 @@ ecad_model::word_enum! {
         Sldevice,
         CoilSet,
         CoilReset,
+        Capacitor,
+        Capacitorpol,
+        Potentiometer,
+        Inductor,
+        Bridge,
+        Rc,
+        Surge,
+        Led,
+        Ammeter,
+        Voltmeter,
+        Hourmeter,
+        Ct,
+        Earthfe,
+        Frame,
+        Usbcone,
+        Usbc,
     }
 }
 
@@ -677,9 +693,9 @@ impl StarterKey {
             K::Mcb1n | K::Mccb | K::Rcd | K::Otripnc | K::Otripno => DeviceGroup::Protection,
             K::Ups | K::Dcdc | K::Trafoct | K::Trafo3 | K::Trafotap => DeviceGroup::PowerSupply,
             K::Motor6 | K::Fan1 | K::Fan3 => DeviceGroup::Motor,
-            K::Horn | K::Buzzer | K::Beacon => DeviceGroup::Indicator,
+            K::Horn | K::Buzzer | K::Beacon | K::Led => DeviceGroup::Indicator,
             K::Prox2 | K::Photo4 | K::Lightreceiver | K::Rtd2 | K::Rtd4 | K::Temptx | K::Tempno | K::Tempnc | K::Ptc => DeviceGroup::Sensor,
-            K::Rj45one | K::Usbaone | K::Usbbone => DeviceGroup::Connector,
+            K::Rj45one | K::Usbaone | K::Usbbone | K::Usbcone | K::Usbc => DeviceGroup::Connector,
             K::Battery
             | K::Filter1
             | K::Filter3
@@ -723,6 +739,19 @@ impl StarterKey {
             | K::Slload
             | K::Slct
             | K::Slmeter
+            | K::Capacitor
+            | K::Capacitorpol
+            | K::Potentiometer
+            | K::Inductor
+            | K::Bridge
+            | K::Rc
+            | K::Surge
+            | K::Ammeter
+            | K::Voltmeter
+            | K::Hourmeter
+            | K::Ct
+            | K::Earthfe
+            | K::Frame
             | K::Sldevice => DeviceGroup::General,
             // What feeds a motor through a drive is not followed: its inside is its own.
             K::Drive3 | K::Drive1 | K::Drivectl | K::Earth | K::Earthpe | K::Earthbar5 | K::Earthbar10 | K::Earthbar20 | K::Blackbox => {
@@ -1001,6 +1030,22 @@ impl StarterKey {
             | K::Slload
             | K::Slct
             | K::Slmeter
+            | K::Capacitor
+            | K::Capacitorpol
+            | K::Potentiometer
+            | K::Inductor
+            | K::Bridge
+            | K::Rc
+            | K::Surge
+            | K::Led
+            | K::Ammeter
+            | K::Voltmeter
+            | K::Hourmeter
+            | K::Ct
+            | K::Earthfe
+            | K::Frame
+            | K::Usbcone
+            | K::Usbc
             | K::Sldevice => None,
         }
     }

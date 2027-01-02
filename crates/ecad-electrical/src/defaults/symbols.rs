@@ -284,6 +284,22 @@ prefixes! {
     SLDEVICE = Sldevice "sldevice", "Generic device, single-line";
     COIL_SET = CoilSet "coil_set", "Latching relay coil, set";
     COIL_RESET = CoilReset "coil_reset", "Latching relay coil, reset";
+    CAPACITOR = Capacitor "capacitor", "Capacitor";
+    CAPACITORPOL = Capacitorpol "capacitorpol", "Capacitor, polarised";
+    POTENTIOMETER = Potentiometer "potentiometer", "Potentiometer";
+    INDUCTOR = Inductor "inductor", "Inductor or choke";
+    BRIDGE = Bridge "bridge", "Bridge rectifier";
+    RC = Rc "rc", "RC suppressor";
+    SURGE = Surge "surge", "Surge arrester";
+    LED = Led "led", "LED";
+    AMMETER = Ammeter "ammeter", "Ammeter";
+    VOLTMETER = Voltmeter "voltmeter", "Voltmeter";
+    HOURMETER = Hourmeter "hourmeter", "Hour meter";
+    CT = Ct "ct", "Current transformer";
+    EARTHFE = Earthfe "earthfe", "Functional earth";
+    FRAME = Frame "frame", "Connection to the frame";
+    USBCONE = Usbcone "usbcone", "USB-C bulkhead, one cable";
+    USBC = Usbc "usbc", "USB-C bulkhead";
 }
 
 // ---------------------------------------------------------------- the builder
