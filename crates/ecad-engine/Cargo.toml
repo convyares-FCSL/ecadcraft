@@ -12,7 +12,7 @@ workspace = true
 [features]
 # Deliberate panics inside owner callbacks and ECAD commands, for the containment
 # tests only. Never enabled in normal builds; `cargo xtask ci` tests with all features.
-fault-injection = []
+fault-injection = ["ecad-file/fault-injection"]
 # `ProjectHandle::apply_ops`, for tests that commit ops no command makes: a cable's second reference
 # end on another page, and hostile or stale edits the ledger must refuse or survive. Enabled only for
 # tests, through the dev-dependencies of this crate, ecad-app and ecad-mcp; never in a release or
@@ -68,6 +68,8 @@ ecad-canvas = { workspace = true, features = ["view"] }
 ecad-engine = { path = ".", features = ["test-ops", "test-support"] }
 # The tests of saving on a network drive make one go and come back.
 ecad-store = { workspace = true, features = ["fault-injection"] }
+# The tests of files of an older version.
+ecad-file = { workspace = true, features = ["fault-injection"] }
 # The update-map tests count how often a page's texts are worked out.
 ecad-electrical = { workspace = true, features = ["test-counts"] }
 # Each test that writes files gets a folder of its own (removed when dropped).

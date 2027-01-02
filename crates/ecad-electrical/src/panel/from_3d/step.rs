@@ -590,7 +590,7 @@ impl Draft<'_> {
         &self, id: DeviceId, in_3d: DeviceSize, kept: &PanelPlacement, taken: (Option<DeviceSize>, Option<Mm>),
     ) -> (Option<DeviceSize>, Option<Mm>) {
         let sheet = self.doc.sheet_of(id);
-        let is_through = |face, on_rail| goes_through(sheet.as_ref().and_then(|x| x.mounting), face, on_rail);
+        let is_through = |face, on_rail| goes_through(self.doc, id, face, on_rail);
         let here = is_through(kept.face, kept.rail.is_some());
         let there = self.file.devices.get(&id).and_then(|d| d.stands.as_ref()).is_some_and(|s| is_through(s.place.face, s.rail.is_some()));
         if here == there {
@@ -620,8 +620,7 @@ impl Draft<'_> {
     /// How deep ECAD has device `id` at `place`, what is behind its face too; `None` while some of it is blank.
     fn whole_depth(&self, id: DeviceId, size: Option<DeviceSize>, behind: Option<Mm>, place: &PanelPlacement) -> Option<Mm> {
         let front = size?.depth?;
-        let mounting = self.doc.sheet_of(id).and_then(|x| x.mounting);
-        let behind = if goes_through(mounting, place.face, place.rail.is_some()) { behind? } else { Mm(0.0) };
+        let behind = if goes_through(self.doc, id, place.face, place.rail.is_some()) { behind? } else { Mm(0.0) };
         Some(Mm(front.0 + behind.0))
     }
 

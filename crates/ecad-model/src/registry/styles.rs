@@ -235,6 +235,7 @@ pub fn library_field<'a>(doc: &'a Document, cat: &Catalogue, id: &StyleRef, f: &
     }
     let (of_record, program) = (|r: &'a StyleRecord| record_value(doc, cat, r, f), || cat.builtin(id).and_then(|b| b.value(f.key)));
     let said = doc.said_of_style(cat.catalogue, id, f.key, &OfStyle { record: &of_record, text: &parse, program: &program });
+    let said = said.or_else(|| doc.field_instead_of_iso(cat.catalogue, f.key, parse, f.kind));
     Resolved { value: said.unwrap_or_else(|| f.builtin()), from: Source::Builtin }
 }
 

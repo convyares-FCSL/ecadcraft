@@ -72,7 +72,42 @@ puts the sample projects in `samples` beside the programs, and with them `LICENS
 font and piece of code in the programs for this system that is another author's, with its full licence texts and those of the Rust standard library.
 It stops before it builds when one is missing or not accepted ([`guards.md`](guards.md#licences)). About reads that file; for a build of your own,
 `cargo xtask licences --write` puts it in the release folder. `cargo xtask release-plugin` does the same for the
-[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package.
+[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package. In Windows, Microsoft's runtime is built into the programs, and the
+command fails when one still asks for it.
+
+**The files people download.** `cargo xtask package` does that build and makes them, for the system it runs on, in `packages` in the release folder:
+
+| System | Files | Needs |
+| --- | --- | --- |
+| Windows x64 | `.msi` ([`ecadcraft.wxs`](../../packaging/windows/ecadcraft.wxs) and its [pages](../../packaging/windows/ecadcraft-pages.wxi)) and `-portable.zip` | WiX: `dotnet tool install --global wix --version 5.0.2` |
+| Linux x86-64, arm64 | `.tar.gz` and `.deb` ([`packaging/linux`](../../packaging/linux)) | `dpkg-deb` |
+| The same, with `--appimage <appimagetool> <runtime>` | `.AppImage` | The two programs of the AppImage project |
+
+Each file is there twice, with the version in its name and without, so that one address can always give the newest. `--built` packs the programs that are
+there, and `--out <folder>` puts the files elsewhere. It fails when a file names this computer, your user folder or the checkout. Programs built on Linux
+run where the C library is as new as on the computer that built them, or newer.
+
+- **The installer** is for the person who starts it. For everybody, from a terminal of an administrator: `msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""`.
+  Silently: add `/qn`, which installs the program alone, and `ADDLOCAL=us,example` for the libraries of those files. WiX's own windows are not used: they
+  would put its code, which is under the Microsoft Reciprocal License, in the file. Ours are in English only. What is ticked is a part (a feature) of the
+  package, so `msiexec /i <file> REMOVE=us` takes one away, and a newer version keeps what there was. With `--no-pages` the installer has none: it
+  installs every library, and the program offers none until a person turns it on.
+- **The libraries that go along** are in [`packaging/libraries`](../../packaging/libraries): the files, and `libraries.json` with a line for each. A new one
+  is a file and a line, no code. `--libraries <folder>` takes them from elsewhere. Packing stops when a file has another SHA-256 or version than its line,
+  and when the library says `may_be_shared = "no"`. ISO is in the program and has no line.
+
+  ```json
+  { "name": "US", "group": "library", "file": "us.ecadlib", "version": "1.0", "sha256": "…" }
+  ```
+
+  `group` is `library` or `manufacturer`. The name of the file is in small letters, digits and `_`, and never changes: by it Windows and the program know the
+  library again. The page has room for six libraries beside ISO and seven manufacturers. The programs find them in `libraries` beside them, or in
+  `/usr/share/ecadcraft/libraries` for the `.deb`; `installed.json` there says that none is offered at first, and the `.msi` has no such file.
+- **AppImage:** it starts with a small program of the AppImage project, the loader, which holds libfuse, under the LGPL. The licences of the loader and
+  what is in it are added to the AppImage's own `licences.txt`, so About lists them there. Only the release they were read for is taken
+  (`licenses/appimage-runtime-20251108/holds.json`): for a newer one, read its licences and make its folder first.
+- **The start script** `ecadcraft` of the `.tar.gz` and the AppImage takes `--install`, `--uninstall` and `--mcp`, which starts `ecad-mcp`.
+- **A program's icon, name and version** in Windows come from `apps/windows_resources.rs`.
 
 **A sample project** is a file in the checkout's `samples` folder and its entry in `samples/samples.json`, in the order Home
 lists them; no code changes. `about` is one sentence on what it holds:

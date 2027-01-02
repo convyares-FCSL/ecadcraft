@@ -193,8 +193,8 @@ hang under one coil.
 **The rule.** A coil is drawn as an [additional main symbol](../devices.md#additional-main-symbols) of a relay or contactor and shows the
 same connection points as another of its coils (A1 and A2 again). One row for the device, at the second coil; it says where each is.
 
-**Exceptions.** No row for a coil with connection points of its own: the set and reset coils of a latching relay, or the two coils of a
-reversing contactor in one body, drawn as A1–A2 and B1–B2.
+**Exceptions.** No row for the set and the reset coil of a latching relay, also when they share a point. None for a coil with connection points
+of its own: the two coils of a reversing contactor in one body, drawn as A1–A2 and B1–B2.
 
 **What it leaves out.** Other symbols drawn more than once, such as a CPU, an earth bar or a heater and its sensor. Two coils of which
 neither is the additional one: that is [A device with two heads](#a-device-with-two-heads).

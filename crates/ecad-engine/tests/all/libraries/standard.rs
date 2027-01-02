@@ -132,11 +132,13 @@ fn the_project_needs_no_file_of_it() {
     assert_eq!(h.doc(), before);
     h.run("place", json!({"symbol": "coil", "at": [140, 150]})).unwrap();
     assert_eq!((used(&h.doc(), HOUSE)[0].placed, project_symbols(&h.doc()).len()), (2, 1));
-    // One that was never placed here is the built-in one, and that is said.
+    // One that was never placed here is nowhere to be had, and ISO's is not drawn in its place.
     let off = h.run("librarygroup", json!({"library": "house", "group": "symbols", "on": false})).unwrap();
     assert_eq!(off["changed"], true);
-    h.run("place", json!({"symbol": "coil", "at": [180, 150]})).unwrap();
-    assert_eq!(project_symbols(&h.doc()).len(), 1, "no copy of a symbol that is nowhere to be had");
+    let before = h.doc();
+    let e = h.run("place", json!({"symbol": "coil", "at": [180, 150]})).unwrap_err();
+    assert!(e.contains("Northern Standard draws `coil`") && e.contains("Open it first"), "{e}");
+    assert_eq!(h.doc(), before);
 }
 
 /// Turning a group off lets the layer below answer, and takes nothing that is drawn away.
@@ -228,4 +230,99 @@ fn a_company_library_on_iso_keeps_the_rest_of_iso() {
     assert!(project_symbols(&h.doc()).is_empty(), "ISO's own lamp");
     h.run("place", json!({"symbol": "coil", "at": [140, 150]})).unwrap();
     assert_eq!(project_symbols(&h.doc()).len(), 1);
+}
+
+/// The keys of the default values that ISO alone says.
+fn of_iso() -> Vec<String> {
+    let [iso, base] = ecad_iso::libraries().unwrap() else { panic!("there are two libraries") };
+    let [iso, base] = [iso, base].map(|l| l.read().contents.defaults);
+    let values = iso.iter().map(|d| &d.is).filter(|d| !d.key.starts_with("styles.") && !d.key.starts_with("fields."));
+    let values: Vec<_> = values.map(|d| d.key.clone()).collect();
+    assert!(!values.is_empty() && values.iter().all(|k| base.iter().all(|d| d.is.key != *k)), "the base gives none of them");
+    values
+}
+
+/// What `doc` goes by of the default value `key`.
+fn goes_by(doc: &ecad_model::Document, key: &str) -> String {
+    use ecad_model::registry::{Resolved, Source, default_of};
+    let entry = ecad_drawing_style::REGISTRY.known(key).unwrap_or_else(|| panic!("{key}"));
+    Resolved { value: default_of(doc, entry), from: Source::Builtin }.text()
+}
+
+/// A standard that stands on the base owes ISO nothing: no value, no potential, no supply and no tag letter of it is read.
+#[test]
+fn nothing_of_iso_is_read_with_a_standard_that_stands_on_the_base() {
+    let c = both();
+    let mut h = H::new(0x71_08);
+    on(&c, &mut h);
+    assert!(h.doc().stands_on_iso() && h.doc().known_potentials().iter().any(|p| p.name.as_ref().is_some_and(|n| n.as_str() == "L1")));
+    let supplies = |h: &mut H| h.run("wiresettings", json!({})).unwrap()["incoming"]["usual"].as_array().unwrap().len();
+    assert!(supplies(&mut h) > 0);
+    let iso: Vec<_> = of_iso().into_iter().map(|key| (goes_by(&h.doc(), &key), key)).collect();
+    for standard in ["north", "house"] {
+        pick(&mut h, standard);
+        let doc = h.doc();
+        assert!(!doc.stands_on_iso());
+        for (iso, key) in &iso {
+            assert_ne!(goes_by(&doc, key), *iso, "{key}");
+        }
+        assert!(doc.known_potentials().is_empty());
+        assert_eq!(supplies(&mut h), 0);
+        assert_eq!(goes_by(&doc, "symbol.coil.prefix"), "CR");
+    }
+    // With a group off that only the standard says, the standard still answers: nothing is below it, and ISO is not asked.
+    for library in ["house", "north"] {
+        h.run("librarygroup", json!({"library": library, "group": "pages", "on": false})).unwrap();
+    }
+    assert_eq!(goes_by(&h.doc(), "page.sheet"), "A2");
+    let sheet = ecad_model::document::sheet::sheet_of(&h.doc(), h.doc().page_order()[0]);
+    assert_eq!(sheet.as_preset().map(|p| p.name.as_str()), Some("A2"));
+}
+
+/// One that lacks values is opened and picked from. It can't be a standard, nor can one that stands on it, and each missing value is named.
+#[test]
+fn a_standard_that_lacks_three_values_names_them_and_is_not_picked() {
+    const LACKS: [&str; 3] = ["cable.prefix", "page.sheet", "rating.method"];
+    let c = Computer::new();
+    let shelf = c.started();
+    open(&shelf, &c.file("north.ecadlib", &MadeUp::second_standard().without(&LACKS)));
+    open(&shelf, &c.file("house.ecadlib", &MadeUp::house(ON_SECOND)));
+    let north = shelf.listed()[1].clone();
+    assert_eq!(north.state, State::UpToDate);
+    let mut said: Vec<String> = north.left_out().iter().map(ToString::to_string).collect();
+    said.sort();
+    let want = LACKS.map(|k| format!("defaults.toml: `{k}` has no value in this library or in the one it stands on. Give one."));
+    assert_eq!(said, want);
+    assert!(!shelf.find("gadget").is_empty(), "its symbols are offered");
+    let mut h = H::new(0x71_09);
+    on(&c, &mut h);
+    let before = h.doc();
+    for name in ["north", "house"] {
+        let e = h.run("librarystandard", json!({"library": name})).unwrap_err();
+        assert!(e.contains("Northern Standard can't be a standard") && LACKS.iter().all(|k| e.contains(k)), "{e}");
+    }
+    assert_eq!(h.doc(), before);
+    assert!(shelf.standards().iter().all(|c| c.why_not.is_none() == (c.name == "ISO")));
+}
+
+/// ISO's symbols are a library beside such a standard: offered once a person turned them on, and never drawn unasked.
+#[test]
+fn the_symbols_of_iso_are_offered_beside_another_standard_only_when_turned_on() {
+    let c = both();
+    let mut h = H::new(0x71_0a);
+    on(&c, &mut h);
+    let listed = |h: &mut H| h.run("symbols", json!({"query": "lamp"})).unwrap()["symbols"].as_array().unwrap().len();
+    let offered = |h: &mut H| h.run("libraryfiles", json!({})).unwrap()["libraries"][0]["groups"][0]["offered"].clone();
+    assert!(listed(&mut h) > 0 && offered(&mut h) == true);
+    pick(&mut h, "north");
+    assert!(listed(&mut h) == 0 && offered(&mut h) == false);
+    let e = h.run("place", json!({"symbol": "lamp", "at": [60, 60]})).unwrap_err();
+    assert!(e.contains("Northern Standard has no symbol `lamp`"), "{e}");
+    h.run("place", json!({"symbol": "coil", "at": [60, 60]})).unwrap();
+    h.run("libraryoffer", json!({"library": "iso", "group": "symbols", "on": true})).unwrap();
+    assert!(listed(&mut h) > 0 && offered(&mut h) == true);
+    h.run("place", json!({"symbol": "lamp", "at": [100, 60]})).unwrap();
+    h.run("libraryoffer", json!({"library": "iso", "group": "symbols", "on": false})).unwrap();
+    pick(&mut h, "iso");
+    assert!(listed(&mut h) > 0 && offered(&mut h) == true, "a project on ISO has its own switch");
 }

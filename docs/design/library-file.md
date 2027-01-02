@@ -355,6 +355,15 @@ stands beside, and is only picked from.
 - **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
 - **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
   library and version on its tile and in Properties.
+- **A standard that stands on the base owes ISO nothing.** What just ISO says, its values, potentials, supplies, tag letters and symbols, is read only
+  in a project whose standard is ISO or stands on it. So such a standard gives each value that the base does not have itself: the paper, the date
+  format, the limits of volt drop, the sizes of glands and the rest. The [checker](#10-the-checker) lists each one that is missing by its key, no
+  file is made of a standard that lacks one, and one that is opened all the same can't be picked as a standard, nor can one that stands on it.
+  Its symbols and parts can still be picked.
+- **ISO is then a library beside the standard.** Its symbols are offered once a person turns them on, and a symbol that the standard does not have
+  is named, not drawn from ISO. One that was turned on and placed has its own tag letter, as a symbol of any library.
+- **What the program places by itself is still drawn by ISO's symbols,** with any standard: terminals and their types, PLC slots and channels,
+  connector halves and pins, reference arrows, cable marks, and the contacts of a device.
 - **It costs nothing to read.** The layers are joined once, when a project opens or its standard changes.
 
 ## 9. What a project stores, and updates
@@ -369,7 +378,8 @@ stands beside, and is only picked from.
 | Default values | A copy of those of its layers, once: 16 kB of the file (about 7 in the first step and 9 in the first snapshot), 48 kB as JSON. The drawing is read by it | The same |
 
 **A drawing is read by the copy,** the nearest layer first, and a group that is off is passed over. The program's own value is used for a key that no
-copy has: one that came later, or one whose group is off in every layer that says it. [Defaults](defaults.md) says how the code asks.
+copy has: one that came later, or one whose group is off in every layer that says it. Where the standard does not stand on ISO that is the base's value
+alone. One that the base does not have either stays as the standard says it, also with its group off, as nothing below could answer. [Defaults](defaults.md) says how the code asks.
 
 **A terminal type** is copied when a strip first names it, in the same step, and its copy goes with the last strip that does, unless it was edited in
 the project. Its ID is made from the library's and the type's key, so two branches that take one type have one copy. What a strip does with a type
@@ -430,9 +440,11 @@ came from text or from a file. It names the file and row, or the thing, what is 
 | An `id` that another open library has | A value of the wrong kind or out of range | A link to something that is not there |
 | A layer that stands on itself, or on more than eight | A column whose unit is not known | A `replaces` that lacks a point |
 | A name that leads out of the folder, and any link | A picture that can't be read | The content changed and the version did not (needs the earlier copy, so not built yet) |
-| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer. A value that neither a standard nor its base gives. A terminal type with other levels than its symbol draws |
+| A file that can't be opened, or a library too large | A thing in a damaged file, named by its key. One file of a folder over its limit, or not UTF-8 | Values of a library that is no layer. A terminal type with other levels than its symbol draws |
 | | A row with more cells than the head | A unit, a symbol or a figure not given, **only when asked for** |
 
+- **A standard that stands on the base and lacks a value** is a fault of its own kind, one for each key: it can be opened and picked from, but it can't be
+  a standard, and **Build** makes no file of it.
 - **Blank is not wrong.** A part with a number alone is a good part.
 - **A bad library never stops the others,** and never a project: that has its copies.
 - **What a value may be,** its kind and range, stays in the program. No library can widen it.
@@ -441,7 +453,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 
 | Library | Size as text | How it was reached |
 | --- | --- | --- |
-| ISO: 265 symbols | 309 kB | Measured |
+| ISO: 267 symbols | 309 kB | Measured |
 | The base: 253 values, the styles and five lists | 19 kB | Measured |
 | A company's | Under 0.2 MB, without pictures | Estimate: it holds what differs |
 | A maker's with 2,000 parts | 1 to 3 MB, without pictures | Estimate: 300 bytes a part, 40 a terminal, 20 terminals each |
@@ -461,8 +473,8 @@ moves it. **Code** is Rust. What is in a library file has left.
 | What | How many | Where now | Row |
 | --- | --- | --- | --- |
 | **Symbols** | | | |
-| Symbols with their points, texts and how they work | 265 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
-| The list of their keys | 265 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
+| Symbols with their points, texts and how they work | 267 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
+| The list of their keys | 267 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
 | Grid of the symbol builder | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37, SYM-8 |
 | Symbols told their number of ways | 31 | the library file of `ecad-iso` | SYM-67 |
 | Fronts, variants | 0 | not there yet | SYM-27, SYM-60 |
@@ -501,7 +513,7 @@ moves it. **Code** is Rust. What is in a library file has left.
 | Borders | 4 | the library files: the base, and ISO for the sheets A2, A3 and A4 | SYM-37 |
 | Page types | 7 | the library file of the base: `library/base/defaults.toml` | SYM-37 |
 | The title block | 1 | the library file of the base: `library/base/title_blocks/house.toml`, read from the text by `ecad-model` ([below](#the-title-block)) | SET-20, SYM-37 |
-| The arrangement of the cover | 1 | code: `pages/front.rs` | SET-20 |
+| The arrangement of the cover | 1, in 2 values | the library file of the base: `library/base/defaults.toml`, read by `defaults/cover.rs` ([below](#the-cover)) | SET-20 |
 | Cover, title block, report rows, revisions, print, references and strip pages | 68 values | the library files: the base, and ISO for how a date and a reference are written | SYM-37 |
 | Sizes inside computed drawings that a company would want other | 30 in 25 values | the library file of the base: `library/base/defaults.toml`, [listed below](#the-sizes-inside-computed-drawings) | SET-20 |
 | **Text and lines** | | | |
@@ -525,9 +537,9 @@ moves it. **Code** is Rust. What is in a library file has left.
 | **Company** | | | |
 | Logo, required fields, names of fields | 0 | not there yet in a library file. A project has them, and its copy of a company's layer: `LayerCopy`, `ProjectSettings` | SYM-5, SYM-40 |
 
-**The count: 50 kinds of thing.** 41 are in the library files already, 3 are in code, none in TOML files inside the program any more, and 6 are not
-there yet. So **3 still have to leave the program:** the list of the symbols' keys, the checks for each standard, and the arrangement of the
-cover. The 482 default values have: 283 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
+**The count: 50 kinds of thing.** 42 are in the library files already, 2 are in code, none in TOML files inside the program any more, and 6 are not
+there yet. So **2 still have to leave the program:** the list of the symbols' keys and the checks for each standard. The
+484 default values have: 285 are in the base and 17 in ISO, and 182 are said by a thing of ISO (164 tag letters by their symbols, 18 names of levels and
 descriptions by their terminal types). Paths with no crate are in `ecad-electrical`. It was made by reading every list of constants in the crates; a single constant or a size
 inside a function can be missing from it.
 
@@ -542,7 +554,20 @@ inside a function can be missing from it.
 - **Its columns, its two upper rows and the rows of its table are default values,** which a project can set.
 
 Every frame with no title block of its own takes that of the frame `sheet`, from the project, its standard, or the nearest layer that has one. `TitleBlockLayout::fitted` is the one rule
-that lays a block out. The arrangement of the cover needs the same for its blocks (SET-20).
+that lays a block out.
+
+### The cover
+
+Two default values, for a standard or a project: `front.cover.blocks` and `front.cover.logo_side` (`left` or `right`).
+
+- **The order is one text,** as a change of one place changes the others: `notes 1, wire_colours 1; symbol_legend; revisions 2, structure_tags 1`. Lines are
+  apart by `;`, the blocks of a line by `,`, and each has its share of the line, 1 to 9. A text in which a block is missing, unknown or there twice is refused, and
+  one in a file counts as absent.
+- **The symbol legend has a line to itself** and no share: it gives way where the page is full, which it can't beside another block.
+- **Whether a block is shown is a value of its own** (`front.cover.notes`…). One that is off keeps its place empty beside its neighbours, so turning one off moves
+  nothing sideways. A line with none on takes no height.
+- **What a share is wide:** equal shares are equally wide, and a block with more than an even share takes some of the gap too.
+- Left out: places by hand, and blocks of one's own. A person can draw on the cover.
 
 ### The sizes inside computed drawings
 
@@ -600,7 +625,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 1 | The header, the reader of a source folder, units, the checker, a made-up library (built) | A folder can be checked, by a command | SYM-4 |
 | 2 | The file: tables, Build, Write out as text, both round trips, the inspector (built) | The made-up library is a file and text again | SYM-4 |
 | 3 | `ecad-iso`: the symbols of ISO in a file inside the program, read by the code of step 2 (built) | Every symbol placed comes out of a real library file | SYM-37, TOOL-69 |
-| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built, but the cover: SET-20). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
+| 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, its values, and reading the values from the copy; an origin on the copy of a terminal type and of a report, and what the project has of each library told by `libraries` (built). Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used (built for the symbols of devices and parts; the other groups are shown and not offered yet, and the shared drive is not yet tried between two computers) | SYM-31, in part |
 | 7 | Layers, with **In this project** for each group. Tested with a made-up second standard (built for values, styles, lists and symbols; types, title blocks and reports that replace one below are not read yet) | A house style works from a file | SYM-5 |

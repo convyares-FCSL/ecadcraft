@@ -24,6 +24,7 @@ pub mod device_list;
 pub mod hover;
 pub mod json;
 pub mod kinds;
+pub mod latching;
 pub mod merge;
 pub mod network;
 pub mod network_page;

@@ -514,9 +514,9 @@ fn exchange_device(doc: &Document, enclosure: &str, location: LocationId, id: De
     let sheet = doc.sheet_of(id).unwrap_or(std::borrow::Cow::Borrowed(&*d.datasheet));
     let placed = crate::panel::footprint_of(doc, id);
     // One not in panel yet goes through what it is made to be mounted in.
-    let through = placed.as_ref().map_or(matches!(sheet.mounting, Some(Mounting::Door | Mounting::Wall)), |f| {
-        goes_through(sheet.mounting, f.place.face, f.place.rail.is_some())
-    });
+    let through = placed
+        .as_ref()
+        .map_or(matches!(sheet.mounting, Some(Mounting::Door | Mounting::Wall)), |f| goes_through(doc, id, f.place.face, f.place.rail.is_some()));
     let behind = sheet.behind.filter(|_| through);
     let bar = busbar_of(doc, id);
     let lies = bar.and_then(|(_, item)| Some((item, crate::panel::busbar_span(doc, item)?)));

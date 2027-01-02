@@ -365,7 +365,7 @@ impl Place {
                         None => labels_joining(doc, c, sym)?,
                     };
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
-                    if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
+                    if ecad_electrical::devices::placing::draws_again(doc, c, sym) {
                         return Ok((format!("joins {t} as an additional main symbol"), t, labels));
                     }
                     Ok((format!("joins {t} as {}", labels.join("/")), t, labels))
@@ -435,7 +435,14 @@ impl Place {
         }
         let found = match symbols::catalogue::by_key(t) {
             Some(exact) => vec![exact],
-            None => read(s, |p, _| Ok(symbols::project::search(p.ledger.document(), t))).unwrap_or_default(),
+            None => read(s, |p, _| {
+                Ok(if p.display.libraries.has_iso_symbols(p.ledger.document()) {
+                    symbols::project::search(p.ledger.document(), t)
+                } else {
+                    Vec::new()
+                })
+            })
+            .unwrap_or_default(),
         };
         match found.as_slice() {
             [one] => {
@@ -462,6 +469,10 @@ impl Place {
     }
 
     fn list(s: &mut Session) {
+        if read(s, |p, _| Ok(!p.display.libraries.has_iso_symbols(p.ledger.document()))).unwrap_or_default() {
+            return s
+                .echo("The built-in symbols are ISO's, and this project does not stand on ISO. Turn them on in Library ▸ Libraries to list them.");
+        }
         let letters = read(s, |p, _| Ok(symbols::project::Letters::of(p.ledger.document()))).unwrap_or_default();
         for x in symbols::catalogue::STARTERS.iter().filter(|x| x.is_offered()) {
             s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, letters.of_symbol(x.key), x.labels().join("/"), ecad_model::Word::word(x.key)));

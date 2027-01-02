@@ -251,6 +251,22 @@ fn project_rows(doc: &Document, registry: &Registry, out: &mut Vec<Check>) {
     if let Some(s) = doc.settings().sheet.filter(|s| s.check().is_err()) {
         out.push(row.value(Fill::Word(SHEET), &s.text(), &doc.sheet().text()));
     }
+    // A potential's own voltage, and what is ahead of it: everything it feeds is worked out from them.
+    for p in &doc.settings().wiring.potentials {
+        let potential = |said: Sentence, value: String| row.says(said.with("potential", Fill::own(p.name.to_string())).with("value", value));
+        if let Some(s) = p.supply.filter(|s| s.problem().is_some()) {
+            let said = Sentence::new(
+                "Potential {potential} has a supply of {value}, which no supply can have. Type it again in Wiring \u{25b8} Potentials.",
+            );
+            out.push(potential(said, s.to_string()));
+        }
+        if let Some(a) = p.protected_at.filter(|a| !(a.0 > 0.0 && a.0 <= crate::devices::ratings::parse::MAX_AMPS)) {
+            let said = Sentence::new(
+                "Potential {potential} is protected at {value}, which no device can be rated. Type it again in Wiring \u{25b8} Potentials.",
+            );
+            out.push(potential(said, format!("{} A", a.0)));
+        }
+    }
     // A symbol's own description or rating.
     for (key, value) in doc.display() {
         let Some((symbol, field)) = crate::defaults::symbols::override_of(key) else { continue };

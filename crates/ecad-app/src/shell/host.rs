@@ -34,6 +34,8 @@ pub struct Host {
     pub keep_private: ecad_engine::recents::pictures::Keep,
     /// The folder of the sample projects that came with the program ([`ecad_engine::samples`]), when it has one.
     pub samples: Option<std::path::PathBuf>,
+    /// The folder of the libraries installed with the program ([`ecad_engine::libraries::installed_with`]), when it has one.
+    pub libraries: Option<std::path::PathBuf>,
     /// Read the list of what the program holds from others, with their licences (`licences.txt`, which a release build writes);
     /// [`NotFound`](std::io::ErrorKind::NotFound) when the program came without one.
     pub licences: fn() -> std::io::Result<String>,
@@ -95,6 +97,7 @@ impl Default for Host {
             open_web: no_browser,
             keep_private: nothing_kept,
             samples: None,
+            libraries: None,
             licences: no_licences,
             list_projects: no_listing,
             now_ms: engine_now_ms,

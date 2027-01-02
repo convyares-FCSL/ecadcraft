@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-ecadcraft-project">
+    <comment>ECADCraft project</comment>
+    <comment xml:lang="de">ECADCraft-Projekt</comment>
+    <comment xml:lang="fr">Projet ECADCraft</comment>
+    <icon name="ecad-desktop"/>
+    <glob pattern="*.ecadproj"/>
+  </mime-type>
+</mime-info>

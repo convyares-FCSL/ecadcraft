@@ -25,6 +25,7 @@ pub fn host() -> Host {
         open_web,
         keep_private,
         samples: std::env::current_exe().ok().and_then(|p| samples_of(&p)),
+        libraries: std::env::current_exe().ok().and_then(|p| ecad_engine::libraries::installed_with(&p)),
         licences,
         list_projects,
         now_ms,

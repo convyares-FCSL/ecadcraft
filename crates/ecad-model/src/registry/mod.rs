@@ -521,9 +521,11 @@ pub fn resolve<'a>(doc: &'a Document, entry: &Entry, at: Scope) -> Resolved<'a> 
 }
 
 /// The default value of `entry` in `doc`: what the nearest of its libraries that has the key says, and the program's value for a key that
-/// none has. The company's layer is left out where it is a level of its own ([`Level::Standard`]).
+/// none has; of a project that does not stand on ISO, the value of the base alone. The company's layer is left out where it is a level of its own ([`Level::Standard`]).
 pub fn default_of<'a>(doc: &'a Document, entry: &Entry) -> Value<'a> {
-    doc.said_values(entry.key, entry.allows(Level::Standard)).find_map(|t| entry.parse_in(doc, t)).unwrap_or_else(|| entry.builtin())
+    let read = |t: &'a str| entry.parse_in(doc, t);
+    let said = doc.said_values(entry.key, entry.allows(Level::Standard)).find_map(read);
+    said.or_else(|| doc.instead_of_iso(entry.key, read, entry.kind)).unwrap_or_else(|| entry.builtin())
 }
 
 /// `entry`'s value stored on `page`: its display bag, or for the page type the page's field,

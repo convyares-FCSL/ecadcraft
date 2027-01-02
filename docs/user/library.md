@@ -65,7 +65,8 @@ and nothing is changed here: a part is typed on its device. The head counts the 
 ## Libraries
 
 A library is one file, `.ecadlib`, with symbols and other things for every project to pick from. **Library ▸ Libraries** lists those of this
-computer. **ISO** is built in; every other is a file you open, from this computer or a shared drive.
+computer. **ISO** is built in. Others were [installed with ECADCraft](#libraries-installed-with-ecadcraft), or are a file you open, from this computer
+or a shared drive.
 
 1. Press **Open file** and choose an `.ecadlib` file. It is read while you work on.
 2. Pick it in the list to see what it holds: each group, how many, and where you find them.
@@ -79,10 +80,13 @@ needs the library to open it, and a newer file changes no drawing.
 | **Up to date** | The file is read as it stands. When it changes, it is read again |
 | **Drive not there, last copy used** | The file can't be reached. ECAD uses the copy it kept, and looks again by itself |
 | **Can't be opened** | Nothing of it is used. What is wrong stands beside it, with **Try again** |
+| **Can't be a standard** | It lacks values that a standard has to give. **Left out** names each. Its symbols can still be picked |
 | **3 things left out** | These can't be used; the rest is. **Left out** says where each is and what to write, and **Copy this list** is for whoever makes the library |
 
 - **Offered** decides whether a group is there to pick from, for every project on this computer. Turned off, what a project took stays, and no
   drawing changes. Groups with only values have no such switch.
+- **ISO beside another standard.** In a project whose standard does not stand on ISO, the symbols of ISO are not offered. Turn on **Offered** for
+  them here to pick from them as from any other library. Projects that stand on ISO keep a switch of their own.
 - **Used in this project** lists what the project has taken, its version, and whether the copy was edited here.
 - **Remove** takes a library off the list. Its file stays, and so does what projects took. ISO can't be removed.
 - **Show in folder**, in Properties, opens the folder the file is in.
@@ -90,6 +94,18 @@ needs the library to open it, and a newer file changes no drawing.
 **Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
 The tab shows how many it holds and says so. **New from this**, **Send out**, **Look at update** and **Save to
 library** are grey, and say why when you rest on them.
+
+### Libraries installed with ECADCraft
+
+The list says **Installed with ECADCraft** where a file would stand.
+
+- **In Windows** the installer asks which you want, and those are offered at once. To add or remove one later: **Settings ▸ Apps ▸ Installed apps ▸
+  ECADCraft ▸ Modify**. A newer ECADCraft keeps your choice.
+- **On Linux, and in the zip for Windows,** all of them come along and none is offered at first, so you start with ISO alone. Pick one in the list and turn on
+  **Offered** for its symbols.
+- **Remove** is grey for one, as its file belongs to the program. Turn off **Offered** instead.
+- **You opened the same library yourself?** It is listed once: the newer of the two is used, and the installed one when they are as new. Under the list stands
+  which one was passed over. **Offered** goes for both, and **Remove** takes yours off the list.
 
 ## In this project
 
@@ -105,7 +121,11 @@ then ISO, then the base. **Library ▸ Libraries ▸ In this project** shows the
 
 **A symbol that replaces another** is the one you place. A company's own coil is placed wherever you pick **Contactor / relay coil**, and the first one
 makes this project's copy. Contacts, terminals and PLC channels are always the built-in ones. If the library is not open on this computer and the project has no copy
-yet, the built-in symbol is placed and the command line says so.
+yet, the built-in symbol is placed and the command line says so; where the standard does not stand on ISO, nothing is placed and ECAD asks you to open the library.
+
+**A standard that does not stand on ISO** takes nothing from it: no value, no list of supplies to pick from, no symbol. A symbol that it does not have is named when
+you ask for it, and is not drawn from ISO unless you [turned that on](#libraries). Terminals, connectors, PLC slots and channels, arrows to other pages, cable
+marks and contacts are still drawn with the built-in symbols.
 
 ## Built-in symbols
 
@@ -113,7 +133,7 @@ yet, the built-in symbol is placed and the command line says so.
 | --- | --- |
 | Coils and contacts | NO, NC, change-over, and power contacts (1 to 4 poles, `L1` to `T4`); solid-state relays; the trip contacts of an overload relay (95-96 and 97-98) |
 | Timers | The coil of an on-delay and of an off-delay timer, with NO, NC and change-over contacts for each; the coil of a timer that gives a pulse |
-| Other relay coils | A latching relay (mechanically latched) and an AC relay |
+| Other relay coils | The set coil (S) and the reset coil (R) of a latching relay, a latching relay with one coil (mechanically latched, or set and reset by polarity), and an AC relay |
 | Protection | Isolators, with fuses or without, MCBs, an MCB with N, and an MCCB with trip settings, for as many poles as you need; RCDs for 1 or 3 poles and N; motor circuit breakers, overload relays, RCBOs, fuses, a fuse terminal and fuse banks; a varistor and a diode |
 | Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), a DC/DC converter, a DC UPS and a battery, drives, transformers (single-phase, 3-phase, with a centre tap to earth, with taps), mains filters, motors (3-phase with 3 or 6 terminals, single-phase and DC), fans, solenoid valves, a heater, a resistor, lamps, a horn, a buzzer and a beacon |
 | Operators | Push buttons that spring back or stay in, selectors with two positions and with three (1-0-2, which stay or spring back), key switches, emergency stops |
@@ -142,6 +162,7 @@ overload relay and a motor one below the other are joined by straight wires.
 ([Devices](devices.md#tag-settings)).
 
 **A pulse timer, a latching relay and an AC relay** have a coil of their own and the plain contacts: place NO, NC or change-over with the tag of the coil.
+A latching relay with two coils is one device: once one of them is placed, the other is offered for it as its contacts are ([the three kinds](simulation.md#a-latching-relay)).
 
 **The contacts of a timer** are placed with the tag of its coil, as those of a contactor are, and stand in its contact table. Use the delayed ones for what
 waits and the plain NO and NC for what moves with the coil. A delayed contact is numbered 7-8 (NO), 5-6 (NC) or 5-6-8 (change-over) after its place among the

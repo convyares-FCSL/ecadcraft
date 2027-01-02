@@ -7,7 +7,7 @@
 //! - **A device drawn with a built-in switch** is worked by hand as that is, whatever type it stores: a main switch stored as a relay is a
 //!   switch. So is a push button.
 //! - **What a symbol says of its device** ([`Behaviour`]) comes before the stored type, and what the device and its main part say comes
-//!   before that, each value by itself. A kind that lacks what it cannot do without is [`Unknown::Misfit`], and never half of two kinds.
+//!   before that, each value by itself. A kind that lacks what it cannot do without is [`Unknown::Misfit`], a latching relay with one coil [`Unknown::OneCoil`], and never half of two kinds.
 //! - **A kind that a person gives for a trial** comes before all that ([`given`]).
 //! - **A device can have more than one function,** each drawn with a built-in symbol of its own ([`Function`]): a push button with a lamp. What a
 //!   hand works is the device itself, before a lamp in it, and else what its type is; each other function is a part, called by its points.
@@ -102,8 +102,8 @@ pub(super) fn read(source: &Source<'_>, kinds: &[GivenKind], joins: &mut Joins) 
                 found.given.insert(*c);
                 continue;
             }
-            Some(Err(_)) => {
-                found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Misfit]));
+            Some(Err(lacks)) => {
+                found.devices.push(x.whole(None, Vec::new(), vec![lacks]));
                 continue;
             }
             None => {}
@@ -407,7 +407,9 @@ impl<'s, 'd> Drawn<'s, 'd> {
     fn whole(&self, kind: Option<Kind>, ways: Vec<Way>, mut unknown: Vec<Unknown>) -> (Device, Option<String>) {
         // One of these says more of why it has none.
         if kind.is_none()
-            && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::Misfit | Unknown::NotTried))
+            && !unknown
+                .iter()
+                .any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::Misfit | Unknown::OneCoil | Unknown::NotTried))
         {
             unknown.push(Unknown::Kind);
         }

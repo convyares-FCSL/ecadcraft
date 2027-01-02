@@ -241,6 +241,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
     };
+    // The built-in symbols are ISO's: a project that does not stand on it has them where a person turned them on.
+    let iso = in_project(s, |p, _pg, _page| Ok(p.display.libraries.has_iso_symbols(p.ledger.document())))?;
     // One that the project's standard draws otherwise. Where neither the project nor this computer has that symbol, the built-in one is placed.
     let replaced = in_project(s, |p, _pg, _page| {
         Ok(ecad_electrical::symbols::taken::stands_in(p.ledger.document(), &key).map(|(l, by)| (l.name.to_string(), by.key.to_string())))
@@ -252,7 +254,11 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         if let Some(x) = crate::symbols::commands::place_project_key(s, &params, &key)? {
             return Ok(PlaceReply::ProjectSymbol(Box::new(x)));
         }
-        s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
+        if iso {
+            s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
+        } else {
+            return Err(CmdError::refused(format!("{library} draws `{by}` for `{key}`, and is not open on this computer. Open it first.")));
+        }
     }
     let at = params.at.0;
     if !(at.is_finite() && at.x.abs() <= ecad_electrical::commands::input::MAX_COORD && at.y.abs() <= ecad_electrical::commands::input::MAX_COORD) {
@@ -306,6 +312,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
         let mut target = rules::device_target(doc, device, tag.as_deref())?;
+        if !iso && matches!(target, ecad_electrical::devices::placing::Target::New(_)) {
+            return Err(CmdError::refused(ecad_electrical::devices::placing::not_in_the_standard(doc, starter)));
+        }
         // The contact picked from the device's list, with its own numbers.
         if let Some(pin) = pin.as_deref() {
             target = match target {

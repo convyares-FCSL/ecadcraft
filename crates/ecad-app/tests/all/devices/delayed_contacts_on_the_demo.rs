@@ -82,7 +82,9 @@ fn a_timers_function_and_time_are_in_device_properties() {
         h.state_mut().cad.run("printbook", json!({"path": dir.join(name).to_string_lossy(), "replace": true})).unwrap();
     };
     // The coils there are, side by side, for the picture of the page.
-    for (i, symbol) in ["coil", "coil_on_delay", "coil_off_delay", "coil_pulse", "coil_latching", "coil_ac"].into_iter().enumerate() {
+    for (i, symbol) in
+        ["coil", "coil_on_delay", "coil_off_delay", "coil_pulse", "coil_latching", "coil_ac", "coil_set", "coil_reset"].into_iter().enumerate()
+    {
         h.state_mut().cad.run("place", json!({"symbol": symbol, "at": [100 + 30 * i, 240]})).unwrap();
     }
     print(&mut h, "on-delay.pdf");

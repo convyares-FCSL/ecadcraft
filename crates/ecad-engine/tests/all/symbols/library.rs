@@ -476,6 +476,7 @@ pub(crate) fn catalogue() -> Vec<Sym> {
     const NO: [(&str, f64, f64); 2] = [("13", 0.0, 5.0), ("14", 0.0, -5.0)];
     const NC: [(&str, f64, f64); 2] = [("11", 0.0, 5.0), ("12", 0.0, -5.0)];
     const COIL: [(&str, f64, f64); 2] = [("A1", 0.0, 5.0), ("A2", 0.0, -5.0)];
+    const RESET: [(&str, f64, f64); 2] = [("B1", 0.0, 5.0), ("B2", 0.0, -5.0)];
     const LATE_NO: [(&str, f64, f64); 2] = [("17", 0.0, 5.0), ("18", 0.0, -5.0)];
     const LATE_NC: [(&str, f64, f64); 2] = [("15", 0.0, 5.0), ("16", 0.0, -5.0)];
     const LATE_CO: [(&str, f64, f64); 3] = [("15", 0.0, 5.0), ("16", 5.0, -5.0), ("18", 0.0, -5.0)];
@@ -810,6 +811,8 @@ pub(crate) fn catalogue() -> Vec<Sym> {
         sym("coil_pulse", "K", "timer", &COIL, Some((5.0, 10.0)), &[], S6),
         sym("coil_latching", "K", "latching", &COIL, Some((5.0, 10.0)), &[], S6),
         sym("coil_ac", "K", "ac", &COIL, Some((5.0, 10.0)), &[], S6),
+        sym("coil_set", "K", "latching", &COIL, Some((5.0, 10.0)), &[], S6),
+        sym("coil_reset", "K", "latching", &RESET, Some((5.0, 10.0)), &[], S6),
     ]);
     // Stage 2.
     v.extend([
@@ -1022,7 +1025,7 @@ fn is_of_the_iso_set(key: &str) -> bool {
 #[test]
 fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     let cat = catalogue();
-    assert_eq!(cat.len(), 111, "the test table");
+    assert_eq!(cat.len(), 113, "the test table");
     let mut h = H::new(0x7034_0001);
     for e in &cat {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));

@@ -45,7 +45,7 @@ pub use lineage::{Line, StoreHistory, line_state, lineage};
 pub(crate) use lineage::{Lineage, decode_step};
 pub use open::project_id;
 pub(crate) use open::{main_branch_pub, read_facts_pub};
-pub use report::{BranchError, Damage, LostBranch, OpenError, Report, SaveError, Saved, Shown};
+pub use report::{Age, BranchError, Damage, LostBranch, OpenError, OtherVersion, Report, SaveError, Saved, Shown};
 pub(crate) use salvage::mend_names;
 pub use salvage::{Again, reachable_rows};
 pub use save::{Prepared, Written};

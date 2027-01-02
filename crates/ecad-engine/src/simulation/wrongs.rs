@@ -117,6 +117,7 @@ fn severity(what: &What) -> Severity {
         | What::OtherPoint { .. }
         | What::SpeedLost => Severity::Error,
         What::InputUnclear { .. }
+        | What::BothCoils
         | What::ChannelStayed { .. }
         | What::FeedbackOpen
         | What::GoesNowhere { .. }

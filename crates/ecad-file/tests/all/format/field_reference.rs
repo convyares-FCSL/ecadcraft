@@ -205,6 +205,7 @@ fn not_in_the_fixture(notes: &mut Stored) {
         json!({"width": 420, "height": 297, "columns": 10, "rows": 6, "column_labels": "Numbers", "row_labels": "Letters"}),
     );
     note::<ecad_model::TextSlot>(notes, json!({"text": "tag", "at": {"x": 0.0, "y": 0.0}, "h": "left", "v": "top", "rotation": 0.0}));
+    note::<ecad_model::LayerCopy>(notes, json!({"replaces": {"coil": {"key": "my_coil", "symbol": id(1)}}}));
     note::<o::wire::WireNumber>(notes, json!({"text": "101"}));
     note::<o::network::CablePort>(notes, json!({"device": id(1), "port": "X1"}));
     note::<ecad_model::DeviceShape>(notes, json!({"stepped": {"nose": 45.0, "shoulder": 44.0}}));

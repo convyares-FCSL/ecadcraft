@@ -264,6 +264,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::CoilPulse
         | K::CoilLatching
         | K::CoilAc
+        | K::CoilSet
+        | K::CoilReset
         | K::TerminalBlock2L1
         | K::TerminalBlock2L2
         | K::TerminalBlock2

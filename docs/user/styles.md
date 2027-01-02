@@ -195,7 +195,7 @@ is built in. The bottom bar shows which one a project has.
 ### Pick the standard
 
 1. Open **Settings ▸ Standard**. The list beside **STANDARD** has every library of this computer that can be one. A grey one says what is missing when you
-   rest on it. **Open a library** goes to [Library ▸ Libraries](library.md#libraries).
+   rest on it: a library that it stands on, or values that it has to give. **Open a library** goes to [Library ▸ Libraries](library.md#libraries).
 2. Pick one. A question shows what changes, with a place of your drawing now and after.
 3. Press **Use it**. It is one step of undo.
 
@@ -284,6 +284,7 @@ has.
 
 - The built-in title block keeps its height: its bottom row takes what the two above it leave. A copy of it follows these sizes too; a block you
   start empty is drawn as you made it.
+- The order of the cover's blocks and the side of its logo are set in **Sheets ▸ Cover** ([The cover](pages.md#the-cover)).
 - The cover's sizes are for A3 and follow the sheet. A legend with too many symbols for the page draws them smaller, and says how many more there are.
 - Taller table rows put fewer on a sheet, so a report may take more sheets. Look at the numbers of the pages after it.
 - A length is in the project's unit; type another with it (`0.5 in`, `12.5 mm`). Line weights are always in millimetres. A size outside its range is

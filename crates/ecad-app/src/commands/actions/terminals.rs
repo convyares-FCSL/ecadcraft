@@ -126,6 +126,7 @@ pub(crate) const STRIP: &[Action] = &[
 
 /// Its commands that no action shows, each with the reason.
 pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
+    ("terminaltype", "typed, and for agents: a type of the project has no window yet"),
     ("strip", "the Device panel's Terminals offered, Markers per card and Jumper bar length rows run it on a strip"),
     (
         "strippart",

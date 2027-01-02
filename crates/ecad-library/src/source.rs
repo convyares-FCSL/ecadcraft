@@ -85,6 +85,9 @@ pub struct Opened {
     pub contents: Contents,
     pub findings: Findings,
     pub tally: Tally,
+    /// The keys of the default values that neither it nor what it stands on gives: with any, it can't be a standard. The check finds them,
+    /// of a standard alone.
+    pub lacks: Vec<String>,
 }
 
 /// What a file holds.
@@ -336,7 +339,7 @@ impl Opened {
             self.findings.say(weight, (file, Place::File), "it is not in UTF-8", "Save it as UTF-8 (a spreadsheet calls it CSV UTF-8)");
             return;
         };
-        let Opened { contents, findings, tally } = self;
+        let Opened { contents, findings, tally, .. } = self;
         let mut count = 0;
         match holds {
             Holds::List(list) => each_list!(list, T => T::of_mut(contents).extend(rows(file, text, findings, &mut count))),

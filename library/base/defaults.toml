@@ -37,6 +37,7 @@
 
 # The cover.
 "front.cover.block_gap" = 8  # a length on an A3 sheet
+"front.cover.blocks" = "notes 1, wire_colours 1; symbol_legend; revisions 2, structure_tags 1"  # lines apart by `;`, each block with its share of the line
 "front.cover.block_title" = 0.5  # of the height of the text style of the cover
 "front.cover.body" = 0.35  # of the height of the text style of the cover
 "front.cover.column_head" = 0.24  # of the height of the text style of the cover
@@ -44,6 +45,7 @@
 "front.cover.customer_site" = "yes"
 "front.cover.heading" = "Electrical documentation"
 "front.cover.line_height" = 7  # a length on an A3 sheet
+"front.cover.logo_side" = "left"
 "front.cover.logo_width" = 65  # a length on an A3 sheet
 "front.cover.notes" = "yes"
 "front.cover.revisions" = "yes"

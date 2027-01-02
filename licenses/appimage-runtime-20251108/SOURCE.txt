@@ -1,0 +1,17 @@
+The loader of this AppImage, and where its source is
+
+An AppImage starts with a small program of the AppImage project, the loader (type2-runtime, release 20251108). It opens what the file holds and
+starts ECADCraft in it. It is a separate program: ECADCraft is not linked with it, and the other downloads of ECADCraft do not have it.
+
+The loader holds libfuse 3.15.0, a library under the GNU Lesser General Public License, version 2.1, whose text is beside this one. ECADCraft's
+contributors changed neither the loader nor libfuse. Their source, free of charge:
+
+- The loader, with what builds it and its one change to libfuse (patches/libfuse/mount.c.diff):
+  https://github.com/AppImage/type2-runtime/tree/20251108
+- libfuse 3.15.0, as the loader's build takes it:
+  https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz
+  SHA-256 70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0
+
+You may change libfuse and use the loader with your own: build the loader as its BUILD.md says, take this AppImage apart with --appimage-extract,
+and put it together again with appimagetool and its option --runtime-file. Nothing in ECADCraft's licence forbids it, nor taking the loader
+apart to find a fault in such a change.

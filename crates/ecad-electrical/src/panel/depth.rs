@@ -211,9 +211,11 @@ impl Solid {
     }
 }
 
-/// Whether a device with `mounting` at `face` goes through it: one in a door or a wall, not on a rail there nor screwed on.
-pub fn goes_through(mounting: Option<Mounting>, face: Face, on_rail: bool) -> bool {
-    face != Face::Plate && !on_rail && !matches!(mounting, Some(Mounting::Rail | Mounting::Plate))
+/// Whether device `d` goes through `face` when it stands there: one in a door or a wall, not on a rail there nor screwed on. Only a mounting
+/// said of the device itself counts: what its symbol says is how such a device is usually mounted, and this one was put at `face`.
+pub fn goes_through(doc: &Document, d: DeviceId, face: Face, on_rail: bool) -> bool {
+    let own = doc.devices().get(&d).and_then(|x| x.datasheet.mounting);
+    face != Face::Plate && !on_rail && !matches!(own, Some(Mounting::Rail | Mounting::Plate))
 }
 
 /// How far the front of rail `rail` is from its face.
@@ -239,7 +241,7 @@ fn busbar(doc: &Document, id: PanelItemId, it: &ecad_model::PanelItem) -> Option
 fn device(doc: &Document, f: &Footprint) -> Vec<Solid> {
     let Some(sheet) = doc.sheet_of(f.device) else { return Vec::new() };
     let rail = f.place.rail.and_then(|r| rail_front(doc, r));
-    let through = goes_through(sheet.mounting, f.place.face, rail.is_some());
+    let through = goes_through(doc, f.device, f.place.face, rail.is_some());
     let whole = Solid {
         of: Thing::Device(f.device, f.rep),
         face: f.place.face,
