@@ -945,11 +945,7 @@ fn device_reference_rows(doc: &Document, c: DeviceId, symbol: Option<ecad_model:
         r.choices = vec![default, "Below".into(), "Right".into(), "Off".into()];
         rows.push(r.saying(said));
         // Whether the table prints the contacts' descriptions: shown, hidden, or the project's.
-        let own = match doc.devices().get(&c).map(|d| &d.device_type) {
-            Some(ecad_model::DeviceType::Switching(s)) => s.contact_table_descriptions,
-            _ => None,
-        };
-        let value = own.map_or_else(|| "project".to_string(), |t| ecad_model::Word::word(t).to_string());
+        let value = devices::parse::own_descriptions(doc, c).map_or_else(|| "project".to_string(), |t| ecad_model::Word::word(t).to_string());
         let mut r = Row::rw(devices::parse::DESCRIPTIONS_KEY, "Contact descriptions", value);
         r.choices = vec!["project".into(), "shown".into(), "hidden".into()];
         rows.push(r);

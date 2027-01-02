@@ -644,8 +644,8 @@ fn a_connector_s_mating_is_stored_by_its_starter() {
 }
 
 /// `setprop`'s `contacts` and `mirror` write the typed fields as one `ModifyDevice`; a breaker's
-/// auxiliaries are its own; a group without contacts, and a table on anything but a switching
-/// device, are refused; a rating edit keeps the contacts.
+/// auxiliaries and its table are its own; contacts and a table on a device without contacts are
+/// refused; a rating edit keeps both.
 #[test]
 fn contacts_and_the_table_are_written_as_modify_device() {
     use ecad_model::Op;
@@ -668,12 +668,18 @@ fn contacts_and_the_table_are_written_as_modify_device() {
     h.run("setprop", json!({"device": k.hex(), "key": "rating", "value": "coil 24 V DC"})).unwrap();
     assert!(ecad_electrical::references::devices::parse::offer_of(&h.doc(), k).is_some());
     assert!(ecad_electrical::references::devices::parse::placement_of(&h.doc(), k).1);
-    // An MCB's auxiliaries; it has no table of its own.
+    // An MCB's auxiliaries, and its table.
     h.run("setprop", json!({"device": q.hex(), "key": "contacts", "value": "1NO+1NC"})).unwrap();
     assert_eq!(ecad_electrical::references::devices::parse::offer_of(&h.doc(), q).map(|(_, p)| p.len()), Some(2));
-    assert!(h.run("setprop", json!({"device": q.hex(), "key": "mirror", "value": "below"})).is_err());
-    // A fuse has no contacts.
+    h.run("setprop", json!({"device": q.hex(), "key": "mirror", "value": "below"})).unwrap();
+    assert!(matches!(last(&mut h).as_slice(), [Op::ModifyDevice { id, .. }] if *id == q));
+    assert_eq!(
+        ecad_electrical::references::devices::parse::placement_of(&h.doc(), q),
+        (ecad_electrical::references::devices::parse::Placement::Below, true)
+    );
+    // A fuse has no contacts, and so no table.
     assert!(h.run("setprop", json!({"device": f.hex(), "key": "contacts", "value": "1NO"})).is_err());
+    assert!(h.run("setprop", json!({"device": f.hex(), "key": "mirror", "value": "below"})).is_err());
     // Cleared: nothing offered, the project default.
     h.run("setprop", json!({"device": k.hex(), "key": "contacts", "value": ""})).unwrap();
     h.run("setprop", json!({"device": k.hex(), "key": "mirror", "value": "default"})).unwrap();

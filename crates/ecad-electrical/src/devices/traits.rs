@@ -23,8 +23,8 @@
 use ecad_model::DeviceType;
 use ecad_model::geometry::units::{Amps, Current, RatedVoltage, Watts};
 use ecad_model::objects::devices::{
-    Breaker, ContactSet, ContactTable, ElectronicProtector, Indicator, IndicatorColour, Motor, MotorBreaker, Output, Overload, PowerSupply,
-    Protection, ProtectionKind, Rcbo, Rcd, Sensing, Sensor, SignalType, Switching,
+    Breaker, ContactSet, ElectronicProtector, Indicator, IndicatorColour, Motor, MotorBreaker, Output, Overload, OwnTable, PowerSupply, Protection,
+    ProtectionKind, Rcbo, Rcd, Sensing, Sensor, SignalType, Switching,
 };
 
 /// A device that supplies a circuit: a power supply or a transformer.
@@ -107,26 +107,15 @@ pub trait Contacts {
     fn contacts(&self) -> &ContactSet;
     /// The contacts it offers, to change.
     fn contacts_mut(&mut self) -> &mut ContactSet;
-    /// Where its contact table goes, when it has a table of its own (a switching device's); `None`
-    /// takes the project's default.
-    fn contact_table(&self) -> Option<ContactTable> {
+    /// What it says of its contact table; `None` where its type keeps nothing of it.
+    fn table(&self) -> Option<OwnTable> {
         None
     }
+    /// Have it say `table` of its contact table, where its type keeps anything of it.
+    fn set_table(&mut self, _table: OwnTable) {}
 }
 
-impl Contacts for Switching {
-    fn contacts(&self) -> &ContactSet {
-        &self.contacts
-    }
-    fn contacts_mut(&mut self) -> &mut ContactSet {
-        &mut self.contacts
-    }
-    fn contact_table(&self) -> Option<ContactTable> {
-        self.contact_table
-    }
-}
-
-macro_rules! contacts_field {
+macro_rules! contacts_with_table {
     ($($t:ty),*) => {$(
         impl Contacts for $t {
             fn contacts(&self) -> &ContactSet {
@@ -135,10 +124,25 @@ macro_rules! contacts_field {
             fn contacts_mut(&mut self) -> &mut ContactSet {
                 &mut self.contacts
             }
+            fn table(&self) -> Option<OwnTable> {
+                Some(<$t>::table(self))
+            }
+            fn set_table(&mut self, table: OwnTable) {
+                <$t>::set_table(self, table);
+            }
         }
     )*};
 }
-contacts_field!(Breaker, Rcd, Rcbo, MotorBreaker, Overload, ElectronicProtector, Sensor);
+contacts_with_table!(Switching, Breaker, Rcd, Rcbo, MotorBreaker, Overload, ElectronicProtector);
+
+impl Contacts for Sensor {
+    fn contacts(&self) -> &ContactSet {
+        &self.contacts
+    }
+    fn contacts_mut(&mut self) -> &mut ContactSet {
+        &mut self.contacts
+    }
+}
 
 impl DeviceKind for DeviceType {
     fn as_supply(&self) -> Option<&dyn Supply> {

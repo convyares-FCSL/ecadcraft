@@ -1359,6 +1359,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 poles: Some(Poles::Three),
                 rated_voltage: None,
                 contacts: contacts(),
+                contact_table: None,
+                contact_table_descriptions: None,
+                contact_table_rows: None,
             })),
         ),
         (
@@ -1371,6 +1374,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 poles: Some(Poles::Four),
                 rated_voltage: None,
                 contacts: contacts(),
+                contact_table: None,
+                contact_table_descriptions: None,
+                contact_table_rows: None,
             })),
         ),
         (
@@ -1384,6 +1390,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 poles: Some(Poles::OneN),
                 rated_voltage: None,
                 contacts: contacts(),
+                contact_table: None,
+                contact_table_descriptions: None,
+                contact_table_rows: None,
             })),
         ),
         (
@@ -1407,6 +1416,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 poles: None,
                 rated_voltage: None,
                 contacts: contacts(),
+                contact_table: Some(ContactTable::Right),
+                contact_table_descriptions: Some(TableDescriptions::Shown),
+                contact_table_rows: Some(TableRows::All),
             })),
         ),
         (
@@ -1415,6 +1427,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 current_range: Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) }),
                 trip_class: Some(TripClass::Class10),
                 contacts: contacts(),
+                contact_table: None,
+                contact_table_descriptions: None,
+                contact_table_rows: None,
             })),
         ),
         (
@@ -1426,6 +1441,9 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 poles: None,
                 rated_voltage: None,
                 contacts: contacts(),
+                contact_table: None,
+                contact_table_descriptions: None,
+                contact_table_rows: None,
             })),
         ),
         (

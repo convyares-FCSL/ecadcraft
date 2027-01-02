@@ -19,7 +19,7 @@ fn a_motor_breaker_and_an_overload_relay_are_shown_raw_and_readable() {
     let (q, f): (DeviceId, DeviceId) = (ids.fresh(), ids.fresh());
     let range = Some(CurrentRange { low: Amps(2.5), high: Amps(4.0) });
     let breaker = MotorBreaker { current_range: range, breaking: Some(KiloAmps(50.0)), ..MotorBreaker::default() };
-    let relay = Overload { current_range: range, trip_class: Some(TripClass::Class20), contacts: Default::default() };
+    let relay = Overload { current_range: range, trip_class: Some(TripClass::Class20), ..Overload::default() };
     let device = |t: Protection| Device { device_type: DeviceType::Protection(t), ..Device::default() };
     l.commit(
         Author::User,

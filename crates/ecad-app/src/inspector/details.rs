@@ -174,11 +174,8 @@ pub(crate) fn build(doc: &Document, c: DeviceId, rep: Option<RepresentationId>, 
         d.additional = r.role.part() == Some(ecad_model::PartRole::Additional);
         d.locked = r.locked;
         d.draws = ecad_electrical::symbols::draws::shown(doc, r);
-        d.table_offset = match doc.devices().get(&c).map(|x| &x.device_type) {
-            Some(ecad_model::DeviceType::Switching(s)) => match s.contact_table {
-                Some(ecad_model::objects::devices::ContactTable::At { dx, dy }) => Some((dx, dy)),
-                _ => None,
-            },
+        d.table_offset = match ecad_electrical::references::devices::parse::placement_of(doc, c) {
+            (ecad_electrical::references::devices::parse::Placement::At(at), true) => Some((at.x, at.y)),
             _ => None,
         };
         d.placed = r.items.first().and_then(|i| doc.items().get(i)).and_then(|i| match &i.kind {

@@ -4,8 +4,7 @@ use crate::CmdError;
 use crate::checks::{Fill, Sentence};
 use crate::devices::traits::DeviceKind;
 use ecad_model::look::Look;
-use ecad_model::objects::devices::TableRows;
-use ecad_model::{CableId, Device as StoredDevice, DeviceId, DeviceType, Document, PageId, Pt, RepresentationId, Subject};
+use ecad_model::{CableId, Device as StoredDevice, DeviceId, Document, PageId, Pt, RepresentationId, Subject};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -619,14 +618,8 @@ pub(crate) fn every_table_key(key: &str) -> bool {
 /// Whether a `ModifyDevice` from `before` to `after` changes what the device offers, where its
 /// table goes, which contacts it lists or what its timer does.
 pub(super) fn contacts_changed(before: &StoredDevice, after: &StoredDevice) -> bool {
-    let of = |d: &StoredDevice| (super::parse::offered(d).map(Cow::into_owned), d.device_type.as_contacts().and_then(|x| x.contact_table()));
-    let own_rows = |d: &StoredDevice| -> Option<TableRows> {
-        match &d.device_type {
-            DeviceType::Switching(s) => s.contact_table_rows,
-            _ => None,
-        }
-    };
-    of(before) != of(after) || own_rows(before) != own_rows(after) || crate::devices::timers::said_differs(before, after)
+    let of = |d: &StoredDevice| (super::parse::offered(d).map(Cow::into_owned), d.device_type.as_contacts().and_then(|x| x.table()));
+    of(before) != of(after) || crate::devices::timers::said_differs(before, after)
 }
 
 /// The devices that may have a contact table: those a change of every table, or of the sheet, can move onto or off the

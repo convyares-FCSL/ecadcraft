@@ -713,6 +713,7 @@ Something to open and learn from, made with the libraries and the parts that are
 | CHK-67 W | **A motor protection set to its motor's rated current is right:** no row at 85 % of it | Built ([how](user/checks/power.md)): a motor breaker that feeds motors alone is warned of above its setting, not near it | The Basic sample |
 | TER-53 W | **The page names a terminal's own part number** where it is not its strip's, as of a PE terminal | Built ([how](user/styles.md#the-texts-beside-a-symbol)): the texts beside the first block of a row say `T4; 5: T4-PE` | The Basic sample |
 | WIR-118 W | **A wire's label is as far from its wire on the right as on the left,** and under it as over it | Built: the gap counts from the letters, by what the font draws | The Basic sample |
+| DEV-96 W | **A breaker says where its own contact table stands,** which contacts it lists and whether with descriptions, as a coil does. Stores | Built ([how](user/references.md#where-the-table-stands)): every protection with contacts keeps the three choices under the names a switching device has | The Basic sample |
 
 ## Release 0.6.0: makers' data
 

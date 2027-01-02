@@ -138,7 +138,7 @@ fn record_and_definition_hashes_are_pinned() {
         // point on one side of its circle; a revision scheme of two stages (P01 …, then letters with a dash first and
         // letters skipped) with a revision issued in the second; a symbol's text places (an anchored tag, a hidden label at
         // a point); a sub-part named by its parent; a wire type drawing its labels inline; a supplier on a device and on an item bought in packs; a screened cable's drain core; a rail's detail page (a view
-        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a change-over in a contact offer; a contact table hiding its descriptions; a cable-type and a fuse list
+        // of the plate cropped round it) and a note on a panel item; an additional main symbol; a change-over in a contact offer; a contact table hiding its descriptions, and a motor circuit breaker saying all three things of its own; a cable-type and a fuse list
         // page, what a fuse bank's output and a fuse terminal supply, a revision's checked and approved dates and a cable type's supplier and armour. A gland type with every field. A tag high-water mark, a part location, a cable's designation, gland, end without a gland and shield connected inside, and potentials by id.
         // Every part in one shape: a device's main part and accessories, a loose item's, a cable's and a cable type's,
         // an enclosure's and a rail's.
@@ -166,7 +166,7 @@ fn record_and_definition_hashes_are_pinned() {
         // A group of the parts list, a part placed in it and moved, and one placed in none. A test, and the setup that tests share.
         // The libraries of a project: a base, a standard with everything a copy holds, and a company's own.
         // The user fields of a wire, a terminal block and a location, the kind and the printing of a field, and a report that joins rows.
-        ("head", "0cfa19f0cb6a94190e820c4966b2099516c3e25816ecbc7f416fba29b2b1fd28"),
+        ("head", "5fb4ddbee5ae2c5e5b80828df420bd79d433769ca7e3b519bc78d2b68b374112"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -181,8 +181,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 21,
-    records: "0cfa19f0cb6a94190e820c4966b2099516c3e25816ecbc7f416fba29b2b1fd28",
-    snapshot: "fed8be5ce2e12e3e66a60c80028e9c2ba04739736fbdfb164ccd35add5a7026e",
+    records: "5fb4ddbee5ae2c5e5b80828df420bd79d433769ca7e3b519bc78d2b68b374112",
+    snapshot: "efd35573dd86ad4398f99061d7f90b7d43ddf11676117f806e9acb7fd1feccf4",
 };
 
 /// See [`PIN`].

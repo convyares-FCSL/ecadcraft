@@ -17,7 +17,7 @@ use std::fmt::Display;
 use super::conflicts::field;
 use super::state::{Ctx, Obj};
 use crate::Word;
-use crate::objects::devices::{Connector, ConnectorFamily, ContactSet, ContactTable, DeviceType, Protection, RATING_OF_PREFIX, Switching};
+use crate::objects::devices::{Connector, ConnectorFamily, ContactSet, ContactTable, DeviceType, OwnTable, Protection, RATING_OF_PREFIX, Switching};
 use crate::objects::parts::{BEHAVIOUR, CONTACTS, PartField, PartLine};
 
 /// One value of a type.
@@ -122,33 +122,38 @@ fn numbered<K: Display, V: Display>(m: &BTreeMap<K, V>) -> Option<String> {
     (!m.is_empty()).then(|| m.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("; "))
 }
 
-fn of_protection(p: &Protection) -> [Value; 4] {
+fn of_protection(p: &Protection) -> Vec<Value> {
     let bank = if let Protection::FuseBank(b) = p { Some(b) } else { None };
     let serves = match p {
         Protection::Fuse(f) | Protection::FuseTerminalBlock(f) => f.serves.as_ref().map(ToString::to_string),
         _ => bank.and_then(|b| numbered(&b.serves)),
     };
-    [
+    let own = [
         contacts(p.contacts()),
         value("serves", "Supplies", serves),
         value("ways", "Number of outputs", bank.map(|b| b.ways.to_string())),
         value("marks", "Output designations", bank.and_then(|b| numbered(&b.marks))),
-    ]
+    ];
+    own.into_iter().chain(of_table(p.table().unwrap_or_default())).collect()
 }
 
-fn of_switching(s: &Switching) -> [Value; 4] {
-    let table = s.contact_table.map(|t| match t {
+/// What a device says of its contact table.
+fn of_table(t: OwnTable) -> [Value; 3] {
+    let place = t.place.map(|t| match t {
         ContactTable::Below => "Below".to_string(),
         ContactTable::Right => "Right".to_string(),
         ContactTable::Off => "Off".to_string(),
         ContactTable::At { dx, dy } => format!("Moved ({dx}, {dy} mm)"),
     });
     [
-        contacts(Some(&s.contacts)),
-        value("contact_table", "Contact table", table),
-        value("contact_table_descriptions", "Contact descriptions", s.contact_table_descriptions.map(|d| d.word().to_string())),
-        value("contact_table_rows", "Contact table rows", s.contact_table_rows.map(|r| r.word().to_string())),
+        value("contact_table", "Contact table", place),
+        value("contact_table_descriptions", "Contact descriptions", t.descriptions.map(|d| d.word().to_string())),
+        value("contact_table_rows", "Contact table rows", t.rows.map(|r| r.word().to_string())),
     ]
+}
+
+fn of_switching(s: &Switching) -> Vec<Value> {
+    std::iter::once(contacts(Some(&s.contacts))).chain(of_table(s.table())).collect()
 }
 
 fn of_connector(c: &Connector) -> Vec<Value> {

@@ -198,6 +198,22 @@ fn contacts_and_the_contact_table_are_shown_raw_and_readable() {
     );
 }
 
+/// A breaker's choices for its contact table are as readable as a relay's.
+#[test]
+fn a_breaker_s_contact_table_is_shown_raw_and_readable() {
+    use ecad_model::objects::devices::{ContactTable, MotorBreaker, OwnTable, Protection, TableDescriptions, TableRows};
+    let of = |table| {
+        let mut breaker = MotorBreaker::default();
+        breaker.set_table(table);
+        DeviceType::Protection(Protection::MotorBreaker(breaker))
+    };
+    let before = Device { device_type: of(OwnTable::default()), ..Device::default() };
+    let own = OwnTable { place: Some(ContactTable::Right), descriptions: Some(TableDescriptions::Shown), rows: Some(TableRows::All) };
+    let after = Device { device_type: of(own), ..before.clone() };
+    let words = ["motor_breaker", "contact_table", "right", "contact_table_descriptions", "shown", "contact_table_rows", "all"];
+    shown_raw_and_readable("breaker-table", 86, before, after, &words, "contact_table");
+}
+
 /// A contact that its list says is delayed.
 #[test]
 fn a_delayed_contact_is_shown_raw_and_readable() {

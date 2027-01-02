@@ -21,6 +21,9 @@ use std::num::NonZeroU8;
 
 use serde::{Deserialize, Serialize};
 
+use super::protection::{Breaker, ElectronicProtector, MotorBreaker, Overload, Rcbo, Rcd};
+use super::switching::Switching;
+
 /// Most poles an offer lists.
 pub const MAX_POLES: usize = 32;
 /// Most characters of one explicit pole label.
@@ -206,7 +209,7 @@ impl fmt::Display for ContactSet {
     }
 }
 
-/// Where a switching device's contact table goes.
+/// Where a device's contact table goes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContactTable {
@@ -249,3 +252,40 @@ crate::word_enum! {
         All,
     }
 }
+
+/// What a device says of its own contact table; whatever it does not say is the project's.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct OwnTable {
+    /// Where it goes.
+    pub place: Option<ContactTable>,
+    /// Whether it prints the contacts' descriptions.
+    pub descriptions: Option<TableDescriptions>,
+    /// Which contacts it lists.
+    pub rows: Option<TableRows>,
+}
+
+impl OwnTable {
+    /// Why it is not well formed, if it is not.
+    pub fn problem(&self) -> Option<String> {
+        self.place.and_then(|t| t.problem())
+    }
+}
+
+/// The device types that say something of their own contact table. Each stores it under the same three names, `contact_table`,
+/// `contact_table_descriptions` and `contact_table_rows`, and answers it as an [`OwnTable`].
+macro_rules! say_their_table {
+    ($($t:ty),*) => {$(
+        impl $t {
+            /// What it says of its contact table.
+            pub fn table(&self) -> OwnTable {
+                OwnTable { place: self.contact_table, descriptions: self.contact_table_descriptions, rows: self.contact_table_rows }
+            }
+
+            /// Have it say `table`.
+            pub fn set_table(&mut self, table: OwnTable) {
+                (self.contact_table, self.contact_table_descriptions, self.contact_table_rows) = (table.place, table.descriptions, table.rows);
+            }
+        }
+    )*};
+}
+say_their_table!(Switching, Breaker, Rcd, Rcbo, MotorBreaker, Overload, ElectronicProtector);
