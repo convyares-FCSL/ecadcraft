@@ -22,8 +22,8 @@ env:
   CARGO_INCREMENTAL: 0
   # The tool that reads the programs back is built for speed: they are large.
   CARGO_PROFILE_DEV_OPT_LEVEL: 2
-  # "yes" makes the AppImages too. The part every AppImage starts with holds libfuse, which is LGPL-2.1: the owner decides first.
-  WITH_APPIMAGE: "no"
+  # The AppImages too. The loader each starts with must be the one whose licences are in licenses/appimage-runtime-20251108.
+  WITH_APPIMAGE: "yes"
 
 jobs:
   windows:
@@ -50,6 +50,12 @@ jobs:
       # It stops when a file names this computer or its folders, or asks for Microsoft's runtime.
       - name: Build and pack
         run: cargo xtask package --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: out
+          if-no-files-found: error
+          retention-days: 7
       - name: Install over an older one, look, start, uninstall
         run: |
           $ErrorActionPreference = "Stop"
@@ -57,7 +63,11 @@ jobs:
             $p = Start-Process msiexec -ArgumentList ($What + @("/qn", "/l*v", "$env:RUNNER_TEMP\msi.log")) -Wait -PassThru
             if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 80; throw "msiexec $What gave $($p.ExitCode)" }
           }
-          function Entries { @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -eq "ECADCraft") }
+          # A person's own programs are listed in HKCU, everybody's in HKLM. It has to be the person's own.
+          function Entries([string[]] $Hives = @("HKCU:")) {
+            @($Hives | ForEach-Object { Get-ItemProperty "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue } |
+              Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -eq "ECADCraft" })
+          }
           function Program([string] $File) {
             $p = Start-Process $File "--version" -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\said.txt"
             $said = Get-Content "$env:RUNNER_TEMP\said.txt" -Raw
@@ -79,15 +89,20 @@ jobs:
           foreach ($file in $theirs) { New-Item -Force -ItemType File $file | Out-Null }
 
           $older = "$env:RUNNER_TEMP\older.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
           Msi "/i", "`"$older`""
           Msi "/i", "`"$msi`""
           $entries = @(Entries)
-          if ($entries.Count -ne 1) { throw "$($entries.Count) ECADCraft in the list of installed programs" }
+          if ($entries.Count -ne 1) {
+            Write-Output "For everybody: $(@(Entries "HKLM:").Count)"
+            Get-Content "$env:RUNNER_TEMP\msi.log" | Select-String "ALLUSERS|MSIINSTALLPERUSER|INSTALLFOLDER|Privileged|RegisterProduct" | Select-Object -First 60
+            throw "$($entries.Count) ECADCraft in the person's list of installed programs"
+          }
           if ($entries[0].DisplayVersion -eq "0.0.1") { throw "the older one is still there" }
 
-          foreach ($file in Get-ChildItem $unpacked -Recurse -File) {
+          # The libraries are parts of their own, tried in the next step.
+          foreach ($file in Get-ChildItem $unpacked -Recurse -File | Where-Object { $_.FullName -notlike "$unpacked\libraries\*" }) {
             $installed = Join-Path $to $file.FullName.Substring($unpacked.Length + 1)
             if (-not (Test-Path $installed)) { throw "$installed is missing" }
             if ((Get-FileHash $installed).Hash -ne (Get-FileHash $file.FullName).Hash) { throw "$installed is not the file that was packed" }
@@ -108,15 +123,67 @@ jobs:
           }
           if (@(Entries).Count -ne 0) { throw "still in the list of installed programs" }
           foreach ($file in $theirs) { if (-not (Test-Path $file)) { throw "uninstalling took $file" } }
+      # The pages can't be clicked here. This tells that their tables are whole; a person looks at them.
+      - name: The pages of the installer
+        run: |
+          wix msi validate out\ecadcraft-windows-x64.msi -ice ICE03 -ice ICE06 -ice ICE17 -ice ICE20 -ice ICE31 -ice ICE34 -ice ICE44 -ice ICE46
+          if ($LASTEXITCODE -ne 0) { throw "the tables of the pages are not whole" }
+      # With a made-up library, in an installer that is not given to anybody.
+      - name: Install with a library and without one
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Msi([string[]] $What) {
+            $p = Start-Process msiexec -ArgumentList ($What + @("/qn", "/l*v", "$env:RUNNER_TEMP\msi.log")) -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 80; throw "msiexec $What gave $($p.ExitCode)" }
+          }
+          $to = "$env:LOCALAPPDATA\Programs\ECADCraft"
+          $library = "$to\libraries\example.ecadlib"
+          function Has([bool] $Wanted, [string] $When) {
+            if (-not (Test-Path "$to\ecad-desktop.exe")) { throw "${When}: the program is not there" }
+            if ((Test-Path $library) -ne $Wanted) { throw "${When}: the library is there: $(-not $Wanted)" }
+            if (Test-Path "$to\libraries\installed.json") { throw "${When}: what was ticked would not be offered" }
+            Write-Output "ok: $When"
+          }
+          $from = "$env:RUNNER_TEMP\made-up"
+          New-Item -ItemType Directory $from | Out-Null
+          & target\release\ecad-mcp.exe --build-library crates\ecad-library\tests\example "$from\example.ecadlib"
+          if ($LASTEXITCODE -ne 0) { throw "the made-up library was not made" }
+          $line = @{ name = "Example Works"; group = "manufacturer"; file = "example.ecadlib"; version = "1.2"; sha256 = (Get-FileHash "$from\example.ecadlib").Hash }
+          @{ format = "ecad-packed-libraries/1"; libraries = @($line) } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM "$from\libraries.json"
+          cargo xtask package --built --libraries $from --out "$env:RUNNER_TEMP\with"
+          if ($LASTEXITCODE -ne 0) { throw "it was not packed with the library" }
+          $msi = "$env:RUNNER_TEMP\with\ecadcraft-windows-x64.msi"
+          wix msi validate $msi -ice ICE03 -ice ICE06 -ice ICE17 -ice ICE20 -ice ICE31 -ice ICE34 -ice ICE44 -ice ICE46
+          if ($LASTEXITCODE -ne 0) { throw "the tables of the pages are not whole with a library" }
+
+          $folder = (Get-ChildItem target\release\package-work -Directory -Filter "ecadcraft-*").FullName
+          $older = "$env:RUNNER_TEMP\older-with.msi"
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$folder" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
+
+          Msi "/i", "`"$msi`""
+          Has $false "installed with nothing picked"
+          Msi "/i", "`"$msi`"", "ADDLOCAL=example"
+          Has $true "added later"
+          if ((Get-FileHash $library).Hash -ne (Get-FileHash "$from\example.ecadlib").Hash) { throw "it is not the library that was packed" }
+          Msi "/i", "`"$msi`"", "REMOVE=example"
+          Has $false "taken away later"
+          Msi "/x", "`"$msi`""
+
+          Msi "/i", "`"$older`"", "ADDLOCAL=example"
+          Has $true "an older one installed with it"
+          Msi "/i", "`"$msi`""
+          Has $true "the newer one over it"
+          Msi "/x", "`"$msi`""
+          if (Test-Path $to) { throw "uninstalling left $to" }
+
+          Msi "/i", "`"$older`""
+          Msi "/i", "`"$msi`""
+          Has $false "the newer one over one without it"
+          Msi "/x", "`"$msi`""
       - name: What Windows Installer wrote
         if: failure()
         run: if (Test-Path "$env:RUNNER_TEMP\msi.log") { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 200 }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-x64
-          path: out
-          if-no-files-found: error
-          retention-days: 7
 
   linux:
     name: Linux ${{ matrix.arch }}
@@ -191,11 +258,31 @@ jobs:
           sudo apt-get remove -y ecadcraft
           test ! -e /usr/lib/ecadcraft
 
+          # With a made-up library, in files that are not given to anybody.
+          mkdir "$RUNNER_TEMP/made-up"
+          target/release/ecad-mcp --build-library crates/ecad-library/tests/example "$RUNNER_TEMP/made-up/example.ecadlib"
+          sum=$(sha256sum "$RUNNER_TEMP/made-up/example.ecadlib" | cut -d ' ' -f 1)
+          printf '{"format": "ecad-packed-libraries/1", "libraries": [{"name": "Example Works", "group": "manufacturer", "file": "example.ecadlib", "version": "1.2", "sha256": "%s"}]}' "$sum" \
+            >"$RUNNER_TEMP/made-up/libraries.json"
+          cargo xtask package --built --libraries "$RUNNER_TEMP/made-up" --out "$RUNNER_TEMP/with"
+          mkdir "$RUNNER_TEMP/with-tar"
+          tar -xzf "$RUNNER_TEMP/with/ecadcraft-linux-$ARCH.tar.gz" -C "$RUNNER_TEMP/with-tar"
+          test -f "$(echo "$RUNNER_TEMP"/with-tar/*)/libraries/example.ecadlib"
+          sudo apt-get install -y "$RUNNER_TEMP/with/ecadcraft-linux-$ARCH.deb"
+          test -f /usr/share/ecadcraft/libraries/example.ecadlib
+          test -f /usr/share/ecadcraft/libraries/installed.json
+          sudo apt-get remove -y ecadcraft
+          test ! -e /usr/share/ecadcraft
+
           if [ "$WITH_APPIMAGE" = yes ]; then
             export APPIMAGE_EXTRACT_AND_RUN=1
             file="$PWD/out/ecadcraft-linux-$ARCH.AppImage"
             says "$file"
             launcher "$file" "$file"
+            # The licences of the loader travel in it.
+            (cd "$RUNNER_TEMP" && "$file" --appimage-extract licences.txt >/dev/null)
+            grep -q "^libfuse 3.15.0, in the AppImage loader | LGPL-2.1-only |" "$RUNNER_TEMP/squashfs-root/licences.txt"
+            grep -q "GNU LESSER GENERAL PUBLIC LICENSE" "$RUNNER_TEMP/squashfs-root/licences.txt"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
