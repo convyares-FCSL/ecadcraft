@@ -195,7 +195,7 @@ is built in. The bottom bar shows which one a project has.
 ### Pick the standard
 
 1. Open **Settings ▸ Standard**. The list beside **STANDARD** has every library of this computer that can be one. A grey one says what is missing when you
-   rest on it. **Open a library** goes to [Library ▸ Libraries](library.md#libraries).
+   rest on it: a library that it stands on, or values that it has to give. **Open a library** goes to [Library ▸ Libraries](library.md#libraries).
 2. Pick one. A question shows what changes, with a place of your drawing now and after.
 3. Press **Use it**. It is one step of undo.
 

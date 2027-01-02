@@ -52,7 +52,7 @@ pub struct LibraryRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     pub groups: Vec<GroupRow>,
-    /// What of it is not used, and why; the first of them.
+    /// What of it is not used, and why, and each value that it lacks as a standard; the first of them.
     pub left_out: Vec<String>,
     pub left_out_count: usize,
     /// What the project took from it, by name.
@@ -118,8 +118,11 @@ fn on_shelf(
     if wait > 0 {
         shelf.wait(Duration::from_secs(wait));
     }
-    let (reading, listed) = (shelf.reading(), shelf.listed());
-    let libraries = in_any_page(s, |p, _| Ok(listed.iter().map(|l| row(l, p.ledger.document())).collect()))?;
+    let reading = shelf.reading();
+    let libraries = in_any_page(s, |p, _| {
+        let doc = p.ledger.document();
+        Ok(shelf.listed_for(doc.stands_on_iso()).iter().map(|l| row(l, doc)).collect())
+    })?;
     Ok(LibrariesReply { reading, libraries })
 }
 
@@ -172,7 +175,8 @@ impl Command for Libraryopen {
     }
 }
 
-/// Offer a group of a library to pick from, or not. No drawing changes.
+/// Offer a group of a library to pick from, or not. No drawing changes. ISO is offered apart in projects that stand on it and in those that
+/// do not: it counts for those like the open one.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryofferParams {
@@ -195,7 +199,8 @@ impl Command for Libraryoffer {
     fn run(params: LibraryofferParams, s: &mut Session) -> Result<LibrariesReply, CmdError> {
         let words = || Group::ALL.iter().filter(|g| g.offered()).map(|g| g.word()).collect::<Vec<_>>().join(", ");
         let group = Group::parse(&params.group).ok_or_else(|| CmdError::input(format!("`group` is one of {}, not {:?}", words(), params.group)))?;
-        on_shelf(s, None, |shelf| shelf.offer(shelf.library(&params.library)?.file.as_deref(), group, params.on))
+        let on_iso = in_any_page(s, |p, _| Ok(p.ledger.document().stands_on_iso()))?;
+        on_shelf(s, None, |shelf| shelf.offer(shelf.library(&params.library)?.file.as_deref(), group, params.on, on_iso))
     }
 }
 

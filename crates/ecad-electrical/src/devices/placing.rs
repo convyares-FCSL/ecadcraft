@@ -577,3 +577,10 @@ pub struct InLineWire {
     /// The two points in words (`-K1:1 to -Q1:2`).
     pub words: String,
 }
+
+/// Why the built-in symbol `of` begins no device in a project that does not stand on ISO.
+#[must_use]
+pub fn not_in_the_standard(doc: &Document, of: &Starter) -> String {
+    let standard = doc.picked_standard().map_or("The standard", |(_, l)| l.name.as_str());
+    format!("{standard} has no symbol `{}`. ISO has one: turn on its symbols in Library ▸ Libraries to use it here.", of.key)
+}

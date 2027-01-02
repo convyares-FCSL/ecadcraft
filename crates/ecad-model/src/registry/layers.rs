@@ -6,6 +6,10 @@
 //! - A layer's group that is off does not count ([`crate::Library::off`]), and the layer below it answers.
 //! - **The program's own value is for what no copy says.** That is a default which came later than the copies, and a document with no libraries.
 //!   A style that a copy has is not asked of the program again: what it leaves unsaid is its field's value.
+//! - **Of the program's two libraries only the base answers a project that does not stand on ISO** ([`Document::stands_on_iso`]). What the base
+//!   does not say either is the standard's own, also where its group is off, as nothing is below it that could say it; and then the kind's safe
+//!   value, never ISO's. What a thing of a library says of itself, such as the tag letter of a symbol, is no value of ISO's list: it goes
+//!   with the thing.
 //! - **Worked out once for a set of copies.** [`Said`] names what the copies say otherwise than the libraries of the program. Anything else
 //!   is read from the ready-made values of the program, so a project that has its libraries as they are pays nothing for its copies. Every
 //!   copy of a document shares the answer, and only a change of a library or of the standard drops it.
@@ -27,14 +31,17 @@ use crate::naming::csv::own_table;
 use crate::naming::words::Word;
 use crate::objects::checks::CheckSwitches;
 use crate::objects::fields::FieldRules;
-use crate::objects::library::{LayerCopy, LayerList, Library, LibraryGroup, RowCells, RowKey};
+use crate::objects::library::{ISO, LayerCopy, LayerList, Library, LibraryGroup, RowCells, RowKey};
 use crate::objects::styles::{StyleCatalogue, StyleLayer, StyleRecord, StyleRef, bounded_record};
+use crate::registry::data::safe_value;
+use crate::registry::{Kind, Value};
 
 /// The rows of a list by their keys.
 type Rows = BTreeMap<RowKey, RowCells>;
 
-/// The values of the program's two libraries, the nearest first.
-const VALUES: [&str; 2] = [include_str!("../../../../library/iso/defaults.toml"), include_str!("../../../../library/base/defaults.toml")];
+/// What just ISO says, and what every standard shares.
+const ISO_VALUES: &str = include_str!("../../../../library/iso/defaults.toml");
+const BASE_VALUES: &str = include_str!("../../../../library/base/defaults.toml");
 
 const CORE_SCHEMES: &str = include_str!("../../../../library/base/core_schemes.csv");
 const CHANNEL_POINTS: &str = include_str!("../../../../library/base/channel_points.csv");
@@ -48,9 +55,16 @@ struct Program {
     lists: BTreeMap<LayerList, Rows>,
 }
 
-static PROGRAM: LazyLock<Program> = LazyLock::new(|| {
+/// What answers a project that stands on ISO, and a document with no libraries: ISO, then the base.
+static PROGRAM: LazyLock<Program> = LazyLock::new(|| program(&[ISO_VALUES, BASE_VALUES], Some(POTENTIALS)));
+
+/// What answers a project that does not stand on ISO.
+static ALONE: LazyLock<Program> = LazyLock::new(|| program(&[BASE_VALUES], None));
+
+/// What the files of values `files` say, the nearest first, with the lists of the base and the table `potentials`.
+fn program(files: &[&str], potentials: Option<&str>) -> Program {
     let mut out = Program::default();
-    for file in VALUES.iter().filter_map(|t| toml::from_str::<toml::Table>(t).ok()) {
+    for file in files.iter().filter_map(|t| toml::from_str::<toml::Table>(t).ok()) {
         let part = |name: &str| file.get(name).and_then(toml::Value::as_table).into_iter().flatten();
         for (key, v) in part("values").filter_map(|(k, v)| Some((k, text(v)?))) {
             out.values.entry(key.clone()).or_insert(v);
@@ -71,15 +85,11 @@ static PROGRAM: LazyLock<Program> = LazyLock::new(|| {
             }
         }
     }
-    let lists = [
-        (LayerList::ConductorColours, COLOURS),
-        (LayerList::CoreSchemes, CORE_SCHEMES),
-        (LayerList::ChannelPoints, CHANNEL_POINTS),
-        (LayerList::Potentials, POTENTIALS),
-    ];
-    out.lists = lists.into_iter().map(|(list, text)| (list, own_table(text).into_iter().filter_map(row).collect())).collect();
+    let lists = [(LayerList::ConductorColours, COLOURS), (LayerList::CoreSchemes, CORE_SCHEMES), (LayerList::ChannelPoints, CHANNEL_POINTS)];
+    let lists = lists.into_iter().chain(potentials.map(|text| (LayerList::Potentials, text)));
+    out.lists = lists.map(|(list, text)| (list, own_table(text).into_iter().filter_map(row).collect())).collect();
     out
-});
+}
 
 /// A row of a table as a copy has it: its first cell is its key.
 fn row(cells: Vec<(String, String)>) -> Option<(RowKey, RowCells)> {
@@ -116,6 +126,8 @@ impl PartialEq for Kept {
 /// What the copies of a project say otherwise than the program, and what its settings come to by them.
 #[derive(Debug)]
 pub(crate) struct Said {
+    /// Whether ISO answers what no copy says ([`Document::stands_on_iso`]).
+    iso: bool,
     /// The keys with another value than the program's.
     values: BTreeSet<String>,
     /// The fields of styles with another value than the program's.
@@ -126,7 +138,7 @@ pub(crate) struct Said {
     pub(crate) checks: CheckSwitches,
     pub(crate) rules: FieldRules,
     pub(crate) colours: ColourTable,
-    /// `None`: those of the program.
+    /// `None`: those of ISO.
     potentials: Option<Vec<PotentialRow>>,
     lists: BTreeMap<LayerList, Listed>,
 }
@@ -153,6 +165,11 @@ fn on(doc: &Document, group: Option<LibraryGroup>) -> impl Iterator<Item = &Laye
     doc.standard_layers().filter(move |(_, l)| group.is_none_or(|g| !l.off.contains(&g))).filter_map(|(_, l)| l.copy.as_ref())
 }
 
+/// The copies whose `group` is off, the nearest first: what they say of it is asked for where nothing else answers.
+fn off(doc: &Document, group: LibraryGroup) -> impl Iterator<Item = &LayerCopy> {
+    doc.standard_layers().filter(move |(_, l)| l.off.contains(&group)).filter_map(|(_, l)| l.copy.as_ref())
+}
+
 /// The same without the company's, whose styles are read at a level of their own.
 fn below(doc: &Document, group: Option<LibraryGroup>) -> impl Iterator<Item = &LayerCopy> {
     let company = doc.company();
@@ -161,7 +178,8 @@ fn below(doc: &Document, group: Option<LibraryGroup>) -> impl Iterator<Item = &L
 
 impl Said {
     fn of(doc: &Document) -> Said {
-        let program = &*PROGRAM;
+        let iso = doc.stands_on_iso();
+        let program = if iso { &*PROGRAM } else { &*ALONE };
         let (mut values, mut fields, mut styles) = (BTreeSet::new(), BTreeMap::new(), BTreeMap::new());
         // One thing said by two layers is another than the program's when the nearest says so, which the layers are then asked for.
         let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -201,7 +219,8 @@ impl Said {
             }
         }
         let list = |list: LayerList| rows_of(doc, list, program.lists.get(&list));
-        let potentials = list(LayerList::Potentials).map(|rows| {
+        // Where the table is not ISO's, that nothing is known is an answer too.
+        let potentials = list(LayerList::Potentials).or_else(|| (!iso).then(Rows::new)).map(|rows| {
             let cells = |(name, cells): (&RowKey, &RowCells)| {
                 let said = cells.iter().map(|(w, c)| (w.as_str(), c.as_str()));
                 potential_names::read(std::iter::once(("name", name.as_str())).chain(said))
@@ -214,7 +233,13 @@ impl Said {
         let all = |key: &str| {
             let group = LibraryGroup::of_value(key);
             let copies: Vec<&str> = on(doc, group).filter_map(|l| l.values.get(key)).map(String::as_str).collect();
-            copies.into_iter().chain(program.values.get(key).map(String::as_str)).collect()
+            let last = program.values.get(key).map(String::as_str);
+            let unsaid = if last.is_none() { group } else { None };
+            copies
+                .into_iter()
+                .chain(last)
+                .chain(unsaid.into_iter().flat_map(|g| off(doc, g)).filter_map(|l| Some(l.values.get(key)?.as_str())))
+                .collect()
         };
         let margins = || {
             let key = crate::document::sheet::MARGINS_FIELD;
@@ -222,6 +247,7 @@ impl Said {
             copies.chain(program.fields.get(&StyleCatalogue::Frame).and_then(|f| f.get(key))).map(String::as_str).collect()
         };
         Said {
+            iso,
             settings: Builtins::read(all, margins()),
             checks: switches(doc),
             rules: rules(doc),
@@ -309,6 +335,41 @@ impl Document {
         copies.filter_map(move |l| l.values.get(key)).map(String::as_str)
     }
 
+    /// Whether ISO is a layer of its standard. A document with no libraries goes by the program's, which are ISO and the base.
+    #[must_use]
+    pub fn stands_on_iso(&self) -> bool {
+        self.standard().is_none() || self.standard_layers().any(|(id, _)| id == ISO)
+    }
+
+    /// What answers for the value `key` of kind `kind` where that is ISO's alone and the project does not stand on ISO: the copy of its
+    /// standard whose group is off, or the safe value. `None` where the program's own value answers.
+    pub(crate) fn instead_of_iso<'a>(&'a self, key: &str, read: impl Fn(&'a str) -> Option<Value<'a>>, kind: Kind) -> Option<Value<'a>> {
+        if self.said().iso || ALONE.values.contains_key(key) || !PROGRAM.values.contains_key(key) {
+            return None;
+        }
+        let said = LibraryGroup::of_value(key).into_iter().flat_map(|g| off(self, g)).filter_map(|l| l.values.get(key)).find_map(|t| read(t));
+        Some(said.unwrap_or_else(|| safe_value(kind)))
+    }
+
+    /// The same for the field `key` of the styles of `c`, when no style says it.
+    pub(crate) fn field_instead_of_iso<'a>(
+        &'a self, c: StyleCatalogue, key: &str, read: impl Fn(&'a str) -> Option<Value<'a>>, kind: Kind,
+    ) -> Option<Value<'a>> {
+        let has = |p: &Program| p.fields.get(&c).is_some_and(|f| f.contains_key(key));
+        if self.said().iso || has(&ALONE) || !has(&PROGRAM) {
+            return None;
+        }
+        let said = off(self, LibraryGroup::of_style(c)).filter_map(|l| l.field_values.get(&c)?.get(key)).find_map(|t| read(t));
+        Some(said.unwrap_or_else(|| safe_value(kind)))
+    }
+
+    /// Whether the program's own style `id` of `c` has its field `key` from ISO alone, and the project does not stand on ISO.
+    fn is_style_of_iso(&self, c: StyleCatalogue, id: &StyleRef, key: &str) -> bool {
+        let StyleRef::Builtin(word) = id else { return false };
+        let has = |p: &Program| p.styles.get(&c).and_then(|s| s.get(word)).is_some_and(|f| f.contains_key(key));
+        !self.said().iso && !has(&ALONE) && has(&PROGRAM)
+    }
+
     /// What its libraries say for `key` where that is another value than the program's: for a reader that has no entry of it.
     #[must_use]
     pub fn library_value(&self, key: &str) -> Option<&str> {
@@ -319,12 +380,18 @@ impl Document {
     pub(crate) fn said_of_style<'a, T>(&'a self, c: StyleCatalogue, id: &StyleRef, key: &str, read: &OfStyle<'_, 'a, T>) -> Option<T> {
         let said = self.said();
         let group = Some(LibraryGroup::of_style(c));
+        let program = || {
+            if !self.is_style_of_iso(c, id, key) {
+                return (read.program)();
+            }
+            off(self, LibraryGroup::of_style(c)).filter_map(|l| l.styles.get(&c)?.get(id)).find_map(read.record)
+        };
         let of_style = if said.styles.get(&c).is_some_and(|s| s.contains(id)) {
             let mut records = below(self, group).filter_map(|l| l.styles.get(&c)?.get(id)).peekable();
             // What a copy has of a style is all of it: the program is asked for one that no copy has.
-            if records.peek().is_some() { records.find_map(read.record) } else { (read.program)() }
+            if records.peek().is_some() { records.find_map(read.record) } else { program() }
         } else {
-            (read.program)()
+            program()
         };
         let of_field = || {
             let differs = said.fields.get(&c).is_some_and(|f| f.contains(key));
@@ -396,10 +463,11 @@ impl Document {
     }
 }
 
-/// The row `key` of `list` as the program has it: what counts where no layer has one.
+/// The row `key` of `list` as the program has it: what counts in `doc` where no layer has one.
 #[must_use]
-pub fn program_row(list: LayerList, key: &RowKey) -> Option<&'static RowCells> {
-    PROGRAM.lists.get(&list)?.get(key)
+pub fn program_row(doc: &Document, list: LayerList, key: &RowKey) -> Option<&'static RowCells> {
+    let program = if doc.stands_on_iso() { &*PROGRAM } else { &*ALONE };
+    program.lists.get(&list)?.get(key)
 }
 
 /// The values of a document that has no libraries: those of the program.

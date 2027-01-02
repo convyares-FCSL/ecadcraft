@@ -142,6 +142,15 @@ impl DataSet {
         entries.chain(self.fields().map(|(c, f)| format!("fields.{}.{}", c.catalogue, f.key)))
     }
 
+    /// The fields that the files give the styles of this set.
+    fn style_keys(&'static self) -> impl Iterator<Item = String> {
+        let styles = self.catalogues.iter().flat_map(|c| c.builtins.iter().map(move |b| (*c, b)));
+        let fields = styles.flat_map(|(c, b)| c.fields.iter().map(move |f| (c, b, f)));
+        let said =
+            |(c, b, f): &(&Catalogue, &BuiltinStyle, &Field)| self.values.loaded().iter().any(|x| x.field_value(c, Some(b.id), f.key).is_some());
+        fields.filter(said).map(|(c, b, f)| format!("styles.{}.{}.{}", c.catalogue, b.id, f.key))
+    }
+
     /// The fields of the styles, whose built-ins stand in the files.
     fn fields(&self) -> impl Iterator<Item = (&'static Catalogue, &'static Field)> + use<> {
         let of = |c: &'static Catalogue| c.fields.iter().map(move |f| (c, f));
@@ -253,9 +262,10 @@ impl Registry {
         self.sets().find_map(|s| s.find(key))
     }
 
-    /// Every key that the layers of a standard have to give a value for ([`DataSet::keys`]).
+    /// Every key that the layers of a standard have to give a value for: those of [`DataSet::keys`], and each field that a library of the
+    /// program gives a style of the program (`styles.gland.m12.size`), as the style is offered with any standard.
     pub fn keys(&self) -> impl Iterator<Item = String> {
-        self.sets().flat_map(DataSet::keys)
+        self.sets().flat_map(|s| s.keys().chain(s.style_keys()))
     }
 
     /// Every style catalogue, set by set.
