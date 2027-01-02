@@ -1,0 +1,61 @@
+#!/bin/sh
+# Starts ECADCraft from the folder or the AppImage it is in. What it is given goes to the program, except these, each alone:
+#   --install     adds ECADCraft to the launcher, with its icon, and opens .ecadproj files with it, for this person only
+#   --uninstall   takes that away again; projects and settings stay
+#   --mcp ...     starts ecad-mcp, for agents, with what follows
+# It is `AppRun` in the AppImage and `ecadcraft` in the folder.
+set -eu
+
+here=$(dirname "$(readlink -f "$0")")
+id=ecad-desktop
+data=${XDG_DATA_HOME:-${HOME:?}/.local/share}
+entry="$data/applications/$id.desktop"
+kind="$data/mime/packages/ecadcraft-project.xml"
+
+# Tells the desktop that the entries changed, with what is there to tell it.
+refresh() {
+  if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications" || true; fi
+  if command -v update-mime-database >/dev/null; then update-mime-database "$data/mime" || true; fi
+  if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q -t -f "$data/icons/hicolor" || true; fi
+}
+
+install_here() {
+  # The runtime of an AppImage says where its file is. The variable may also be left over from another AppImage.
+  case "$0" in
+    */AppRun) this=${APPIMAGE:?start the AppImage itself} ;;
+    *) this="$here/ecadcraft" ;;
+  esac
+  case "$this" in
+    *[\"\`\$\\%]*)
+      echo "ECADCraft is in a folder whose name holds a character a launcher entry cannot: $this" >&2
+      exit 1
+      ;;
+  esac
+  mkdir -p "$data/applications" "$data/mime/packages" "$data/icons/hicolor"
+  cp -R "$here/share/icons/hicolor/." "$data/icons/hicolor/"
+  cp "$here/share/mime/packages/ecadcraft-project.xml" "$kind"
+  while IFS= read -r line; do
+    case "$line" in
+      Exec=*) printf 'Exec="%s" %%f\n' "$this" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <"$here/share/applications/$id.desktop" >"$entry"
+  refresh
+  echo "ECADCraft is in your launcher. Keep $this where it is, or run it with --install again after moving it."
+}
+
+uninstall_here() {
+  rm -f "$entry" "$kind" "$data"/icons/hicolor/*/apps/"$id.png"
+  refresh
+  echo "ECADCraft is out of your launcher. Your projects and settings are still there. To remove the program, delete what you downloaded."
+}
+
+case "${1:-}" in
+  --install) install_here ;;
+  --uninstall) uninstall_here ;;
+  --mcp)
+    shift
+    exec "$here/ecad-mcp" "$@"
+    ;;
+  *) exec "$here/ecad-desktop" "$@" ;;
+esac

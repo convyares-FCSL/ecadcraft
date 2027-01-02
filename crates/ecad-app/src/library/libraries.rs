@@ -197,8 +197,9 @@ pub struct Libraries {
 
 impl Default for Libraries {
     fn default() -> Self {
+        let host = crate::shell::host::host();
         Libraries {
-            shelf: Shelf::new(crate::shell::host::host().settings.clone()),
+            shelf: Shelf::with_installed(host.settings.clone(), host.libraries.clone()),
             picked: None,
             part: Part::Holds,
             in_project: false,
@@ -365,7 +366,21 @@ fn count_cell(n: usize) -> Cell {
 }
 
 fn file_words(l: &Listed) -> String {
-    l.file.as_ref().map_or_else(|| tr!("settings.style_catalogues.badge_built_in").to_string(), |f| f.display().to_string())
+    match &l.file {
+        None => tr!("settings.style_catalogues.badge_built_in").to_string(),
+        Some(_) if l.installed => tr!("libraries.installed").to_string(),
+        Some(f) => f.display().to_string(),
+    }
+}
+
+/// That the same library is there from the other place too, and why this one is used.
+fn instead_words(l: &Listed) -> Option<String> {
+    let o = l.instead_of.as_ref()?;
+    Some(if o.installed {
+        tr!("libraries.instead_of_installed", version = o.version.clone())
+    } else {
+        tr!("libraries.instead_of_opened", version = o.version.clone(), file = o.file.display().to_string())
+    })
 }
 
 fn list_rows(rows: &[Row]) -> Rows {
@@ -485,16 +500,16 @@ impl Libraries {
         }
     }
 
-    /// The row of the library picked, ISO when it is gone.
+    /// The row of the library picked, or of the one that is used for it; ISO when it is gone.
     pub(crate) fn current(&self) -> Option<&Row> {
-        self.rows.iter().find(|r| r.listed.file == self.picked).or_else(|| self.rows.first())
+        let passed_over = |r: &&Row| r.listed.instead_of.as_ref().is_some_and(|o| Some(&o.file) == self.picked.as_ref());
+        let rows = || self.rows.iter();
+        rows().find(|r| r.listed.file == self.picked).or_else(|| rows().find(passed_over)).or_else(|| self.rows.first())
     }
 
     fn fill(&mut self, seen: Seen, rows: Vec<Row>) {
         self.rows = rows;
-        if self.current().is_some_and(|r| r.listed.file != self.picked) {
-            self.picked = None;
-        }
+        self.picked = self.current().and_then(|r| r.listed.file.clone());
         self.list.put(list_rows(&self.rows));
         self.seen = Some(seen);
         self.filled = None;
@@ -526,6 +541,10 @@ impl Libraries {
         if r.listed.read.is_none() {
             small(ui, tr!("libraries.state.reading"));
             return None;
+        }
+        if let Some(words) = instead_words(&r.listed) {
+            prim::note(ui, &words, Tone::Neutral);
+            ui.add_space(space::S);
         }
         let left_out = r.listed.read.as_ref().map_or(0, |x| x.left_out_count);
         let used = format!("{}  {}", tr!("library.browser.used_in_this_project"), r.used.len());
@@ -626,7 +645,7 @@ impl App {
         let focused = ctx.input(|i| i.focused);
         let v = &mut self.library.libraries;
         let back = focused && !std::mem::replace(&mut v.focused, focused);
-        if (!v.looked || back) && v.shelf.listed().len() > 1 {
+        if (!v.looked || back) && v.shelf.has_files() {
             v.looked = true;
             v.shelf.look();
         }
@@ -759,6 +778,7 @@ impl App {
             LibrariesRun::NewFrom => grey(tr!("libraries.new_from_later")),
             LibrariesRun::SendOut => grey(tr!("libraries.send_out_later")),
             LibrariesRun::Remove if l.is_none_or(|l| l.file.is_none()) => grey(tr!("libraries.iso_stays")),
+            LibrariesRun::Remove if l.is_some_and(|l| l.installed && l.instead_of.is_none()) => grey(tr!("libraries.installed_stays")),
             LibrariesRun::Remove => Ok(()),
             LibrariesRun::Update => grey(tr!("libraries.update_later")),
         }

@@ -543,7 +543,8 @@ fn create_local(path: &str, settings: Settings) -> Result<(Session, ProjectHandl
 
 /// Gives `p` what this computer has: the person's settings and its libraries, which are read meanwhile.
 fn here(p: &mut Project, settings: Settings) {
-    let shelf = ecad_engine::libraries::Shelf::new(settings.clone());
+    let installed = std::env::current_exe().ok().and_then(|p| ecad_engine::libraries::installed_with(&p));
+    let shelf = ecad_engine::libraries::Shelf::with_installed(settings.clone(), installed);
     shelf.look();
     (p.display.view_settings, p.display.libraries) = (settings, shelf);
 }

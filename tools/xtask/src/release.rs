@@ -19,7 +19,7 @@ use crate::{ecad_root, exe, release_dir, run};
 /// The programs a person installs.
 pub(crate) const PROGRAMS: [&str; 2] = ["ecad-desktop", "ecad-mcp"];
 /// The folder of the sample projects, in the checkout and beside the programs, and the list in it.
-const SAMPLES: &str = "samples";
+pub(crate) const SAMPLES: &str = "samples";
 const SAMPLE_LIST: &str = "samples.json";
 /// How cargo separates the compiler flags in `CARGO_ENCODED_RUSTFLAGS`, so a path with a space stays one flag.
 const FLAG_SEPARATOR: &str = "\u{1f}";
@@ -27,33 +27,41 @@ const FLAG_SEPARATOR: &str = "\u{1f}";
 const PLUGIN_TARGET: &str = "wasm32-unknown-unknown";
 
 /// The folders that are kept out of what is given to other people.
-struct Private {
+pub(crate) struct Private {
     home: PathBuf,
     cargo_home: PathBuf,
     repo: PathBuf,
+    /// The name of this computer, where it says one.
+    computer: Option<String>,
 }
 
 impl Private {
-    fn of(repo: &Path) -> Result<Self, String> {
+    pub(crate) fn of(repo: &Path) -> Result<Self, String> {
         let home = std::env::home_dir().filter(|h| h.parent().is_some()).ok_or("no user folder to keep out of the programs")?;
         let cargo_home = std::env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
-        Ok(Self { home, cargo_home, repo: repo.to_path_buf() })
+        Ok(Self { home, cargo_home, repo: repo.to_path_buf(), computer: computer_name() })
     }
 
-    /// A release build in `folder` that gives these folders neutral names.
-    fn build(&self, folder: &Path) -> Command {
+    /// A release build in `folder` that gives these folders neutral names, with the compiler's `flags` besides.
+    fn build(&self, folder: &Path, flags_besides: &[&str]) -> Command {
         // The last flag that matches a path wins, so the folders inside the user's come after it.
         let mut flags: Vec<String> = std::env::var("RUSTFLAGS").unwrap_or_default().split_whitespace().map(str::to_string).collect();
         for (folder, name) in [(&self.home, "home"), (&self.cargo_home, "cargo"), (&self.repo, "ecadcraft")] {
             flags.push(format!("--remap-path-prefix={}={name}", folder.display()));
         }
+        flags.extend(flags_besides.iter().map(ToString::to_string));
         let mut build = Command::new(env!("CARGO"));
         build.args(["build", "--release", "--locked"]).env("CARGO_ENCODED_RUSTFLAGS", flags.join(FLAG_SEPARATOR)).current_dir(folder);
         build
     }
 
-    /// Read `file` back: an error when it still names the user's folder or the checkout.
-    fn check(&self, file: &Path) -> Result<(), String> {
+    /// [`Private::check`] every file in `folder`.
+    pub(crate) fn check_all(&self, folder: &Path) -> Result<(), String> {
+        crate::package::files_in(folder)?.iter().try_for_each(|file| self.check(file))
+    }
+
+    /// Read `file` back: an error when it still names the user's folder, the checkout or this computer.
+    pub(crate) fn check(&self, file: &Path) -> Result<(), String> {
         let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         for folder in [&self.home, &self.repo] {
             let found = mentions(&bytes, folder);
@@ -61,17 +69,28 @@ impl Private {
                 return Err(format!("{} holds {} {found} times: do not give it to anyone", file.display(), folder.display()));
             }
         }
-        println!("release: {} holds neither the user folder nor the checkout path", file.display());
+        if let Some(computer) = &self.computer
+            && names(&bytes, computer)
+        {
+            return Err(format!("{} names this computer, {computer}: do not give it to anyone", file.display()));
+        }
+        println!("release: {} names neither the user folder, the checkout nor this computer", file.display());
         Ok(())
     }
 }
+
+/// The address of our repository.
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 
 /// What builds the desktop program with the way to OPC UA servers, which is left out else.
 const WITH_OPC_UA: &str = "--opcua";
 /// What cargo is asked then.
 pub(crate) const OPC_UA: [&str; 2] = ["--features", "ecad-desktop/opcua"];
 /// Our own licence and the notices, from the checkout's folder to the programs'.
-const OWN_LICENCE: [&str; 3] = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"];
+pub(crate) const OWN_LICENCE: [&str; 3] = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"];
+
+/// What builds Microsoft's runtime into a program in Windows, so that nothing has to be installed beside it.
+const RUNTIME_INSIDE: [&str; 2] = ["-C", "target-feature=+crt-static"];
 
 /// Build [`PROGRAMS`] in release without the user's folder or the checkout's in them, and check them.
 pub(crate) fn release(args: &[String]) -> Result<(), String> {
@@ -89,14 +108,20 @@ pub(crate) fn release(args: &[String]) -> Result<(), String> {
     for file in OWN_LICENCE {
         std::fs::copy(root.join(file), to.join(file)).map_err(|e| format!("{file}: {e}"))?;
     }
-    let mut build = private.build(&root);
-    build.args(features);
+    let mut build = private.build(&root, if cfg!(windows) { &RUNTIME_INSIDE } else { &[] });
+    // Names for a debugger are a third of a program's size.
+    build.args(features).env("CARGO_PROFILE_RELEASE_STRIP", "symbols");
     for p in PROGRAMS {
         build.args(["--package", p, "--bin", p]);
     }
     run(&mut build)?;
     for p in PROGRAMS {
-        private.check(&to.join(exe(p)))?;
+        let program = to.join(exe(p));
+        private.check(&program)?;
+        let bytes = std::fs::read(&program).map_err(|e| format!("{}: {e}", program.display()))?;
+        if let Some(file) = runtime_asked_for(&bytes) {
+            return Err(format!("{} asks for {file}, which a computer may not have", program.display()));
+        }
     }
     private.check(&to.join(crate::licence_texts::FILE))?;
     let to = to.join(SAMPLES);
@@ -117,7 +142,7 @@ pub(crate) fn release_plugin(args: &[String]) -> Result<(), String> {
     let to = release_dir(&root).join("solidcraft-plugin");
     let to = std::path::absolute(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     let builds = to.join("build");
-    run(private.build(&workspace).args(["--target", PLUGIN_TARGET, "--package", "ecad-solidcraft-plugin", "--target-dir"]).arg(&builds))?;
+    run(private.build(&workspace, &[]).args(["--target", PLUGIN_TARGET, "--package", "ecad-solidcraft-plugin", "--target-dir"]).arg(&builds))?;
     let module = builds.join(PLUGIN_TARGET).join("release").join("ecad_solidcraft_plugin.wasm");
     let mut pack = Command::new(env!("CARGO"));
     pack.args(["run", "--locked", "--package", "ecad-solidcraft-pack", "--target-dir"]).arg(&builds).arg("--").arg(&module).arg(&to);
@@ -144,14 +169,58 @@ fn copy_samples(from: &Path, to: &Path) -> Result<usize, String> {
     Ok(files.len())
 }
 
-/// How many times `bytes` names `folder`, in any letter case and with either slash.
+/// The file of Microsoft's runtime that a program still asks Windows for, if any.
+fn runtime_asked_for(program: &[u8]) -> Option<&'static str> {
+    ["vcruntime140", "msvcp140"].into_iter().find(|name| mentions(program, Path::new(&format!("{name}.dll"))) > 0)
+}
+
+/// The name this computer has on a network.
+fn computer_name() -> Option<String> {
+    let of_windows = std::env::var("COMPUTERNAME").ok();
+    let name = of_windows.or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())?;
+    Some(name.trim().to_string()).filter(|n| !n.is_empty())
+}
+
+/// Whether `bytes` holds `name` as a word of its own, in any letter case, with one byte or two to a letter. The address of our repository
+/// is public, so a name that is part of it there does not count.
+fn names(bytes: &[u8], name: &str) -> bool {
+    let (name, address) = (name.to_ascii_lowercase(), REPOSITORY.to_ascii_lowercase());
+    let in_address: Vec<usize> = address.match_indices(&name).map(|(at, _)| at).collect();
+    [1, 2].into_iter().any(|step| {
+        let part_of_word = |at: Option<usize>| at.and_then(|at| bytes.get(at)).is_some_and(u8::is_ascii_alphanumeric);
+        let of_address = |at: usize| {
+            let starts = in_address.iter().filter_map(|before| at.checked_sub(before * step));
+            starts.filter_map(|start| bytes.get(start..)).any(|rest| starts_with(rest, &spread(&address, step)))
+        };
+        places(bytes, &spread(&name, step))
+            .any(|at| !part_of_word(at.checked_sub(step)) && !part_of_word(Some(at + name.len() * step)) && !of_address(at))
+    })
+}
+
+/// How many times `bytes` names `folder`, in any letter case, with either slash, and with one byte or two to a letter.
 fn mentions(bytes: &[u8], folder: &Path) -> usize {
-    let plain = |b: u8| if b == b'\\' { b'/' } else { b.to_ascii_lowercase() };
-    let wanted: Vec<u8> = folder.to_string_lossy().bytes().map(plain).collect();
-    if wanted.is_empty() {
-        return 0;
-    }
-    bytes.windows(wanted.len()).filter(|w| w.iter().zip(&wanted).all(|(a, b)| plain(*a) == *b)).count()
+    let folder = folder.to_string_lossy();
+    if folder.is_empty() { 0 } else { [1, 2].into_iter().map(|step| places(bytes, &spread(&folder, step)).count()).sum() }
+}
+
+/// The letters of `text` as [`starts_with`] compares them, with `step` bytes to each.
+fn spread(text: &str, step: usize) -> Vec<u8> {
+    text.bytes().flat_map(|b| std::iter::once(plain(b)).chain(std::iter::repeat_n(0, step - 1))).collect()
+}
+
+/// Where `wanted`, which is not empty, is in `bytes`.
+fn places<'a>(bytes: &'a [u8], wanted: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+    let first = wanted.first().copied();
+    bytes.iter().enumerate().filter(move |(_, b)| Some(plain(**b)) == first).map(|(at, _)| at).filter(move |at| starts_with(&bytes[*at..], wanted))
+}
+
+fn starts_with(bytes: &[u8], wanted: &[u8]) -> bool {
+    bytes.len() >= wanted.len() && bytes.iter().zip(wanted).all(|(a, b)| plain(*a) == *b)
+}
+
+/// A letter in lower case, and a slash the one way round.
+fn plain(b: u8) -> u8 {
+    if b == b'\\' { b'/' } else { b.to_ascii_lowercase() }
 }
 
 #[cfg(test)]
@@ -180,8 +249,20 @@ mod tests {
     #[test]
     fn a_file_that_names_the_user_folder_or_the_checkout_is_refused() {
         let file = std::env::temp_dir().join(format!("ecad-xtask-private-{}", std::process::id()));
-        let private = Private { home: "/home/someone".into(), cargo_home: "/home/someone/.cargo".into(), repo: "/work/ecadcraft".into() };
-        for (holds, fine) in [("cargo/registry/x.rs", true), ("/home/someone/.cargo/registry/x.rs", false), ("/work/ecadcraft/y.rs", false)] {
+        let private = Private {
+            home: "/home/someone".into(),
+            cargo_home: "/home/someone/.cargo".into(),
+            repo: "/work/ecadcraft".into(),
+            computer: Some("desk7".into()),
+        };
+        for (holds, fine) in [
+            ("built on desk7", false),
+            ("desk70", true),
+            ("d\0e\0s\0k\x007\0", false),
+            ("cargo/registry/x.rs", true),
+            ("/home/someone/.cargo/registry/x.rs", false),
+            ("/work/ecadcraft/y.rs", false),
+        ] {
             std::fs::write(&file, holds).unwrap();
             assert_eq!(private.check(&file).is_ok(), fine, "{holds}");
         }
@@ -189,9 +270,25 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_named_as_a_part_of_the_repositorys_address_is_found_elsewhere_only() {
+        let part = REPOSITORY.rsplit(['/', '-']).next().unwrap();
+        assert!(!names(format!("see {REPOSITORY}/issues").as_bytes(), part));
+        assert!(!names(&spread(REPOSITORY, 2), part));
+        assert!(names(format!("see {REPOSITORY}, built on {part}").as_bytes(), part));
+    }
+
+    #[test]
+    fn a_program_that_asks_for_microsofts_runtime_is_found() {
+        assert_eq!(runtime_asked_for(b"KERNEL32.dll\0VCRUNTIME140.dll\0"), Some("vcruntime140"));
+        assert_eq!(runtime_asked_for(b"KERNEL32.dll\0ntdll.dll\0"), None);
+    }
+
+    #[test]
     fn a_folder_is_found_in_any_case_and_with_either_slash() {
         let program = br"..C:\Users\Someone\.cargo\x.rs..c:/users/someone/y.rs..C:\Users\Other\z.rs";
         assert_eq!(mentions(program, Path::new(r"C:\Users\Someone")), 2);
+        let wide: Vec<u8> = r"D:\c:\users\someone\z".bytes().flat_map(|b| [b, 0]).collect();
+        assert_eq!(mentions(&wide, Path::new(r"C:\Users\Someone")), 1);
         assert_eq!(mentions(b"cargo/registry/x.rs", Path::new(r"C:\Users\Someone")), 0);
     }
 }

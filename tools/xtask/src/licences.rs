@@ -4,6 +4,7 @@
 //!   programs told apart from those used only to build or test. Each declares a licence expression, which must hold
 //!   with the licences of [`LIST`]. A package may use another licence only as an exception by name, with its reason
 //!   and whether it is agreed. A licence of the GPL family is never accepted, also not by the list.
+//! - **The loader of an AppImage,** a separate program in front of ours, has a list of its own ([`mod@crate::appimage`]).
 //! - **Their texts:** every package in the programs brings its licence text, or has it in `licenses/`; `--write` puts them
 //!   in one file beside the programs, as a release build does ([`mod@crate::licence_texts`]).
 //! - **The list only holds what is needed:** a licence, an exception or a text by hand no package needs fails.
@@ -17,8 +18,8 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::licence_texts::{self, gather};
-use crate::{ecad_root, release, release_dir};
+use crate::licence_texts::{self, Found, gather};
+use crate::{appimage, ecad_root, release, release_dir};
 
 /// The platforms the programs are built for.
 const PLATFORMS: [&str; 3] = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
@@ -59,6 +60,7 @@ pub(crate) fn licences(args: &[String]) -> Result<(), String> {
     let texts = gather(&root, &with_all, &list, &rows_of_others(&attribution), &licence_texts::standard_library(&root)?);
     faults.extend(texts.faults);
     faults.extend(texts.unused);
+    faults.extend(of_the_loader(&root).err());
 
     for (shipped, title) in [(true, "in the programs"), (false, "only to build or test")] {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
@@ -110,6 +112,15 @@ pub(crate) fn write_texts(root: &Path, features: &[&str], to: &Path) -> Result<(
     std::fs::write(&file, texts.document.write(version, platform)?).map_err(|e| format!("{}: {e}", file.display()))?;
     println!("licences: {} things and their texts in {}", texts.document.counts().0, file.display());
     Ok(())
+}
+
+/// What the loader of an AppImage holds ([`appimage::holds`]), for the checkout at `root`.
+///
+/// # Errors
+/// A licence of it is not accepted, or a text is missing.
+pub(crate) fn of_the_loader(root: &Path) -> Result<Vec<Found>, String> {
+    let list = List::read(&std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?)?;
+    appimage::holds(root, &|licence| list.allowed.iter().any(|l| l == licence))
 }
 
 /// `cargo metadata` with everything resolved for `platform`, as the lock file has it and without the network. One platform
@@ -700,5 +711,7 @@ mod tests {
         let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
         List::read(&read(LIST)).unwrap();
         assert_eq!(notice_faults(&read(ATTRIBUTION), &root), Vec::<String>::new());
+        let loader = of_the_loader(&root).unwrap();
+        assert!(loader.iter().any(|f| f.name.starts_with("libfuse ") && f.texts.iter().any(|t| is_gpl_title(t))));
     }
 }
