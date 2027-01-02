@@ -176,7 +176,7 @@ impl Run {
             Kind::Transmitter(Transmitter { wired: Wired::Thermometer(_), .. }) => None,
             Kind::SafetyRelay(relay) => net.two(relay.feed.ends),
             Kind::Card(card) => net.two(card.feed?.ends),
-            Kind::Supply(supply) => net.two(supply.input),
+            Kind::Supply(supply) => net.two(supply.input?),
             Kind::Load(load) => match load.ends[..] {
                 [a, b] => net.two([a, b]),
                 [u, v, w] => net.three([u, v, w]),

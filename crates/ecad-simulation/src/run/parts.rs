@@ -72,7 +72,8 @@ pub(super) enum Tripped {
 #[derive(Debug, Clone)]
 pub(super) struct SupplyPart {
     made: Supply,
-    input: Taker,
+    /// None of one that is not fed.
+    input: Option<Taker>,
     /// Taken away by a person.
     pub(super) lost: bool,
     pub(super) gives: bool,
@@ -134,7 +135,7 @@ impl Standing {
             Some(Kind::Supply(made)) => {
                 // One that gives AC takes its angle from its input, so DC there is of no use to it.
                 let dc = if made.output_dc { None } else { Some(false) };
-                let input = Taker::new(made.input, Rated { volts: made.input_volts, dc, amps: None }, marked);
+                let input = made.input.map(|ends| Taker::new(ends, Rated { volts: made.input_volts, dc, amps: None }, marked));
                 Standing::Supply(SupplyPart { made: made.clone(), input, lost: false, gives: false, shut: None, broken: None, over_ms: 0 })
             }
             Some(Kind::Load(made)) => {
@@ -560,7 +561,7 @@ impl Standing {
     fn voltages(&self, now: &Solution) -> Vec<Felt> {
         match self {
             Standing::Coil(c) => c.voltages(now),
-            Standing::Supply(s) => vec![s.input.felt(now)],
+            Standing::Supply(s) => s.input.iter().map(|input| input.felt(now)).collect(),
             Standing::Load(l) => vec![l.felt(now)],
             Standing::Release(r) => vec![r.made.felt(now)],
             Standing::Drive(d) => d.felt(now).into_iter().collect(),
@@ -674,7 +675,7 @@ impl SupplyPart {
     /// Whether it can give its output from what it has at its input.
     pub(super) fn is_fed(&self, now: &Solution, figures: &Figures) -> bool {
         let whole = !self.lost && self.shut.is_none() && self.broken.is_none();
-        whole && self.input.feeds(now, figures.pull_in)
+        whole && self.input.as_ref().is_none_or(|input| input.feeds(now, figures.pull_in))
     }
 
     pub(super) fn shut(&mut self, why: What) {

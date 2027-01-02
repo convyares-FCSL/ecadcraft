@@ -147,7 +147,7 @@ impl Drawing {
     /// A supply from 230 V AC to 24 V DC.
     fn supply_24v(&mut self, input: [&str; 2], output: [&str; 2], amps: Option<f64>) -> Part {
         let supply = Supply {
-            input: input.map(|p| self.point(p)),
+            input: Some(input.map(|p| self.point(p))),
             input_volts: Some(230.0),
             output: output.map(|p| self.point(p)),
             output_volts: 24.0,

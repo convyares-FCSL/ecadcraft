@@ -270,14 +270,15 @@ impl Place {
         self.stage = if needs { Stage::Node } else { Stage::Point };
     }
 
-    fn placement(&self, at: Vec2) -> Placement {
-        Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale: 1.0 }
+    fn placement(&self, s: &Session, at: Vec2) -> Placement {
+        let scale = read(s, |p, _| Ok(ecad_electrical::symbols::drawn_scale(p.ledger.document()))).unwrap_or(1.0);
+        Placement { origin: pt(at), rotation: Radians::from(Degrees(f64::from(self.rotation))), mirror: self.mirror, scale }
     }
 
     /// [`Self::placement`] at the cursor, as the click will place it: a terminal or a connector pin over a wire lies along
     /// it, and a PLC channel or a slot's own symbol goes onto the line of its slot's cells.
     fn shown_placement(&self, s: &Session, cursor: Vec2) -> Placement {
-        let pl = self.placement(cursor);
+        let pl = self.placement(s, cursor);
         let sym = self.symbol();
         let cell = ecad_electrical::plc::channels::cell_type(sym).is_some();
         let of_slot = ecad_electrical::plc::node::SlotKind::of_symbol(sym).is_some() || sym.kind == ecad_electrical::symbols::Kind::SlotTerminal;
@@ -325,7 +326,7 @@ impl Place {
         if !matches!(self.stage, Stage::Point | Stage::Symbol) || !in_range(cursor) {
             return None;
         }
-        let (pl, shown) = (self.placement(cursor), self.shown_placement(s, cursor));
+        let (pl, shown) = (self.placement(s, cursor), self.shown_placement(s, cursor));
         let def = self.definition()?;
         read(s, |p, page| {
             let doc = p.ledger.document();

@@ -118,14 +118,15 @@ fn merged_route(cv: &[Pt], open: End, add: &[Pt]) -> Vec<Pt> {
 }
 
 /// Whether a route end at `at` is quiet (a cable reference end): never joined.
-pub(super) fn is_quiet(quiet: &[Pt], at: Pt) -> bool {
-    quiet.iter().any(|q| q.near(at, ON_WIRE))
+pub(super) fn is_quiet(doc: &Document, quiet: &[Pt], at: Pt) -> bool {
+    quiet.iter().any(|q| q.near(at, on_wire(doc)))
 }
 
-/// The route on `page` whose interior (not an end) passes within [`ON_WIRE`] of `at`, the nearest.
+/// The route on `page` whose interior (not an end) passes within [`on_wire`] of `at`, the nearest.
 pub(crate) fn interior_route_at(doc: &Document, page: PageId, at: Pt) -> Option<OnRoute> {
-    route_at(doc, page, at, ON_WIRE, None)
-        .filter(|on| doc.routes().get(&on.route).and_then(Route::end_points).is_some_and(|[f, l]| !f.near(on.at, ON_WIRE) && !l.near(on.at, ON_WIRE)))
+    route_at(doc, page, at, on_wire(doc), None).filter(|on| {
+        doc.routes().get(&on.route).and_then(Route::end_points).is_some_and(|[f, l]| !f.near(on.at, on_wire(doc)) && !l.near(on.at, on_wire(doc)))
+    })
 }
 
 /// The net of the wires route `r` carries.
@@ -208,7 +209,7 @@ pub(crate) fn join_sense(doc: &Document, a: RouteId, b: RouteId) -> Result<(), C
 
 /// The free route ends at `at` on `page` that a new line may join (not quiet ones).
 pub(crate) fn joinable_ends_at(doc: &Document, page: PageId, at: Pt, quiet: &[Pt]) -> Vec<(RouteId, End)> {
-    loose_ends_at(doc, page, at, ON_WIRE).into_iter().filter(|(r, e)| end_point(doc, *r, *e).is_some_and(|p| !is_quiet(quiet, p))).collect()
+    loose_ends_at(doc, page, at, on_wire(doc)).into_iter().filter(|(r, e)| end_point(doc, *r, *e).is_some_and(|p| !is_quiet(doc, quiet, p))).collect()
 }
 
 /// What the end of a new line at `at` meets, and the point it snaps to.
@@ -240,8 +241,8 @@ fn ends_on_path(doc: &Document, page: PageId, v: &[Pt], quiet: &[Pt]) -> Vec<(us
     for (i, w) in v.windows(2).enumerate() {
         let (Some(a), Some(b)) = (w.first(), w.get(1)) else { continue };
         let (Some(lo), Some(hi)) = (
-            looks_cell(Pt::new(a.x.min(b.x) - ON_WIRE, a.y.min(b.y) - ON_WIRE)),
-            looks_cell(Pt::new(a.x.max(b.x) + ON_WIRE, a.y.max(b.y) + ON_WIRE)),
+            looks_cell(Pt::new(a.x.min(b.x) - on_wire(doc), a.y.min(b.y) - on_wire(doc))),
+            looks_cell(Pt::new(a.x.max(b.x) + on_wire(doc), a.y.max(b.y) + on_wire(doc))),
         ) else {
             continue;
         };
@@ -261,7 +262,7 @@ fn ends_on_path(doc: &Document, page: PageId, v: &[Pt], quiet: &[Pt]) -> Vec<(us
         let Some(route) = doc.routes().get(&r) else { continue };
         for (end, e) in End::BOTH.into_iter().zip(route.ends) {
             let Some(q) = end_point(doc, r, end) else { continue };
-            if e != RouteEnd::Free || !q.is_finite() || q.near(first, ON_WIRE) || q.near(last, ON_WIRE) || is_quiet(quiet, q) {
+            if e != RouteEnd::Free || !q.is_finite() || q.near(first, on_wire(doc)) || q.near(last, on_wire(doc)) || is_quiet(doc, quiet, q) {
                 continue;
             }
             let Some(cell) = looks_cell(q) else { continue };
@@ -271,7 +272,7 @@ fn ends_on_path(doc: &Document, page: PageId, v: &[Pt], quiet: &[Pt]) -> Vec<(us
             let hit = segs.into_iter().find_map(|i| {
                 let (s, e) = (*v.get(i)?, *v.get(i + 1)?);
                 let (on, d) = on_segment(q, s, e);
-                (d <= ON_WIRE && on.is_finite()).then(|| (i, s.dist(on)))
+                (d <= on_wire(doc) && on.is_finite()).then(|| (i, s.dist(on)))
             });
             if let Some((i, along)) = hit {
                 out.push((i, along, q, r, end));
@@ -560,7 +561,7 @@ pub fn plan_end_join(doc: &Document, a: (RouteId, End), b: (RouteId, End), max_p
     join_sense(doc, a.0, b.0)?;
     let ((s, es), (o, eo)) = if a.0 < b.0 { (a, b) } else { (b, a) };
     let ro = doc.routes().get(&o).ok_or(CmdError::NotFound(Noun::Wire))?;
-    // The other route's free end lies on the survivor's (within ON_WIRE): it starts there.
+    // The other route's free end lies on the survivor's (within on_wire): it starts there.
     let mut add = if eo == End::A { ro.points.clone() } else { reversed(&ro.points) };
     if let (Some(first), Some(at)) = (add.first_mut(), end_point(doc, s, es)) {
         *first = at;
@@ -592,7 +593,7 @@ pub fn open_end_near(doc: &Document, page: PageId, p: Pt, tol: f64, quiet: &[Pt]
         for (end, e) in End::BOTH.into_iter().zip(route.ends) {
             let Some(q) = end_point(doc, r, end) else { continue };
             let d = q.dist(p);
-            if e == RouteEnd::Free && d <= tol && !is_quiet(quiet, q) && best.is_none_or(|(bd, _)| d < bd) {
+            if e == RouteEnd::Free && d <= tol && !is_quiet(doc, quiet, q) && best.is_none_or(|(bd, _)| d < bd) {
                 best = Some((d, q));
             }
         }
@@ -642,8 +643,8 @@ pub fn looks_connected_on_page(doc: &Document, page: PageId, quiet: &[Pt]) -> Ve
         for (s, w) in route.points.windows(2).enumerate() {
             let (Some(a), Some(b)) = (w.first(), w.get(1)) else { continue };
             let (Some(lo), Some(hi)) = (
-                looks_cell(Pt::new(a.x.min(b.x) - ON_WIRE, a.y.min(b.y) - ON_WIRE)),
-                looks_cell(Pt::new(a.x.max(b.x) + ON_WIRE, a.y.max(b.y) + ON_WIRE)),
+                looks_cell(Pt::new(a.x.min(b.x) - on_wire(doc), a.y.min(b.y) - on_wire(doc))),
+                looks_cell(Pt::new(a.x.max(b.x) + on_wire(doc), a.y.max(b.y) + on_wire(doc))),
             ) else {
                 continue;
             };
@@ -663,7 +664,7 @@ pub fn looks_connected_on_page(doc: &Document, page: PageId, quiet: &[Pt]) -> Ve
     for (r, route) in routes.iter().enumerate() {
         for (at, e) in [route.points.first(), route.points.last()].into_iter().zip(route.ends) {
             let Some(at) = at.copied() else { continue };
-            if e != RouteEnd::Free || is_quiet(quiet, at) || out.iter().any(|q| q.near(at, ON_WIRE)) {
+            if e != RouteEnd::Free || is_quiet(doc, quiet, at) || out.iter().any(|q| q.near(at, on_wire(doc))) {
                 continue;
             }
             let Some(cell) = looks_cell(at) else { continue };
@@ -674,7 +675,7 @@ pub fn looks_connected_on_page(doc: &Document, page: PageId, quiet: &[Pt]) -> Ve
                 let Some(ov) = routes.get(*o).map(|x| &x.points) else { return false };
                 let (Some(a), Some(b)) = (ov.get(*s), ov.get(s + 1)) else { return false };
                 let (q, d) = on_segment(at, *a, *b);
-                d <= ON_WIRE && q.is_finite()
+                d <= on_wire(doc) && q.is_finite()
             });
             if near {
                 out.push(at);

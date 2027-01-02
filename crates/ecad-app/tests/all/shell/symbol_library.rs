@@ -226,7 +226,7 @@ fn a_single_line_symbol_is_found_in_the_library_alone() {
         }
     }
     let single: Vec<_> = STARTERS.iter().filter(|s| !s.goes_on_a_page()).collect();
-    assert_eq!(single.len(), 29);
+    assert_eq!(single.len(), 30);
     for s in &single {
         for q in ["", s.name, "single-line"] {
             assert!(found(q).contains(&Tile::Builtin(s.key)), "{}: {q:?} in the Library", s.key);

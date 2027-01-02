@@ -93,7 +93,7 @@ pub(crate) fn place_level(
         };
         let landing = ecad_electrical::wires::placing::landing_point(doc, page, at);
         let origin = landing.map_or(at, |on| on.at);
-        let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         let (placement, texts) = landing.map_or_else(|| (placement, Default::default()), |on| on_the_wire(doc, starter, &on, placement));
         let shown = level_symbol(&mut p.ids, page, style, def, starter, c, &position, placement, texts, &mut ops)?;
         let land = match landing {

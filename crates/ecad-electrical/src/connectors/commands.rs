@@ -513,7 +513,7 @@ fn place_bulkhead(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, key: &str, at: Pt, degrees: Degrees,
 ) -> Result<Made, CmdError> {
     let starter = crate::devices::json::starter(key)?;
-    let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror: false, scale: 1.0 };
+    let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror: false, scale: crate::symbols::drawn_scale(ledger.document()) };
     let plan = crate::devices::placing::plan_place(ledger, ids, high, page, style, starter, placement, crate::devices::placing::Target::New(None))?;
     Ok(Made { component: plan.component, tag: plan.tag, new: true, shown: Vec::new(), splits: Vec::new(), ops: plan.ops })
 }
@@ -575,7 +575,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
     let new = cn::NewConnector { pins: Some(n), names: list, family: Some(family) };
     let rot = Radians::from(r.degrees);
     let (sin, cos) = rot.sin_cos();
-    let up = if swap { -5.0 } else { 5.0 };
+    let up = if swap { -1.0 } else { 1.0 } * crate::symbols::symbol_step(doc);
     let mut ops = Vec::new();
     let mut shown = Vec::new();
     let mut made: Option<(DeviceId, String, bool)> = device.map(|c| (c, crate::devices::tags::tag_words(doc, c), false));
@@ -591,8 +591,8 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
             }
         };
         for (i, name) in pin_names.iter().enumerate() {
-            let along = i as f64 * PIN_STEP;
-            let placement = placed(Pt::new(at.x + cos * along, at.y + sin * along), rot, swap);
+            let along = i as f64 * PIN_STEP * crate::symbols::drawn_scale(doc);
+            let placement = placed(doc, Pt::new(at.x + cos * along, at.y + sin * along), rot, swap);
             let (_, _, sh) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(name), placement, &mut ops)?;
             shown.extend(sh);
         }
@@ -602,7 +602,7 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
         let starter = crate::devices::json::starter(&key)?;
         let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
         let origin = if side == Side::Socket && halves == Side::Both { Pt::new(at.x - sin * up, at.y + cos * up) } else { at };
-        let placement = placed(origin, rot, swap);
+        let placement = placed(doc, origin, rot, swap);
         let c = match &made {
             Some((c, _, _)) => *c,
             None => {
@@ -619,9 +619,9 @@ fn place_row(ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: P
 }
 
 /// A connector symbol at `origin` turned by `rotation`; with `swap` its halves change places and its texts keep their side.
-fn placed(origin: Pt, rotation: Radians, swap: bool) -> Placement {
+fn placed(doc: &Document, origin: Pt, rotation: Radians, swap: bool) -> Placement {
     let rotation = if swap { Radians(rotation.0 + std::f64::consts::PI) } else { rotation };
-    Placement { origin, rotation, mirror: swap, scale: 1.0 }
+    Placement { origin, rotation, mirror: swap, scale: crate::symbols::drawn_scale(doc) }
 }
 
 /// The rotation of a pin symbol on a route segment: its points along the route.
@@ -666,7 +666,7 @@ fn place_pins(
     let crossings: Vec<crate::wires::placing::OnRoute> = if from.near(to, 1e-9) {
         let r = a
             .route
-            .or_else(|| crate::wires::placing::route_at(doc, page, from, crate::wires::ON_WIRE, None).map(|o| o.route))
+            .or_else(|| crate::wires::placing::route_at(doc, page, from, crate::wires::on_wire(doc), None).map(|o| o.route))
             .ok_or(CmdError::refused("Click on a wire, or draw a line across the wires."))?;
         vec![crate::wires::placing::on_route_of(doc, r, from).ok_or(CmdError::refused("That wire is not drawn here."))?]
     } else {
@@ -773,7 +773,7 @@ fn place_pins(
         }
         take(halves, &name, &mut taken);
         let turn = if a.turned { std::f64::consts::PI } else { 0.0 };
-        let placement = placed(on.at, Radians(along_wire(doc, &on).0 + turn), a.swap);
+        let placement = placed(doc, on.at, Radians(along_wire(doc, &on).0 + turn), a.swap);
         let (_, _, shown) = cn::symbol_ops(ids, page, style.clone(), def, starter, component, std::slice::from_ref(&name), placement, &mut ops)?;
         let land =
             cn::land_pin_in(doc, ids, on, &shown, placement, &mut edits).map_err(|e| match crate::wires::routes::wire_of_route(doc, on.route) {

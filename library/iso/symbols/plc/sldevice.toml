@@ -1,0 +1,28 @@
+# Any device, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "sldevice"
+number = 0x6de
+version = 1
+name = "Any device, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "generic device", "black box", "box", "any device"]
+group = "plc"
+letter = "A"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 5] },
+  { shape = [[-5, -5], [5, -5], [5, 5], [-5, 5]] },
+  { line = [0, -5, 0, -10] },
+]

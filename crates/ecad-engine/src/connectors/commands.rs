@@ -354,7 +354,7 @@ pub(crate) fn place_half(
         let landing = if pin_starter { ecad_electrical::wires::placing::landing_point(doc, page, at) } else { None };
         let origin = landing.map_or(at, |on| on.at);
         let rotation = landing.map_or_else(|| Radians::from(degrees), |on| rules::turned_along_wire(doc, &on, degrees));
-        let placement = Placement { origin, rotation, mirror, scale: 1.0 };
+        let placement = Placement { origin, rotation, mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         let (rep, _, shown) = cn::symbol_ops(&mut p.ids, page, style, def, starter, c, &names, placement, &mut ops)?;
         let land = match landing {
             Some(on) => Some(cn::land_pin(doc, &mut p.ids, on, &shown, placement)?),

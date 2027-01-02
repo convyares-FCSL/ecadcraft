@@ -86,7 +86,7 @@ impl Regions {
 fn draws_at(device: &Device) -> Vec<Point> {
     let mut out: Vec<Point> = drawing(device).into_iter().flat_map(|(_, pairs)| pairs).flatten().collect();
     if let Some(Kind::Supply(supply)) = &device.kind {
-        out.extend(supply.input);
+        out.extend(supply.input.into_iter().flatten());
     }
     if let Some(Kind::Drive(drive)) = &device.kind {
         out.extend(&drive.input);

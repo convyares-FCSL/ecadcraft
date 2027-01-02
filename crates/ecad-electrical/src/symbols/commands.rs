@@ -27,7 +27,7 @@ use crate::defaults::symbols::Field;
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::symbols;
-use crate::symbols::graphics::POINT_GRID_MM;
+use crate::symbols::graphics::in_frame;
 pub use crate::symbols::graphics::shifted;
 use crate::symbols::project::{PROJECT_SYMBOLS, Version};
 use ecad_model::Join;
@@ -1320,8 +1320,8 @@ pub(crate) fn plan_delete(doc: &Document, lineage: DefinitionId) -> Result<Symbo
 // ---------------------------------------------------------------- make symbol
 
 /// The point of the page a made symbol's (0, 0) goes to: the bounding-box centre of `prims` on
-/// the nearest point-grid point.
-pub fn grid_origin(prims: &[Primitive]) -> Pt {
+/// the nearest point of the grid symbols stand on, `step` apart ([`symbol_step`](symbols::symbol_step)).
+pub fn grid_origin(prims: &[Primitive], step: f64) -> Pt {
     let mut pts: Vec<Pt> = Vec::new();
     for p in prims {
         match p {
@@ -1340,7 +1340,7 @@ pub fn grid_origin(prims: &[Primitive]) -> Pt {
         lo = Pt::new(lo.x.min(p.x), lo.y.min(p.y));
         hi = Pt::new(hi.x.max(p.x), hi.y.max(p.y));
     }
-    let snap = |x: f64| (x / POINT_GRID_MM).round() * POINT_GRID_MM;
+    let snap = |x: f64| (x / step).round() * step;
     Pt::new(snap((lo.x + hi.x) / 2.0), snap((lo.y + hi.y) / 2.0))
 }
 
@@ -1410,14 +1410,15 @@ pub fn plan_make(
             _ => return Err(CmdError::refused("Make symbol takes lines, arcs and text.")),
         }
     }
-    let origin = at.at.unwrap_or_else(|| grid_origin(&prims));
+    let origin = at.at.unwrap_or_else(|| grid_origin(&prims, symbols::symbol_step(doc)));
+    let frame = Placement { origin, scale: symbols::drawn_scale(doc), ..Placement::default() };
     if content.graphics.is_empty() {
-        content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
+        content.graphics = prims.iter().map(|x| in_frame(x, &frame).into()).collect();
         for pt in &mut content.points {
-            pt.at = Pt::new(pt.at.x - origin.x, pt.at.y - origin.y);
+            pt.at = frame.local(pt.at);
         }
         for sl in &mut content.slots {
-            sl.at = Pt::new(sl.at.x - origin.x, sl.at.y - origin.y);
+            sl.at = frame.local(sl.at);
         }
     }
     refuse_problems(&content, &Rules { doc, lineage: None, grid: true })?;
@@ -1431,7 +1432,7 @@ pub fn plan_make(
                 ops.push(Op::RemoveItem { id: *i, item: it.clone() });
             }
         }
-        let pl = Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+        let pl = Placement { origin, rotation: Radians(0.0), mirror: false, scale: symbols::drawn_scale(doc) };
         let plan = plan_place(ledger, ids, tag_high, at.page, at.style, id, &def, pl, None, None)?;
         placed = Some((plan.component, plan.representation, plan.tag.clone()));
         ops.extend(plan.ops);
@@ -1471,8 +1472,9 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             _ => return Err(CmdError::refused("The drawing holds something that is not a plain shape.")),
         }
     }
-    let origin = grid_origin(&prims);
-    content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
+    let origin = grid_origin(&prims, symbols::symbol_step(doc));
+    let frame = Placement { origin, scale: symbols::drawn_scale(doc), ..Placement::default() };
+    content.graphics = prims.iter().map(|x| in_frame(x, &frame).into()).collect();
     // Points: the drawing's connection points, keyed by terminal key, else label, else 1…n.
     let mut points = Vec::new();
     let mut rekey: Vec<(ConnectionPointId, PointKey)> = Vec::new();
@@ -1494,7 +1496,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         points.push(ConnectionPointDef {
             key,
             label: term.label.clone(),
-            at: Pt::new(at.x - origin.x, at.y - origin.y),
+            at: frame.local(*at),
             accepts: term.accepts,
             polarity: term.polarity,
             role: term.role,
@@ -1502,7 +1504,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     }
     content.points = points;
     for sl in &mut content.slots {
-        sl.at = Pt::new(sl.at.x - origin.x, sl.at.y - origin.y);
+        sl.at = frame.local(sl.at);
     }
     // The symbol made from the device's drawing declares the type the device has.
     content.device_type = comp.device_type.clone();
@@ -1525,7 +1527,10 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         item: Item::new(
             rep.page,
             style,
-            ItemKind::Symbol(SymbolInstance { definition: id, placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 } }),
+            ItemKind::Symbol(SymbolInstance {
+                definition: id,
+                placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: symbols::drawn_scale(doc) },
+            }),
         ),
     });
     ops.push(Op::LinkRepresentation {

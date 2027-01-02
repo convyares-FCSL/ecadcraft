@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "battery"
 number = 0x693
-version = 1
+version = 2
 name = "Battery"
 search = ["battery", "accumulator", "backup battery", "cell", "ups battery"]
 group = "supplies"
@@ -31,3 +31,7 @@ drawing = [
   { shape = [[-0.88, -1.23], [0.88, -1.23], [0.88, -1.17], [-0.88, -1.17]] },
   { line = [0, -1.35, 0, -5] },
 ]
+
+[works]
+kind = "power_supply"
+points = { output = ["+", "-"] }

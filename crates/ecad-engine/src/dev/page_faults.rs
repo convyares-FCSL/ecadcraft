@@ -290,7 +290,7 @@ fn wire_faults(doc: &Document, page: PageId, symbols: &[(RepresentationId, Bbox)
         let mut add = |fault, at, what: &str| out.push(Found { fault, at, what: format!("a wire {what}"), texts: Vec::new(), whose: Whose::Ecad });
         let ends: Vec<RepresentationId> = x.ends.iter().filter_map(|e| on_rep.get(&e.point()?).copied()).collect();
         let (mut through, mut along, mut beside) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-        let mut near = Obstacles::default();
+        let mut near = Obstacles { scale: ecad_electrical::symbols::drawn_scale(doc), ..Obstacles::default() };
         for w in path.windows(2) {
             let (a, b) = (w[0], w[1]);
             for (rep, s) in boxes.near(&box_of(a, b)) {

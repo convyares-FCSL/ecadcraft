@@ -175,8 +175,11 @@ impl Set<'_> {
         let inner = |path: &[Pt]| path.get(1..path.len().saturating_sub(1)).map(<[Pt]>::to_vec).unwrap_or_default();
         let room = self.ends().width() + self.step;
         let clear = |gap: &f64| router::clear_corners(last, to, mouse, start, end, &page, 0.0, room, &|path| settled(&inner(path), &[*gap]).1);
-        let sound =
-            || router::clear_corners(last, to, mouse, start, end, &Obstacles::default(), 0.0, room, &|path| settled(&inner(path), &gaps).0.sound);
+        let sound = || {
+            router::clear_corners(last, to, mouse, start, end, &Obstacles { scale: page.scale, ..Obstacles::default() }, 0.0, room, &|path| {
+                settled(&inner(path), &gaps).0.sound
+            })
+        };
         gaps.iter().find_map(clear).or_else(sound).unwrap_or_else(|| elbow(last, to, mouse).into_iter().collect())
     }
 }

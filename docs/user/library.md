@@ -101,11 +101,11 @@ library** are grey, and say why when you rest on them.
 | Operators | Push buttons that spring back or stay in, selectors with two positions and with three (1-0-2, which stay or spring back), key switches, emergency stops |
 | Sensors | Proximity switches (2- and 3-wire), photoelectric sensors (3- and 4-wire), a light barrier in two parts, float, flow, pressure, temperature, roller and interlock switches; transmitters; resistance thermometers (2-, 3- and 4-wire), a thermocouple, a PTC thermistor |
 | Safety | A safety relay with its contacts (3 NO and 1 NC), or without them: place NO and NC contacts with its tag |
-| Earth | Plain earth and protective earth, where a wire ends; an earth bar with 1 to 40 screws |
+| Earth | Plain earth and protective earth, where a wire ends; an earth bar with 1 to 40 termination points |
 | Terminals and connectors | Terminal blocks, connector halves (plain, D-sub, M12), a socket outlet, RJ45 and USB bulkheads (with their pins, or as one connector for one cable) |
 | Cables | A twisted pair, a screen, and the pieces of a long screen: start, middle, end, end with earth |
 | PLC, network and references | Slot bodies and channels; a network switch with 4 to 16 ports; the reference arrows |
-| Single-line drawings | 29 symbols, from the incoming supply to the motor. They can be looked at and searched for in **Library ▸ Symbols**, and not placed on a page yet |
+| Single-line drawings | 30 symbols, from the incoming supply to the motor. They can be looked at and searched for in **Library ▸ Symbols**, and not placed on a page yet |
 | What has no symbol yet | A black box. **Edit symbol** changes its terminals |
 
 **More contacts or poles on one symbol:** push buttons, selectors, key switches, emergency stops, the switches of float, flow, pressure, temperature, position and guard,

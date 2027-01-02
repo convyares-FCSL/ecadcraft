@@ -357,7 +357,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::Slups
         | K::Slload
         | K::Slct
-        | K::Slmeter => vec![tag, description, rating],
+        | K::Slmeter
+        | K::Sldevice => vec![tag, description, rating],
     };
     if is_fuse_bank(s) {
         for (t, key) in d.connection_points.iter().filter_map(|t| Some((t, t.key.as_def().filter(|k| ecad_model::naming::words::is_digits(k))?))) {

@@ -220,7 +220,9 @@ pub(crate) fn stated(doc: &Document, c: DeviceId, r: &Representation) -> Vec<Sta
             moves: w.moves,
             is_electronic: w.points.first().is_some_and(is_fed_at),
         };
-        f.ways.iter().map(way).collect::<Vec<_>>()
+        // A symbol that repeats says every contact it may have: one that none of its points draw here is not drawn.
+        let is_drawn = |w: &&ecad_model::objects::behaviour::FunctionWay| w.points.iter().any(|k| d.connection_points.iter().any(|p| p.key == *k));
+        f.ways.iter().filter(is_drawn).map(way).collect::<Vec<_>>()
     };
     d.behaviour.all().flat_map(|(_, f)| of(f)).collect()
 }

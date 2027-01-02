@@ -329,7 +329,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             .then(|| ecad_electrical::wires::placing::landing_point(doc, page, at))
             .flatten();
         let origin = landing.map_or(at, |on| on.at);
-        let mut placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let mut placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         if let Some(on) = &landing {
             placement = ecad_electrical::terminal_strips::commands::terminal_strips::on_the_wire(doc, starter, on, placement).0;
         }
@@ -540,7 +540,7 @@ fn place_definition(s: &mut Session, params: PlaceParams) -> Result<PlaceReply, 
             });
             connection_points.push(PlacedPoint { key: Some(td.key.clone()), label: td.label.as_ref().map(ToString::to_string), connection_point: t });
         }
-        let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let placement = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         ops.push(Op::AddItem { id: item, item: Item::new(page, plain_style(p), ItemKind::Symbol(SymbolInstance { definition: def_id, placement })) });
         ops.push(Op::LinkRepresentation {
             id: r,

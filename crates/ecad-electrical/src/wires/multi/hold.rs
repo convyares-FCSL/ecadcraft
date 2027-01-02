@@ -19,7 +19,7 @@ use ecad_model::{ConnectionPointId, Document, End, PageId, Pt, RepresentationId,
 use super::lay::{across, along, way};
 use crate::wires::joining::{end_point, joinable_ends_at, line_potential, point_potential};
 use crate::wires::placing::route_at;
-use crate::wires::{ON_WIRE, router};
+use crate::wires::{on_wire, router};
 
 const EPS: f64 = 1e-6;
 /// Wires further apart than this many millimetres do not run as one.
@@ -229,7 +229,7 @@ impl Hold {
             for (end, is) in End::BOTH.into_iter().zip(route.ends) {
                 if is == ecad_model::RouteEnd::Free
                     && end_point(doc, x, end)
-                        .is_some_and(|q| (along(out, q) - along(out, p)).abs() < EPS && !crate::wires::joining::is_quiet(look.quiet, q))
+                        .is_some_and(|q| (along(out, q) - along(out, p)).abs() < EPS && !crate::wires::joining::is_quiet(doc, look.quiet, q))
                     && let Some((q, u)) = leaving(x, end)
                     && u == out
                 {
@@ -243,7 +243,7 @@ impl Hold {
     }
 
     fn on_lines(doc: &Document, page: PageId, at: Pt, look: &Look<'_>) -> Option<Hold> {
-        let on = route_at(doc, page, at, ON_WIRE, None)?;
+        let on = route_at(doc, page, at, on_wire(doc), None)?;
         let v = &doc.routes().get(&on.route)?.points;
         let run = way(*v.get(on.segment)?, *v.get(on.segment + 1)?)?;
         let mut beside: Vec<(Pt, Met)> = Vec::new();
@@ -255,7 +255,7 @@ impl Hold {
                 let (lo, hi) = (along(run, *a).min(along(run, *b)), along(run, *a).max(along(run, *b)));
                 if u.x.abs() == run.x.abs() && lo <= along(run, at) + EPS && hi >= along(run, at) - EPS {
                     let q = if run.x == 0.0 { Pt::new(a.x, at.y) } else { Pt::new(at.x, a.y) };
-                    if r != on.route || q.near(on.at, ON_WIRE) {
+                    if r != on.route || q.near(on.at, on_wire(doc)) {
                         beside.push((q, Met::Line(r)));
                     }
                 }

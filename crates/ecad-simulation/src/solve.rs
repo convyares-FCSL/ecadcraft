@@ -37,7 +37,8 @@ pub(super) mod signals;
 use std::collections::{BTreeMap, VecDeque};
 
 use super::model::{
-    Card, Circuit, Coil, Device, DriveSpeed, Feed, Kind, Latching, Point, Rated, ReadsAt, Release, SafetyRelay, Timer, Transmitter, Volts, Wired,
+    Card, Circuit, Coil, Device, DriveSpeed, Feed, Kind, Latching, Point, Rated, ReadsAt, Release, SafetyRelay, Supply, Timer, Transmitter, Volts,
+    Wired,
 };
 use super::pulses::{Got, Sees};
 use super::signals::{Carries, carries};
@@ -505,10 +506,13 @@ fn branches(shape: &Shape, circuit: &Circuit, setting: &Setting, nodes: &[usize]
         let takes = setting.takes.get(d).copied().unwrap_or(1.0);
         if let Some(Kind::Supply(supply)) = &device.kind {
             let was = feeding.get(d).copied().unwrap_or_default();
-            place(What::Input(d), supply.input, IDLE + was.siemens, [0.0; 3]);
+            if let Some(input) = supply.input {
+                place(What::Input(d), input, IDLE + was.siemens, [0.0; 3]);
+            }
             if setting.supplies.get(d).copied().unwrap_or(true) {
                 let volts = supply.output_volts;
-                let lifts = if supply.output_dc { [0.0, 0.0, volts] } else { [was.angle[0] * volts, was.angle[1] * volts, 0.0] };
+                let angle = if supply.input.is_some() { was.angle } else { [1.0, 0.0] };
+                let lifts = if supply.output_dc { [0.0, 0.0, volts] } else { [angle[0] * volts, angle[1] * volts, 0.0] };
                 place(What::Output(d), supply.output, SOURCE, lifts);
             }
         }
@@ -582,8 +586,8 @@ fn feeding_now(
     };
     let mut out = vec![Feeding::default(); circuit.devices.len()];
     for ((device, lies), now) in circuit.devices.iter().zip(&shape.lies).zip(&mut out) {
-        if let Some(Kind::Supply(supply)) = &device.kind {
-            let input = across(supply.input);
+        if let Some(Kind::Supply(Supply { input: Some(input), .. })) = &device.kind {
+            let input = across(*input);
             let ac = input[0].hypot(input[1]);
             if ac >= CLEAR_VOLTS {
                 now.angle = [input[0] / ac, input[1] / ac];
@@ -600,8 +604,9 @@ fn feeding_now(
         }
         if let What::Output(d) = p.what
             && let Some(Kind::Supply(supply)) = circuit.devices.get(d).and_then(|x| x.kind.as_ref())
+            && let Some(input) = supply.input
         {
-            let input = size(across(supply.input));
+            let input = size(across(input));
             let watts = match is_shorted(size(*current), supply.output_volts) {
                 true => supply.output_volts * above_zero(supply.output_amps).unwrap_or(0.0),
                 false => -dot(across(supply.output), *current),

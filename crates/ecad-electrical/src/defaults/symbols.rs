@@ -183,9 +183,9 @@ prefixes! {
     DRIVECTL = Drivectl "drivectl", "Drive, control terminals";
     EARTH = Earth "earth", "Earth point";
     EARTHPE = Earthpe "earthpe", "Protective earth";
-    EARTHBAR5 = Earthbar5 "earthbar5", "Earth bar, 5 screws";
-    EARTHBAR10 = Earthbar10 "earthbar10", "Earth bar, 10 screws";
-    EARTHBAR20 = Earthbar20 "earthbar20", "Earth bar, 20 screws";
+    EARTHBAR5 = Earthbar5 "earthbar5", "Earth bar, 5 termination points";
+    EARTHBAR10 = Earthbar10 "earthbar10", "Earth bar, 10 termination points";
+    EARTHBAR20 = Earthbar20 "earthbar20", "Earth bar, 20 termination points";
     BLACKBOX = Blackbox "blackbox", "Black box";
     PSUOK1 = Psuok1 "psuok1", "Power supply, two outputs and DC OK";
     PSUOK3 = Psuok3 "psuok3", "Power supply, 3-phase, two outputs and DC OK";
@@ -198,8 +198,8 @@ prefixes! {
     SELNONC = Selnonc "selnonc", "Selector switch, 2-position, NO and NC";
     KEYNO = Keyno "keyno", "Key switch, NO";
     KEYNONC = Keynonc "keynonc", "Key switch, NO and NC";
-    SEL3BACK = Sel3back "sel3back", "Selector switch, 3-position, springs back";
-    SEL3BACK2 = Sel3back2 "sel3back2", "Selector switch, 3-position, springs back from 2";
+    SEL3BACK = Sel3back "sel3back", "Selector switch, 3-position, spring return";
+    SEL3BACK2 = Sel3back2 "sel3back2", "Selector switch, 3-position, spring return from 2";
     POWER = Power "power", "Power contacts";
     OTRIPNC = Otripnc "otripnc", "Overload trip contact, NC";
     OTRIPNO = Otripno "otripno", "Overload trip contact, NO";
@@ -270,6 +270,7 @@ prefixes! {
     SLLOAD = Slload "slload", "Any other load, single-line";
     SLCT = Slct "slct", "Current transformer, single-line";
     SLMETER = Slmeter "slmeter", "Meter, single-line";
+    SLDEVICE = Sldevice "sldevice", "Any device, single-line";
 }
 
 // ---------------------------------------------------------------- the builder

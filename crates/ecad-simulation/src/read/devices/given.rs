@@ -199,6 +199,8 @@ impl<'s> Drawn<'s, '_> {
     /// The device as `kind` has it, whose points are called as `at` has them. `stored`: contacts that another symbol draws are its too.
     fn made_of(&self, kind: &GivenKind, at: &At, stored: bool) -> Result<Joined, Vec<Wrong>> {
         let number = |label: &String| self.source.at(*at.get(label.trim())?);
+        let windings = if stored { windings(kind) } else { None };
+        let kind = windings.as_ref().unwrap_or(kind);
         let of_others: BTreeSet<Point> = kind.also.iter().flat_map(GivenKind::groups).flatten().filter_map(number).collect();
         let called = |label: &String| {
             let point = at.get(label.trim()).map(|t| ecad_electrical::devices::merge::label_of(&self.source.doc, *t));
@@ -468,7 +470,8 @@ impl<'s> Drawn<'s, '_> {
             }
             FunctionKind::PowerSupply => {
                 let (input, output) = (ids(kind.role(PointUse::Input))?, ids(kind.role(PointUse::Output))?);
-                let (made, _) = self.makes(&input, output, Volts::rated(kind.voltage).size, Volts::rated(kind.gives), kind.rated_amps);
+                let input = (!input.is_empty()).then_some(input.as_slice());
+                let (made, _) = self.makes(input, output, Volts::rated(kind.voltage).size, Volts::rated(kind.gives), kind.rated_amps);
                 unknown.extend(made.unknown);
                 made.kind
             }
@@ -482,6 +485,35 @@ impl<'s> Drawn<'s, '_> {
             }
         }
     }
+}
+
+/// A supply with more windings than one, each with what is typed for the device. Of windings in a row, fed by the same points, as the halves
+/// beside a centre tap, each has its share: what is typed is over the whole row. `None`: it is no such thing.
+fn windings(kind: &GivenKind) -> Option<GivenKind> {
+    if kind.is != FunctionKind::PowerSupply || !kind.also.iter().any(|x| x.is == FunctionKind::PowerSupply) {
+        return None;
+    }
+    let mut out = kind.clone();
+    let of = |x: &GivenKind, role: PointUse| x.role(role).iter().cloned().collect::<BTreeSet<String>>();
+    let (fed, first) = (of(kind, PointUse::Input), of(kind, PointUse::Output));
+    let mut row = 1.0;
+    let mut met = first;
+    for x in out.also.iter_mut().filter(|x| x.is == FunctionKind::PowerSupply && x.gives.is_none()) {
+        let own = of(x, PointUse::Output);
+        if of(x, PointUse::Input) == fed && met.intersection(&own).count() == 1 {
+            row += 1.0;
+            met.extend(own);
+        }
+        x.gives = kind.gives;
+        x.rated_amps = x.rated_amps.or(kind.rated_amps);
+    }
+    if row > 1.0 {
+        let in_row = |x: &GivenKind| of(x, PointUse::Input) == fed;
+        let share = |gives: &mut Option<RatedVoltage>| gives.iter_mut().for_each(|v| v.volts.0 /= row);
+        share(&mut out.gives);
+        out.also.iter_mut().filter(|x| in_row(x)).for_each(|x| share(&mut x.gives));
+    }
+    Some(out)
 }
 
 /// When the poles and the contacts of a device that is `is` move, where nothing says it.

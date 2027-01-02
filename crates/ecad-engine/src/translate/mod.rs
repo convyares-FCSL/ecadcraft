@@ -33,8 +33,8 @@ use crate::convert::{ECAD_PREFIX, MARKER_LAYER, item_from, marker_entity, marker
 use crate::panel::draw::PanelObject;
 use crate::project::{ClipSnapshot, HandleMap, Mapped};
 use {
-    ecad_electrical::wires::ON_WIRE, ecad_electrical::wires::label_rule::ShownOnce, ecad_electrical::wires::label_rule::first_near,
-    ecad_electrical::wires::labels::path_vertices, ecad_electrical::wires::placing::on_route_of, ecad_electrical::wires::placing::route_at,
+    ecad_electrical::wires::label_rule::ShownOnce, ecad_electrical::wires::label_rule::first_near, ecad_electrical::wires::labels::path_vertices,
+    ecad_electrical::wires::on_wire, ecad_electrical::wires::placing::on_route_of, ecad_electrical::wires::placing::route_at,
     ecad_electrical::wires::routes::route_item,
 };
 
@@ -241,8 +241,8 @@ pub(crate) fn landing(doc: &Document, page: PageId, r: RouteId, at: Pt, found: O
     if let Some(t) = found {
         return RouteEnd::Point(t);
     }
-    let interior = route_at(doc, page, at, ON_WIRE, Some(r)).filter(|on| {
-        doc.routes().get(&on.route).and_then(Route::end_points).is_some_and(|[f, l]| !f.near(on.at, ON_WIRE) && !l.near(on.at, ON_WIRE))
+    let interior = route_at(doc, page, at, on_wire(doc), Some(r)).filter(|on| {
+        doc.routes().get(&on.route).and_then(Route::end_points).is_some_and(|[f, l]| !f.near(on.at, on_wire(doc)) && !l.near(on.at, on_wire(doc)))
     });
     match interior {
         Some(on) => RouteEnd::On { route: on.route, at },

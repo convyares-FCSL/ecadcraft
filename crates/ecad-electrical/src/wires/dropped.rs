@@ -20,8 +20,8 @@ use ecad_model::objects::route::{Route, RouteEnd};
 use ecad_model::objects::wire::End;
 use ecad_model::{Document, Ledger, Op, Pt, Representation, Subject};
 
-use super::ON_WIRE;
 use super::in_line::{self, Body, Cut, Line, Why};
+use super::on_wire;
 use super::placing::{OnRoute, land_free_ends_on_sides, on_route_of, on_segment, plan_split_in};
 use super::routes::RouteEdits;
 use crate::CmdError;
@@ -106,8 +106,9 @@ pub fn through(ledger: &mut Ledger, ids: &mut IdAllocator, page: PageId, ops: &[
         standing.stand(doc, reps);
     })?;
     // What a line already ran over before it was drawn on stays as it is.
+    let near = on_wire(ledger.document());
     for (r, points) in &before {
-        let over = |p: &Pt| points.windows(2).any(|w| matches!(w, [a, b] if on_segment(*p, *a, *b).1 <= ON_WIRE));
+        let over = |p: &Pt| points.windows(2).any(|w| matches!(w, [a, b] if on_segment(*p, *a, *b).1 <= near));
         let reps = standing.bodies.iter().filter(|(_, b, _)| b.points().iter().any(over)).map(|(rep, ..)| (*r, *rep));
         standing.apart.extend(reps.collect::<Vec<_>>());
     }
@@ -118,7 +119,7 @@ pub fn through(ledger: &mut Ledger, ids: &mut IdAllocator, page: PageId, ops: &[
 
 /// The lines whose way `ops` change.
 fn moved_lines(doc: &Document, ops: &[Op]) -> BTreeSet<RouteId> {
-    let same = |a: &[Pt], b: &[Pt]| a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.near(*q, ON_WIRE));
+    let same = |a: &[Pt], b: &[Pt]| a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.near(*q, on_wire(doc)));
     let changed = ops.iter().filter_map(|op| match op {
         Op::ModifyRoute { id, after, .. } => Some((*id, after)),
         _ => None,
@@ -236,14 +237,14 @@ fn cut_at(
         Cut::Between { points: [i, j], segment } => (point(i), point(j), segment),
     };
     let (Some((from, p)), Some((to, q)), Some([start, end])) = (a, b, route.end_points()) else { return Ok(made) };
-    if from != to && end.near(q, ON_WIRE) && segment + 2 == route.points.len() {
+    if from != to && end.near(q, on_wire(doc)) && segment + 2 == route.points.len() {
         if let Some(x) = edits.get(r) {
             x.points.truncate(segment + 1);
             x.points.pop_if(|last| last.near(p, 1e-9));
             x.points.push(p);
             x.ends[1] = RouteEnd::Point(from);
         }
-    } else if from != to && start.near(p, ON_WIRE) && segment == 0 {
+    } else if from != to && start.near(p, on_wire(doc)) && segment == 0 {
         if let Some(x) = edits.get(r) {
             x.points.remove(0);
             if !x.points.first().is_some_and(|next| next.near(q, 1e-9)) {
@@ -266,7 +267,7 @@ fn land_tees(doc: &Document, r: RouteId, t: ConnectionPointId, at: Pt, edits: &m
     for tee in doc.tees_of(r).collect::<Vec<_>>() {
         let Some(branch) = doc.routes().get(&tee) else { continue };
         for ((p, end), e) in branch.end_points().into_iter().flatten().zip(End::BOTH).zip(branch.ends) {
-            if e.route() == Some(r) && p.near(at, ON_WIRE) {
+            if e.route() == Some(r) && p.near(at, on_wire(doc)) {
                 land(edits.get(tee), end, t, at);
             }
         }
@@ -312,8 +313,8 @@ fn met(doc: &Document, page: PageId, points: &[(ConnectionPointId, Pt)]) -> BTre
     }
     sorted.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
     let mut meets = |at: Pt, r: RouteId| {
-        let first = sorted.partition_point(|(_, p)| p.x < at.x - ON_WIRE);
-        for (t, _) in sorted.iter().skip(first).take_while(|(_, p)| p.x <= at.x + ON_WIRE).filter(|(_, p)| p.near(at, ON_WIRE)) {
+        let first = sorted.partition_point(|(_, p)| p.x < at.x - on_wire(doc));
+        for (t, _) in sorted.iter().skip(first).take_while(|(_, p)| p.x <= at.x + on_wire(doc)).filter(|(_, p)| p.near(at, on_wire(doc))) {
             if doc.routes().get(&r).is_some_and(|x| !x.ends.contains(&RouteEnd::Point(*t))) {
                 out.insert((*t, r));
             }
@@ -359,7 +360,7 @@ fn round(
             continue;
         }
         let ends = route.end_points().into_iter().flatten().zip(End::BOTH).zip(route.ends);
-        let free: Vec<End> = ends.filter(|((p, _), e)| *e == RouteEnd::Free && p.near(at, ON_WIRE)).map(|((_, end), _)| end).collect();
+        let free: Vec<End> = ends.filter(|((p, _), e)| *e == RouteEnd::Free && p.near(at, on_wire(doc))).map(|((_, end), _)| end).collect();
         if !free.is_empty() {
             free.into_iter().for_each(|end| land(edits.get(r), end, t, at));
             continue;

@@ -546,14 +546,25 @@ pub fn plan_row(
                 let pins = pins_for(doc, Some(slot), numbered, *i, &roles, used);
                 let join = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
                 let w = s.size().0;
-                let pl = stand.place(Pt::new(0.0, crate::symbols::cells::CELL_TOP), Pt::new((x + w / 2.0) * k, y * k));
+                let pl =
+                    stand.place(Pt::new(0.0, crate::symbols::cells::CELL_TOP), Pt::new((x + w / 2.0) * k, y * k), crate::symbols::drawn_scale(doc));
                 let def = defs.get(&s.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
                 plan_cell(ids, id, style.clone(), def, s, slot, &join, pl, ops)?;
                 x += w;
             }
             Stood::Terminal(t) => {
                 let def = edge::definition(doc, ids, ops)?;
-                edge::plan(ids, id, style, def, slot, t, Pt::new((x + POINT_PITCH / 2.0) * k, y * k), stand, ops)?;
+                edge::plan(
+                    ids,
+                    id,
+                    style,
+                    def,
+                    slot,
+                    t,
+                    Pt::new((x + POINT_PITCH / 2.0) * k, y * k),
+                    (stand, crate::symbols::drawn_scale(doc)),
+                    ops,
+                )?;
                 x += POINT_PITCH;
             }
         }
@@ -563,7 +574,7 @@ pub fn plan_row(
         // Its points on the line of the others: it is the run's power end.
         let line = def.connection_points.first().map_or(0.0, |td| td.at.y);
         let at = Pt::new((x + s.size().0 / 2.0) * k, y * k);
-        let pl = stand.place(Pt::new(0.0, line), at);
+        let pl = stand.place(Pt::new(0.0, line), at, crate::symbols::drawn_scale(doc));
         // One edit may draw the bodies of several slots: they share one definition.
         let of = crate::symbols::catalogue::definition_for(doc, ids, s, ops)?;
         let target = crate::devices::placing::Target::Join(slot);

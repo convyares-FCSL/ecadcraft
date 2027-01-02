@@ -117,14 +117,14 @@ pub fn named<'a>(ends: &'a [Waiting], typed: &str) -> Result<&'a Waiting, CmdErr
 
 /// The potential a wire's end placed at `at` on `page` carries: that of the loose line ending there.
 pub fn potential_at(doc: &Document, page: PageId, at: Pt) -> Option<String> {
-    let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::ON_WIRE).first()?;
+    let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::on_wire(doc)).first()?;
     potential_of_route(doc, route)
 }
 
 /// What a wire's end placed at `at` on `page` carries: the number of the loose line ending there, else its net's, else its
 /// potential.
 pub fn carried_at(doc: &Document, page: PageId, at: Pt) -> Option<String> {
-    let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::ON_WIRE).first()?;
+    let (route, _) = *crate::wires::routes::loose_ends_at(doc, page, at, crate::wires::on_wire(doc)).first()?;
     let wire = crate::wires::routes::wire_of_route(doc, route);
     let own = wire.and_then(|w| ecad_model::connectivity::wiring::wire_number(doc, w));
     let conn = doc.connectivity();

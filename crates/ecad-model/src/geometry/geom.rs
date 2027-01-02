@@ -60,6 +60,14 @@ impl Placement {
         Pt::new(self.origin.x + c * x - s * y, self.origin.y + s * x + c * y)
     }
 
+    /// The point of the symbol's local frame that is at `page`: [`Self::apply`] back.
+    pub fn local(&self, page: Pt) -> Pt {
+        let (dx, dy) = (page.x - self.origin.x, page.y - self.origin.y);
+        let (s, c) = self.rotation.sin_cos();
+        let (x, y) = ((c * dx + s * dy) / self.scale, (c * dy - s * dx) / self.scale);
+        Pt::new(if self.mirror { -x } else { x }, y)
+    }
+
     /// Whether every value is usable (finite, positive scale).
     pub fn is_valid(&self) -> bool {
         self.origin.is_finite() && self.rotation.is_finite() && self.scale.is_finite() && self.scale > 0.0

@@ -301,6 +301,14 @@ pub(crate) fn symbol_link_entity(part: &ecad_electrical::devices::commands::symb
     }
 }
 
+/// [`base_drawing`] for a page of `doc`, with the steps of its symbols in its unit.
+pub(crate) fn page_base(doc: &ecad_model::Document) -> Drawing {
+    let mut d = base_drawing();
+    let step = ecad_electrical::symbols::symbol_step(doc);
+    d.header.set("SNAPUNIT", ecad_canvas::doc::HVal::Point(ecad_canvas::geom::Vec3::new(step, step, 0.0)));
+    d
+}
+
 pub(crate) fn base_drawing() -> Drawing {
     let mut d = Drawing::new_metric();
     if d.layer(MARKER_LAYER).is_none() {
@@ -1244,7 +1252,7 @@ impl Project {
             self.follow_reports(pg, false);
             return Ok(uid);
         }
-        let (d, map) = self.project(page, &base_drawing(), &HandleMap::default())?;
+        let (d, map) = self.project(page, &page_base(self.ledger.document()), &HandleMap::default())?;
         let empty = d.model.is_empty();
         let title = self.page_title(page);
         let window = self.window().filter(|(_, uid)| pg.doc(*uid).is_some());

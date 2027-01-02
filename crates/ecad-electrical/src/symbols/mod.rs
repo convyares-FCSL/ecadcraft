@@ -59,6 +59,22 @@ pub const STARTER_LIBRARY: LibraryId = ecad_library::ISO;
 
 /// The terminal grid of the starter symbols, in millimetres (`ecad.symbol-grid`).
 pub const SYMBOL_GRID_MM: f64 = 5.0;
+/// A step of that grid in a project in inches, in inches.
+pub const SYMBOL_GRID_INCH: f64 = 0.2;
+
+/// How large a symbol is drawn in the project's own unit for each millimetre of its file, so that a step of its grid is 5 mm, or
+/// 0.2 in in a project in inches: the whole symbol is 1.6 % larger there.
+pub fn drawn_scale(doc: &Document) -> f64 {
+    match doc.settings().length_unit {
+        ecad_model::LengthUnit::Millimetre => 1.0,
+        ecad_model::LengthUnit::Inch => SYMBOL_GRID_INCH / SYMBOL_GRID_MM,
+    }
+}
+
+/// A step of the grid symbols stand on, in the project's own unit.
+pub fn symbol_step(doc: &Document) -> f64 {
+    SYMBOL_GRID_MM * drawn_scale(doc)
+}
 
 /// How a symbol joins a device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -445,6 +461,7 @@ ecad_model::word_enum! {
         Slload,
         Slct,
         Slmeter,
+        Sldevice,
     }
 }
 
@@ -673,7 +690,8 @@ impl StarterKey {
             | K::Slups
             | K::Slload
             | K::Slct
-            | K::Slmeter => DeviceGroup::General,
+            | K::Slmeter
+            | K::Sldevice => DeviceGroup::General,
             // What feeds a motor through a drive is not followed: its inside is its own.
             K::Drive3 | K::Drive1 | K::Drivectl | K::Earth | K::Earthpe | K::Earthbar5 | K::Earthbar10 | K::Earthbar20 | K::Blackbox => {
                 DeviceGroup::General
@@ -937,7 +955,8 @@ impl StarterKey {
             | K::Slups
             | K::Slload
             | K::Slct
-            | K::Slmeter => None,
+            | K::Slmeter
+            | K::Sldevice => None,
         }
     }
 }
@@ -961,16 +980,18 @@ impl std::fmt::Display for StarterKey {
 /// The definition key of a device's protective earth terminal (a motor's, a power supply's).
 pub(crate) const PE_POINT: &str = "PE";
 
+/// The second of a device that has two, a drive's.
+const PE2_POINT: &str = "PE2";
+
 /// Whether a connection point made from terminal `key` of definition `def` is a protective earth
-/// point: every point of the PE terminal block and of an earth bar, and a terminal keyed `PE` (`PE2`: the second of a drive). Read from the
-/// symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
+/// point: every point of the PE terminal block and of an earth bar, or of a project's symbol made from one of them, and a terminal keyed
+/// `PE` or `PE2`. Read from the symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
+///
+/// Excluded: an earth bar or a PE terminal block of another library, which stores nothing that says so.
 pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> bool {
-    let of_symbol = |s: &Starter| {
-        s.key == K::TerminalBlockPe
-            || matches!(s.key, K::Earthbar | K::Earthbar5 | K::Earthbar10 | K::Earthbar20)
-            || (matches!(s.key, K::Drive3 | K::Drive1) && key.as_def() == Some("PE2"))
-    };
-    key.as_def() == Some(PE_POINT) || catalogue::of_definition(def).is_some_and(of_symbol)
+    let is_earth = |s: &Starter| matches!(s.key, K::TerminalBlockPe | K::Earthbar | K::Earthbar5 | K::Earthbar10 | K::Earthbar20);
+    let made_from = || def.derived_from.as_ref().and_then(project::starter_of_origin);
+    matches!(key.as_def(), Some(PE_POINT | PE2_POINT)) || catalogue::of_definition(def).or_else(made_from).is_some_and(is_earth)
 }
 
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its

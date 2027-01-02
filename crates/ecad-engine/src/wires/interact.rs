@@ -15,7 +15,7 @@ use ecad_electrical::commands::input::OUT_OF_RANGE;
 
 /// The wire under a click (within the pick radius), and its number.
 fn wire_under(s: &Session, p: Vec2) -> R<(WireId, Pt, String)> {
-    let tol = pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
+    let tol = pick_radius(s).unwrap_or(0.0).max(crate::pointer::pick::near_wire(s));
     read(s, |proj, page| {
         let doc = proj.ledger.document();
         let on =
@@ -104,7 +104,7 @@ impl Turn {
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
         match i {
             Input::Point(p) => {
-                let tol = pick_radius(s).unwrap_or(ecad_electrical::wires::ON_WIRE).max(ecad_electrical::wires::ON_WIRE);
+                let tol = pick_radius(s).unwrap_or(0.0).max(crate::pointer::pick::near_wire(s));
                 let tee = read(s, |proj, page| Ok(ecad_electrical::wires::tee_marks::tee_at(proj.ledger.document(), page, pt(p), tol)));
                 let Some((line, end)) = tee.map_err(other)? else {
                     return Err(other("No T there. Click where a line ends on another line."));

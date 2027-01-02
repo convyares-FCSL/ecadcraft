@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "resistor"
 number = 0x6aa
-version = 1
+version = 2
 name = "Resistor"
 search = ["resistor", "resistance", "terminating resistor", "braking resistor", "dropper"]
 group = "actuators"
@@ -25,3 +25,7 @@ drawing = [
   { line = [0, -2.5, 0, -5] },
   { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
 ]
+
+[works]
+kind = "load"
+points = { points = ["1", "2"] }

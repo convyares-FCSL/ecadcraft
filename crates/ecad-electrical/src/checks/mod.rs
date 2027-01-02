@@ -62,7 +62,7 @@ use ecad_model::document::effect::Effect;
 use ecad_model::document::project::ChecksLeftOut;
 use ecad_model::{CableId, ConnectionPointId, DeviceId, Document, End, NetData, NetKey, ObjectRef, PageId, Pt, RouteEnd, RouteId, Subject, WireId};
 
-use crate::wires::{self, ON_WIRE};
+use crate::wires::{self, on_wire};
 use ecad_model::look::Look;
 
 mod about;

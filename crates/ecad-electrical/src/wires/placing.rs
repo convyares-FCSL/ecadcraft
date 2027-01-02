@@ -83,10 +83,10 @@ pub fn plan_tagless(
     let tip_local = arrow_tip_local(doc, symbol)?;
     // Free ends at the tail land on it; when there are none, those at the tip land on the tip (a wire lands on one of the
     // two places, never both).
-    let mut attached = loose_ends_at(doc, page, placement.origin, ON_WIRE);
+    let mut attached = loose_ends_at(doc, page, placement.origin, on_wire(doc));
     let mut landing = connection_point;
     if attached.is_empty() {
-        attached = loose_ends_at(doc, page, placement.apply(tip_local), ON_WIRE);
+        attached = loose_ends_at(doc, page, placement.apply(tip_local), on_wire(doc));
         landing = tip;
     }
     let mut edits = RouteEdits::new(doc);
@@ -118,7 +118,7 @@ pub fn origin_for_tip(
     doc: &Document, symbol: crate::continuations::ArrowSymbol, tip: Pt, rotation: ecad_model::geometry::units::Radians, mirror: bool,
 ) -> Result<Pt, CmdError> {
     let local = arrow_tip_local(doc, symbol)?;
-    let offset = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror, scale: 1.0 }.apply(local);
+    let offset = Placement { origin: Pt::new(0.0, 0.0), rotation, mirror, scale: crate::symbols::drawn_scale(doc) }.apply(local);
     Ok(Pt::new(tip.x - offset.x, tip.y - offset.y))
 }
 
@@ -132,7 +132,7 @@ pub fn land_free_ends(
     let mut edits = RouteEdits::new(doc);
     let mut landed = Vec::new();
     for (local, t) in points {
-        for (r, end) in loose_ends_at(doc, page, placement.apply(local), ON_WIRE) {
+        for (r, end) in loose_ends_at(doc, page, placement.apply(local), on_wire(doc)) {
             if !landed.contains(&(r, end)) {
                 edits.set_end(r, end, RouteEnd::Point(t));
                 landed.push((r, end));
@@ -153,7 +153,7 @@ pub fn land_free_ends_on_sides(
     let c = placement.origin;
     let shown: Vec<(Pt, ConnectionPointId)> = sides.iter().map(|(p, t)| (placement.apply(*p), *t)).collect();
     for at in std::iter::once(c).chain(shown.iter().map(|(p, _)| *p)) {
-        for (r, end) in loose_ends_at(doc, page, at, ON_WIRE) {
+        for (r, end) in loose_ends_at(doc, page, at, on_wire(doc)) {
             if landed.contains(&(r, end)) {
                 continue;
             }
@@ -178,7 +178,7 @@ pub fn land_free_ends_on_sides(
     (edits.ops(), landed)
 }
 
-/// The route `r` met at `at`: its segment there, when `at` lies within [`ON_WIRE`] of it.
+/// The route `r` met at `at`: its segment there, when `at` lies within [`on_wire`] of it.
 pub fn on_route_of(doc: &Document, r: RouteId, at: Pt) -> Option<OnRoute> {
     let v = &doc.routes().get(&r)?.points;
     let mut best: Option<(f64, usize)> = None;
@@ -190,7 +190,7 @@ pub fn on_route_of(doc: &Document, r: RouteId, at: Pt) -> Option<OnRoute> {
         }
     }
     let (d, segment) = best?;
-    (d <= ON_WIRE).then_some(OnRoute { route: r, segment, at })
+    (d <= on_wire(doc)).then_some(OnRoute { route: r, segment, at })
 }
 
 /// The corner of an orthogonal run from `last` to `to`, none when they share a horizontal or vertical line: the

@@ -282,6 +282,7 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("slload", 0x0000_ecad_0018_5ea1_0000_0000_0001_06db),
     ("slct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dc),
     ("slmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dd),
+    ("sldevice", 0x0000_ecad_0018_5ea1_0000_0000_0001_06de),
 ];
 
 #[test]
@@ -331,8 +332,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), the rest of
-    // the ISO set (55), and single-line symbols (29).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 55 + 29);
+    // the ISO set (55), and single-line symbols (30).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 55 + 30);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -559,6 +560,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("slload", 2.4, 14.0, "SL-P"),
     ("slct", 6.8, 20.0, "SL-IN/SL-OUT/SL-S"),
     ("slmeter", 6.0, 13.0, "SL-P"),
+    ("sldevice", 10.0, 20.0, "SL-IN/SL-OUT"),
 ];
 
 #[test]
@@ -590,7 +592,7 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
         ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
         ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
-        ("psu", "a4892822abe7dc48af87d8dbeb1d6ba36f2de753a6165532d85d25d35ffcc817"),
+        ("psu", "0f11586dd297a1f8d24c5ef8fb52bdb614cdccd9bbdd120e602400eaf898d979"),
         ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),
         ("pbnc", "3f2612439e6bcb99dce1d6e3eb1eb2143f8bada897ed8b8411ef38f1f682a4da"),
         ("sel", "3a7f9c6348e0d01c569a8eb2c3e7250de17ecaf0a48569e8fbb0bc0e03895145"),

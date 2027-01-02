@@ -253,7 +253,7 @@ fn a_cpu_is_a_load_and_its_supply_a_supply() {
     let rated = Rated { volts: Some(24.0), dc: Some(true), amps: Some(0.5) };
     assert_eq!(t.one(cpu).kind, Some(Kind::Load(Load { shows: Shows::Works, ends, rated })));
     let Some(Kind::Supply(s)) = &t.one(supply).kind else { panic!("{:?}", t.one(supply)) };
-    assert_eq!((s.input, s.output), (["L", "N"].map(|l| t.at((supply, l))), ["L+", "M"].map(|l| t.at((supply, l)))));
+    assert_eq!((s.input, s.output), (Some(["L", "N"].map(|l| t.at((supply, l)))), ["L+", "M"].map(|l| t.at((supply, l)))));
     assert_eq!((s.output_volts, s.output_dc), (24.0, true), "by the potential it feeds");
     assert!(t.read.circuit.mains.is_empty(), "24V comes from the supply, not from outside: {:?}", t.read.circuit.mains);
     assert!(matches!(&t.doc.devices()[&supply].device_type, DeviceType::PlcSlot(m) if m.plc_type == PlcType::System(SystemKind::PowerSupply)));

@@ -158,7 +158,7 @@ pub(crate) fn plan_fence_typed(
     let mut edits = crate::wires::routes::RouteEdits::new(doc);
     for m in crossings {
         let on = crate::wires::placing::on_route_of(doc, m.route, m.at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
-        let upright = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+        let upright = Placement { origin: m.at, rotation: Radians(0.0), mirror: false, scale: crate::symbols::drawn_scale(doc) };
         let (placement, texts) = on_the_wire(doc, starter, &on, upright);
         let position = chooser.choose(doc, kind.ty, kind.level, named.take().as_deref())?;
         let shown = level_symbol(ids, page, style.clone(), def, starter, strip, &position, placement, texts, &mut ops)?;

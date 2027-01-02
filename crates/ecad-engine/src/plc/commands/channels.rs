@@ -80,7 +80,7 @@ pub(crate) fn place_channel(
         } else {
             join(doc, slot, starter, named, &BTreeSet::new(), &BTreeSet::new())?
         };
-        let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         let (pl, landing) = cell_placement(doc, page, (!new).then_some(slot), starter, pl, params.rotation.is_none());
         let cell = plan_cell(&mut p.ids, page, style, def, starter, slot, &j, pl, &mut ops)?;
         let mut wire = None;

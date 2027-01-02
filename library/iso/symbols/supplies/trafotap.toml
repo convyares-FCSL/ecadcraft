@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "trafotap"
 number = 0x697
-version = 1
+version = 2
 name = "Transformer with taps"
 search = ["transformer", "tap", "taps", "control transformer", "230/400"]
 group = "supplies"
@@ -41,3 +41,11 @@ drawing = [
   { line = [-5, -10, -5, -2.2] },
   { line = [5, -10, 5, -2.2] },
 ]
+
+[works]
+kind = "power_supply"
+points = { input = ["400", "0"], output = ["24V", "0V"] }
+
+[also_works.tap_230]
+kind = "power_supply"
+points = { input = ["230", "0"], output = ["24V", "0V"] }

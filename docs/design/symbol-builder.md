@@ -79,8 +79,10 @@ One drawing of a symbol serves both grids, millimetres and inches.
 - A step is 5 mm in a millimetre project, and 0.2 in (5.08 mm) in an inch project. The whole symbol is then drawn 1.6 % larger there, its texts too.
 - So a symbol's file is written in millimetres with 5 mm for a step, and there is no second file for inches.
 
-**Built:** the built-in symbols keep to the steps, which a test holds, and millimetre projects draw them so. **Settled and not built:** the inch project. It
-places a symbol with the numbers of its file as they are, so nothing is drawn at its right size there yet (SYM-8).
+**Built:** the built-in symbols keep to the steps, which a test holds, and both kinds of project place them so: a placed symbol stores how large it
+is drawn, 1 in a millimetre project and 0.04 in for each millimetre in an inch project. The page snaps to the same step, **Make symbol** reads a
+drawing back by it, and a new wire lands, joins and runs by distances in the page's own unit. **Not built** in an inch project: the rows of a PLC slot,
+the gaps of texts and labels, and what a wire keeps clear of as it is moved still go by millimetre numbers (SYM-8).
 
 **What working out a picture may cost:**
 

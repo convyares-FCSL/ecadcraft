@@ -239,6 +239,8 @@ pub(super) struct Field {
     things: Vec<Option<Thing>>,
     cells: HashMap<(i64, i64), Vec<usize>>,
     of_route: HashMap<RouteId, Vec<usize>>,
+    /// As [`Obstacles::scale`].
+    scale: f64,
 }
 
 /// The cells the box from `a` to `b` covers.
@@ -294,7 +296,7 @@ impl Field {
     /// each of `tees` comes to the line goes where the line goes, so it is not in the way.
     pub(super) fn near(&self, r: RouteId, tees: &[Tee], lo: Pt, hi: Pt) -> Obstacles {
         let lands: HashMap<RouteId, Pt> = tees.iter().map(|t| (t.route, t.at)).collect();
-        let mut o = Obstacles::default();
+        let mut o = Obstacles { scale: self.scale, ..Obstacles::default() };
         let mut seen: HashSet<usize> = HashSet::new();
         let inside = |p: Pt| Pt::new(p.x.clamp(lo.x, hi.x), p.y.clamp(lo.y, hi.y));
         for i in cells(lo, hi).filter_map(|c| self.cells.get(&c)).flatten() {
@@ -349,7 +351,7 @@ pub(super) struct Tee {
 pub(super) fn read_page(
     doc: &Document, page: PageId, carried: &Carried, moving: &BTreeSet<RouteId>,
 ) -> (Field, HashMap<ConnectionPointId, (Pt, Pt)>) {
-    let (mut field, mut body) = (Field::default(), HashMap::new());
+    let (mut field, mut body) = (Field { scale: crate::symbols::drawn_scale(doc), ..Field::default() }, HashMap::new());
     let mut boxes: HashMap<RepresentationId, (Pt, Pt)> = HashMap::new();
     for (id, r) in doc.representations_on(page) {
         if let Some((def, placement)) = crate::devices::tags::rep_definition(doc, r)

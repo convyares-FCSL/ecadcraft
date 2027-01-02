@@ -41,7 +41,7 @@ use crate::checks::{Check, Fill, Fix, Kind as CheckKind, Object, Sentence};
 use crate::locations::{BoxCache, Located};
 use crate::symbols::{self, Kind, PLUG_KEY, Side, Starter, StarterKey};
 use crate::terminal_strips::{self, connection_point_words};
-use crate::wires::ON_WIRE;
+use crate::wires::on_wire;
 use crate::wires::placing::OnRoute;
 use ecad_model::registry::Scope;
 
@@ -1349,7 +1349,7 @@ pub(crate) fn plan_land_ends_in(
     }
     if let Some([a, b]) = route.end_points() {
         for (p, e) in [a, b].into_iter().zip(route.ends) {
-            if on.at.near(p, ON_WIRE) {
+            if on.at.near(p, on_wire(doc)) {
                 return Err(CmdError::refused(match e.point() {
                     Some(x) => format!(
                         "That is the end of the wire at {}. Click along the wire, away from its ends, or on empty space.",
@@ -1379,7 +1379,7 @@ pub fn strip_connection_point_at(doc: &Document, page: PageId, at: Pt) -> Option
         let shown = crate::devices::merge::shown_connection_points(doc, c, r);
         let edge = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).is_some_and(|k| k.edge().is_some());
         if let (Form::Symbol, Some(pl)) = (&r.form, placement)
-            && pl.origin.near(at, ON_WIRE)
+            && pl.origin.near(at, on_wire(doc))
             && let Some((t, _)) = shown.iter().find(|(t, _)| edge(t))
         {
             return Some(*t);
@@ -1389,7 +1389,7 @@ pub fn strip_connection_point_at(doc: &Document, page: PageId, at: Pt) -> Option
                 (Form::Symbol, Some(pl)) => pl.apply(p),
                 _ => p,
             };
-            p.near(at, ON_WIRE).then_some(t)
+            p.near(at, on_wire(doc)).then_some(t)
         })
     })
 }

@@ -242,7 +242,7 @@ impl Project {
                     views.insert(old, PageView { uid: Some(uid), ..PageView::default() });
                     self.pages = views;
                     if let Some(st) = pg.doc_mut(uid) {
-                        st.doc = Arc::new(base_drawing());
+                        st.doc = Arc::new(page_base(self.ledger.document()));
                     }
                     self.refresh_page(pg, old, None, None, true);
                     if let Some(st) = pg.doc_mut(uid) {

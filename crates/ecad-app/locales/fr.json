@@ -6252,6 +6252,7 @@
   "symbols.name.slmcb": "Disjoncteur, unifilaire",
   "symbols.name.slmccb": "Disjoncteur de puissance à déclencheur réglable, unifilaire",
   "symbols.name.slmeter": "Appareil de mesure, unifilaire",
+  "symbols.name.sldevice": "Appareil quelconque, unifilaire",
   "symbols.name.slmotor": "Moteur, unifilaire",
   "symbols.name.slmpcb": "Disjoncteur moteur, unifilaire",
   "symbols.name.sloutlet": "Prise de courant, unifilaire",

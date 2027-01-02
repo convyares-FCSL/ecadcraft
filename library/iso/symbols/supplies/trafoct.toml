@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "trafoct"
 number = 0x695
-version = 1
+version = 2
 name = "Transformer, centre tap to earth"
 search = ["transformer", "centre tap", "center tap", "55-0-55", "control transformer", "isolating transformer"]
 group = "supplies"
@@ -49,3 +49,11 @@ drawing = [
   { line = [1.7, -6.2, 3.3, -6.2] },
   { line = [2.15, -6.8, 2.85, -6.8] },
 ]
+
+[works]
+kind = "power_supply"
+points = { input = ["1U1", "1U2"], output = ["2U1", "0"] }
+
+[also_works.half_2]
+kind = "power_supply"
+points = { input = ["1U1", "1U2"], output = ["0", "2U2"] }

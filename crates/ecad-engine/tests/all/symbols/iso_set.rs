@@ -82,24 +82,24 @@ fn power_contacts_join_a_contactor_by_their_printed_names() {
     assert_eq!(labels(&mut h, k).into_iter().collect::<Vec<_>>(), ["A1", "A2", "L1", "L2", "L3", "T1", "T2", "T3"]);
 }
 
-/// Every screw of an earth bar is one piece of copper and earth, however many there are.
+/// Every termination point of an earth bar is on one piece of copper and is earth, however many there are.
 #[test]
-fn an_earth_bar_with_more_screws_is_still_one_net_of_earth() {
+fn an_earth_bar_with_more_points_is_still_one_net_of_earth() {
     let mut h = H::new(5104);
     let (bar, rep) = place(&mut h, "earthbar", (100.0, 200.0));
     for n in [4, 24] {
         h.run("symboldraws", json!({"copy": rep.hex(), "count": n})).unwrap();
         let doc = h.doc();
-        let screws: Vec<_> = doc.connection_points_of(bar).collect();
-        assert!(screws.len() == n && screws.iter().all(|(_, p)| p.protective_earth), "{n}");
-        let nets: BTreeSet<_> = screws.iter().map(|(t, _)| doc.connectivity().net_of_connection_point(*t)).collect();
+        let points: Vec<_> = doc.connection_points_of(bar).collect();
+        assert!(points.len() == n && points.iter().all(|(_, p)| p.protective_earth), "{n}");
+        let nets: BTreeSet<_> = points.iter().map(|(t, _)| doc.connectivity().net_of_connection_point(*t)).collect();
         assert_eq!(nets.len(), 1, "one net of {n}");
     }
 }
 
-/// So has a copy of it in the project, with more screws than it starts with.
+/// So has a copy of it in the project, with more termination points than it starts with, and every one of them is earth.
 #[test]
-fn a_copy_of_the_earth_bar_is_one_net_too() {
+fn a_copy_of_the_earth_bar_is_one_net_of_earth_too() {
     let bar = by_key("earthbar").unwrap().definition().unwrap();
     let smart = bar.smart.as_ref().unwrap();
     let shape = |g: &ecad_model::Graphic| serde_json::to_value(ecad_file::records::Primitive::from(&g.shape)).unwrap();
@@ -120,6 +120,7 @@ fn a_copy_of_the_earth_bar_is_one_net_too() {
         let doc = h.doc();
         let nets: BTreeSet<_> = doc.connection_points_of(c).map(|(t, _)| doc.connectivity().net_of_connection_point(t)).collect();
         assert_eq!((doc.connection_points_of(c).count(), nets.len()), (24, 1));
+        assert!(doc.connection_points_of(c).all(|(_, p)| p.protective_earth));
     }
 }
 
@@ -155,7 +156,7 @@ fn a_ready_size_is_in_no_list_and_still_placed_and_opened() {
 #[test]
 fn a_single_line_symbol_is_not_put_on_a_page() {
     let single: Vec<&Starter> = STARTERS.iter().filter(|s| !s.goes_on_a_page()).collect();
-    assert_eq!(single.len(), 29);
+    assert_eq!(single.len(), 30);
     let schematic: BTreeSet<String> = STARTERS
         .iter()
         .filter(|s| s.goes_on_a_page())
@@ -181,4 +182,56 @@ fn a_single_line_symbol_is_not_put_on_a_page() {
     }
     assert_eq!(h.head(), head, "nothing was placed");
     assert!(by_key("slfuse").is_some(), "it can be opened by its key");
+}
+
+/// In a project in inches a step is 0.2 in, so each point that is on a step of 5 mm in millimetres is on a step there too, and the
+/// few that are on none, as those on the ring of a terminal block, are as far from it at that size.
+#[test]
+fn a_project_in_inches_draws_every_symbol_in_steps_of_a_fifth_of_an_inch() {
+    let mut tried = 0;
+    for (n, s) in STARTERS.iter().enumerate().filter(|(_, s)| s.goes_on_a_page()) {
+        let mut h = H::new(5200 + n as u64);
+        in_inches(&mut h);
+        let page = h.first_page();
+        if h.run("place", json!({"symbol": s.key.to_string(), "at": [4.0, 6.0]})).is_err() {
+            continue;
+        }
+        let points: Vec<f64> = s.definition().unwrap().connection_points.iter().flat_map(|p| [p.at.x, p.at.y]).collect();
+        let is_step = |v: f64| (v / 5.0 - (v / 5.0).round()).abs() < 1e-6;
+        tried += usize::from(points.iter().all(|v| is_step(*v)));
+        let doc = h.doc();
+        for (_, _, p) in ecad_model::connectivity::derive::connection_point_positions(&doc, page) {
+            let off = |v: f64| (v / 0.2 - (v / 0.2).round()).abs() > 1e-6;
+            let on_no_step = |v: f64| {
+                points.iter().any(|d| !is_step(*d) && ((v / 0.2 - (v / 0.2).round()).abs() - (d / 5.0 - (d / 5.0).round()).abs()).abs() < 1e-6)
+            };
+            assert!((!off(p.x) || on_no_step(p.x)) && (!off(p.y) || on_no_step(p.y)), "{}: {p:?}", s.key);
+            assert!((p.x - 4.0).abs() < 9.0 && (p.y - 6.0).abs() < 9.0, "{}: {p:?}", s.key);
+        }
+    }
+    assert!(tried > 150, "{tried}");
+}
+
+fn in_inches(h: &mut H) {
+    let before = h.doc().settings().clone();
+    let after = ecad_model::ProjectSettings { length_unit: ecad_model::LengthUnit::Inch, ..before.clone() };
+    h.project.apply_ops(&mut h.s, "settings", vec![ecad_model::Op::SetProjectSettings { before, after }]).unwrap();
+}
+
+/// A symbol that repeats says every contact it may have, and the device's list has those it draws here, each with its numbers.
+#[test]
+fn a_symbol_that_repeats_lists_the_contacts_it_draws_and_no_more() {
+    for key in ["pbnc", "pbno", "power"] {
+        let mut h = H::new(5400);
+        let (c, rep) = place(&mut h, key, (100.0, 200.0));
+        let first = by_key(key).unwrap().definition().unwrap().smart.as_ref().unwrap().repeat.as_ref().unwrap().count;
+        for n in [first, 2, 4] {
+            if n != first {
+                h.run("symboldraws", json!({"copy": rep.hex(), "count": n})).unwrap();
+            }
+            let drawn = ecad_electrical::references::devices::classify::device(&h.doc(), c).poles;
+            assert_eq!(drawn.len(), n, "{key}");
+            assert!(drawn.iter().all(|p| p.labels.len() == 2 && p.labels.iter().all(|l| l != "?")), "{key} {n}: {drawn:?}");
+        }
+    }
 }

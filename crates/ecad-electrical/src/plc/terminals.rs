@@ -241,7 +241,7 @@ pub(crate) fn place_with(
         return Ok(Vec::new());
     }
     let def = definition(doc, ids, ops)?;
-    at.into_iter().map(|(x, q, stand)| Ok((plan(ids, page, style, def, c, x, q, stand, ops)?, q))).collect()
+    at.into_iter().map(|(x, q, stand)| Ok((plan(ids, page, style, def, c, x, q, (stand, crate::symbols::drawn_scale(doc)), ops)?, q))).collect()
 }
 
 /// A terminal with the place of its point and how it stands.
@@ -333,13 +333,13 @@ pub(crate) fn definition(doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op
 /// Draw terminal `x` of slot `c` with its point at `at`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn plan(
-    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt, stand: Stand,
-    ops: &mut Vec<Op>,
+    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt,
+    (stand, scale): (Stand, f64), ops: &mut Vec<Op>,
 ) -> Result<ConnectionPointId, CmdError> {
     use ecad_model::{Form, Item, ItemId, ItemKind, Representation, RepresentationId, SymbolInstance};
     let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
     let local = s.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
-    let placement = stand.place(local, at);
+    let placement = stand.place(local, at, scale);
     let (id, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {
         id,
