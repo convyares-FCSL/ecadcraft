@@ -13,7 +13,7 @@ use ecad_canvas::doc::Drawing;
 use ecad_drawing_style::title_blocks::Sizes;
 use ecad_engine::pages::preview::{BlockOn, BlockPicture, PreviewView, block_picture, rasterise};
 use ecad_engine::sketch::{Made, Piece};
-use ecad_model::document::sheet::{Margins, SheetSpec, frame_width, parse_frame_sheet, parse_margins, unit_scale};
+use ecad_model::document::sheet::{SheetSpec, frame_width, parse_frame_sheet, parse_margins, unit_scale};
 use ecad_model::objects::title_block::{BlockItem, Fit, Fitted, TitleBlockLayout};
 use ecad_model::palette::Sheet;
 use ecad_model::{PageId, Pt, StyleRef};
@@ -47,7 +47,7 @@ impl Lay {
     /// Work out the sheet for a block that is as `state` says.
     pub(crate) fn settle(&mut self, state: &State) {
         let field = |key: &str| state.fields.get(key).map(String::as_str).unwrap_or_default();
-        let margins = parse_margins(field("margins")).unwrap_or_else(Margins::default);
+        let margins = parse_margins(field("margins")).unwrap_or_default();
         self.sheet = self.show_on.or_else(|| parse_frame_sheet(field("sheet"))).unwrap_or(self.page);
         self.width = frame_width(&self.sheet, &margins);
     }

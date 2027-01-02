@@ -55,7 +55,7 @@ fn c32(c: ecad_model::palette::Color) -> Color32 {
     ecad_widgets::color(c)
 }
 
-fn grey(ui: &mut egui::Ui, t: &str) {
+pub(super) fn grey(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(c32(ecad_widgets::SHELL.text_3)));
 }
 
@@ -85,8 +85,21 @@ fn style_name(of: BlockText) -> &'static str {
     })
 }
 
+/// What is open, in large words.
+pub(super) fn heading(ui: &mut egui::Ui, title: &str) {
+    let font = ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT);
+    ui.label(RichText::new(title).font(font).color(c32(ecad_widgets::SHELL.text)));
+}
+
+/// That the block is built in.
+pub(super) fn built_in_note(ui: &mut egui::Ui) {
+    egui::Frame::new().fill(c32(ecad_widgets::SHELL.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
+        ui.label(RichText::new(crate::text::label(crate::title_blocks::BUILTIN_NOTE)).small());
+    });
+}
+
 /// A folding section with its one-line summary when folded.
-fn section(ui: &mut egui::Ui, title: &str, summary: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn section(ui: &mut egui::Ui, title: &str, summary: &str, body: impl FnOnce(&mut egui::Ui)) {
     let id = ui.make_persistent_id(("library.tb.section", title));
     let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
     let open = state.is_open();
@@ -140,6 +153,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     let sample = ed.sample_data.clone();
     let sample_on = ed.sample;
     let edit_text = ed.canvas.edit_text.take();
+    if let Some(track) = ed.canvas.track.filter(|_| ed.draft.is_some()) {
+        super::tracks::show(ui, ed, track, &mut acts);
+        return acts;
+    }
     let Some(d) = ed.draft.as_mut() else {
         ui.label(RichText::new(tr!("library.browser.title_blocks")).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::TITLE)));
         grey(ui, tr!("title_blocks.inspector.pick_a_title_block_on_the"));
@@ -172,12 +189,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
         }
     };
     let title = if sel.len() > 1 { tr!("title_blocks.inspector.count_items", count = sel.len().to_string()) } else { title };
-    ui.label(RichText::new(title).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
+    heading(ui, &title);
     grey(ui, &format!("{kind} · {}", d.now.name));
     if read_only {
-        egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(RichText::new(crate::text::label(crate::title_blocks::BUILTIN_NOTE)).small());
-        });
+        built_in_note(ui);
     }
     ui.add_enabled_ui(!read_only, |ui| {
         // Value (fields only).
@@ -696,7 +711,7 @@ fn block_panel(
     notice: &Option<String>, ask_discard: &mut bool, unit: LengthUnit, outside: usize,
 ) {
     let s = ecad_widgets::SHELL;
-    ui.label(RichText::new(&d.now.name).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
+    heading(ui, &d.now.name);
     let line = if outside > 0 {
         tr!("title_blocks.inspector.n_item_is_outside_the_block", n = outside as u64)
     } else {
@@ -704,9 +719,7 @@ fn block_panel(
     };
     ui.label(RichText::new(line).small().color(if outside > 0 { c32(s.warning) } else { c32(s.text_3) }));
     if d.builtin {
-        egui::Frame::new().fill(c32(s.accent_soft)).inner_margin(space::S).corner_radius(4.0).show(ui, |ui| {
-            ui.label(RichText::new(crate::text::label(crate::title_blocks::BUILTIN_NOTE)).small());
-        });
+        built_in_note(ui);
         return;
     }
     // Save first: the consequence line, then the buttons.

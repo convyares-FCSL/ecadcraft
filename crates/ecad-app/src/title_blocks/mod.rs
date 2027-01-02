@@ -25,6 +25,8 @@ pub mod list;
 pub mod new;
 pub mod on_sheet;
 pub(crate) mod picture;
+pub mod rulers;
+pub mod tracks;
 
 use ecad_text_macros::tr;
 use std::collections::BTreeMap;
@@ -42,7 +44,7 @@ use ecad_engine::title_blocks::commands::{Titleblockimport, TitleblockimportPara
 use ecad_model::StyleCatalogue;
 use ecad_model::document::book::Book;
 use ecad_model::document::sheet;
-use ecad_model::objects::title_block::{Binding, BlockItem, TitleBlockLayout};
+use ecad_model::objects::title_block::{Axis, Binding, BlockItem, TitleBlockLayout};
 use ecad_model::registry::styles::Layer;
 use ecad_model::{ImageId, PageId, StyleRef};
 use eframe::egui::{self, Rect};
@@ -260,7 +262,11 @@ impl Editor {
         if d.narrow != fitted.narrow {
             d.narrow = fitted.narrow;
             d.selected.clear();
+            self.canvas.track = None;
         }
+        // One thing is picked at a time, and one that is there.
+        let here = |(axis, i): &(Axis, usize)| d.selected.is_empty() && *i < d.block().tracks(*axis).len();
+        self.canvas.track = self.canvas.track.filter(here);
         Some(fitted.layout)
     }
 
@@ -671,6 +677,7 @@ impl App {
                 Act::Save => self.tb_save(),
                 Act::Discard => self.tb_discard(),
                 Act::Resample => self.tb_sample(),
+                Act::Setting(key) => self.open_setting(key),
                 Act::Run(w) => self.tb_run(w),
                 Act::Copy(id) => self.tb_copy(&id),
                 Act::Delete(id) => self.tb_delete(id),
@@ -813,6 +820,8 @@ pub enum Act {
     Discard,
     /// The draft's bindings changed: read the sample values again.
     Resample,
+    /// The value with this key, where it is set in Settings.
+    Setting(&'static str),
     /// A writing command.
     Run(TbWrite),
     /// A copy of this title block, opened.

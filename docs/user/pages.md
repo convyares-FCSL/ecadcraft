@@ -211,6 +211,21 @@ ANSI B, to see what moves, what is narrower and what has no room there. It chang
 - A block that has another arrangement for narrow sheets, as the built-in one has for A4 portrait, shows that one there, and what you change is
   changed in that one alone.
 
+### Columns and rows
+
+The ruler over the block shows its columns, and the one beside it its rows, each with its size on the paper shown and where that comes from. `76 of 80`
+is a column made narrower, as the paper has no room for all of it. Click one, and Properties has:
+
+- **As drawn**: the size you type. What lies in it keeps its share of it, and what is beyond it moves along.
+- **From Settings**: one of the title block's sizes in **Settings ▸ Sheets**. **Change in Settings** goes there.
+- **Takes what is left**: what the others leave of the frame's width, or of the block's height. One column and one row can have that. A column can be
+  **Left out below** a width, with all that is in it; the others then share the paper. On the ruler it stands at the side, with dashes round it, so that
+  you can still pick it.
+- **Split in two** and **Remove**. Nothing that is drawn is moved or taken away: a column that is removed becomes part of the one beside it.
+
+A new block is one column and one row. Split them, then drag the edge between two on the ruler to a line of the block. An
+edge beside a size from Settings stays where that size puts it.
+
 ### What a text looks like
 
 Pick a field or a text on the block. In Properties, under **Style**:

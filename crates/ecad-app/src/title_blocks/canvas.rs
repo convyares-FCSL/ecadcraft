@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use ecad_canvas::view::navigate::{Ask, Mouse};
 use ecad_electrical::pages::frames;
 use ecad_electrical::title_blocks::bind;
-use ecad_model::objects::title_block::{Align, BlockItem, Ink, LineWeight, Newest, Rect as BRect, RevRows, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{Align, Axis, BlockItem, Ink, LineWeight, Newest, Rect as BRect, RevRows, TextDraw, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::{space, ui_type};
@@ -21,7 +21,7 @@ use crate::sketch::{Board, Grid, Inks, Place, paint_shape};
 use crate::title_blocks::draft;
 use crate::title_blocks::fields::{self, Drops, PALETTE};
 use crate::title_blocks::on_sheet::OnSheet;
-use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool, head};
+use crate::title_blocks::{Act, DxfAsk, Editor, Sample, Tool, head, rulers};
 
 /// The words at the footer's right, and how far above centre the paper sits.
 const USED_BY_W: f32 = 160.0;
@@ -69,9 +69,10 @@ impl View {
 }
 
 impl View {
-    /// All of a block of `size` in `area`, with the paper round it.
+    /// All of a block of `size` in `area`, with the paper round it and the rulers beside that.
     fn fitted(area: Rect, size: (f64, f64)) -> View {
         let span = paper_of(size);
+        let area = Rect::from_min_max(area.min + vec2(rulers::WIDTH, rulers::HEIGHT), area.max);
         let room = area.shrink(24.0);
         let k = (room.width() / span.0 as f32).min((room.height() - 30.0).max(10.0) / span.1 as f32).max(0.1);
         let middle = area.center() - vec2(0.0, PAPER_RISE);
@@ -125,6 +126,9 @@ pub struct CanvasState {
     pub area: Option<Rect>,
     /// A key changed the block.
     changed: bool,
+    /// The column or the row picked on a ruler, and the edge of one that is dragged.
+    pub track: Option<(Axis, usize)>,
+    pub(super) edge: Option<rulers::Edge>,
     /// A text item whose text the inspector should focus.
     pub edit_text: Option<usize>,
 }
@@ -616,6 +620,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
                 &[]
             }
         };
+        rulers::tint(ui.painter(), ed.canvas.track, v, &fitted);
         paint_marks(ui.painter(), v, &fitted.layout, &ed.logos, cut, sheet);
     });
     if d.block().items.is_empty() {
@@ -767,6 +772,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     // The canvas carries a stable id for the UI tests.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("inspector.page.title_block")));
     ecad_widgets::prim::author_id(&resp, crate::title_blocks::CANVAS);
+    rulers::show(ui, ed, v, area, paper, &fitted);
     let pointer = ui.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
     let mm = pointer.map(|p| v.mm(p));
     let block = BRect::new(0.0, 0.0, w, h);
@@ -817,6 +823,7 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
     let board = &mut ed.canvas.board;
     if resp.clicked() || resp.drag_started_by(egui::PointerButton::Primary) {
         ed.notice = None;
+        ed.canvas.track = None;
     }
     let mut on = OnSheet::new(d, &ed.lay);
     board.pointer(ui, &resp, &mut on, &mut ed.tool, v.place(), grid, !read_only);

@@ -105,7 +105,7 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     assert!(h.state().library.tb.ask_discard);
 }
 
-/// The editor has no controls for columns, rows and text styles: a copy of the built-in block has them, and keeps them through an edit.
+/// A copy of the built-in block has its columns, rows and text styles, and keeps them through an edit of something else.
 #[test]
 fn an_edit_keeps_the_columns_the_rows_and_the_text_styles() {
     use ecad_model::StyleRef;

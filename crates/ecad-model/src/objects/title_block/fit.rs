@@ -173,7 +173,7 @@ pub(super) fn moved(spans: &[Span], p: f64) -> f64 {
 /// The point of the block that stands at `p`: [`moved`] the other way, to a thousandth of a millimetre.
 fn back(spans: &[Span], p: f64) -> f64 {
     let shown = || spans.iter().filter(|s| !s.is_out());
-    let Some(s) = shown().find(|s| p <= s.now.1 + NEAR).or_else(|| shown().last()) else { return p };
+    let Some(s) = shown().find(|s| p <= s.now.1 + NEAR).or_else(|| shown().next_back()) else { return p };
     let ((a, b), (c, d)) = (s.drawn, s.now);
     let at = a + (p - c) * ((b - a) / (d - c));
     (at * 1000.0).round() / 1000.0
@@ -266,6 +266,14 @@ impl Fitted {
         };
         item.place(|p| on(&self.columns, &xs, p), |p| on(&self.rows, &ys, p));
         item
+    }
+
+    /// The point `at` of the sheet, across for `axis` columns and up for rows, in the block's own millimetres.
+    pub fn edge_at(&self, axis: super::Axis, at: f64) -> f64 {
+        match axis {
+            super::Axis::Columns => back(&self.columns, at),
+            super::Axis::Rows => back(&self.rows, at),
+        }
     }
 
     /// The place in [`Self::layout`] of item `stored` of the arrangement, unless it is left out.
