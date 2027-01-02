@@ -38,6 +38,7 @@ pub mod images;
 pub mod page;
 pub mod page_fields;
 pub mod panel_page;
+pub(crate) mod part_pick;
 pub(crate) mod placing_view;
 pub mod points;
 pub mod shapes;
@@ -992,6 +993,8 @@ struct Built {
     connector_type: Option<(ecad_model::DeviceId, Vec<String>)>,
     parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     lines: (Option<ecad_model::DeviceId>, Vec<ecad_electrical::reports::bom::PartSetRow>),
+    /// The device shown, as its part number's field needs it.
+    part_of: Option<(ecad_model::DeviceId, part_pick::Shown)>,
     /// The project's own part types, for a line's list.
     part_types: Vec<String>,
     /// The fields the project shows by another name.
@@ -1223,6 +1226,10 @@ fn rows_for(doc: &ecad_model::Document, what: What) -> Built {
         connector_type,
         parts,
         lines,
+        part_of: match what {
+            What::Device(c, _) => doc.devices().get(&c).map(|d| (c, part_pick::Shown::of(doc, d))),
+            _ => None,
+        },
         part_types: ecad_electrical::styles::parttype::names(doc),
         names: ecad_electrical::required_fields::renamed(doc),
         update,
@@ -1281,6 +1288,7 @@ fn sync(t: &mut App) {
         t.settings.inspector.pulses = (now, read.unwrap_or_default());
     }
     t.settings.inspector.arrows = t.arrow_symbols();
+    let shelf = t.library.libraries.shelf.clone();
     let i = &mut t.settings.inspector;
     match fresh {
         None => {
@@ -1302,6 +1310,7 @@ fn sync(t: &mut App) {
             (i.rows, i.deps, i.placements, i.connector, i.parts, i.symbol_update) = (b.rows, b.deps, b.placements, b.connector, b.parts, b.update);
             (i.texts, i.part_store.part_lines) = (b.texts, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
+            i.part_store.pick.of(&shelf, b.part_of);
             i.wire_order = b.wire_order;
             i.connector_type = b.connector_type;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));

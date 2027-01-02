@@ -550,6 +550,8 @@ pub struct FieldStore {
     /// The part picked in the Parts list, and which of its lines is shown.
     pub(crate) bought: Option<Bought>,
     bought_at: usize,
+    /// The field of the device's part number, with the parts of the libraries.
+    pub(crate) pick: Box<crate::inspector::part_pick::PartPick>,
 }
 
 impl FieldStore {

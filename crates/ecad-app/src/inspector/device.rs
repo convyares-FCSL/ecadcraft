@@ -14,7 +14,7 @@ use ecad_widgets::tokens::{radius, space, ui_type};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
 
 use crate::inspector::widgets as w;
-use crate::inspector::{Cx, Inspector, InspectorAction, fields, page_fields};
+use crate::inspector::{Cx, Inspector, InspectorAction, fields, page_fields, part_pick};
 use crate::shell::arrow_tiles::{self, Asked};
 
 /// A part's card.
@@ -346,7 +346,25 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
         }
         // The picked line's fields. The main part's manufacturer and part number are the device's own rows.
         if picked == 0 {
+            let maker = find(s, "manufacturer").filter(|r| !r.varies).map(|r| r.value.clone()).unwrap_or_default();
             for row in at(DevicePlace::Parts) {
+                // One device's number is picked from the libraries too; several, and a connector's half, have a plain field.
+                if let (Some(c), true) = (d.component, row.key == ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY && !row.varies)
+                    && matches!(target, Some(Target::Devices(x)) if *x == [c])
+                {
+                    let asked = part_pick::field(ui, &mut insp.part_store.pick, &row.value, &maker, &name(row), cx.writable);
+                    match asked {
+                        Some(part_pick::Asked::Typed(v)) => {
+                            sh.edits.push((Target::Devices(vec![c]), row.key.clone(), Some(v).filter(|v| !v.trim().is_empty())))
+                        }
+                        Some(part_pick::Asked::Line(line)) => out.push(InspectorAction::Part(line.map_err(crate::AppError::from))),
+                        None => {}
+                    }
+                    if let Some(e) = sh.errors.get(&row.key) {
+                        fields::refusal(ui, &e.to_string());
+                    }
+                    continue;
+                }
                 fields::prop(ui, sh, target, "device", row, &name(row), if parts.is_empty() { "" } else { tr!("devices.detail.main_part") });
             }
         }
