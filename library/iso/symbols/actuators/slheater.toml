@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "h
 group = "actuators"
 letter = "E"
 joins = "part"
-device = { load = {} }
 may_stay_unwired = true
+device = { load = {} }
 drawn_for = "single_line"
 
 # Where wires join

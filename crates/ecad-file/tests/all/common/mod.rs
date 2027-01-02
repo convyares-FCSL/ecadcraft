@@ -575,6 +575,7 @@ pub(crate) fn fixture() -> Fixture {
                             name: Some("plant".parse().unwrap()),
                             address: ecad_model::objects::network::NetAddress::parse("192.168.0.10"),
                             ports: vec!["X1 P1".parse().unwrap(), "X1 P2".parse().unwrap()],
+                            connected_by: Some(ecad_model::objects::network::ConnectedBy::Rj45),
                         },
                         ecad_model::objects::network::NetworkConnection {
                             network: Some(ecad_model::objects::network::NetworkType::Profibus),

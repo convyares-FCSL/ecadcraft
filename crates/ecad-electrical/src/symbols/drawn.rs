@@ -164,6 +164,20 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &Starter, ops: &
     }
 }
 
+/// The symbol that `doc` draws for the key of `s` ([`drawn`]), with its ID where the project has it already.
+///
+/// # Errors
+/// Those of [`drawn`].
+pub fn with_id(doc: &Document, s: &Starter) -> Result<(Option<DefinitionId>, Arc<Definition>), CmdError> {
+    let found = drawn(doc, s)?;
+    let id = match &found {
+        Drawn::Held(id, _) => Some(*id),
+        Drawn::Here(_) => None,
+        Drawn::Iso(_) => catalogue::embedded(doc, s),
+    };
+    Ok((id, found.shared()))
+}
+
 /// The ID of ISO's own symbol `s` in `doc`, embedded as [`definition_for`] does: for bringing the copies of ISO's symbols up to date, whatever
 /// the project's standard is.
 ///

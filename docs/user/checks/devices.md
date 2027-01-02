@@ -481,7 +481,7 @@ end, pick the port the cable goes to now, or **No cable**.
 
 **What it means.** The address typed cannot be a device's on a network of that type.
 
-**The rule.** PROFINET, EtherNet/IP and Modbus TCP have IP addresses. The others have whole numbers:
+**The rule.** PROFINET, EtherNet/IP, Modbus TCP and Ethernet have IP addresses. The others have whole numbers:
 
 | Network | From | To |
 | --- | --- | --- |
@@ -496,7 +496,7 @@ end, pick the port the cable goes to now, or **No cable**.
 
 An IP address starting with 0, 127, or 224 and above is no device's.
 
-**What it leaves out.** IO-Link, serial and custom networks, a connection with no network, and one with no address.
+**What it leaves out.** IO-Link, RS-232, RS-422, RS-485 and custom networks, a connection with no network, and one with no address.
 
 **Fine.** `125` on PROFIBUS. **Not fine.** `126`: `-T01: 126 is not an address on PROFIBUS, which has numbers from 0 to 125`.
 

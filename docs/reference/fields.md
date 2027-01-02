@@ -61,7 +61,7 @@ language has a second word for a part's field.
 | Part type | What a part line is on its device: **Main part**, or what an accessory is ([Part type](#part-type)) | Type, on its own; Accessory type |
 | Device type, Cable type, Gland type, Wire type, PLC type | Always in full; PLC type is what a PLC slot is (`CPU`, `DI`, `AI` …) | Type, on its own; Category, Wire style (for a wire type); Card type, Slot type, Card function |
 | Node | A collection of PLC slots ([PLC](../design/plc.md)) | Rack, Station |
-| Network connection | One place a device joins a network: its network, name, address and ports ([Devices](../user/devices.md#network-connections)) | Protocol, Fieldbus, for the field |
+| Network connection | One place a device joins a network: its network, name, address, ports and how it is connected ([Devices](../user/devices.md#network-connections)) | Protocol, Fieldbus, for the field |
 | Slot | One collection of terminals in a node: a "16x DI" | Card, Module |
 | PLC variable | The name a channel has in the PLC program | PLC tag, Tag |
 | User field 1 to User field 5 | A field of your own on a device, connector, PLC node or slot, terminal, wire, cable, enclosure, loose item, page or location, in Settings; everywhere else it is shown by the name you give it, and not shown while it has none ([User fields](../design/object-model.md#user-fields)) | Custom field, Attribute |
@@ -204,6 +204,7 @@ Stored as `NetworkConnection`.
 | Name: which one it is, where there are several | `name` | typed | no |
 | Address | `address` | typed | no |
 | Ports | `ports` | typed | no |
+| Connected by: RJ45, M12, fibre, terminals or D-sub | `connected_by` | typed | no |
 
 ### Rating fields of a device type
 

@@ -167,7 +167,7 @@ fn record_and_definition_hashes_are_pinned() {
         // The libraries of a project: a base, a standard with everything a copy holds, and a company's own.
         // A part taken from a library, with everything it says.
         // The user fields of a wire, a terminal block and a location, the kind and the printing of a field, and a report that joins rows.
-        ("head", "5994946d613fadb94ed5710316e23e7f18bd78562539b7cd3da5e519cb8394f9"),
+        ("head", "eb0393006cb2081b8c417fbfd1a6941a19e04f9703517caf6938908db81a8dae"),
     ];
     for ((name, h), (wname, w)) in got.iter().chain(std::iter::once(&head)).zip(want) {
         assert_eq!((*name, h.as_str()), (wname, w), "a pinned hash changed");
@@ -182,8 +182,8 @@ fn record_and_definition_hashes_are_pinned() {
 /// that number. A changed hash under the number the last release wrote is the forgotten bump.
 const PIN: Pin = Pin {
     version: 21,
-    records: "5994946d613fadb94ed5710316e23e7f18bd78562539b7cd3da5e519cb8394f9",
-    snapshot: "332129afb4fca0b91e631cf20659b53cf0a0fb2a99ddfce79dc997685f5e57be",
+    records: "eb0393006cb2081b8c417fbfd1a6941a19e04f9703517caf6938908db81a8dae",
+    snapshot: "a7ff27c4011f350c35701272f29b851e151e2b64c1765c80d8f6c72ef1ed75a3",
 };
 
 /// See [`PIN`].

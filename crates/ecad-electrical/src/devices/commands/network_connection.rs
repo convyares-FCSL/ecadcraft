@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::objects::network::{
-    AddressForm, MAX_ADDRESS_NUMBER, MAX_CONNECTIONS, MAX_PORTS, NetAddress, NetworkConnection, NetworkText, NetworkType, port_key,
+    AddressForm, ConnectedBy, MAX_ADDRESS_NUMBER, MAX_CONNECTIONS, MAX_PORTS, NetAddress, NetworkConnection, NetworkText, NetworkType, port_key,
 };
 use ecad_model::{CableId, Device, DeviceId, Document, Op, Word};
 use schemars::JsonSchema;
@@ -20,6 +20,16 @@ impl Words for NetworkType {
     fn read(text: &str) -> Option<NetworkType> {
         let t = text.trim();
         <NetworkType as Word>::parse(t).or_else(|| NetworkType::ALL.iter().copied().find(|n| n.label().eq_ignore_ascii_case(t)))
+    }
+}
+
+impl Words for ConnectedBy {
+    const WORDS: &'static [&'static str] = <ConnectedBy as Word>::WORDS;
+
+    /// Its word (`dsub`), or its name as people write it (`D-sub`).
+    fn read(text: &str) -> Option<ConnectedBy> {
+        let t = text.trim();
+        <ConnectedBy as Word>::parse(t).or_else(|| ConnectedBy::ALL.iter().copied().find(|b| b.label().eq_ignore_ascii_case(t)))
     }
 }
 
@@ -45,6 +55,9 @@ pub struct NetworkconnectionParams {
     /// Its ports there, by the names printed on the device (`["X1 P1", "X1 P2"]`).
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     pub ports: Option<Option<Vec<String>>>,
+    /// How the device is connected there.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    pub connected_by: Option<Option<Said<ConnectedBy>>>,
     /// Remove the connection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
@@ -58,6 +71,8 @@ pub struct ConnectionRow {
     pub name: Option<String>,
     pub address: Option<String>,
     pub ports: Vec<String>,
+    /// How it is connected, as its word (`rj45`), or null.
+    pub connected_by: Option<String>,
 }
 
 impl From<&NetworkConnection> for ConnectionRow {
@@ -67,6 +82,7 @@ impl From<&NetworkConnection> for ConnectionRow {
             name: x.name.as_ref().map(ToString::to_string),
             address: x.address.map(|a| a.to_string()),
             ports: x.ports.iter().map(ToString::to_string).collect(),
+            connected_by: x.connected_by.map(|b| Word::word(b).to_string()),
         }
     }
 }
@@ -155,6 +171,9 @@ impl Generic for Networkconnection {
                     return Err(CmdError::refused(format!("A network connection has at most {MAX_PORTS} ports.")));
                 }
                 x.ports = ports.iter().filter_map(|t| text(t, "port's name").transpose()).collect::<Result<_, _>>()?;
+            }
+            if let Some(b) = p.connected_by {
+                x.connected_by = b.map(|b| b.0);
             }
             match p.connection {
                 None => format!("Add a network connection to {who}"),

@@ -11,7 +11,7 @@ use ecad_electrical::single_line::commands::{
 };
 use ecad_electrical::single_line::{SUPPLY_SYMBOL, WAY_SYMBOL};
 use ecad_electrical::symbols::catalogue;
-use ecad_electrical::symbols::drawn::{Drawn, drawn};
+use ecad_electrical::symbols::drawn::with_id;
 use ecad_model::{Definition, DefinitionId, Document, PageId, SingleLine};
 
 use crate::commands::input::{Command, Typed, typed};
@@ -43,10 +43,8 @@ pub(crate) fn symbol_named(p: &crate::Project, text: &str) -> Result<(Option<Def
     let Some(own) = catalogue::by_key(text) else {
         return Err(CmdError::refused(format!("The project has no single-line symbol called {text}.")));
     };
-    Ok(match drawn(doc, own)? {
-        Drawn::Held(id, d) => (Some(id), d.clone()),
-        d @ (Drawn::Here(_) | Drawn::Iso(_)) => (catalogue::embedded(doc, own), d.shared().as_ref().clone()),
-    })
+    let (id, symbol) = with_id(doc, own)?;
+    Ok((id, symbol.as_ref().clone()))
 }
 
 /// The key that [`symbol_named`] takes for the symbol whose own key is `key`: the project's, else a library's.

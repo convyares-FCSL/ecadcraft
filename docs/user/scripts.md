@@ -168,7 +168,7 @@ setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 **Network connections**
 
 ```
-networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"]}
+networkconnection {"device": "-T01", "network": "profinet", "name": "Line 1", "address": "192.168.0.20", "ports": ["X1 P1"], "connected_by": "rj45"}
 networkconnection {"device": "-T01", "connection": 1, "address": "192.168.0.21"}
 networkconnection {"device": "-T01", "connection": 1, "remove": true}
 networkcable {"from": {"device": "-N01S00", "port": "X1 P1"}, "to": {"device": "-T01", "port": "X1 P1"}, "length": 15}

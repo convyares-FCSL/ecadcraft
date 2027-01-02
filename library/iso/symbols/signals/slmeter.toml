@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "m
 group = "signals"
 letter = "P"
 joins = "part"
-device = { indicator = { signal = "meter" } }
 may_stay_unwired = true
+device = { indicator = { signal = "meter" } }
 drawn_for = "single_line"
 
 # Where wires join

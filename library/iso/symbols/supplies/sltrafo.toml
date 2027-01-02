@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "t
 group = "supplies"
 letter = "T"
 joins = "part"
-device = { power_supply = { transformer = {} } }
 may_stay_unwired = true
+device = { power_supply = { transformer = {} } }
 drawn_for = "single_line"
 
 # Where wires join

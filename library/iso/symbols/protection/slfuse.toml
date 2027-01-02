@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "f
 group = "protection"
 letter = "F"
 joins = "part"
-device = { protection = { fuse = {} } }
 may_stay_unwired = true
+device = { protection = { fuse = {} } }
 drawn_for = "single_line"
 
 # Where wires join

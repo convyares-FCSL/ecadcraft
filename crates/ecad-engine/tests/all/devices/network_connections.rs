@@ -3,7 +3,7 @@
 
 use crate::common::{H, id};
 use ecad_model::DeviceId;
-use ecad_model::objects::network::NetworkConnection;
+use ecad_model::objects::network::{ConnectedBy, NetworkConnection};
 use serde_json::{Value, json};
 
 fn device(h: &mut H, tag: &str, x: i32) -> DeviceId {
@@ -56,6 +56,25 @@ fn a_drive_has_two_connections_each_set_by_itself() {
     }
     assert_eq!(connect(&mut h, json!({"device": "-T01", "connection": 1, "address": "192.168.0.20"})).unwrap()["changed"], json!(false));
     assert_eq!(h.head(), head);
+}
+
+/// How a device is connected is said beside the rest, by its word or as people write it, and cleared with null.
+#[test]
+fn how_a_device_is_connected_is_set_and_cleared() {
+    let mut h = H::new(0x51_06);
+    let drive = device(&mut h, "T01", 100);
+    let v = connect(&mut h, json!({"device": "-T01", "network": "RS-485", "name": "Pumps", "connected_by": "D-sub"})).unwrap();
+    assert_eq!((&v["connections"][0]["network"], &v["connections"][0]["connected_by"]), (&json!("rs485"), &json!("dsub")));
+    connect(&mut h, json!({"device": "-T01", "connection": 1, "connected_by": "terminals"})).unwrap();
+    let now = list(&mut h, drive);
+    assert_eq!((now[0].network_words(), now[0].connected_by), ("RS-485 Pumps".into(), Some(ConnectedBy::Terminals)));
+    connect(&mut h, json!({"device": "-T01", "connection": 1, "connected_by": null})).unwrap();
+    assert_eq!(list(&mut h, drive)[0], NetworkConnection { connected_by: None, ..now[0].clone() });
+    h.run("u", json!({})).unwrap();
+    assert_eq!(list(&mut h, drive), now);
+    for bad in [json!({"device": "-T01", "connection": 1, "connected_by": "glue"}), json!({"device": "-T01", "network": "serial"})] {
+        assert!(connect(&mut h, bad.clone()).is_err(), "{bad}");
+    }
 }
 
 /// A slot has its own; its node is refused and says where they go.
@@ -115,6 +134,11 @@ fn an_address_its_network_does_not_have_is_a_check() {
     connect(&mut h, json!({"device": "-T01", "connection": 1, "network": "profinet"})).unwrap();
     let found = rows(&mut h, wrong);
     assert!(found.len() == 1 && found[0].contains("which has IP addresses"), "{found:?}");
+    connect(&mut h, json!({"device": "-T01", "connection": 1, "network": "ethernet"})).unwrap();
+    let found = rows(&mut h, wrong);
+    assert!(found.len() == 1 && found[0].contains("126 is not a device's address on Ethernet, which has IP addresses"), "{found:?}");
+    connect(&mut h, json!({"device": "-T01", "connection": 1, "network": "rs485"})).unwrap();
+    assert!(rows(&mut h, wrong).is_empty(), "the line says nothing of its addresses");
     connect(&mut h, json!({"device": "-T01", "connection": 1, "network": null})).unwrap();
     assert!(rows(&mut h, wrong).is_empty(), "no network, no result");
 }
@@ -142,7 +166,7 @@ fn what_joins_a_node_to_a_network_comes_with_its_connection() {
     let blank = vec![String::new()];
     let cpu: DeviceId = id(&h.run("plcadd", json!({"symbol": "plccpu"})).unwrap(), "device");
     assert_eq!(networks(&mut h, cpu), blank, "the project is on no network yet");
-    for (i, network) in ["profinet", "io_link", "io_link", "profibus", "profinet"].into_iter().enumerate() {
+    for (i, network) in ["profinet", "io_link", "io_link", "profibus", "profinet", "rs232", "rs232", "rs232"].into_iter().enumerate() {
         let tag = format!("T{i:02}");
         device(&mut h, &tag, 60 + 40 * i as i32);
         connect(&mut h, json!({"device": format!("-{tag}"), "network": network})).unwrap();
@@ -152,7 +176,7 @@ fn what_joins_a_node_to_a_network_comes_with_its_connection() {
     let by_type: DeviceId = id(&h.run("plcadd", json!({"plc_type": "CM"})).unwrap(), "device");
     let by_symbol: DeviceId = id(&h.run("plcadd", json!({"symbol": "plccm"})).unwrap(), "device");
     for c in [placed, by_type, by_symbol] {
-        assert_eq!(networks(&mut h, c), profinet, "IO-Link is no network of a node");
+        assert_eq!(networks(&mut h, c), profinet, "IO-Link and RS-232 are no network of a node");
     }
     assert_eq!(networks(&mut h, cpu), blank, "the one there before stays as it was");
     let di: DeviceId = id(&h.run("plcadd", json!({"symbol": "plcdi"})).unwrap(), "device");

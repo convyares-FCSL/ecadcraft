@@ -32,6 +32,8 @@ crate::word_enum! {
         Ethercat,
         EthernetIp,
         ModbusTcp,
+        /// Ethernet with no fieldbus on it, or none that is said.
+        Ethernet,
         Profibus,
         IoLink,
         ModbusRtu,
@@ -40,9 +42,36 @@ crate::word_enum! {
         CcLink,
         Powerlink,
         AsInterface,
-        Serial,
+        Rs232,
+        Rs422,
+        Rs485,
         /// Any other: the network's name says what it is.
         Custom,
+    }
+}
+
+crate::word_enum! {
+    /// How a device is connected to a network: the connector at its ports, or its terminals.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ConnectedBy {
+        Rj45,
+        M12,
+        Fibre,
+        Terminals,
+        Dsub,
+    }
+}
+
+impl ConnectedBy {
+    /// As a person reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            ConnectedBy::Rj45 => "RJ45",
+            ConnectedBy::M12 => "M12",
+            ConnectedBy::Fibre => "Fibre",
+            ConnectedBy::Terminals => "Terminals",
+            ConnectedBy::Dsub => "D-sub",
+        }
     }
 }
 
@@ -65,6 +94,7 @@ impl NetworkType {
             NetworkType::Ethercat => "EtherCAT",
             NetworkType::EthernetIp => "EtherNet/IP",
             NetworkType::ModbusTcp => "Modbus TCP",
+            NetworkType::Ethernet => "Ethernet",
             NetworkType::Profibus => "PROFIBUS",
             NetworkType::IoLink => "IO-Link",
             NetworkType::ModbusRtu => "Modbus RTU",
@@ -73,7 +103,9 @@ impl NetworkType {
             NetworkType::CcLink => "CC-Link",
             NetworkType::Powerlink => "POWERLINK",
             NetworkType::AsInterface => "AS-Interface",
-            NetworkType::Serial => "Serial",
+            NetworkType::Rs232 => "RS-232",
+            NetworkType::Rs422 => "RS-422",
+            NetworkType::Rs485 => "RS-485",
             NetworkType::Custom => "Custom",
         }
     }
@@ -81,7 +113,7 @@ impl NetworkType {
     /// What its addresses are.
     pub fn address_form(self) -> AddressForm {
         match self {
-            NetworkType::Profinet | NetworkType::EthernetIp | NetworkType::ModbusTcp => AddressForm::Ip,
+            NetworkType::Profinet | NetworkType::EthernetIp | NetworkType::ModbusTcp | NetworkType::Ethernet => AddressForm::Ip,
             NetworkType::Ethercat => AddressForm::Number(1, MAX_ADDRESS_NUMBER),
             NetworkType::Profibus => AddressForm::Number(0, 125),
             NetworkType::ModbusRtu => AddressForm::Number(1, 247),
@@ -90,7 +122,8 @@ impl NetworkType {
             NetworkType::CcLink => AddressForm::Number(1, 64),
             NetworkType::Powerlink => AddressForm::Number(1, 240),
             NetworkType::AsInterface => AddressForm::Number(1, 31),
-            NetworkType::IoLink | NetworkType::Serial | NetworkType::Custom => AddressForm::Any,
+            // What is sent over a serial line says what its addresses are, not the line.
+            NetworkType::IoLink | NetworkType::Rs232 | NetworkType::Rs422 | NetworkType::Rs485 | NetworkType::Custom => AddressForm::Any,
         }
     }
 }
@@ -191,6 +224,9 @@ pub struct NetworkConnection {
     /// Its ports there, by the names printed on the device.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ports: Vec<NetworkText>,
+    /// How it is connected there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_by: Option<ConnectedBy>,
 }
 
 /// A port of a device's network connections, as the end of a cable names it.
@@ -256,7 +292,12 @@ impl NetworkPlace {
 pub(crate) fn connections_shown<L: AsRef<[NetworkConnection]>>(list: &L, _: &[&crate::Document]) -> String {
     let one = |c: &NetworkConnection| {
         let ports: Vec<&str> = c.ports.iter().map(|p| p.as_str()).collect();
-        let parts = [c.network_words(), c.address.map(|a| a.to_string()).unwrap_or_default(), ports.join(", ")];
+        let parts = [
+            c.network_words(),
+            c.address.map(|a| a.to_string()).unwrap_or_default(),
+            ports.join(", "),
+            c.connected_by.map(|b| b.label().to_string()).unwrap_or_default(),
+        ];
         parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
     };
     let list = list.as_ref();
