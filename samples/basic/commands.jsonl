@@ -1,0 +1,486 @@
+// The sample of the Basic level: a control panel for one motor in both directions, with a start warning and an emergency stop.
+// Built by `cargo xtask sample basic --force`, one command per line; apps/ecad-mcp/src/demo.rs says how a line is written
+// (`as` keeps a result, `$name.path` uses it, `$file:` reads a file beside this one).
+// Coordinates are millimetres on the 2.5 mm grid from the paper's bottom-left corner.
+// All parts are of ECM, a manufacturer that does not exist, and every figure of theirs is made up. The devices' parts stand in
+// parts.csv; accessories, terminals, glands, cables and the enclosure have theirs in their own lines.
+
+// ---------------------------------------------------------------- The project
+{"command":"projectprops","params":{"location":"+CP1","function":"=MC1","title":"Motor control panel","project_number":"ECM-1001","drawing_number":"1001-E-001","customer":"Brightwater Packing","site":"Hall 2, Mill Lane","status":"For construction","company":"Electric CAD Monkey","props":{"cover.symbol_legend":"continuation\t0\tReference arrow\ncable\t0\tCable","cover.notes":"This is a sample. ECM does not exist, and every figure of its parts is made up.\nA real machine needs its own risk assessment: no performance level is claimed here.\nSupply 400/230 V 3/N/PE 50 Hz, TN-S, fused with 16 A gG at most ahead of the panel.\nWires are as in the list of colours unless their label says otherwise."},"notice":"A sample with made-up parts. A real machine needs its own risk assessment."}}
+{"command":"setdefault","params":{"key":"wiring.number_auto","value":"yes"}}
+{"command":"setdefault","params":{"key":"wiring.incoming_supply","value":"400/230 V 3~ 50 Hz"}}
+{"command":"setdefault","params":{"key":"wiring.incoming_protected_at","value":"16 A"}}
+{"command":"setdefault","params":{"key":"text.manufacturer.show","value":"no"}}
+{"command":"projectprops","params":{"contact_mirror":"right"}}
+// Revisions run A, B, C.
+{"command":"projectprops","params":{"rev_scheme":{"stages":[{"kind":"letters"}]}}}
+{"command":"setdefault","params":{"key":"print.contact_table_gap","value":"22.5"}}
+// The potentials and the wire each takes. 24VS is the 24 V behind the safety relay: an emergency stop takes it away.
+{"command":"wiresettings","params":{"potentials":[{"name":"L1","prefix":"L1-","kind":"phase","follows_incoming":true,"wire_type":"panel","colour":"BN","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35}},{"name":"L2","prefix":"L2-","kind":"phase","follows_incoming":true,"wire_type":"panel","colour":"BK","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35}},{"name":"L3","prefix":"L3-","kind":"phase","follows_incoming":true,"wire_type":"panel","colour":"GY","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35}},{"name":"N","prefix":"N-","kind":"neutral","follows_incoming":true,"wire_type":"panel","colour":"BU","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35}},{"name":"PE","prefix":"PE","numbered":false,"kind":"earth","wire_type":"panel","colour":"GN/YE","smallest_size":"2.5"},{"name":"U","prefix":"U-","kind":"custom","wire_type":"panel","colour":"BN","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35},"description":"To the motor"},{"name":"V","prefix":"V-","kind":"custom","wire_type":"panel","colour":"BK","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35},"description":"To the motor"},{"name":"W","prefix":"W-","kind":"custom","wire_type":"panel","colour":"GY","smallest_size":"2.5","look":{"line_colour":"ink","line_weight":0.35},"description":"To the motor"},{"name":"24V","prefix":"24V-","kind":"dc_plus","supply":"24 V DC","wire_type":"panel","colour":"BU","smallest_size":"0.75"},{"name":"0V","prefix":"0V-","kind":"dc_0v","wire_type":"panel","colour":"BU","smallest_size":"0.75"},{"name":"24VS","prefix":"24VS-","kind":"safety","supply":"24 V DC","wire_type":"panel","colour":"BU","smallest_size":"0.75","description":"Behind the safety relay"}]}}
+
+// ---------------------------------------------------------------- Power
+// From the top down: in at -X01, the main switch, the motor's protection, the safety contactor, and one contactor for each direction.
+// -K03 gives the motor L1 and L3 the other way round; they change over under it, where the wires of the two contactors join.
+{"command":"renamepage","params":{"page":"$page1","title":"Power"}}
+// The terminals of the supply are turned, so that what comes from outside lands on clamp 2 of each terminal, as the motor's does.
+{"command":"place","params":{"symbol":"terminal_block","at":[105,270],"tag":"X01","rotation":180,"mirror":true},"as":"x1"}
+{"command":"place","params":{"symbol":"terminal_block","at":[110,270],"tag":"X01","rotation":180,"mirror":true}}
+{"command":"place","params":{"symbol":"terminal_block","at":[115,270],"tag":"X01","rotation":180,"mirror":true}}
+{"command":"place","params":{"symbol":"terminal_block","at":[175,270],"tag":"X01","rotation":180,"mirror":true}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[215,270],"tag":"X01","rotation":180,"mirror":true}}
+{"command":"place","params":{"symbol":"isolator3","at":[110,245],"tag":"Q01"},"as":"q1"}
+{"command":"wire","params":{"points":[[105,270],[105,250]],"potential":"L1"},"as":"in1"}
+{"command":"wire","params":{"points":[[110,270],[110,250]],"potential":"L2"},"as":"in2"}
+{"command":"wire","params":{"points":[[115,270],[115,250]],"potential":"L3"},"as":"in3"}
+{"command":"textplace","params":{"kind":"wire_label","wire":"$in1.wire","at":[102.5,256]}}
+{"command":"textplace","params":{"kind":"wire_label","wire":"$in2.wire","at":[107.5,256]}}
+{"command":"textplace","params":{"kind":"wire_label","wire":"$in3.wire","at":[112.5,256]}}
+{"command":"place","params":{"symbol":"mpcb3","at":[110,210],"tag":"Q02","contacts":"3P+13/14 NO+21/22 NC"},"as":"q2"}
+{"command":"wire","params":{"points":[[105,240],[105,220]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[110,240],[110,220]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[115,240],[115,220]],"potential":"L3"}}
+// To the 24 V supply: L3, as it is the outer one, and N.
+{"command":"place","params":{"symbol":"continuation","at":[175,245],"name":"N","rotation":0}}
+{"command":"wire","params":{"points":[[175,270],[175,245]],"potential":"N"}}
+{"command":"place","params":{"symbol":"continuation","at":[175,215],"name":"L3","rotation":0}}
+{"command":"wire","params":{"points":[[115,230],[175,230],[175,215]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"power3","at":[110,180],"tag":"K01","contacts":"3P+13/14 NO+21/22 NC"},"as":"k1"}
+{"command":"wire","params":{"points":[[105,205],[105,185]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[110,205],[110,185]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[115,205],[115,185]],"potential":"L3"}}
+{"command":"place","params":{"symbol":"power3","at":[110,145],"tag":"K02","contacts":"3P+13/14 NO+21/22 NC+53/54 NO+61/62 NC"},"as":"k2"}
+{"command":"place","params":{"symbol":"power3","at":[160,145],"tag":"K03","contacts":"3P+13/14 NO+21/22 NC+53/54 NO+61/62 NC"},"as":"k3"}
+{"command":"wire","params":{"points":[[105,175],[105,150]],"potential":"L1"}}
+{"command":"wire","params":{"points":[[110,175],[110,150]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[115,175],[115,150]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[115,170],[165,170],[165,150]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[110,165],[160,165],[160,150]],"potential":"L2"}}
+{"command":"wire","params":{"points":[[105,160],[155,160],[155,150]],"potential":"L1"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[105,105],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[110,105],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[115,105],"tag":"X01"}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[120,105],"tag":"X01"}}
+{"command":"wire","params":{"points":[[105,140],[105,105]],"potential":"U"}}
+{"command":"wire","params":{"points":[[110,140],[110,105]],"potential":"V"}}
+{"command":"wire","params":{"points":[[115,140],[115,105]],"potential":"W"}}
+{"command":"wire","params":{"points":[[155,140],[155,130],[115,130]],"potential":"W"}}
+{"command":"wire","params":{"points":[[160,140],[160,125],[110,125]],"potential":"V"}}
+{"command":"wire","params":{"points":[[165,140],[165,120],[105,120]],"potential":"U"}}
+{"command":"wire","params":{"points":[[215,270],[215,112.5],[120,112.5],[120,105]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"continuation","at":[240,215],"name":"PE","rotation":0}}
+{"command":"wire","params":{"points":[[215,230],[240,230],[240,215]],"potential":"PE"}}
+// The metal parts of the panel, each from a terminal of its own.
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[280,215],"tag":"X01"}}
+{"command":"place","params":{"symbol":"earth","at":[280,190],"tag":"XE01"}}
+{"command":"setprop","params":{"device":"-XE01","key":"description","value":"Mounting plate"}}
+{"command":"wire","params":{"points":[[240,230],[280,230],[280,215]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[280,215],[280,190]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[330,215],"tag":"X01"}}
+{"command":"place","params":{"symbol":"earth","at":[330,190],"tag":"XE02"}}
+{"command":"setprop","params":{"device":"-XE02","key":"description","value":"Door"}}
+{"command":"wire","params":{"points":[[280,230],[330,230],[330,215]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[330,215],[330,190]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"motor3","at":[110,70],"tag":"M01"},"as":"m1"}
+{"command":"wire","params":{"points":[[105,105],[105,80]],"potential":"U"}}
+{"command":"wire","params":{"points":[[110,105],[110,80]],"potential":"V"}}
+{"command":"wire","params":{"points":[[115,105],[115,80]],"potential":"W"}}
+{"command":"wire","params":{"points":[[120,105],[120,80]],"potential":"PE"}}
+{"command":"locationbox","params":{"location":"+FIELD","corners":[[60,60],[170,85]],"proposal":"move"}}
+{"command":"text","params":{"at":[250,165],"height":2.5,"justify":"TL","text":"Supply: 400/230 V 3/N/PE 50 Hz, TN-S.\nFuse ahead of the panel: 16 A gG at most.\n\n-Q01 switches L1, L2 and L3. N is not switched.\nWith -Q01 off, -X01:1 to 4 are still live.\n\n-K01 is in line with -K02 and -K03, so that one welded\ncontactor does not keep the motor running.\n\n-K02 and -K03 have a mechanical interlock."}}
+
+// ---------------------------------------------------------------- 24 V supply
+// L3 and N come from the page Power, through a two-pole breaker into the supply. Its 0 V is earthed here, at one point, so that an
+// earth fault in the control circuit trips -Q04 and starts nothing. -X02:1 is opened only to measure the insulation.
+{"command":"newpage","params":{"title":"24 V supply"}}
+{"command":"addreference","params":{"name":"L3","direction":"from","at":[75,275],"rotation":0}}
+{"command":"addreference","params":{"name":"N","direction":"from","at":[100,275],"rotation":0}}
+{"command":"addreference","params":{"name":"PE","direction":"from","at":[135,275],"rotation":0}}
+{"command":"place","params":{"symbol":"mcb2","at":[95,235],"tag":"Q03"},"as":"q3"}
+{"command":"wire","params":{"points":[[75,275],[75,260],[95,260],[95,245]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[100,275],[100,245]],"potential":"N"}}
+{"command":"place","params":{"symbol":"psu","at":[100,195],"tag":"G01"},"as":"g1"}
+{"command":"wire","params":{"points":[[95,230],[95,205]],"potential":"L3"}}
+{"command":"wire","params":{"points":[[100,230],[100,205]],"potential":"N"}}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[135,235],"tag":"X01"}}
+{"command":"wire","params":{"points":[[135,275],[135,235]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[135,235],[135,220],[105,220],[105,205]],"potential":"PE"}}
+{"command":"place","params":{"symbol":"mcb1","at":[100,150],"tag":"Q04"},"as":"q4"}
+{"command":"wire","params":{"points":[[100,190],[100,160]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[100,145],[100,110],[360,110]],"potential":"24V"}}
+{"command":"place","params":{"symbol":"continuation","at":[360,110],"name":"24V","rotation":90}}
+{"command":"wire","params":{"points":[[105,190],[105,175],[360,175]],"potential":"0V"}}
+{"command":"place","params":{"symbol":"continuation","at":[360,175],"name":"0V","rotation":90}}
+{"command":"place","params":{"symbol":"terminal_block_disconnect","at":[200,195],"tag":"X02"},"as":"x2"}
+{"command":"place","params":{"symbol":"terminal_block_pe","at":[200,235],"tag":"X01"}}
+{"command":"wire","params":{"points":[[135,260],[200,260],[200,235]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[200,235],[200,200]],"potential":"PE"}}
+{"command":"wire","params":{"points":[[200,190],[200,175]],"potential":"0V"}}
+{"command":"text","params":{"at":[212,200],"height":2.5,"justify":"TL","text":"-X02:1 is a disconnect terminal, ECM-T25-D.\n0 V is earthed here and nowhere else.\nOpen it only to measure the insulation."}}
+
+// ---------------------------------------------------------------- Emergency stop
+// The safety relay -K07 reads the two contacts of the emergency stop, each on a channel of its own. It pulls in when the reset button is
+// pressed and let go with all three contactors dropped out: their NC contacts are in the reset circuit, so a welded one is found.
+// Its contact 13/14 holds the safety contactor, 23/24 feeds the whole control circuit, and 41/42 lights the lamp.
+{"command":"newpage","params":{"title":"Emergency stop"}}
+{"command":"addreference","params":{"name":"24V","direction":"from","at":[25,275],"rotation":90}}
+{"command":"addreference","params":{"name":"0V","direction":"from","at":[25,85],"rotation":90}}
+{"command":"place","params":{"symbol":"safetyrelay","at":[105,150],"tag":"K07"},"as":"k7"}
+{"command":"wire","params":{"points":[[25,275],[260,275],[260,170],[220,170],[220,160]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[105,275],[105,160]]}}
+{"command":"wire","params":{"points":[[105,140],[105,85],[25,85]],"potential":"0V"}}
+// The two channels.
+{"command":"place","params":{"symbol":"estop2","at":[170,215],"tag":"S05"},"as":"s5"}
+{"command":"wire","params":{"points":[[120,160],[120,240],[170,240],[170,220]]},"as":"ch1"}
+{"command":"wire","params":{"points":[[130,160],[130,232.5],[180,232.5],[180,220]]},"as":"ch2"}
+{"command":"wire","params":{"points":[[170,210],[170,195],[140,195],[140,160]]},"as":"ch3"}
+{"command":"wire","params":{"points":[[180,210],[180,187.5],[150,187.5],[150,160]]},"as":"ch4"}
+{"command":"setprop","params":{"wires":["$ch1.wire","$ch2.wire","$ch3.wire","$ch4.wire"],"key":"size","value":"0.75"}}
+{"command":"setprop","params":{"wires":["$ch1.wire","$ch2.wire","$ch3.wire","$ch4.wire"],"key":"colours","value":"BU"}}
+// The reset circuit.
+{"command":"place","params":{"symbol":"pbno","at":[225,260],"tag":"S04"},"as":"s4"}
+{"command":"wire","params":{"points":[[225,275],[225,265]]}}
+{"command":"place","params":{"symbol":"nc","at":[225,235.0],"tag":"K01"}}
+{"command":"place","params":{"symbol":"nc","at":[225,212.5],"tag":"K02"}}
+{"command":"place","params":{"symbol":"nc","at":[225,190.0],"tag":"K03"}}
+{"command":"wire","params":{"points":[[225,255],[225,240]]}}
+{"command":"wire","params":{"points":[[225,230],[225,217.5]]}}
+{"command":"wire","params":{"points":[[225,207.5],[225,195]]}}
+{"command":"wire","params":{"points":[[225,185],[225,177.5],[160,177.5],[160,160]]}}
+// The outputs.
+{"command":"wire","params":{"points":[[190,160],[190,170],[220,170]]}}
+{"command":"wire","params":{"points":[[175,160],[175,170],[190,170]]}}
+{"command":"place","params":{"symbol":"coil","at":[175,110],"tag":"K01"},"as":"k1c"}
+{"command":"wire","params":{"points":[[175,140],[175,115]]}}
+{"command":"wire","params":{"points":[[175,105],[175,85],[105,85]]}}
+{"command":"wire","params":{"points":[[220,140],[220,130],[300,130]]}}
+{"command":"addreference","params":{"direction":"to","at":[300,130],"description":"Lamp -P04"},"as":"lamp_ref"}
+{"command":"wire","params":{"points":[[190,140],[190,120],[300,120]],"potential":"24VS"}}
+{"command":"place","params":{"symbol":"continuation","at":[300,120],"name":"24VS","rotation":90}}
+// -K07 has more than this panel needs.
+{"command":"pointnotused","params":{"device":"$k7.device","point":"33"}}
+{"command":"pointnotused","params":{"device":"$k7.device","point":"34"}}
+{"command":"pointnotused","params":{"device":"$k7.device","point":"Y32"}}
+{"command":"text","params":{"at":[310,250],"height":2.5,"justify":"TL","text":"Emergency stop: -K07 drops out. -K01, -K02 and -K03\nlose their supply, and so does the control circuit.\n\nReset: let -S05 go, then press -S04 and let it go.\n-K01 pulls in; the motor stays off until it is started.\n\nA contactor that is welded keeps its NC contact open:\nthen -K07 cannot be reset."}}
+
+// ---------------------------------------------------------------- Control
+// All of it is fed by -K07:23/24, through the auxiliary contact of the motor's protection and the stop button, so the emergency stop, a
+// trip and the stop button each drop everything at once, and nothing comes back by itself.
+// -K04 and -K05 hold what was asked for. Each start button also opens the other's way, and each relay locks the other out: to change the
+// direction, stop first. -K06 counts the 3 s of the warning, then the contactor of the direction asked for pulls in.
+{"command":"newpage","params":{"title":"Control"}}
+{"command":"addreference","params":{"name":"24VS","direction":"from","at":[25,277.5],"rotation":90}}
+{"command":"place","params":{"symbol":"no","at":[65,260],"tag":"Q02"}}
+{"command":"place","params":{"symbol":"pbnc","at":[65,235],"tag":"S01"},"as":"s1"}
+{"command":"wire","params":{"points":[[25,277.5],[65,277.5],[65,265]],"potential":"24VS"}}
+{"command":"wire","params":{"points":[[65,255],[65,240]]}}
+{"command":"wire","params":{"points":[[65,230],[65,222.5],[325,222.5]]}}
+{"command":"addreference","params":{"name":"0V","direction":"from","at":[25,97.5],"rotation":90}}
+{"command":"wire","params":{"points":[[370,97.5],[25,97.5]],"potential":"0V"}}
+{"command":"place","params":{"symbol":"pbno","at":[100,207.5],"tag":"S02","contacts":"13/14 NO, 21/22 NC"},"as":"s2"}
+{"command":"place","params":{"symbol":"pbnc","at":[100,182.5],"tag":"S03","contacts":"13/14 NO, 21/22 NC"}}
+{"command":"place","params":{"symbol":"coil","at":[100,115],"tag":"K04","contacts":"13/14 NO, 21/22 NC, 33/34 NO, 43/44 NO"},"as":"k04c"}
+{"command":"place","params":{"symbol":"no","at":[135,192.5],"tag":"K04"}}
+{"command":"wire","params":{"points":[[100,222.5],[100,212.5]]}}
+{"command":"wire","params":{"points":[[100,202.5],[100,187.5]]}}
+{"command":"wire","params":{"points":[[135,222.5],[135,197.5]]}}
+{"command":"wire","params":{"points":[[135,187.5],[135,165],[100,165]]}}
+{"command":"wire","params":{"points":[[100,110],[100,97.5]]}}
+{"command":"place","params":{"symbol":"pbno","at":[180,207.5],"tag":"S03"},"as":"s3"}
+{"command":"place","params":{"symbol":"pbnc","at":[180,182.5],"tag":"S02"}}
+{"command":"place","params":{"symbol":"coil","at":[180,115],"tag":"K05","contacts":"13/14 NO, 21/22 NC, 33/34 NO, 43/44 NO"},"as":"k05c"}
+{"command":"place","params":{"symbol":"no","at":[215,192.5],"tag":"K05"}}
+{"command":"wire","params":{"points":[[180,222.5],[180,212.5]]}}
+{"command":"wire","params":{"points":[[180,202.5],[180,187.5]]}}
+{"command":"wire","params":{"points":[[215,222.5],[215,197.5]]}}
+{"command":"wire","params":{"points":[[215,187.5],[215,165],[180,165]]}}
+{"command":"wire","params":{"points":[[180,110],[180,97.5]]}}
+{"command":"place","params":{"symbol":"nc","at":[100,142.5],"tag":"K05"}}
+{"command":"wire","params":{"points":[[100,177.5],[100,147.5]]}}
+{"command":"wire","params":{"points":[[100,137.5],[100,120]]}}
+{"command":"place","params":{"symbol":"nc","at":[180,142.5],"tag":"K04"}}
+{"command":"wire","params":{"points":[[180,177.5],[180,147.5]]}}
+{"command":"wire","params":{"points":[[180,137.5],[180,120]]}}
+{"command":"place","params":{"symbol":"no","at":[255,192.5],"tag":"K04"}}
+{"command":"place","params":{"symbol":"no","at":[290,192.5],"tag":"K05"}}
+{"command":"wire","params":{"points":[[255,222.5],[255,197.5]]}}
+{"command":"wire","params":{"points":[[290,222.5],[290,197.5]]}}
+{"command":"wire","params":{"points":[[255,187.5],[255,120]]}}
+{"command":"wire","params":{"points":[[290,187.5],[290,165],[255,165]]}}
+{"command":"wire","params":{"points":[[290,165],[290,150]]}}
+{"command":"addreference","params":{"direction":"to","at":[290,150],"description":"Horn -P05"},"as":"horn_ref"}
+{"command":"place","params":{"symbol":"coil_on_delay","at":[255,115],"tag":"K06","contacts":"27/28 NO delayed, 15/16 NC delayed"},"as":"k6c"}
+{"command":"wire","params":{"points":[[255,110],[255,97.5]]}}
+{"command":"place","params":{"symbol":"no_on_delay","at":[325,207.5],"tag":"K06"}}
+{"command":"wire","params":{"points":[[325,222.5],[325,212.5]]}}
+{"command":"place","params":{"symbol":"no","at":[325,170],"tag":"K04"}}
+{"command":"place","params":{"symbol":"no","at":[370,170],"tag":"K05"}}
+{"command":"place","params":{"symbol":"nc","at":[325,142.5],"tag":"K03"}}
+{"command":"place","params":{"symbol":"coil","at":[325,115],"tag":"K02"}}
+{"command":"wire","params":{"points":[[325,165],[325,147.5]]}}
+{"command":"wire","params":{"points":[[325,137.5],[325,120]]}}
+{"command":"wire","params":{"points":[[325,110],[325,97.5]]}}
+{"command":"place","params":{"symbol":"nc","at":[370,142.5],"tag":"K02"}}
+{"command":"place","params":{"symbol":"coil","at":[370,115],"tag":"K03"}}
+{"command":"wire","params":{"points":[[370,165],[370,147.5]]}}
+{"command":"wire","params":{"points":[[370,137.5],[370,120]]}}
+{"command":"wire","params":{"points":[[370,110],[370,97.5]]}}
+{"command":"wire","params":{"points":[[325,202.5],[325,175]]}}
+{"command":"wire","params":{"points":[[325,187.5],[370,187.5],[370,175]]}}
+{"command":"text","params":{"at":[245,277.5],"height":2.5,"justify":"TL","text":"Start: -S02 or -S03 pulls in -K04 or -K05, which holds itself.\nThe horn sounds for the 3 s of -K06, then -K02 or -K03 pulls in.\nBoth buttons at once start nothing.\nTo change the direction, press stop first.\nStop, a trip of -Q02 and the emergency stop drop everything."}}
+
+// ---------------------------------------------------------------- Lamps and horn
+// The horn sounds from the moment a direction is asked for until -K06 has counted its time. It hangs outside the panel, on its own cable.
+{"command":"newpage","params":{"title":"Lamps and horn"},"as":"lamps"}
+{"command":"addreference","params":{"name":"24V","direction":"from","at":[25,265],"rotation":90}}
+{"command":"addreference","params":{"name":"0V","direction":"from","at":[25,105],"rotation":90}}
+{"command":"wire","params":{"points":[[25,265],[185,265],[185,235]],"potential":"24V"}}
+{"command":"wire","params":{"points":[[325,105],[25,105]],"potential":"0V"}}
+{"command":"place","params":{"symbol":"lamp","at":[75,155],"tag":"P01"},"as":"p01"}
+{"command":"wire","params":{"points":[[75,265],[75,160]]}}
+{"command":"wire","params":{"points":[[75,150],[75,105]]}}
+{"command":"place","params":{"symbol":"lamp","at":[130,155],"tag":"P02"},"as":"p02"}
+{"command":"place","params":{"symbol":"no","at":[130,230],"tag":"K02"}}
+{"command":"wire","params":{"points":[[130,225],[130,160]]}}
+{"command":"wire","params":{"points":[[130,150],[130,105]]}}
+{"command":"place","params":{"symbol":"lamp","at":[185,155],"tag":"P03"},"as":"p03"}
+{"command":"place","params":{"symbol":"no","at":[185,230],"tag":"K03"}}
+{"command":"wire","params":{"points":[[185,225],[185,160]]}}
+{"command":"wire","params":{"points":[[185,150],[185,105]]}}
+{"command":"place","params":{"symbol":"lamp","at":[250,155],"tag":"P04"},"as":"p04"}
+{"command":"wire","params":{"points":[[250,150],[250,105]]}}
+{"command":"wire","params":{"points":[[130,265],[130,235]]}}
+{"command":"addreference","params":{"direction":"from","at":[250,265],"link":"$lamp_ref.reference"}}
+{"command":"wire","params":{"points":[[250,265],[250,160]]}}
+{"command":"addreference","params":{"direction":"from","at":[325,275],"link":"$horn_ref.reference"}}
+{"command":"place","params":{"symbol":"nc_on_delay","at":[325,245],"tag":"K06"}}
+{"command":"wire","params":{"points":[[325,275],[325,250]]}}
+{"command":"place","params":{"symbol":"terminal_block","at":[325,215],"tag":"X02"}}
+{"command":"wire","params":{"points":[[325,240],[325,215]]}}
+{"command":"place","params":{"symbol":"horn","at":[325,165],"tag":"P05"},"as":"p05"}
+{"command":"wire","params":{"points":[[325,215],[325,170]]},"as":"h1"}
+{"command":"place","params":{"symbol":"terminal_block","at":[325,125],"tag":"X02","rotation":180,"mirror":true}}
+{"command":"wire","params":{"points":[[325,160],[325,125]]},"as":"h2"}
+{"command":"wire","params":{"points":[[325,125],[325,105]]}}
+{"command":"locationbox","params":{"location":"+FIELD","corners":[[290,155],[380,180]],"proposal":"move"}}
+
+// ---------------------------------------------------------------- Cables
+// The two cables that leave the panel, each of a type with its part, its cores and its glands.
+{"command":"setstyle","params":{"catalogue":"gland","new":true,"name":"ECM M16","fields":{"size":"M16","diameter_from":5,"diameter_to":10,"manufacturer":"ECM","manufacturer_part_no":"ECM-GL-M16","description":"Cable gland M16 with nut"}}}
+{"command":"setstyle","params":{"catalogue":"gland","new":true,"name":"ECM M20","fields":{"size":"M20","diameter_from":8,"diameter_to":13,"manufacturer":"ECM","manufacturer_part_no":"ECM-GL-M20","description":"Cable gland M20 with nut"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"ECM-FLEX 4G1.5","fields":{"size":"1.5","core_colours":"BN,BK,GY,GNYE","outer_diameter":"9.5","manufacturer":"ECM","manufacturer_part_no":"ECM-FL-4G1.5","description":"Motor cable 4G1.5"}}}
+{"command":"setstyle","params":{"catalogue":"cable","new":true,"name":"ECM-FLEX 2x0.75","fields":{"size":"0.75","core_colours":"BN,BU","outer_diameter":"6","manufacturer":"ECM","manufacturer_part_no":"ECM-FL-2X0.75","description":"Control cable 2x0.75"}}}
+{"command":"openpage","params":{"page":"$page1"}}
+{"command":"cableslash","params":{"from":[98,95],"to":[127,95],"tag":"-W01","cable_type":"ECM-FLEX 4G1.5","length":12},"as":"w1"}
+{"command":"openpage","params":{"page":"$lamps.page"}}
+{"command":"cableslash","params":{"from":[320,195],"to":[330,195],"tag":"-W02","cable_type":"ECM-FLEX 2x0.75","length":8,"cores":["1"]},"as":"w2"}
+{"command":"cableslash","params":{"from":[320,140],"to":[330,140],"cable":"-W02"}}
+{"command":"cableedit","params":{"cable":"-W01","set":{"from":{"location":"+CP1","gland":"ECM M20"},"to":{"location":"+FIELD","gland":"ECM M20"}}}}
+{"command":"cableedit","params":{"cable":"-W02","set":{"from":{"location":"+CP1","gland":"ECM M16"},"to":{"location":"+FIELD","gland":"ECM M16"}}}}
+
+// ---------------------------------------------------------------- Parts
+// One table of every device with its part and its rating: parts.csv. Then what else each needs, and how it stands in the panel.
+{"command":"importlist","params":{"text":"$file:parts.csv"}}
+{"command":"givekind","params":{"device":"-K06","kind":{"time_ms":3000}}}
+{"command":"partset","params":{"device":"-XE01","manufacturer":"ECM","manufacturer_part_no":"ECM-ES-M6","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-XE02","manufacturer":"ECM","manufacturer_part_no":"ECM-ES-M6","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"$x1.device","unit":"each"}}
+{"command":"partset","params":{"device":"$x2.device","unit":"each"}}
+{"command":"partline","params":{"device":"-Q01","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-MS25-H","description":"Door handle with shaft, padlockable","type":"operator"}}}
+{"command":"partline","params":{"device":"-Q02","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-MP-A11","description":"Auxiliary contact block 1 NO + 1 NC","type":"contact_block"}}}
+{"command":"partline","params":{"device":"-K02","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-C09-A11","description":"Auxiliary contact block 1 NO + 1 NC","type":"contact_block"}}}
+{"command":"partline","params":{"device":"-K03","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-C09-A11","description":"Auxiliary contact block 1 NO + 1 NC","type":"contact_block"}}}
+{"command":"partline","params":{"device":"-K02","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-C09-MI","description":"Mechanical interlock for two contactors","type":"custom:Mechanical interlock"}}}
+{"command":"linkdevices","params":{"devices":["-K02","-K03"],"kind":"mechanical_interlock"}}
+// What each part is, by its number: where several devices have one part, the parts list says this.
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-MS25-3P","field":"description","value":"Main switch 3-pole, 25 A, for a door handle"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-MP4","field":"description","value":"Motor protection 3-pole, 2.5 to 4 A"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-MCB2-C6","field":"description","value":"Circuit breaker 2-pole, C6, 6 kA"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-MCB1-B2","field":"description","value":"Circuit breaker 1-pole, B2, 6 kA"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PS24-5","field":"description","value":"Power supply 230 V AC to 24 V DC, 5 A"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-C09-DC24","field":"description","value":"Contactor 3-pole, 9 A, coil 24 V DC with diode, 1 NO + 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-CR31-DC24","field":"description","value":"Contactor relay, coil 24 V DC with diode, 3 NO + 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-TD10-DC24","field":"description","value":"On-delay relay 0.1 to 10 s, 24 V DC, 1 NO + 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-SR2-DC24","field":"description","value":"Safety relay, two channels, manual reset, 3 NO + 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PB-BK-01","field":"description","value":"Push button 22 mm, black, 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PB-WH-11","field":"description","value":"Push button 22 mm, white, 1 NO + 1 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PB-BU-10","field":"description","value":"Push button 22 mm, blue, 1 NO"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-ES-02","field":"description","value":"Emergency stop 22 mm, red on yellow, turn to let go, 2 NC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PL-WH","field":"description","value":"Lamp 22 mm, white LED, 24 V DC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PL-GN","field":"description","value":"Lamp 22 mm, green LED, 24 V DC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-PL-RD","field":"description","value":"Lamp 22 mm, red LED, 24 V DC"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-HN-DC24","field":"description","value":"Horn 24 V DC, 150 mA, 95 dB"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-M15-4P","field":"description","value":"Motor 1.5 kW, 400 V star, 3.4 A, 1430 rpm"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-ES-M6","field":"description","value":"Earth stud M6 with washers and nut"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-T4","field":"description","value":"Terminal 4 mm²"}}
+{"command":"partfield","params":{"manufacturer":"ECM","manufacturer_part_no":"ECM-T25","field":"description","value":"Terminal 2.5 mm²"}}
+// What is printed beside a symbol to set or to order it by.
+{"command":"fieldrule","params":{"field":"device.user_1","name":"Setting","prints":"yes"}}
+{"command":"setprop","params":{"device":"-Q01","key":"user.1","value":"25 A"}}
+{"command":"setprop","params":{"device":"-Q02","key":"user.1","value":"2.5 to 4 A, set to 3.4 A"}}
+{"command":"setprop","params":{"device":"-Q03","key":"user.1","value":"C6"}}
+{"command":"setprop","params":{"device":"-Q04","key":"user.1","value":"B2"}}
+{"command":"setprop","params":{"device":"-G01","key":"user.1","value":"230 V AC / 24 V DC, 5 A"}}
+{"command":"setprop","params":{"device":"-K06","key":"user.1","value":"3 s"}}
+{"command":"setprop","params":{"device":"-P01","key":"rating.colour","value":"white"}}
+{"command":"setprop","params":{"device":"-P02","key":"rating.colour","value":"green"}}
+{"command":"setprop","params":{"device":"-P03","key":"rating.colour","value":"green"}}
+{"command":"setprop","params":{"device":"-P04","key":"rating.colour","value":"red"}}
+{"command":"setprop","params":{"devices":["-P01","-P02","-P03","-P04"],"key":"rating.current","value":"20 mA"}}
+{"command":"setprop","params":{"device":"-P05","key":"rating.current","value":"150 mA"}}
+{"command":"setprop","params":{"device":"-G01","key":"rating.input_current","value":"1.1 A"}}
+{"command":"setprop","params":{"device":"-G01","key":"rating.efficiency","value":"90 %"}}
+{"command":"partset","params":{"device":"-Q01","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-Q02","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-Q03","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-Q04","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-G01","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K01","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K02","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K03","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K04","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K05","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K06","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-K07","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-S01","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-S02","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-S03","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-S04","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-S05","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-P01","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-P02","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-P03","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-P04","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-P05","qty":"1","unit":"each"}}
+{"command":"partset","params":{"device":"-M01","qty":"1","unit":"each"}}
+// The terminals and what belongs to a strip.
+{"command":"strippart","params":{"project":true,"item":"PE","manufacturer":"ECM","manufacturer_part_no":"ECM-T4-PE","description":"PE terminal 4 mm²"}}
+{"command":"strippart","params":{"project":true,"item":"DIS","manufacturer":"ECM","manufacturer_part_no":"ECM-T25-D","description":"Disconnect terminal 2.5 mm²"}}
+{"command":"strippart","params":{"project":true,"item":"end_stop","manufacturer":"ECM","manufacturer_part_no":"ECM-T-ES","description":"End stop"}}
+{"command":"strippart","params":{"project":true,"item":"end_plate","manufacturer":"ECM","manufacturer_part_no":"ECM-T-EP","description":"End plate"}}
+{"command":"stripends","params":{"strips":["$x1.device","$x2.device"],"end_stop_start":true,"end_stop_end":true,"end_plate":true}}
+// The contact tables stand under the coils; that of -Q02 stands at its right.
+{"command":"setprop","params":{"devices":["-K01","-K02","-K03","-K04","-K05","-K06"],"key":"mirror","value":"below"}}
+// Sizes, width x height x depth in mm, and mounting.
+{"command":"setprop","params":{"devices":["-Q01"],"key":"size","value":"54x75x65"}}
+{"command":"setprop","params":{"devices":["-Q01"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-Q02"],"key":"size","value":"45x95x90"}}
+{"command":"setprop","params":{"devices":["-Q02"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-Q03"],"key":"size","value":"36x90x70"}}
+{"command":"setprop","params":{"devices":["-Q03"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-Q04"],"key":"size","value":"18x90x70"}}
+{"command":"setprop","params":{"devices":["-Q04"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-G01"],"key":"size","value":"40x110x115"}}
+{"command":"setprop","params":{"devices":["-G01"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-K01","-K02","-K03","-K04","-K05"],"key":"size","value":"45x75x85"}}
+{"command":"setprop","params":{"devices":["-K01","-K02","-K03","-K04","-K05"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-K06","-K07"],"key":"size","value":"22.5x100x100"}}
+{"command":"setprop","params":{"devices":["-K06","-K07"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-X01"],"key":"size","value":"6.2x45x45"}}
+{"command":"setprop","params":{"devices":["-X01"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-X01"],"key":"pitch","value":"6.2"}}
+{"command":"setprop","params":{"devices":["-X02"],"key":"size","value":"5.2x45x45"}}
+{"command":"setprop","params":{"devices":["-X02"],"key":"mounting","value":"rail"}}
+{"command":"setprop","params":{"devices":["-X02"],"key":"pitch","value":"5.2"}}
+{"command":"setprop","params":{"devices":["-S01","-S02","-S03","-S04","-P01","-P02","-P03","-P04"],"key":"size","value":"30x30x60"}}
+{"command":"setprop","params":{"devices":["-S01","-S02","-S03","-S04","-P01","-P02","-P03","-P04"],"key":"mounting","value":"door"}}
+{"command":"setprop","params":{"devices":["-S01","-S02","-S03","-S04","-P01","-P02","-P03","-P04"],"key":"cut_out","value":"22.5"}}
+{"command":"setprop","params":{"devices":["-S01","-S02","-S03","-S04","-P01","-P02","-P03","-P04"],"key":"behind","value":"50"}}
+{"command":"setprop","params":{"devices":["-XE01"],"key":"size","value":"15x15x25"}}
+{"command":"setprop","params":{"devices":["-XE01"],"key":"mounting","value":"plate"}}
+{"command":"setprop","params":{"devices":["-XE02"],"key":"size","value":"15x15x25"}}
+{"command":"setprop","params":{"devices":["-XE02"],"key":"mounting","value":"elsewhere"}}
+{"command":"setprop","params":{"devices":["-S05"],"key":"size","value":"40x40x75"}}
+{"command":"setprop","params":{"devices":["-S05"],"key":"mounting","value":"door"}}
+{"command":"setprop","params":{"devices":["-S05"],"key":"cut_out","value":"22.5"}}
+{"command":"setprop","params":{"devices":["-S05"],"key":"behind","value":"50"}}
+{"command":"setprop","params":{"devices":["-S01","-S02","-S03","-S04","-S05","-P01","-P02","-P03","-P04"],"key":"shape","value":"round"}}
+
+// ---------------------------------------------------------------- Panel layout
+// An enclosure of 600 x 600 x 210. Rows from the top: power and supply, contactors and relays, terminals, with trunking round each.
+{"command":"enclosure","params":{"location":"+CP1","size":"600x600x210","plate":"550x550","door":"600x600","ip_rating":"IP65","manufacturer":"ECM","manufacturer_part_no":"ECM-EN-6060-21","description":"Steel enclosure 600 x 600 x 210 with mounting plate"}}
+{"command":"newpage","params":{"location":"+CP1","title":"Panel layout"},"as":"panel"}
+{"command":"trunking","params":{"location":"+CP1","from":[0,20],"length":550,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","from":[0,190],"length":550,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","from":[0,360],"length":550,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","from":[0,530],"length":550,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[20,40],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[20,210],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[20,380],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[530,40],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[530,210],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"trunking","params":{"location":"+CP1","axis":"vertical","from":[530,380],"length":130,"size":"40x60","manufacturer":"ECM","manufacturer_part_no":"ECM-TR-4060","description":"Trunking 40 x 60, slotted, with lid","stock_length":2}}
+{"command":"rail","params":{"location":"+CP1","from":[50,105],"length":450,"manufacturer":"ECM","manufacturer_part_no":"ECM-R35","description":"DIN rail TS35 x 7.5","stock_length":2}}
+{"command":"rail","params":{"location":"+CP1","from":[50,275],"length":450,"manufacturer":"ECM","manufacturer_part_no":"ECM-R35","description":"DIN rail TS35 x 7.5","stock_length":2}}
+{"command":"rail","params":{"location":"+CP1","from":[50,445],"length":450,"manufacturer":"ECM","manufacturer_part_no":"ECM-R35","description":"DIN rail TS35 x 7.5","stock_length":2}}
+{"command":"placefootprint","params":{"device":"-Q01","at":[130,445]}}
+{"command":"placefootprint","params":{"device":"-Q02","at":[195,445]}}
+{"command":"placefootprint","params":{"device":"-Q03","at":[255,445]}}
+{"command":"placefootprint","params":{"device":"-G01","at":[325,445]}}
+{"command":"placefootprint","params":{"device":"-Q04","at":[385,445]}}
+{"command":"placefootprint","params":{"device":"-K01","at":[125,275]}}
+{"command":"placefootprint","params":{"device":"-K02","at":[185,275]}}
+{"command":"placefootprint","params":{"device":"-K03","at":[239,275]}}
+{"command":"placefootprint","params":{"device":"-K07","at":[295,275]}}
+{"command":"placefootprint","params":{"device":"-K04","at":[350,275]}}
+{"command":"placefootprint","params":{"device":"-K05","at":[400,275]}}
+{"command":"placefootprint","params":{"device":"-K06","at":[450,275]}}
+{"command":"placefootprint","params":{"device":"-X01","at":[130,105]}}
+{"command":"placefootprint","params":{"device":"-X02","at":[300,105]}}
+{"command":"placefootprint","params":{"device":"-P01","at":[240,500],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-P02","at":[320,500],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-P03","at":[400,500],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-P04","at":[480,500],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S01","at":[240,420],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S02","at":[320,420],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S03","at":[400,420],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S04","at":[480,420],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-S05","at":[480,310],"face":"door-outside"}}
+{"command":"placefootprint","params":{"device":"-XE01","at":[480,65]}}
+{"command":"cutout","params":{"location":"+CP1","face":"door-outside","at":[155,470],"size":"22.5","note":"Handle of -Q01"}}
+{"command":"cutout","params":{"location":"+CP1","face":"bottom-outside","at":[150,105],"size":"25.5","note":"Supply, M25"}}
+{"command":"cutout","params":{"location":"+CP1","face":"bottom-outside","at":[250,105],"size":"20.5","note":"-W01, M20"}}
+{"command":"cutout","params":{"location":"+CP1","face":"bottom-outside","at":[350,105],"size":"16.5","note":"-W02, M16"}}
+{"command":"pageprops","params":{"page":"$panel.page","show":["bottom-outside"]}}
+{"command":"bomsetup","params":{"cables":"all"}}
+{"command":"bomitem","params":{"description":"Cable gland M25 with nut, for the supply","qty":1,"unit":"each","location":"+CP1","function":"=MC1","manufacturer":"ECM","manufacturer_part_no":"ECM-GL-M25"}}
+
+// ---------------------------------------------------------------- The book
+// The pages that ECADCraft fills: the strips after the circuit, the parts list at the end, the cover and the contents at the front.
+{"command":"newpage","params":{"generated":"terminal_blocks","style":"graphic","strip":"$x1.device"},"as":"strip1"}
+{"command":"newpage","params":{"generated":"terminal_blocks","style":"graphic","strip":"$x2.device"},"as":"strip2"}
+{"command":"newpage","params":{"report":"Parts list","title":"Parts list"}}
+{"command":"newpage","params":{"generated":"cover","title":"Cover"},"as":"cover"}
+{"command":"movepage","params":{"page":"$cover.page","index":1}}
+{"command":"newpage","params":{"generated":"contents","title":"Contents"},"as":"contents"}
+{"command":"movepage","params":{"page":"$contents.page","index":2}}
+{"command":"movepage","params":{"page":"$strip1.page","index":8}}
+{"command":"movepage","params":{"page":"$strip2.page","index":9}}
+{"command":"renumberpages","params":{}}
+{"command":"designationedit","params":{"aspect":"location","tag":"+CP1","description":"Control panel"}}
+{"command":"designationedit","params":{"aspect":"location","tag":"+FIELD","description":"At the machine"}}
+{"command":"designationedit","params":{"aspect":"function","tag":"=MC1","description":"Motor, forward and reverse"}}
+// The logo, with the one for a print in Black.
+{"command":"addimage","params":{"data":"$file:../../examples/demo/logo.png","name":"Logo"},"as":"logo"}
+{"command":"addimage","params":{"data":"$file:../../examples/demo/logo-black.png","name":"Logo in black"},"as":"logo_black"}
+{"command":"projectlogo","params":{"image":"$logo.image","black":"$logo_black.image"}}
+
+// ---------------------------------------------------------------- Simulation
+// The tests of the circuit, kept in the project: tests.json.
+{"command":"addtest","params":{"test":"$file:tests.json"}}
+
+// ---------------------------------------------------------------- Checks
+// What ECADCraft still lists, each with the reason it is right as it is.
+{"command":"ignorecheck","params":{"finding":{"check":"power-above-warn","about":[{"device":"$q2.device"}],"facts":["3.4","85","4","80"]},"reason":"It protects this one motor and is set to the motor's 3.4 A"}}
+{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["2","part.qty"]},"reason":"The terminals are counted from the strips"}}
+{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["5","part.unit"]},"reason":"Accessories, all counted in pieces"}}
+{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["6","wire.size"]},"reason":"They are cable cores: the cable's type says it"}}
+{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["6","wire.colours"]},"reason":"They are cable cores: the cable's type says it"}}
+{"command":"ignorecheck","params":{"finding":{"check":"rating-no-data","facts":["68"]},"reason":"Every size is at or above what its potential asks for, and every breaker protects it: 2.5 mm² behind 16 A, 0.75 mm² behind the 5 A of -G01 or B2"}}
+{"command":"ignorecheck","params":{"finding":{"check":"rating-no-table","about":[{"cable":"$w1.cable"}]},"reason":"1.5 mm² behind the motor's protection at 3.4 A, 0.75 mm² behind B2: both far below what they carry"}}
+{"command":"ignorecheck","params":{"finding":{"check":"rating-no-table","about":[{"cable":"$w2.cable"}]},"reason":"1.5 mm² behind the motor's protection at 3.4 A, 0.75 mm² behind B2: both far below what they carry"}}
+{"command":"ignorecheck","params":{"finding":{"check":"voltdrop-missing","facts":["cables","supply","1"]},"reason":"-W01 is 12 m at 3.4 A and 1.5 mm²: under 1 V"}}
+
+// ---------------------------------------------------------------- Revision A
+// Last, so that the drawing is as it was issued.
+{"command":"revision","params":{"rev":"A","description":"First issue","date":"2027-01-02","drawn":"E. Banks","checked":"J. Alder","approved":"R. Holt","fields":{"drawn_date":"2027-01-02","checked_date":"2027-01-02","approved_date":"2027-01-02"}}}
+{"command":"issuerevision","params":{"date":"2027-01-02"}}

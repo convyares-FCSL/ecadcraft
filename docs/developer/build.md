@@ -81,8 +81,15 @@ lists them; no code changes. `about` is one sentence on what it holds:
 { "format": "ecad-samples/1", "samples": [{ "file": "motor.ecadproj", "name": "Motor starter", "about": "One motor with its protection." }] }
 ```
 
-A sample is read by this build only, so a change of the file format needs it written again. The demo is
-`cargo xtask demo samples/demo.ecadproj --force`; a test opens every sample listed.
+A sample is read by this build only, so a change of the file format needs it written again; a test opens every sample listed.
+
+- The demo: `cargo xtask demo samples/demo.ecadproj --force`.
+- Any other: `cargo xtask sample <name> --force` writes `samples/<name>.ecadproj` from the list `samples/<name>/commands.jsonl`.
+
+The list has one command per line, as the demo's has. A value `"$file:<path>"` in it reads a file beside the list: `.json` as a value, `.csv` as
+text, anything else as the bytes of a picture. So a new sample is a folder with its list and an entry, and no code.
+
+`samples/basic/` is the first: `parts.csv` has the part of each device, `tests.json` the tests of its circuit.
 
 ECAD's crates build unoptimised so a change recompiles quickly. Dependencies are optimised once and cached, which
 keeps egui and wgpu usable in tests and in the dev app. A test that is too slow at this level goes in the slow set

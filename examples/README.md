@@ -4,7 +4,7 @@
 and made-up tags, customer and numbers.
 
 **What it is not.** Not a finished `.ecadproj` file: the project is built from the list, so it always has the current format. Not
-a template for real work, and never real or customer material. The sample projects Home offers are files of their own, in `samples/`
+a template for real work, and never real or customer material. The sample projects Home offers are in `samples/`, each a file with the list it is made from
 ([how to add one](../docs/developer/build.md#profiles)).
 
 ## What is in it

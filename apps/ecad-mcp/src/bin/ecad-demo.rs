@@ -3,7 +3,7 @@
 //! folder for new projects ([`ecad_engine::file::projects_folder`]). An existing file is never overwritten without `--force`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use ecad_mcp::{EcadMcp, Options, demo};
+use ecad_mcp::demo;
 
 const DEFAULT: &str = "demo.ecadproj in ECADCraft in your Documents folder";
 
@@ -37,25 +37,7 @@ fn run() -> Result<(), String> {
             .display()
             .to_string(),
     };
-    let path = ecad_file::binding::normalize_with(&typed, ecad_engine::home().as_deref()).map_err(|e| e.to_string())?;
-    if std::path::Path::new(&path).exists() {
-        if !force {
-            return Err(format!("{path} exists; give --force to replace it (nothing was written)"));
-        }
-        std::fs::remove_file(&path).map_err(|e| format!("{path}: {e}"))?;
-    }
-    if let Some(dir) = std::path::Path::new(&path).parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    let mut mcp = EcadMcp::create(&path, Options { write: true, agent: Some(demo::AUTHOR.into()), ..Options::default() })?;
-    let n = demo::run(&mut mcp, demo::COMMANDS)?;
-    let saved = mcp
-        .handle(serde_json::json!({"jsonrpc": "2.0", "id": 9999, "method": "tools/call",
-            "params": {"name": "save", "arguments": {}}}))
-        .ok_or("no answer to save")?;
-    if saved["result"]["isError"] == serde_json::json!(true) || saved.get("error").is_some() {
-        return Err(format!("not saved: {saved}"));
-    }
+    let (path, n) = demo::write(&typed, force, demo::AUTHOR, |mcp| demo::run(mcp, demo::COMMANDS))?;
     println!("Demo project written: {path} ({n} commands).");
     Ok(())
 }

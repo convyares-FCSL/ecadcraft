@@ -2,6 +2,11 @@
   "format": "ecad-samples/1",
   "samples": [
     {
+      "file": "basic.ecadproj",
+      "name": "Motor, forward and reverse",
+      "about": "A control panel for one motor: both directions, a horn before it starts, an emergency stop with a safety relay, the panel layout and the parts list."
+    },
+    {
       "file": "demo.ecadproj",
       "name": "Demo panel",
       "about": "A small control panel: a motor starter, a PLC, terminal strips, cables and the panel layout."
