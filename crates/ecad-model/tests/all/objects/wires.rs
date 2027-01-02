@@ -22,6 +22,13 @@ fn sizes_read_typed_and_store_one_form() {
         ("0000 awg", Some("4/0 AWG")),
         ("0 AWG", Some("1/0 AWG")),
         ("41 AWG", None),
+        ("250 kcmil", Some("250 kcmil")),
+        ("250 MCM", Some("250 kcmil")),
+        ("1000KCMIL", Some("1000 kcmil")),
+        ("249 kcmil", None),
+        ("2001 kcmil", None),
+        ("250.5 kcmil", None),
+        ("kcmil", None),
         ("0.01", None),
         ("2000", None),
         ("thick", None),
@@ -30,13 +37,55 @@ fn sizes_read_typed_and_store_one_form() {
     for (typed, want) in cases {
         assert_eq!(WireSize::parse(typed).map(|s| s.to_string()).as_deref(), *want, "{typed:?}");
     }
-    for stored in ["\"2.5\"", "\"18 AWG\"", "\"2/0 AWG\""] {
+    for stored in ["\"2.5\"", "\"18 AWG\"", "\"2/0 AWG\"", "\"250 kcmil\""] {
         let s: WireSize = serde_json::from_str(stored).unwrap();
         assert_eq!(serde_json::to_string(&s).unwrap(), stored);
     }
-    for not_stored in ["\"2.5 mm²\"", "\"awg18\"", "\"thick\""] {
+    for not_stored in ["\"2.5 mm²\"", "\"awg18\"", "\"250 MCM\"", "\"0250 kcmil\"", "\"thick\""] {
         assert!(serde_json::from_str::<WireSize>(not_stored).is_err(), "{not_stored} is not the stored form");
     }
+}
+
+/// The sizes above 4/0 AWG: where they are listed, what they are compared with, and the area a calculation takes.
+#[test]
+fn kcmil_follows_the_gauges_and_has_an_area() {
+    let size = |t: &str| WireSize::parse(t).unwrap();
+    let in_order = ["2.5", "300", "18 AWG", "4/0 AWG", "250 kcmil", "1000 kcmil"].map(size);
+    for (i, a) in in_order.iter().enumerate() {
+        for (j, b) in in_order.iter().enumerate() {
+            assert_eq!(a.listed(b), i.cmp(&j), "{a} and {b}");
+        }
+    }
+    assert_eq!(size("4/0 AWG").thinner_than(&size("250 kcmil")), Some(true));
+    assert_eq!(size("500 kcmil").thinner_than(&size("250 kcmil")), Some(false));
+    assert_eq!(size("300").thinner_than(&size("250 kcmil")), None, "one in mm² is not compared");
+    assert!((size("250 kcmil").area().unwrap() - 126.677).abs() < 0.001);
+    assert_eq!((size("2.5").area(), size("4/0 AWG").area(), size("250 kcmil").mm2()), (Some(2.5), None, None));
+}
+
+/// A clamp for US wire often starts at a gauge and ends in kcmil.
+#[test]
+fn a_range_of_sizes_goes_from_a_gauge_to_kcmil() {
+    use ecad_model::objects::wire_range::WireRange;
+    for (typed, want) in [
+        ("1/0 AWG - 500 MCM", Some("1/0 AWG-500 kcmil")),
+        ("250-500 kcmil", Some("250-500 kcmil")),
+        ("250 kcmil", Some("250 kcmil")),
+        ("10-95, 6 AWG-250 kcmil", Some("10-95, 6 AWG-250 kcmil")),
+        ("26-12 AWG", Some("26-12 AWG")),
+        ("500 kcmil-1/0 AWG", None),
+        ("6-250 kcmil", None),
+        ("10-250 kcmil", None),
+        ("26-12 AWG, 250 kcmil", None),
+    ] {
+        let read = WireRange::parse(typed).map(|r| r.to_string());
+        assert_eq!(read.as_deref(), want, "{typed}");
+        if let Some(r) = read {
+            assert_eq!(WireRange::parse(&r).unwrap().to_string(), r);
+        }
+    }
+    let takes = |s: &str| WireRange::parse("1/0 AWG-500 kcmil").unwrap().takes(WireSize::parse(s).unwrap());
+    assert_eq!(["2 AWG", "4/0 AWG", "500 kcmil", "600 kcmil", "70"].map(takes), [Some(false), Some(true), Some(true), Some(false), None]);
 }
 
 #[test]

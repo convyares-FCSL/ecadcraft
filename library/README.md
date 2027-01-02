@@ -138,7 +138,7 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | `potentials.csv` | `name`, `kind` (blank for a voltage, whose name says it), and for one that a new project has: `prefix` and `numbered` (its wire numbers), `wire_type`, `colours`, `smallest_size`, `line_colour`, `line_weight (mm)`, `order`; `replaces` |
 | `conductor_colours.csv` | `key`, `name`, `code` (two letters, which a project stores), `code3`, `swatch`, `on_paper` and `on_dark` (what it is drawn in: `#RRGGBB`, or `ink`), `replaces`. The keys are the 14 colours of IEC 60757 |
 | `core_schemes.csv` | `key`, `with_earth` and `without_earth` (the colours of a cable, a list for each number of cores), and for other numbers `sequence` or `core`, with `earth` for the last, `then` (the scheme that says the rest), `replaces`. The keys are the schemes the program knows |
-| `wire_sizes.csv` | `size` (`2.5`, `14 AWG`), `order`, `replaces` |
+| `wire_sizes.csv` | `size` (`2.5`, `14 AWG`, `250 kcmil`), `order`, `replaces` |
 | `channel_points.csv` | `key` (`di`, `dq`, `ai`, `ao`, `rtd`, `thermocouple`, `iol`), `points` (as its cell draws them, in order), `replaces` |
 | `papers.csv` | `name` (`A3`; the sheet on its short side is `A3 portrait`), `long (mm)` and `short (mm)`, `columns` and `rows` of the grid on its long side, `series` (`iso_a`: a sheet of no paper's size prints on the smallest of these that holds it; `us`), `also` (another name it is known by), `print_name` (what a printer calls it, by PWG 5101.1), `order`, `replaces` |
 

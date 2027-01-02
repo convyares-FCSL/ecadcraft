@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use ecad_model::objects::network::{CablePort, port_key};
+use ecad_model::objects::network::{CablePort, ConnectedBy, port_key};
 use ecad_model::{CableId, DeviceId, Document, PageId};
 
 use crate::cables::Side;
@@ -93,8 +93,20 @@ pub struct Node {
     pub device: DeviceId,
     pub tag: String,
     pub what: Sentence,
-    pub address: String,
+    /// The address and how it is connected, of each of its connections there that says either.
+    pub connections: Vec<(String, Option<ConnectedBy>)>,
     pub ports: Vec<String>,
+}
+
+impl Node {
+    /// `192.168.0.10 · RJ45`: what is not said is left out.
+    pub fn connected(&self, lang: Language) -> String {
+        let one = |(address, by): &(String, Option<ConnectedBy>)| {
+            let by = by.map(|b| lang.say(b.label()).to_string());
+            std::iter::once(address.clone()).chain(by).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+        };
+        self.connections.iter().map(one).collect::<Vec<_>>().join(", ")
+    }
 }
 
 /// A cable that joins two ports, or has one end at one.
@@ -140,12 +152,14 @@ pub fn networks(doc: &Document) -> Vec<Network> {
             // As a person typed it, else the name of its symbol; nothing where it has neither.
             let typed = doc.devices().get(&d).and_then(|x| x.description.as_ref()).map(|t| Sentence::subject(t.to_string()));
             let what = typed.or_else(|| crate::devices::tags::symbol_words(doc, d)).unwrap_or_else(|| Sentence::subject(String::new()));
-            net.nodes.push(Node { device: d, tag: crate::devices::tags::tag_words(doc, d), what, address: String::new(), ports: Vec::new() });
+            net.nodes.push(Node { device: d, tag: crate::devices::tags::tag_words(doc, d), what, connections: Vec::new(), ports: Vec::new() });
             net.nodes.len() - 1
         });
         if let Some(node) = net.nodes.get_mut(k) {
             let address = super::network::address_words(x);
-            node.address = [std::mem::take(&mut node.address), address].into_iter().filter(|a| !a.is_empty()).collect::<Vec<_>>().join(", ");
+            if !address.is_empty() || x.connected_by.is_some() {
+                node.connections.push((address, x.connected_by));
+            }
             node.ports.extend(x.ports.iter().map(ToString::to_string));
         }
         for p in &x.ports {

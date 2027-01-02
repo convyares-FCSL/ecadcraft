@@ -119,6 +119,7 @@ pub struct NetRow {
     pub network: String,
     pub address: String,
     pub ports: String,
+    pub connected_by: Option<ecad_model::objects::network::ConnectedBy>,
     /// The cables at its ports.
     pub cables: String,
     /// The number of the page it is drawn on, or a slot not drawn its node.
@@ -180,6 +181,7 @@ const NET_SLOTS: ColumnId = ColumnId(5);
 const NET_PORT: ColumnId = ColumnId(7);
 const NET_CABLE: ColumnId = ColumnId(8);
 const NET_PAGE: ColumnId = ColumnId(9);
+const NET_CONNECTED_BY: ColumnId = ColumnId(10);
 
 /// The network connections as a table source, one row each.
 #[derive(Debug, Default)]
@@ -207,6 +209,7 @@ impl NetSource {
                 Column::read(NET_NETWORK.0, en!("page_types.network"), Width::Initial(160.0)),
                 Column::read(NET_ADDRESS.0, en!("plc.detail.address"), Width::Initial(140.0)),
                 Column::read(NET_PORT.0, en!("devices.network.ports"), Width::Initial(120.0)),
+                Column::read(NET_CONNECTED_BY.0, en!("devices.network.connected_by"), Width::Initial(104.0)),
                 Column::read(NET_CABLE.0, en!("cables.list.cable"), Width::Initial(80.0)),
                 crate::checks::column::column(),
                 Column::read(NET_PAGE.0, en!("cables.detail.page"), Width::Initial(72.0)).holds(Holds::Page),
@@ -243,6 +246,7 @@ impl TableSource for NetSource {
             NET_NETWORK => Cell::read(dash(&r.network)),
             NET_ADDRESS => Cell::read(dash(&r.address)),
             NET_PORT => Cell::read(dash(&r.ports)),
+            NET_CONNECTED_BY => Cell::read(r.connected_by.map_or("\u{2014}", crate::devices::network::way)),
             NET_SLOTS => Cell::read(dash(&r.slots)),
             NET_CABLE => Cell::read(dash(&r.cables)),
             NET_PAGE => Cell::read(dash(&r.page)),
@@ -1586,6 +1590,7 @@ impl IoView {
                 network: x.network_words(),
                 address: network::address_words(x),
                 ports: x.ports.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "),
+                connected_by: x.connected_by,
                 cables: {
                     let at = x.ports.iter().flat_map(|p| doc.cables_at_port(d, &ecad_model::objects::network::port_key(p)));
                     at.map(|k| ecad_electrical::cables::cable_title(doc, k)).collect::<Vec<_>>().join(", ")

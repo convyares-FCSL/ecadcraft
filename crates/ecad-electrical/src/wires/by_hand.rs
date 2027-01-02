@@ -37,8 +37,9 @@ pub fn colours(text: &str) -> Result<Colours, CmdError> {
 /// # Errors
 /// It is no wire size, in words.
 pub fn size(text: &str) -> Result<WireSize, CmdError> {
-    WireSize::parse(text)
-        .ok_or_else(|| CmdError::refused(format!("{:?} is not a wire size: give mm\u{b2} (2.5) or a gauge (18 AWG).", crate::cables::clip(text))))
+    WireSize::parse(text).ok_or_else(|| {
+        CmdError::refused(format!("{:?} is not a wire size: give mm\u{b2} (2.5) or a US size (18 AWG, 250 kcmil).", crate::cables::clip(text)))
+    })
 }
 
 impl ByHand {

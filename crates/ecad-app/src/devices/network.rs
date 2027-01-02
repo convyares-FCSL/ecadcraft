@@ -157,15 +157,19 @@ fn types() -> Vec<&'static str> {
     std::iter::once(tr!("settings.strip_defaults.not_set")).chain(NetworkType::ALL.iter().map(name)).collect()
 }
 
-/// The ways to be connected as the list names them, after "Not set".
-fn ways() -> Vec<&'static str> {
-    let name = |b: &ConnectedBy| match b {
+/// How a device is connected, as the app names it.
+pub(crate) fn way(b: ConnectedBy) -> &'static str {
+    match b {
         ConnectedBy::Rj45 | ConnectedBy::M12 => b.label(),
         ConnectedBy::Fibre => tr!("connectors.family.fibre"),
         ConnectedBy::Terminals => tr!("shell.plc.terminals"),
         ConnectedBy::Dsub => tr!("connectors.family.d_sub"),
-    };
-    std::iter::once(tr!("settings.strip_defaults.not_set")).chain(ConnectedBy::ALL.iter().map(name)).collect()
+    }
+}
+
+/// The ways to be connected as the list names them, after "Not set".
+fn ways() -> Vec<&'static str> {
+    std::iter::once(tr!("settings.strip_defaults.not_set")).chain(ConnectedBy::ALL.iter().map(|b| way(*b))).collect()
 }
 
 /// Draw the connections of `p`: the command line of what was changed.

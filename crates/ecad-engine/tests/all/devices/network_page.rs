@@ -1,6 +1,7 @@
 //! The network page and the cables between network ports (docs/user/plc.md, "The network page").
 
 use ecad_electrical::devices::network_page::{Shape, Sheet, networks, sheets};
+use ecad_electrical::language::Language;
 use ecad_model::{CableId, DeviceId};
 use serde_json::{Value, json};
 
@@ -194,4 +195,23 @@ fn a_cable_that_names_a_port_its_device_has_no_more_is_a_row_until_it_goes_to_on
     assert_eq!(gone(&mut h), ["-W01 is at port P1 of -M01, which has no such port"]);
     h.run("undo", json!({})).unwrap();
     assert_eq!(gone(&mut h), [""; 0]);
+}
+
+/// How a device is connected stands after its address, in the drawing language, and nothing where it is not said.
+#[test]
+fn a_box_says_how_its_device_is_connected() {
+    let mut h = H::new(1307);
+    let d = devices(&mut h, 3);
+    h.run("networkconnection", json!({"device": d[0].hex(), "connection": 1, "connected_by": "rj45"})).unwrap();
+    h.run("networkconnection", json!({"device": d[1].hex(), "connection": 1, "connected_by": "terminals", "address": null})).unwrap();
+    let said = |h: &mut H, lang| {
+        let mut all: Vec<_> = laid(h)[0].boxes.iter().map(|b| (b.node.tag.clone(), b.node.connected(lang))).collect();
+        all.sort();
+        all.into_iter().map(|(_, said)| said).collect::<Vec<_>>()
+    };
+    assert_eq!(said(&mut h, Language::English), ["192.168.0.1 \u{b7} RJ45", "Terminals", "192.168.0.3"]);
+    assert_eq!(said(&mut h, Language::German), ["192.168.0.1 \u{b7} RJ45", "Klemmen", "192.168.0.3"]);
+    let page = id(&h.run("newpage", json!({"generated": "network"})).unwrap(), "page");
+    let drawn = texts(&mut h, page);
+    assert!(drawn.iter().any(|t| t == "192.168.0.1 \u{b7} RJ45") && drawn.iter().any(|t| t == "192.168.0.3"), "{drawn:?}");
 }

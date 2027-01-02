@@ -4,19 +4,20 @@
 //! - A wire with no size of its own has the size of its potential, or of the one that feeds it
 //!   ([`crate::styles::wire::WireDraws::draw`]). Nothing is stored on the wire, so it follows the potential when that changes.
 //! - A size typed on the wire is kept; a smaller one has a row in Checks ([`crate::checks::Kind::WireUnderMinimum`]).
-//! - A cable core and a busbar's run have no smallest size. A size in AWG and one in mm² are not compared.
+//! - A cable core and a busbar's run have no smallest size. A size in AWG or kcmil and one in mm² are not compared.
 
 use ecad_model::objects::wire::WireSize;
 use ecad_model::{Document, WireId};
 
 use crate::error::CmdError;
-/// A typed smallest size, in mm² or AWG.
+/// A typed smallest size, in mm² or a US size.
 ///
 /// # Errors
 /// It is no wire size, in words.
 pub(crate) fn read(text: &str) -> Result<WireSize, CmdError> {
-    WireSize::parse(text)
-        .ok_or_else(|| CmdError::refused("A size is a cross-section from 0.05 to 1000 mm\u{b2}, such as 0.75, or a gauge, such as 18 AWG."))
+    WireSize::parse(text).ok_or_else(|| {
+        CmdError::refused("A size is a cross-section from 0.05 to 1000 mm\u{b2}, such as 0.75, or a US size, such as 18 AWG or 250 kcmil.")
+    })
 }
 
 /// A typed colour of a potential's wires.

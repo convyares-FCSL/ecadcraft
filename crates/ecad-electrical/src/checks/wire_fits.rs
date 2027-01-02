@@ -4,7 +4,7 @@
 //! - The size is the wire's as it is drawn: its own, else that of its potential, else of the one that feeds it.
 //! - The terminal's sizes are those of its part ([`crate::terminal_strips::parts`]): its own, else its type's on the strip, else
 //!   the project's. The ferrule's are those of the ferrule its wire type gives that size.
-//! - A size in mm² is held against a range in mm² and one in AWG against a range in AWG
+//! - A size in mm² is held against a range in mm² and one in AWG or kcmil against a range in those
 //!   ([`ecad_model::objects::wire_range::WireRange::takes`]). With no such range, no size or no part there is no row.
 //! - A cable's core has the size its cable gives it, or its own ([`crate::styles::cable::core_size`]); it has no ferrule of a wire type.
 //! - A busbar's run is not looked at.

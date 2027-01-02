@@ -3,6 +3,7 @@
 
 use ecad_app::shell::cards::Card;
 use ecad_model::{DeviceId, PageId, RepresentationId, Subject};
+use ecad_widgets::table::{TableSource as _, Words};
 use serde_json::json;
 
 use crate::canvas::mouse::Deltas;
@@ -31,6 +32,10 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
         // The CPU and the coupler came with theirs.
         if i < 2 {
             p["connection"] = json!(1);
+        }
+        // The last does not say how it is connected.
+        if let Some(by) = ["rj45", "fibre", "m12", "terminals"].get(i) {
+            p["connected_by"] = json!(by);
         }
         run(&mut h, "networkconnection", p).unwrap();
     }
@@ -85,6 +90,10 @@ fn a_ring_is_joined_in_properties_and_drawn_on_the_network_page() {
     let own = d.plc_slots(d.components_tagged("-N11")[0]).next().unwrap();
     assert_eq!(pages, all.iter().chain([&own]).map(|c| number(*c)).collect::<Vec<_>>());
     assert!(pages[2..all.len()].iter().all(|p| !p.is_empty()), "the drives are drawn: {pages:?}");
+    let net = &view(&h).net;
+    let column = net.columns().iter().find(|c| c.title == "Connected by").unwrap().id;
+    let said: Vec<_> = (0..all.len()).map(|k| net.cell(k, column).text(&Words::default()).to_string()).collect();
+    assert_eq!(said, ["RJ45", "Fibre", "M12", "Terminals", "\u{2014}"]);
     take(&h, &deltas, "network-tab.png");
 
     // A switch with two panels on another network, and a node on no cable.

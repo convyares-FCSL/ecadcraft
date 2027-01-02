@@ -323,9 +323,22 @@ impl ListField {
             (F::Type, ListKind::Wires | ListKind::WireTypes) => &["type", "wiretype", "typ", "adertyp", "leitungstyp", "typedefil"],
             (F::Type, _) => &["type", "cabletype", "typ", "kabeltyp", "leitungstyp", "typedecâble"],
             (F::Cores, _) => &["cores", "coreno", "noofcores", "numberofcores", "corecount", "conductors", "adern", "aderzahl", "conducteurs"],
-            (F::Size, _) => {
-                &["size", "crosssection", "crosssectionalarea", "csa", "mm2", "mm²", "wiresize", "coresize", "gauge", "awg", "querschnitt", "section"]
-            }
+            (F::Size, _) => &[
+                "size",
+                "crosssection",
+                "crosssectionalarea",
+                "csa",
+                "mm2",
+                "mm²",
+                "wiresize",
+                "coresize",
+                "gauge",
+                "awg",
+                "kcmil",
+                "mcm",
+                "querschnitt",
+                "section",
+            ],
             (F::Length, _) => &["length", "cablelength", "wirelength", "länge", "kabellänge", "longueur"],
             (F::Shield, _) => &["shield", "screen", "schirm", "blindage"],
             (F::FromLocation, _) => &["from", "fromlocation", "source", "von", "vonort", "quelle", "de", "origine"],

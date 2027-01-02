@@ -127,7 +127,7 @@ Stored as `PartLine`.
 | Stock length (for a part in metres) | `stock_length` | typed | no |
 | Datasheet, Link (`http://` or `https://`) | `datasheet`, `link` | typed | no |
 | Contacts | `contacts` | typed | no |
-| Wire sizes it takes (`0.14-4, 26-12 AWG`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
+| Wire sizes it takes (`0.14-4, 26-12 AWG`, `1/0 AWG-500 kcmil`): a terminal's, a ferrule's or a device's own terminals | `wire_sizes` | typed | no |
 | What it does in a circuit, over the device's symbol | `behaviour` | typed ([behaviour](../design/behaviour.md)) | no |
 
 Stored as `Accessory`.

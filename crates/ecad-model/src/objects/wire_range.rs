@@ -1,16 +1,17 @@
 //! The sizes of wire a terminal or a ferrule takes, as its datasheet gives them.
 //!
 //! # Semantics
-//! - A range in mm², a range in AWG, or both. A size is looked up in the range of its own kind only: 14 AWG is not 2.5 mm²,
-//!   and no size is turned into the other kind.
-//! - Written the thinnest first: `0.14-4`, `26-12 AWG`, `0.14-4, 26-12 AWG`; one size alone is a range of one (`2.5`).
+//! - A range in mm², a range in US sizes (AWG, and kcmil above it), or both. A size is looked up in the range of its own kind
+//!   only: 14 AWG is not 2.5 mm², and no size is turned into the other kind.
+//! - Written the thinnest first: `0.14-4`, `26-12 AWG`, `0.14-4, 26-12 AWG`, `1/0 AWG-500 kcmil`; one size alone is a range of one
+//!   (`2.5`).
 
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::geometry::units::Mm2;
-use crate::objects::wire::{Awg, WireSize};
+use crate::objects::wire::WireSize;
 
 /// The sizes of wire something takes.
 ///
@@ -23,39 +24,44 @@ use crate::objects::wire::{Awg, WireSize};
 /// let takes = |s: &str| r.takes(WireSize::parse(s).unwrap());
 /// assert_eq!((takes("2.5"), takes("6"), takes("14 AWG"), takes("10 AWG")), (Some(true), Some(false), Some(true), Some(false)));
 /// assert_eq!(WireRange::parse("2.5").unwrap().takes(WireSize::parse("14 AWG").unwrap()), None, "it does not say");
+/// assert_eq!(WireRange::parse("6 AWG to 250 MCM").unwrap().to_string(), "6 AWG-250 kcmil");
 /// assert!(WireRange::parse("4-0.14").is_none() && WireRange::parse("2.5-12 AWG").is_none());
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WireRange {
     mm2: Option<(Mm2, Mm2)>,
-    awg: Option<(Awg, Awg)>,
+    /// Neither end is in mm².
+    us: Option<(WireSize, WireSize)>,
 }
 
 impl WireRange {
     /// The range `text` says, in any of the forms people write; `None` when it says none.
     pub fn parse(text: &str) -> Option<WireRange> {
-        let mut out = WireRange { mm2: None, awg: None };
+        let mut out = WireRange { mm2: None, us: None };
         for part in parts(text) {
             let ends = part.replace(" to ", "-").replace(['\u{2013}', '\u{2026}'], "-").replace("..", "-");
             let (from, to) = ends.split_once('-').unwrap_or((&ends, &ends));
             // `26-12 AWG`: the unit is written once, at either end.
-            let gauge = |t: &str| t.to_ascii_lowercase().contains("awg");
-            let read = |t: &str| if (gauge(from) || gauge(to)) && !gauge(t) { WireSize::parse(&format!("{t} AWG")) } else { WireSize::parse(t) };
-            match (read(from)?, read(to)?) {
+            let unit = |t: &str| ["awg", "kcmil", "mcm"].into_iter().find(|u| t.to_ascii_lowercase().contains(u));
+            let read = |t: &str, other: &str| match (unit(t), unit(other)) {
+                (None, Some(u)) => WireSize::parse(&format!("{t} {u}")),
+                _ => WireSize::parse(t),
+            };
+            match (read(from, to)?, read(to, from)?) {
                 (WireSize::Mm2(a), WireSize::Mm2(b)) if a <= b && out.mm2.is_none() => out.mm2 = Some((a, b)),
-                (WireSize::Awg(a), WireSize::Awg(b)) if a >= b && out.awg.is_none() => out.awg = Some((a, b)),
+                (WireSize::Mm2(_), _) | (_, WireSize::Mm2(_)) => return None,
+                (a, b) if !a.listed(&b).is_gt() && out.us.is_none() => out.us = Some((a, b)),
                 _ => return None,
             }
         }
-        (out.mm2.is_some() || out.awg.is_some()).then_some(out)
+        (out.mm2.is_some() || out.us.is_some()).then_some(out)
     }
 
     /// Whether it takes a wire of `size`; `None` when it gives no range of that size's kind.
     pub fn takes(&self, size: WireSize) -> Option<bool> {
         match size {
             WireSize::Mm2(x) => self.mm2.map(|(a, b)| a <= x && x <= b),
-            // A larger gauge is a thinner wire.
-            WireSize::Awg(g) => self.awg.map(|(a, b)| a >= g && g >= b),
+            WireSize::Awg(_) | WireSize::Kcmil(_) => self.us.map(|(a, b)| !a.listed(&size).is_gt() && !size.listed(&b).is_gt()),
         }
     }
 }
@@ -84,13 +90,16 @@ impl fmt::Display for WireRange {
             } else {
                 write!(f, "{}-{}", a.0, b.0)?
             }
-            if self.awg.is_some() {
+            if self.us.is_some() {
                 f.write_str(", ")?;
             }
         }
-        match self.awg {
-            Some((a, b)) if a == b => write!(f, "{a} AWG"),
-            Some((a, b)) => write!(f, "{a}-{b} AWG"),
+        match self.us {
+            Some((a, b)) if a == b => write!(f, "{a}"),
+            // The unit once, where both ends have it.
+            Some((WireSize::Awg(a), b @ WireSize::Awg(_))) => write!(f, "{a}-{b}"),
+            Some((WireSize::Kcmil(a), b @ WireSize::Kcmil(_))) => write!(f, "{a}-{b}"),
+            Some((a, b)) => write!(f, "{a}-{b}"),
             None => Ok(()),
         }
     }

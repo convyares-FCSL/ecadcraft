@@ -82,3 +82,15 @@ fn a_figure_is_read_in_the_unit_of_its_heading_and_one_not_known_is_said() {
     let l = &got[0];
     assert_eq!((l.outside_diameter.unwrap().0, l.weight.unwrap().0, l.resistance.unwrap().0, l.copper), (2.54, 14.8816, 10.0, None));
 }
+
+#[test]
+fn a_bare_size_is_read_in_the_us_unit_its_heading_names() {
+    let mut h = H::new(0x0109_0004);
+    for (name, list) in
+        [("Trial kcmil", "Size (kcmil),Amps\n500,380\n250 MCM,255\n"), ("Trial both", "Size (AWG/kcmil),Amps\n250,255\n1/0,150\n500,380\n")]
+    {
+        table(&mut h, list, json!({"wire_type": name}));
+        let got = lines(&mut h, name).iter().filter(|l| l.size.to_string() != "1/0 AWG").map(|l| l.size.to_string()).collect::<Vec<_>>();
+        assert_eq!(got, ["250 kcmil", "500 kcmil"], "{name}");
+    }
+}

@@ -194,7 +194,7 @@ impl<'a> WiringRows<'a> {
                     Some(s) if has == Some(s) => Ok(None),
                     Some(_) if has.is_none() => refused("The size goes with a count of cores, such as 4G1.5."),
                     Some(_) => refused("The Cores say another size."),
-                    None => refused(format!("{want} is not a size: give mm\u{b2} (2.5) or a gauge (18 AWG).")),
+                    None => refused(format!("{want} is not a size: give mm\u{b2} (2.5) or a US size (18 AWG, 250 kcmil).")),
                 };
             }
             F::Length => set.length = given(metres(&text, unit, comma_is_decimal)?),

@@ -427,7 +427,7 @@ its potential. A wire with no potential of its own, such as the one between a co
 that feeds it, traced back through terminals, plugs, contacts, fuses and breakers. Where it can be fed from more than
 one, it has no minimum.
 
-**What it leaves out.** Cable cores and busbar runs. Wires with no size, and sizes in AWG. A potential with no minimum.
+**What it leaves out.** Cable cores and busbar runs. Wires with no size, and a US size where the minimum is in mm², or the other way round. A potential with no minimum.
 A wire with no size typed never has this row: it takes the potential's.
 
 **Fine.** 24V has a minimum of 0.75 mm² and the wire is 0.75 mm² or 1 mm². **Not fine.** The wire is typed 0.5 mm²:
@@ -446,7 +446,7 @@ loose. A ferrule that is too large does not hold, and one that is too small does
 
 **The rule.** The wire's size, its own or the one its potential gives it, is compared with **Wire sizes it takes** of the
 terminal at each end, and of the ferrule its wire type has for that size. A terminal's are its own part's, else those of its
-type on the strip, else the project's, else those the terminal type says. A cable's core has the size typed for it, else its cable's. A size in mm² is compared with a range in mm², and AWG with AWG. There is a row for each
+type on the strip, else the project's, else those the terminal type says. A cable's core has the size typed for it, else its cable's. A size in mm² is compared with a range in mm², and one in AWG or kcmil with a range in those (`1/0 AWG-500 kcmil`). There is a row for each
 terminal, and one for the ferrule.
 
 **What it leaves out.** Wires with no size. Parts that do not say which sizes they take, or say so only in the other unit.

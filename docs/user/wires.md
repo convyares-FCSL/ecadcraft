@@ -241,7 +241,7 @@ own **Protected at**. One with a device under **Fed by** is fed by that device. 
 A potential says which wire is used for it: **wire type**, **colour**, **smallest size** and how its lines are drawn.
 
 1. In **Wiring ▸ Potentials** pick the potential and open **Its wires** in Properties.
-2. Pick the wire type, then the colour and the smallest size, or type a size: `0.75`, `18 AWG`.
+2. Pick the wire type, then the colour and the smallest size, or type a size: `0.75`, `18 AWG`, `250 kcmil`.
 3. ECAD says what will change: `24V: 40 wires on 6 pages change from 0.5 to 0.75 mm². 3 set by hand stay.` **Yes** changes them in one step.
 
 - **One wire that is another:** set its type, colour or size by hand, in Properties or Wiring ▸ Wires. The others still follow. **Take its potential's**
@@ -408,7 +408,7 @@ A wire list fills in the wires that are drawn. **Import** on the ribbon of **Wir
 
 - **A type:** press **Add type**, or **Copy** to start from the one picked. **Delete** asks which type takes its place when wires use it. **Panel wire** is
   built in and stays.
-- **A size:** press **+ Size…**. It offers the **ISO** series (0.5 to 50 mm²) or the **US** one (22 to 3/0 AWG), and takes any other. **Remove size** takes one out.
+- **A size:** press **+ Size…**. It offers the **ISO** series (0.5 to 50 mm²) or the **US** one (22 to 4/0 AWG, then 250 to 1000 kcmil), and takes any other. **Remove size** takes one out.
 - **Its figures:** outside diameter, weight, copper, amps and resistance at 20 °C. One that is not known stays blank: what needs it says so.
 - **Its colours:** click one to tick it. **Other colour** has the rest.
 - **Its part number:** with `*` for the colour's code one number does for every colour: `W-1-*` is `W-1-BK` for black. Otherwise type each
@@ -426,7 +426,7 @@ have Type, Size, Colour, Manufacturer Part No, Supplier Part No, Outside diamete
 - **One row a size,** or one for each colour of a size with its part number.
 - **Units** come from the heading (`Weight (lb/1000 ft)`) or the cell. With neither: mm, kg/km and Ω/km. A unit ECAD does not know is said and its figure left
   out.
-- **A size** is in mm² or a gauge: `18 AWG`, or a bare `18` under a heading of AWG.
+- **A size** is in mm², AWG or kcmil: `18 AWG`, `250 kcmil` (or `250 MCM`), or a bare `18` under a heading of AWG, a bare `250` under one of kcmil.
 - Two rows that give one size two figures: the first stands, and the second says so.
 
 What the amps are for (the temperature, the way it is installed) is typed on the wire type.
@@ -547,7 +547,8 @@ A number you moved stays where you put it, whatever is there, and keeps its dist
   fixed numbers.
 - **Current drawn** of a breaker on several lines is that of the most loaded one, which it names. A source fed from another of the same potential is part of
   what that one's loads draw.
-- **A size in AWG** is not compared with one in mm².
+- **A size in AWG or kcmil** is not compared with one in mm². Every AWG size is thinner than any in kcmil, which goes from 250 to 2000.
+- **In a calculation** a size in kcmil counts by its area: 250 kcmil is 126.7 mm², so its volt drop is not worked out, as above 16 mm². A gauge has no area there, and what needs one stays blank.
 - **A question about a potential's wire** does nothing when the project was changed by an agent or another window while it stood: make the change again.
 - **A place a number can't be shown at** is refused with the reason: labels hidden, a wire type with no label, a wire with no number, a busbar.
 - **No built-in symbol** takes more than two wires on a point until you type it.
