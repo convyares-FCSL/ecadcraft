@@ -26,6 +26,7 @@ pub mod report;
 pub(crate) mod role;
 pub mod route;
 pub mod shipped_reports;
+pub mod shipped_title_block;
 pub mod signal_range;
 pub mod slot_terminals;
 pub mod smart;

@@ -49,6 +49,11 @@ impl Choice {
         }
     }
 
+    /// Its type, as `doc` has it now.
+    pub fn block_type(&self, doc: &Document) -> &'static BlockType {
+        tt::as_kept(doc, self.ty)
+    }
+
     /// The tag typed for a new strip.
     pub fn typed_tag(&self) -> Option<&str> {
         match &self.strip {
@@ -94,15 +99,15 @@ impl Choice {
     /// # Errors
     /// The number typed is taken, or is another type's.
     pub fn next(&self, doc: &Document) -> Result<String, CmdError> {
-        tt::Chooser::new(doc, self.on(doc)).choose(doc, self.ty, self.level, self.position.as_deref())
+        tt::Chooser::new(doc, self.on(doc)).choose(doc, self.block_type(doc), self.level, self.position.as_deref())
     }
 
     /// What a terminal at `position` is called on the page (`7`, `7.N`).
     pub(crate) fn label(&self, doc: &Document, position: &str) -> String {
         match (self.on(doc), self.level) {
-            (Some(c), Some(n)) => tt::derived_label(doc, c, self.ty, position, n),
+            (Some(c), Some(n)) => tt::derived_label(doc, c, self.block_type(doc), position, n),
             (None, Some(n)) if self.ty.multi() => {
-                let names = self.ty.builtin_level_names();
+                let names = self.block_type(doc).builtin_level_names();
                 format!("{position}.{}", usize::try_from(n).ok().and_then(|n| names.get(n.checked_sub(1)?)).map_or("?", String::as_str))
             }
             _ => position.to_string(),
@@ -119,7 +124,7 @@ impl Choice {
     pub(crate) fn placed(&mut self, doc: &Document, strip: DeviceId, position: &str) {
         self.strip = Onto::Strip(strip);
         let after = self.position.take().and_then(|_| position.parse::<u64>().ok()).and_then(|n| n.checked_add(1)).map(|n| n.to_string());
-        self.position = after.filter(|n| tt::Chooser::new(doc, Some(strip)).choose(doc, self.ty, self.level, Some(n)).is_ok());
+        self.position = after.filter(|n| tt::Chooser::new(doc, Some(strip)).choose(doc, self.block_type(doc), self.level, Some(n)).is_ok());
     }
 }
 

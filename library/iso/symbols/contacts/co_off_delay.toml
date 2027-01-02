@@ -1,0 +1,38 @@
+# Change-over contact, off-delay
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "co_off_delay"
+number = 0x61b
+version = 1
+name = "Change-over contact, off-delay"
+search = ["change-over", "changeover", "c/o", "spdt", "form c", "timer contact", "timed contact", "delayed contact", "off delay", "tof", "delay on break"]
+group = "contacts"
+letter = "K"
+joins = "change-over contact"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "15", at = [0, 5] },
+  { key = "16", at = [5, -5] },
+  { key = "18", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [5, -5, 5, -2] },
+  { line = [5, -2, 3, -2] },
+  { line = [0, 2, 4, -2.75] },
+  { path = [[5, -0.65], [4.741, -0.616], [4.5, -0.516], [4.293, -0.357], [4.134, -0.15], [4.034, 0.091], [4, 0.35], [4.034, 0.609], [4.134, 0.85], [4.293, 1.057], [4.5, 1.216], [4.741, 1.316], [5, 1.35]] },
+  { line = [1.095, 0.7, 4.063, 0.7] },
+  { line = [1.684, 0, 4.063, 0] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ moves = "after_its_time", points = ["15", "16", "18"], pole = "co" }]

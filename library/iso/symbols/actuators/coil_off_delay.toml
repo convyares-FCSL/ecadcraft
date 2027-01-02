@@ -1,0 +1,40 @@
+# Timer coil, off-delay
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "coil_off_delay"
+number = 0x614
+version = 1
+name = "Timer coil, off-delay"
+search = ["timer", "time relay", "timing relay", "tof", "off delay", "delay on break", "slow-releasing", "relay coil", "coil", "run-on timer"]
+group = "actuators"
+letter = "K"
+joins = "device"
+part = "head"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 5], polarity = "plus" },
+  { key = "A2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]] },
+  { line = [-1.25, -1.25, -1.25, 1.25] },
+  { shape = [[-2.375, -1.125], [-1.375, -1.125], [-1.375, 1.125], [-2.375, 1.125]] },
+  { shape = [[-2.25, -1], [-1.5, -1], [-1.5, 1], [-2.25, 1]] },
+  { shape = [[-2.125, -0.875], [-1.625, -0.875], [-1.625, 0.875], [-2.125, 0.875]] },
+  { shape = [[-2, -0.75], [-1.75, -0.75], [-1.75, 0.75], [-2, 0.75]] },
+  { line = [-1.875, -0.75, -1.875, 0.75] },
+  { line = [0, 1.25, 0, 5] },
+  { line = [0, -1.25, 0, -5] },
+]
+
+# How it works in the simulation
+[works]
+figures = { timing = "off_delay" }
+kind = "timer"
+points = { coil = ["A1", "A2"] }

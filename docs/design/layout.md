@@ -114,7 +114,8 @@ ecad-electrical/src/
   views/           the view pipeline: Views, Changes, Lazy, what every view reads (inputs)
   fields.rs        typed input: the grammars of what a person types into a field, with named refusals
   phrases.rs       small pieces of a sentence: a text cut to a length, a list of names
-  defaults/        the entries of the default values, one file per feature, the line weights of computed pages (lines.rs), and their data set (data.rs)
+  defaults/        the entries of the default values, one file per feature, the line weights of computed pages (lines.rs), the cover's blocks and their
+                   order (cover.rs), and their data set (data.rs)
 
   devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
                    device links, the device list and its view,
@@ -134,7 +135,7 @@ ecad-electrical/src/
   locations/       locations, functions, location boxes, designations
   lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
-  pages/           page types, page numbers, folders, frames, generated pages, the cover, their views
+  pages/           page types, page numbers, folders, frames, generated pages, the cover (front), their views
   title_blocks/    what a block's fields show (bind), what a change reaches through the frames (reach), the checks
   releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), owner, quantity, widths, kept/, bom, view,
@@ -157,7 +158,7 @@ ecad-drawing-style/src/
   defaults/        the look's registry entries (text.rs, styles.rs) and its data set (data.rs)
   text/            text styles (mod.rs), fonts and FontLook (fonts.rs), textstyle and showtext rules (commands.rs)
   catalogues/      the text, location box and frame catalogues
-  title_blocks/    the block a frame draws (block_of), the built-in house block, the title block commands
+  title_blocks/    the block a frame draws, laid out on its sheet (block_of), and the title block commands
 ```
 The rules ask the look through `ecad_model::look::Look`, which `FontLook` implements; the cover layout and text
 fitting (`fit`) are still in `ecad-electrical/src/pages/`.
@@ -199,8 +200,8 @@ ecad-engine/src/
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
-  libraries/       the library files of this computer: the shelf (mod), what one offers (read); session commands: libraryfiles, libraryopen,
-                   libraryoffer, libraryremove
+  libraries/       the library files of this computer: the shelf (mod), what one offers (read), the standard picked from them (standard); session
+                   commands: libraryfiles, libraryopen, libraryoffer, libraryremove, librarystandard, librarygroup
   underlay/        background drawings (commands, cache, draw) and the exchange folder (exchange_folder); session commands: underlay,
                    modifyunderlay, deleteunderlay, underlayinfo, panelexport
   from_3d/         session commands: panelfrom3dinfo, panelfrom3d

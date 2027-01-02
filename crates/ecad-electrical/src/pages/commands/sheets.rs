@@ -18,7 +18,7 @@ use ecad_model::{
 use crate::defaults::strip_pages;
 use crate::error::{CmdError, msg};
 use crate::locations::designations::{self, Aspect, Pending};
-use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, PROJECT_NUMBER, SITE, STATUS, TITLE};
+use crate::pages::frames::{COMPANY, CUSTOMER, DRAWING_NUMBER, NOTICE, PROJECT_NUMBER, SITE, STATUS, TITLE};
 use crate::pages::laid_out::ReportPages;
 use crate::pages::page_types::MAX_NUMBER_CHARS;
 use crate::releases::revisions::{self, FIELDS, Revision};
@@ -28,7 +28,7 @@ use ecad_model::GenKind;
 /// Most characters in a page title.
 pub const MAX_PAGE_TITLE: usize = ecad_model::document::page::MAX_PAGE_TITLE;
 /// The project property keys the dialog and the title block use, in order.
-pub const PROJECT_KEYS: [&str; 9] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, STATUS, FUNCTION_KEY, LOCATION_KEY];
+pub const PROJECT_KEYS: [&str; 10] = [TITLE, DRAWING_NUMBER, PROJECT_NUMBER, CUSTOMER, SITE, COMPANY, NOTICE, STATUS, FUNCTION_KEY, LOCATION_KEY];
 /// Most characters of a free property key.
 pub const MAX_KEY_CHARS: usize = 40;
 /// The page-number step's range.
@@ -710,7 +710,7 @@ pub(crate) fn rev_scheme_op(doc: &Document, ops: &mut [Op], scheme: &ecad_model:
 /// # Errors
 /// A padding out of 1 to [`tag::MAX_PADDING`], no such symbol, or a bad prefix; nothing is written.
 pub(crate) fn tag_settings(
-    settings: &mut ProjectSettings, padding_key: &str, padding: Option<u64>, prefixes: &[(String, Option<String>)],
+    doc: &Document, settings: &mut ProjectSettings, padding_key: &str, padding: Option<u64>, prefixes: &[(String, Option<String>)],
 ) -> Result<(), CmdError> {
     let padding = match padding {
         None => None,
@@ -741,13 +741,13 @@ pub(crate) fn tag_settings(
         settings.tag_padding = Some(n);
     }
     for (k, v) in changes {
-        crate::devices::set_starter_prefix(settings, k, v.as_deref());
+        crate::devices::set_starter_prefix(doc, settings, k, v.as_deref());
     }
     if let Some(p) = busbar {
-        crate::devices::commands::devices::set_busbar_prefix(settings, p.as_deref());
+        crate::devices::commands::devices::set_busbar_prefix(doc, settings, p.as_deref());
     }
     if let Some(p) = cable {
-        crate::devices::commands::devices::set_cable_prefix(settings, p.as_deref());
+        crate::devices::commands::devices::set_cable_prefix(doc, settings, p.as_deref());
     }
     Ok(())
 }
@@ -903,7 +903,7 @@ pub fn project_props(doc: &Document, ids: &mut IdAllocator, change: &ProjectChan
     if let Some(m) = change.contact_mirror {
         settings.contact_mirror = m;
     }
-    tag_settings(&mut settings, "tag_padding", change.tag_padding, &change.tag_prefixes)?;
+    tag_settings(doc, &mut settings, "tag_padding", change.tag_padding, &change.tag_prefixes)?;
     // Fix round: how label colours are written, and the label height.
     if let Some(w) = change.colour_style {
         settings.wiring.colour_style = Some(w);
@@ -1193,7 +1193,7 @@ fn free_numbers(
     // Every sheet's number, continuation sheets included, is in use.
     let used: BTreeSet<String> =
         book.order.iter().flat_map(|p| crate::pages::generated::sheet_numbers(doc, book, *p, reports)).map(|n| n.to_ascii_lowercase()).collect();
-    let step = u64::from(doc.settings().page_number_step().max(1));
+    let step = u64::from(doc.page_number_step().max(1));
     let digits = before.map(|p| book.number(doc, p)).map(|n| n.chars().take_while(char::is_ascii_digit).collect::<String>());
     let from_start = start.and_then(|t| t.parse::<u64>().ok().map(|n| (n, t.len())));
     let (mut n, step, width) = match (from_start, digits.as_deref().and_then(|d| d.parse::<u64>().ok().map(|n| (n, d)))) {
@@ -1543,6 +1543,7 @@ impl ProjectReply {
             CUSTOMER => self.customer.as_deref(),
             SITE => self.site.as_deref(),
             COMPANY => self.company.as_deref(),
+            NOTICE => self.notice.as_deref(),
             STATUS => self.status.as_deref(),
             FUNCTION_KEY => self.function.as_deref(),
             LOCATION_KEY => self.location.as_deref(),
@@ -1566,6 +1567,8 @@ pub struct ProjectReply {
     pub site: Option<String>,
     /// The company that makes the drawing.
     pub company: Option<String>,
+    /// Its small print, as whose property the drawing is.
+    pub notice: Option<String>,
     /// The status.
     pub status: Option<String>,
     /// The project's function, as a tag.
@@ -1656,14 +1659,15 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         customer: field(CUSTOMER),
         site: field(SITE),
         company: field(COMPANY),
+        notice: field(NOTICE),
         status: field(STATUS),
         function: field(FUNCTION_KEY),
         location: field(LOCATION_KEY),
         props,
-        sheet: doc.settings().sheet().text(),
-        sheet_shown: doc.settings().sheet().summary(),
-        page_number_step: doc.settings().page_number_step(),
-        reference_style: ReferenceStyleWord::of(doc.settings().reference_style()),
+        sheet: doc.sheet().text(),
+        sheet_shown: doc.sheet().summary(),
+        page_number_step: doc.page_number_step(),
+        reference_style: ReferenceStyleWord::of(doc.reference_style()),
         contact_mirror: doc.settings().contact_mirror,
         tag_padding: crate::devices::padding(doc),
         tag_dash: style.dash,
@@ -1675,7 +1679,7 @@ pub(crate) fn project_reply(doc: &Document, registry: &ecad_model::registry::dat
         rev_scheme: doc.project().rev_scheme.clone(),
         tag_prefixes,
         // The wiring settings the Project settings popout edits.
-        colour_style: doc.settings().wiring.colour_style(),
+        colour_style: doc.colour_style(),
         label_height: wire_label_height(doc, registry),
         // Project settings → Numbering.
         provisional: ecad_model::naming::numbering::provisional_on(doc),

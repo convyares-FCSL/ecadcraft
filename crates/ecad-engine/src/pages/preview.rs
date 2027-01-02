@@ -9,7 +9,7 @@
 //! Excluded: terminal and wire-end marks (the desktop app's overlay), grips, selection and any editing.
 
 use crate::ProjectError;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_canvas::doc::{Drawing, EntityStore, PictureFiles, color::Color};
 use ecad_canvas::geom::Vec2;
@@ -144,13 +144,77 @@ fn drawing_with(
 pub fn frame_drawing(p: &Project, page: PageId, id: &StyleRef, draw: FrameDraw, sheet: SheetSpec) -> Drawing {
     let doc = p.ledger.document();
     let colours = p.display.sheet;
-    let ink = crate::cables::draw::colour_rgb(&draw.colour, colours);
+    let ink = crate::cables::draw::colour_rgb(doc.colours(), &draw.colour, colours);
     let input = crate::pages::generated::input_of(doc, page, p.last_reports()).0.in_frame(doc, id, draw, sheet);
-    let mut d = Drawing { picture_files: p.pictures_of(input.logos.values()), ..base_drawing() };
+    frame_parts(p, &input, &crate::pages::frame::parts(&input), ink, colours)
+}
+
+/// The title block of `page` alone, as the page prints it on paper, with its bottom-left corner at the origin. `typed` has values of the
+/// project's fields by their keys, in place of those the project holds.
+pub fn block_drawing(p: &Project, page: PageId, typed: &BTreeMap<String, String>) -> Drawing {
+    let doc = p.ledger.document();
+    let colours = &ecad_model::palette::sheet::PAPER;
+    let mut input = crate::pages::generated::input_of(doc, page, p.last_reports()).0;
+    for (key, value) in &mut input.project {
+        if let Some(now) = typed.get(key) {
+            *value = now.trim().to_string();
+        }
+    }
+    let input = input.0.folded_texts(doc, &crate::styles::draw::LOOK);
+    let mut pen = crate::title_blocks::layout::Pen::new(unit_scale(input.unit));
+    crate::title_blocks::layout::block(&mut pen, &input, &input.block.layout, (0.0, 0.0));
+    frame_parts(p, &input, &pen.out, crate::pages::frame::line_colour(doc, page, colours), colours)
+}
+
+/// The cover of a project as it prints, and where its blocks are.
+#[derive(Debug, Clone)]
+pub struct CoverPicture {
+    pub drawing: Drawing,
+    pub sheet: SheetSpec,
+    /// Each block that is on: left, bottom, right and top, in paper millimetres.
+    pub blocks: Vec<(ecad_electrical::defaults::cover::Block, [f64; 4])>,
+}
+
+/// The cover of `p` without what a person drew on it. Where the project has no cover yet, as it would be in the frame of the first page;
+/// none for a project with no page.
+pub fn cover_picture(p: &Project) -> Option<CoverPicture> {
+    use ecad_electrical::language::{Language, Prints as _};
+    use ecad_model::GenKind;
+    let doc = p.ledger.document();
+    let of_project = doc.page_order().iter().find(|id| ecad_electrical::pages::generated::kind_of(doc, **id) == Some(GenKind::Cover));
+    let page = of_project.or_else(|| doc.page_order().first()).copied()?;
+    let mut input = crate::pages::generated::input_of(doc, page, p.last_reports()).0;
+    if of_project.is_none() {
+        input.page_title = Language::of(doc).say(GenKind::Cover.title()).to_string();
+    }
+    let input = crate::pages::frame::FrameInput(input.0.folded_texts(doc, &crate::styles::draw::LOOK));
+    let cover = crate::pages::front::cover(doc, &input, 0.0);
+    let mut parts = crate::pages::frame::parts(&input);
+    parts.extend(cover.printed().cloned());
+    let colours = p.display.sheet;
+    let drawing = frame_parts(p, &input, &parts, crate::pages::frame::line_colour(doc, page, colours), colours);
+    Some(CoverPicture { drawing, sheet: input.sheet, blocks: cover.blocks })
+}
+
+/// A drawing of `parts`, which are of the frame or the block `input` describes: in the project's fonts, with its lines in `ink`.
+fn frame_parts(
+    p: &Project, input: &ecad_electrical::pages::frames::FrameInput, parts: &[crate::pages::frame::Part], ink: Option<ecad_canvas::doc::color::Rgb>,
+    colours: &'static ecad_model::palette::Sheet,
+) -> Drawing {
+    let mut d = Drawing {
+        picture_files: p.pictures_of(input.logos.values().chain(ecad_electrical::pages::frames::project_logo(p.ledger.document()))),
+        ..base_drawing()
+    };
+    crate::styles::draw::install(&mut d, p.ledger.document());
     d.layers.push(crate::pages::frame::layer());
-    for part in crate::pages::frame::parts(&input) {
+    for part in parts {
         let handle = d.new_handle();
-        d.model.push(crate::pages::frame::styled_entity(&part, handle, ink, colours));
+        let mut e = crate::pages::frame::styled_entity(part, handle, ink, colours);
+        if let ecad_canvas::doc::EntityKind::Picture(p) = &mut e.kind {
+            p.source.bytes = d.picture_files.get(&p.source.key).cloned();
+        }
+        crate::styles::draw::printable(&d, &mut e);
+        d.model.push(e);
     }
     d
 }

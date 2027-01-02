@@ -241,6 +241,25 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
     };
+    // The built-in symbols are ISO's: a project that does not stand on it has them where a person turned them on.
+    let iso = in_project(s, |p, _pg, _page| Ok(p.display.libraries.has_iso_symbols(p.ledger.document())))?;
+    // One that the project's standard draws otherwise. Where neither the project nor this computer has that symbol, the built-in one is placed.
+    let replaced = in_project(s, |p, _pg, _page| {
+        Ok(ecad_electrical::symbols::taken::stands_in(p.ledger.document(), &key).map(|(l, by)| (l.name.to_string(), by.key.to_string())))
+    })?;
+    if let Some((library, by)) = replaced.filter(|_| params.pin.is_none()) {
+        if params.contacts.is_some() {
+            return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
+        }
+        if let Some(x) = crate::symbols::commands::place_project_key(s, &params, &key)? {
+            return Ok(PlaceReply::ProjectSymbol(Box::new(x)));
+        }
+        if iso {
+            s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
+        } else {
+            return Err(CmdError::refused(format!("{library} draws `{by}` for `{key}`, and is not open on this computer. Open it first.")));
+        }
+    }
     let at = params.at.0;
     if !(at.is_finite() && at.x.abs() <= ecad_electrical::commands::input::MAX_COORD && at.y.abs() <= ecad_electrical::commands::input::MAX_COORD) {
         return Err(CmdError::refused(ecad_electrical::commands::input::OUT_OF_RANGE));
@@ -293,6 +312,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
         let mut target = rules::device_target(doc, device, tag.as_deref())?;
+        if !iso && matches!(target, ecad_electrical::devices::placing::Target::New(_)) {
+            return Err(CmdError::refused(ecad_electrical::devices::placing::not_in_the_standard(doc, starter)));
+        }
         // The contact picked from the device's list, with its own numbers.
         if let Some(pin) = pin.as_deref() {
             target = match target {
@@ -301,7 +323,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
                     ecad_electrical::devices::placing::Target::Contact(c, vec![pin.trim().to_string()])
                 }
                 ecad_electrical::devices::placing::Target::Join(c) => {
-                    let n = ecad_electrical::devices::next_symbol::contact(doc, c, pin)?;
+                    let n = ecad_electrical::devices::next_symbol::contact_as(doc, c, pin, starter.key)?;
                     if n.key() != starter.key.to_string() {
                         return Err(CmdError::refused(format!(
                             "{} contact {pin} is drawn by `{}`, not `{}`: leave `symbol` out.",
@@ -352,9 +374,10 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             _ => None,
         };
         // A joined contact takes its part's next free offered labels.
-        let offer_slot = match (&target, starter.kind) {
-            (ecad_electrical::devices::placing::Target::Join(c), ecad_electrical::symbols::Kind::Contact { make }) => {
-                ecad_electrical::references::devices::table::offer_labels(doc, *c, make, &ecad_electrical::devices::placing::labels_of(doc, *c))
+        let sort = ecad_electrical::symbols::delayed::Sort::of(starter);
+        let offer_slot = match (&target, sort) {
+            (ecad_electrical::devices::placing::Target::Join(c), Some(sort)) => {
+                ecad_electrical::references::devices::table::offer_labels(doc, *c, sort, &ecad_electrical::devices::placing::labels_of(doc, *c))
                     .is_some()
             }
             (ecad_electrical::devices::placing::Target::Contact(..), _) => true,
@@ -427,9 +450,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
         let doc = p.ledger.document();
-        if let (true, ecad_electrical::symbols::Kind::Contact { make }) = (plan.joined, starter.kind) {
+        if let (true, Some(sort)) = (plan.joined, sort) {
             let labels: Vec<String> = plan.connection_points.iter().map(|(_, l, _)| l.clone()).collect();
-            if let Some(line) = ecad_electrical::references::devices::table::over_line(doc, plan.component, &labels, make) {
+            if let Some(line) = ecad_electrical::references::devices::table::over_line(doc, plan.component, &labels, sort) {
                 pg.echo(line);
             }
         }

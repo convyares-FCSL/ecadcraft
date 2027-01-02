@@ -1,4 +1,4 @@
-//! The lists of a library that a drawing is read by, as a project keeps them in its copy of a layer ([`LayerList`]).
+//! The lists of a library that a drawing is read by, and its title blocks, as a project keeps them in its copy of a layer ([`LayerList`]).
 //!
 //! # Semantics
 //! - A row is its cells as they were written, by the word of the column, so the reader of a list reads it there too. The first column is
@@ -7,12 +7,14 @@
 
 use std::collections::BTreeMap;
 
+use ecad_model::objects::shipped_title_block;
+use ecad_model::objects::title_block::TitleBlockLayout;
 use ecad_model::{LayerList, Properties, RowKey};
 
-use super::{LibraryError, LibraryFile};
-use crate::contents::Written;
+use super::{Kind, LIST, LibraryError, LibraryFile};
+use crate::contents::{Contents, Written};
 use crate::lists::{ChannelPoints, Colour, Listing, Potential, Scheme};
-use crate::table::{Is, Record};
+use crate::table::{Is, Record, Value};
 use crate::units;
 
 type Rows = BTreeMap<RowKey, Properties>;
@@ -32,12 +34,84 @@ impl LibraryFile {
         Ok(all.into_iter().filter(|(_, rows)| !rows.is_empty()).collect())
     }
 
-    fn copied<T: Listing>(&self) -> Result<Rows, LibraryError> {
-        let (rows, _) = self.list::<T>()?;
-        let key = T::COLUMNS.first().copied().unwrap_or_default();
-        let cells = |r: &T| r.cells().iter().filter(|(word, _)| *word != key).map(|(word, w)| (word.clone(), text::<T>(word, w))).collect();
-        Ok(rows.iter().filter_map(|r| Some((r.key().parse().ok()?, cells(r)))).collect())
+    /// Its title blocks, each under the frame whose block it is, for a project's copy of it. Of two for one frame the first by its file's name
+    /// is taken; one that does not read is left out.
+    ///
+    /// # Errors
+    /// The rows can't be read.
+    pub fn title_blocks(&self) -> Result<BTreeMap<String, TitleBlockLayout>, LibraryError> {
+        let (start, mut files) = (Kind::File.key("title_blocks/"), Vec::new());
+        self.rows()?.text_rows_from(LIST, &start, &mut |key, _| {
+            files.push(key.to_string());
+            Ok(())
+        })?;
+        let mut out = BTreeMap::new();
+        for key in files {
+            let says = self.thing(&key)?;
+            let text = says.as_ref().and_then(|t| t.get("text")).and_then(toml::Value::as_str);
+            if let Some(block) = text.and_then(|t| shipped_title_block::read(t).ok()) {
+                out.entry(block.frame).or_insert(block.block);
+            }
+        }
+        Ok(out)
     }
+
+    fn copied<T: Listing>(&self) -> Result<Rows, LibraryError> {
+        Ok(rows(self.list::<T>()?.0.iter()))
+    }
+}
+
+impl Contents {
+    /// The same lists of a library that was read and checked, without what the check left out.
+    #[must_use]
+    pub fn copied_lists(&self) -> BTreeMap<LayerList, Rows> {
+        fn of<T: Listing>(c: &Contents) -> Rows {
+            rows(T::of(c).iter().map(|placed| &placed.is))
+        }
+        let all = [
+            (LayerList::ConductorColours, of::<Colour>(self)),
+            (LayerList::CoreSchemes, of::<Scheme>(self)),
+            (LayerList::ChannelPoints, of::<ChannelPoints>(self)),
+            (LayerList::Potentials, of::<Potential>(self)),
+        ];
+        all.into_iter().filter(|(_, rows)| !rows.is_empty()).collect()
+    }
+
+    /// Its default values as the text of a `defaults.toml`, without what the check left out.
+    #[must_use]
+    pub fn defaults_text(&self) -> String {
+        crate::text::defaults(self.defaults.iter().map(|d| (d.is.key.as_str(), &d.is.is)))
+    }
+}
+
+/// `of` as a project keeps the rows.
+fn rows<'r, T: Listing>(of: impl Iterator<Item = &'r T>) -> Rows {
+    let key = T::COLUMNS.first().copied().unwrap_or_default();
+    let cells = |r: &T| r.cells().iter().filter(|(word, _)| *word != key).map(|(word, w)| (word.clone(), text::<T>(word, w))).collect();
+    of.filter_map(|r| Some((r.key().parse().ok()?, cells(r)))).collect()
+}
+
+/// The rows of a copied list, as the library itself would read them. What does not read is not in them.
+fn read<T: Listing>(rows: &Rows) -> Vec<T> {
+    let row = |(key, cells): (&RowKey, &Properties)| {
+        let mut row = T::default();
+        let first = T::COLUMNS.first().copied().unwrap_or_default();
+        row.set(first, Value::Words(key.as_str())).ok()?;
+        cells.iter().all(|(word, text)| row.set(word, Value::Words(text)).is_ok()).then_some(row)
+    };
+    rows.iter().filter_map(row).collect()
+}
+
+/// The colour schemes of cores that a project's copy has.
+#[must_use]
+pub fn copied_schemes(rows: &BTreeMap<RowKey, Properties>) -> Vec<Scheme> {
+    read(rows)
+}
+
+/// The points of a PLC channel that a project's copy has, by how it is wired.
+#[must_use]
+pub fn copied_channel_points(rows: &BTreeMap<RowKey, Properties>) -> Vec<ChannelPoints> {
+    read(rows)
 }
 
 /// The cell `w` of column `word`, a figure in the program's unit.

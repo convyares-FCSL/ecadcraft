@@ -32,6 +32,7 @@ use std::sync::Arc;
 use ecad_drawing_style::title_blocks::commands::{NewParams, Titleblock, TitleblockParams, TitleblockReply};
 use ecad_drawing_style::title_blocks::commands::{layout_of, pages_using};
 use ecad_electrical::commands::input::{Said, TextOrNumber};
+use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::styles::commands::defaults::{Setdefault, SetdefaultParams};
 use ecad_electrical::styles::commands::styles::{Deletestyle, DeletestyleParams, FieldParam, Promote, PromoteParams};
 use ecad_engine::images::commands::{Addimage, AddimageParams};
@@ -94,6 +95,10 @@ pub struct Sample {
     pub newest: BTreeMap<String, String>,
     /// `on page 2`.
     pub page: String,
+    /// The language of the drawings, which a field's own caption is in.
+    pub language: Language,
+    /// The title block's **Revision rows** in Settings.
+    pub revision_rows: u8,
 }
 
 impl Sample {
@@ -168,6 +173,8 @@ pub struct Editor {
     pub dxf: Option<DxfAsk>,
     /// The unit the project shows lengths in.
     pub(crate) unit: ecad_model::LengthUnit,
+    /// The heights the project's libraries offer for a text, mm.
+    pub(crate) text_sizes: Vec<f64>,
     /// What the list is searched for.
     pub query: String,
     /// The new name being typed for the open block.
@@ -200,6 +207,7 @@ impl Default for Editor {
             new_block: None,
             dxf: None,
             unit: ecad_model::LengthUnit::default(),
+            text_sizes: Vec::new(),
             query: String::new(),
             renaming: None,
             project_key: None,
@@ -209,6 +217,17 @@ impl Default for Editor {
 }
 
 impl Editor {
+    /// The canvas session the title block is drawn in, which the bottom bar, Fit and the line of what a tool asks then act on: none, as it
+    /// is drawn by the editor itself.
+    pub fn canvas(&self) -> Option<&ecad_canvas::view::CadApp> {
+        None
+    }
+
+    /// [`Self::canvas`], to change it.
+    pub fn canvas_mut(&mut self) -> Option<&mut ecad_canvas::view::CadApp> {
+        None
+    }
+
     /// Take the stored drafts.
     pub fn load(&mut self, stored: Option<&str>) {
         self.drafts = Drafts::from_stored(stored);
@@ -254,14 +273,14 @@ pub fn read_rows(doc: &ecad_model::Document) -> Vec<Row> {
         .into_iter()
         .map(|r| {
             let spec = sheet::frame_spec(doc, &r.id);
-            let shown = spec.unwrap_or(doc.settings().sheet());
+            let shown = spec.unwrap_or(doc.sheet());
             let layout = layout_of(doc, &r.id, &shown, &text);
             let pages = pages_using(doc, &r.id).len();
             let sheet_text = match spec {
                 Some(s) => crate::settings::pages::sheet_words(&s),
                 None => tr!("title_blocks.any_sheet").to_string(),
             };
-            let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: layout.clone() };
+            let state = State { name: r.name.clone(), fields: fields_of(doc, &r.id), layout: sheet::frame_block(doc, &r.id).0.clone() };
             Row { id: r.id.text(), name: r.name, layer: r.layer, line: row_line(&sheet_text, pages), pages, layout: Arc::new(layout), state }
         })
         .collect()
@@ -291,7 +310,9 @@ fn sample_of(p: &ecad_engine::project::Project, active: Option<PageId>, layout: 
             (f, v)
         })
         .collect();
-    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input })
+    let rows = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::pages::TITLE_REVISION_ROWS, ecad_model::registry::Scope::project());
+    let (language, revision_rows) = (Language::of(doc), rows.number().round() as u8);
+    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input, language, revision_rows })
 }
 
 impl App {
@@ -316,7 +337,9 @@ impl App {
         self.library.tb.unit = self.length_unit();
         let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) else {
             if self.library.tb.rows.is_empty() {
-                self.library.tb.rows = read_rows(&ecad_model::Document::default());
+                let none = ecad_engine::project::no_project();
+                self.library.tb.rows = read_rows(none);
+                self.library.tb.text_sizes = ecad_electrical::title_blocks::text_sizes(none);
             }
             return;
         };
@@ -328,11 +351,12 @@ impl App {
         let layout = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone());
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))))
+            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))), ecad_electrical::title_blocks::text_sizes(doc))
         });
-        let Ok((rows, sample)) = read else { return };
+        let Ok((rows, sample, sizes)) = read else { return };
         let ed = &mut self.library.tb;
         ed.rows = rows;
+        ed.text_sizes = sizes;
         ed.rows_head = head;
         if sample.is_some() {
             ed.sample_data = sample;
@@ -510,7 +534,7 @@ impl App {
 
     /// A copy of title block `id` for the same paper, opened.
     pub(crate) fn tb_copy(&mut self, id: &str) {
-        let project = self.read_doc(|doc| doc.settings().sheet()).unwrap_or_default();
+        let project = self.read_doc(|doc| doc.sheet()).unwrap_or_default();
         let rows = &self.library.tb.rows;
         let Some(row) = rows.iter().find(|r| r.id == id) else { return };
         let taken: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
@@ -633,7 +657,7 @@ impl App {
             shows_project |= l.items.iter().any(empty);
             wanted.extend(l.logos());
         }
-        let project = self.read_doc(|d| d.settings().logo).flatten().filter(|_| shows_project);
+        let project = self.read_doc(ecad_electrical::images::logo).flatten().map(|l| l.image).filter(|_| shows_project);
         wanted.extend(project);
         let images = if wanted.is_empty() {
             BTreeMap::new()

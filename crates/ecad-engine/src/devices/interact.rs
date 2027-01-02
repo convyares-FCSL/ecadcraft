@@ -362,11 +362,11 @@ impl Place {
             match self.join {
                 Some(c) => {
                     let labels = match self.picked() {
-                        Some(pin) => ecad_electrical::devices::next_symbol::contact(doc, c, pin)?.labels,
+                        Some(pin) => ecad_electrical::devices::next_symbol::contact_as(doc, c, pin, sym.key)?.labels,
                         None => labels_joining(doc, c, sym)?,
                     };
                     let t = ecad_electrical::devices::tags::tag_words(doc, c);
-                    if ecad_electrical::devices::placing::joins_as_additional(doc, c, sym) {
+                    if ecad_electrical::devices::placing::draws_again(doc, c, sym) {
                         return Ok((format!("joins {t} as an additional main symbol"), t, labels));
                     }
                     Ok((format!("joins {t} as {}", labels.join("/")), t, labels))
@@ -436,7 +436,14 @@ impl Place {
         }
         let found = match symbols::catalogue::by_key(t) {
             Some(exact) => vec![exact],
-            None => symbols::project::search(t),
+            None => read(s, |p, _| {
+                Ok(if p.display.libraries.has_iso_symbols(p.ledger.document()) {
+                    symbols::project::search(p.ledger.document(), t)
+                } else {
+                    Vec::new()
+                })
+            })
+            .unwrap_or_default(),
         };
         match found.as_slice() {
             [one] => {
@@ -463,8 +470,13 @@ impl Place {
     }
 
     fn list(s: &mut Session) {
+        if read(s, |p, _| Ok(!p.display.libraries.has_iso_symbols(p.ledger.document()))).unwrap_or_default() {
+            return s
+                .echo("The built-in symbols are ISO's, and this project does not stand on ISO. Turn them on in Library ▸ Libraries to list them.");
+        }
+        let letters = read(s, |p, _| Ok(symbols::project::Letters::of(p.ledger.document()))).unwrap_or_default();
         for x in symbols::catalogue::STARTERS.iter().filter(|x| x.is_offered()) {
-            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, x.prefix(), x.labels().join("/"), ecad_model::Word::word(x.key)));
+            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, letters.of_symbol(x.key), x.labels().join("/"), ecad_model::Word::word(x.key)));
         }
     }
 
@@ -544,9 +556,9 @@ impl Place {
         if self.last.is_some() {
             return self.last;
         }
-        let prefix = self.symbol().prefix();
         read(s, |p, _| {
             let doc = p.ledger.document();
+            let prefix = ecad_electrical::devices::prefix_for(doc, self.symbol());
             Ok(p.defaults.last_placed.map(|l| l.device).filter(|c| {
                 ecad_electrical::devices::tags::tag_of(doc, *c).and_then(ecad_model::naming::tag::parse).is_some_and(|(px, _)| px == prefix)
             }))
@@ -610,6 +622,26 @@ impl Place {
                             .map_err(other)?;
                             if let ecad_electrical::devices::next_symbol::What::Starter(key) = n.what {
                                 self.symbol = Some(symbols::catalogue::starter(key));
+                                self.project = None;
+                                self.join = Some(c);
+                                self.contact = Some((c, pin));
+                                self.go_to_point(s);
+                                return Ok(Step::Continue);
+                            }
+                        }
+                        // With the symbol to draw it as, where more than one could (`17/18 no_on_delay`).
+                        if let (Some(c), Some((pin, key))) = (device, t.trim().rsplit_once(' '))
+                            && let Some(symbol) = symbols::catalogue::by_key(key)
+                            && let Some(pin) =
+                                read(s, |p, _| Ok(ecad_electrical::devices::next_symbol::listed(p.ledger.document(), c, pin))).ok().flatten()
+                        {
+                            let n = read(s, |p, _| {
+                                ecad_electrical::devices::next_symbol::contact_as(p.ledger.document(), c, &pin, symbol.key)
+                                    .map_err(ProjectError::from)
+                            })
+                            .map_err(other)?;
+                            if n.what == ecad_electrical::devices::next_symbol::What::Starter(symbol.key) {
+                                self.symbol = Some(symbol);
                                 self.project = None;
                                 self.join = Some(c);
                                 self.contact = Some((c, pin));

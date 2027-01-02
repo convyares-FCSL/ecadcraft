@@ -29,7 +29,7 @@ use ecad_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::edit::{Change, Held, Numbers, Plan, add, from_the_last, number, numbered_on};
+use super::edit::{Change, Held, Numbers, Plan, from_the_last, number, numbered_on};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::symbols::StarterKey as K;
@@ -45,8 +45,8 @@ const JOINED: [(K, K, K); 3] = [
     (K::TerminalBlock2, K::TerminalBlockPe, K::TerminalBlockLnpe),
 ];
 
-fn by_key(k: K) -> Result<&'static BlockType, CmdError> {
-    tt::by_key(k).ok_or(CmdError::not_found("terminal type", "No such terminal type."))
+fn by_key(doc: &Document, k: K) -> Result<&'static BlockType, CmdError> {
+    tt::by_key(k).map(|t| tt::as_kept(doc, t)).ok_or(CmdError::not_found("terminal type", "No such terminal type."))
 }
 
 /// Whether level `level` of a terminal of type `ty` can be a terminal of its own.
@@ -123,6 +123,11 @@ pub(super) struct Redrawn<'a> {
 impl<'a> Redrawn<'a> {
     pub(super) fn new(doc: &'a Document, ids: &'a mut IdAllocator, strip: DeviceId, tag: &'a str) -> Redrawn<'a> {
         Redrawn { doc, ids, strip, tag, ops: Vec::new(), routes: RouteEdits::new(doc) }
+    }
+
+    /// What is drawn from here on is on `strip`, whose tag is `tag`. A wire between two strips then changes once.
+    pub(super) fn go_to(&mut self, strip: DeviceId, tag: &'a str) {
+        (self.strip, self.tag) = (strip, tag);
     }
 
     pub(super) fn done(mut self) -> Vec<Op> {
@@ -272,10 +277,10 @@ struct Taker {
 }
 
 /// The type terminal `b`, a `first`, is with terminal `a` as its next level.
-fn joined(held: &Held, first: &'static BlockType, b: &str, a: &str) -> Result<&'static BlockType, CmdError> {
-    let (tag, second) = (&held.tag, held.type_of(a).unwrap_or_else(tt::feedthrough));
+fn joined(doc: &Document, held: &Held, first: &'static BlockType, b: &str, a: &str) -> Result<&'static BlockType, CmdError> {
+    let (tag, second) = (&held.tag, held.type_of(a).unwrap_or_else(|| tt::as_kept(doc, tt::feedthrough())));
     match JOINED.iter().find(|(x, y, _)| *x == first.key && *y == second.key) {
-        Some((.., both)) => by_key(*both),
+        Some((.., both)) => by_key(doc, *both),
         None => Err(CmdError::refused(format!(
             "No terminal type is a {} ({tag}:{b}) with a {} ({tag}:{a}) as its next level. A feed-through joins a feed-through or a two-level \
              terminal, and a PE a two-level one.",
@@ -286,7 +291,7 @@ fn joined(held: &Held, first: &'static BlockType, b: &str, a: &str) -> Result<&'
 }
 
 /// The terminals `at` (in rail order) as levels: those side by side all go on the terminal before the first of them.
-fn takers(held: &Held, at: &[String]) -> Result<Vec<Taker>, CmdError> {
+fn takers(doc: &Document, held: &Held, at: &[String]) -> Result<Vec<Taker>, CmdError> {
     let mut out: Vec<Taker> = Vec::new();
     for a in at {
         let i = held.order.iter().position(|o| o == a).unwrap_or(0);
@@ -295,10 +300,10 @@ fn takers(held: &Held, at: &[String]) -> Result<Vec<Taker>, CmdError> {
             return Err(CmdError::refused(format!("{tag}:{a} is the first position, so there is no terminal before it to be a level of.")));
         };
         if let Some(t) = out.last_mut().filter(|t| t.levels.last().is_some_and(|(l, _)| l == b)) {
-            t.ty = joined(held, t.ty, &t.label, a)?;
+            t.ty = joined(doc, held, t.ty, &t.label, a)?;
             t.levels.push((a.clone(), t.ty.count()));
         } else {
-            let ty = joined(held, held.type_of(b).unwrap_or_else(tt::feedthrough), b, a)?;
+            let ty = joined(doc, held, held.type_of(b).unwrap_or_else(|| tt::as_kept(doc, tt::feedthrough())), b, a)?;
             out.push(Taker { label: b.clone(), ty, levels: vec![(a.clone(), ty.count())] });
         }
     }
@@ -313,7 +318,7 @@ pub(super) fn plan_demote(
     doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, at: &[String],
 ) -> Result<Plan, CmdError> {
     let tag = held.tag.clone();
-    let takers = takers(&held, at)?;
+    let takers = takers(doc, &held, at)?;
     let mut strip = typed.clone();
     let mut parts = false;
     let id_of = |l: &str| typed.blocks().find(|(_, b)| b.label.as_str() == l).map(|(id, _)| id);
@@ -410,15 +415,16 @@ struct Giver {
 }
 
 /// Position `b` of `typed` giving level `level` (absent: its last).
-fn giver(typed: &TerminalStrip, held: &Held, b: &str, level: Option<u32>) -> Result<Giver, CmdError> {
+fn giver(doc: &Document, typed: &TerminalStrip, held: &Held, b: &str, level: Option<u32>) -> Result<Giver, CmdError> {
     let tag = &held.tag;
-    let ty = held.type_of(b).unwrap_or_else(tt::feedthrough);
+    let ty = held.type_of(b).unwrap_or_else(|| tt::as_kept(doc, tt::feedthrough()));
     let word = ty.name.to_lowercase();
     if !ty.multi() {
-        let more = if ty.key == K::TerminalBlockFuse { " Make it a device to take it off the strip (`todevice`)." } else { "" };
+        let more = if ty.is_fuse() { " Make it a device to take it off the strip (`todevice`)." } else { "" };
         return Err(CmdError::refused(format!("{tag}:{b} is a {word}, with one level.{more}")));
     }
-    let Some((rest, alone)) = JOINED.iter().find(|x| x.2 == ty.key).map(|x| Ok::<_, CmdError>((by_key(x.0)?, by_key(x.1)?))).transpose()? else {
+    let Some((rest, alone)) = JOINED.iter().find(|x| x.2 == ty.key).map(|x| Ok::<_, CmdError>((by_key(doc, x.0)?, by_key(doc, x.1)?))).transpose()?
+    else {
         return Err(CmdError::refused(format!("{tag}:{b} is a {word}: its levels are one part and cannot be parted.")));
     };
     let level = level.unwrap_or_else(|| ty.count());
@@ -445,7 +451,7 @@ pub(super) fn plan_promote(
     doc: &Document, ids: &mut IdAllocator, c: DeviceId, typed: &TerminalStrip, mut held: Held, at: &[String], level: Option<u32>,
 ) -> Result<Plan, CmdError> {
     let tag = held.tag.clone();
-    let givers = at.iter().map(|b| giver(typed, &held, b, level)).collect::<Result<Vec<_>, _>>()?;
+    let givers = at.iter().map(|b| giver(doc, typed, &held, b, level)).collect::<Result<Vec<_>, _>>()?;
     let all = tt::positions(doc, c);
     // The highest number first: what goes in after one leaves the lower ones where they are.
     let mut numbers = Numbers::of(&held);
@@ -475,9 +481,9 @@ pub(super) fn plan_promote(
             draw.position(p, |k| if k == *level { (alone, 1, label.clone()) } else { (rest, if k > *level { k - 1 } else { k }, now.clone()) })?;
         }
         if let (Some(counts), Some(ty)) = (&mut counts, held.type_of(b)) {
-            add(counts, ty, -1);
-            add(counts, rest, 1);
-            add(counts, alone, 1);
+            counts.add(ty, -1);
+            counts.add(rest, 1);
+            counts.add(alone, 1);
         }
         held.set(b, rest, stays);
         parts |= strip.block_mut(b).is_some_and(|x| x.part.take().is_some());
@@ -564,7 +570,7 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
         return Err(CmdError::refused(format!("{tag} is not a terminal strip.")));
     };
     let Some(ty) = held.type_of(at) else { return Err(CmdError::refused(format!("{tag} has no position {at}."))) };
-    if ty.key != K::TerminalBlockFuse {
+    if !ty.is_fuse() {
         return Err(CmdError::refused(format!("{tag}:{at} is a {}. Only a fuse terminal can be a device.", ty.name.to_lowercase())));
     }
     let points: Vec<ConnectionPointId> =
@@ -642,7 +648,7 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
     });
     let counts = held.offer.is_some().then(|| {
         let mut n = held.counts();
-        add(&mut n, ty, -1);
+        n.add(ty, -1);
         n
     });
     let mut numbers = Numbers::of(&held);

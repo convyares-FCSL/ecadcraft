@@ -264,7 +264,7 @@ fn a_test_that_failed_says_what_was_expected_what_was_found_and_where_to_look() 
     assert_eq!(lines[look + 1], b.contactor);
     // As the project writes a place: the page, then the zone.
     let doc = b.s.h.doc();
-    let style = doc.settings().reference_style();
+    let style = doc.reference_style();
     assert!(lines[look + 2].starts_with(", Pump contactor, page 2, column "), "{}", lines[look + 2]);
     assert!(lines.iter().any(|line| line.starts_with("2/")), "{style:?}: {lines:#?}");
     assert_eq!(lines.iter().filter(|line| **line == "not reached").count(), 1);
@@ -310,7 +310,7 @@ fn a_long_test_runs_on_with_its_head_and_no_block_is_torn() {
     assert_eq!(numbers, (1..=120).collect::<Vec<_>>(), "every step is there once, in order");
     let last = pages.count() - 1;
     let frame = framed(&pages, last);
-    assert!(frame.contains(&pages.count().to_string()) && frame.contains(&"Simulation test report".to_string()), "{frame:?}");
+    assert!(frame.contains(&format!("{0} of {0}", pages.count())) && frame.contains(&"Simulation test report".to_string()), "{frame:?}");
     is_neat(&pages, "a long one");
 }
 

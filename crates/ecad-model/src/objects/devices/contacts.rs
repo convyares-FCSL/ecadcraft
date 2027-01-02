@@ -5,6 +5,8 @@
 //! - A [`ContactSet`] is the offer as its person wrote it, one [`ContactEntry`] per entry: a count
 //!   of poles (`3P`, `1NO`) or one pole with its own labels (`13/14 NO`). An empty set offers
 //!   nothing. [`fmt::Display`] writes it in the offer grammar (`3P+1NO+13/14 NC`).
+//! - An auxiliary contact can be delayed (`17/18 NO delayed`): it moves after the time of its timer. Whether that is on-delay or off-delay
+//!   is what the timer does, and is not said here ([`crate::objects::behaviour::TimerFunction`]).
 //! - Switching ([`crate::objects::devices::Switching`]), protection with auxiliaries ([`crate::objects::devices::Breaker`],
 //!   [`crate::objects::devices::Rcd`], [`crate::objects::devices::Rcbo`]) and sensors ([`crate::objects::devices::Sensor`]) carry one.
 //! - A [`ContactTable`] says where a switching device's contact table goes; none takes the
@@ -23,6 +25,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_POLES: usize = 32;
 /// Most characters of one explicit pole label.
 pub const MAX_LABEL_CHARS: usize = 16;
+/// The word after a contact that is delayed.
+pub const DELAYED: &str = "delayed";
 /// Most millimetres a moved table is from its coil, in each direction.
 pub const MAX_OFFSET_MM: f64 = 2_000.0;
 
@@ -65,7 +69,7 @@ pub enum ContactPoles {
     Changeover([ContactLabel; 3]),
 }
 
-/// One entry of an offer: `3P`, `1NO`, `13/14 NC`, `1/2 PNC`.
+/// One entry of an offer: `3P`, `1NO`, `13/14 NC`, `1/2 PNC`, `17/18 NO delayed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ContactEntry {
@@ -74,6 +78,9 @@ pub struct ContactEntry {
     /// Power (main) poles rather than auxiliary contacts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub power: bool,
+    /// An auxiliary contact that moves after its timer's time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delayed: bool,
 }
 
 impl ContactEntry {
@@ -107,7 +114,8 @@ impl fmt::Display for ContactEntry {
             ContactPoles::Count(n) => write!(f, "{n}{}", self.suffix()),
             ContactPoles::Labels([a, b]) => write!(f, "{a}/{b} {}", self.suffix()),
             ContactPoles::Changeover([a, b, c]) => write!(f, "{a}/{b}/{c} {}", self.suffix()),
-        }
+        }?;
+        if self.delayed { write!(f, " {DELAYED}") } else { Ok(()) }
     }
 }
 
@@ -118,8 +126,8 @@ impl fmt::Display for ContactEntry {
 /// use ecad_model::objects::devices::{ContactEntry, ContactPoles, ContactSet, PoleKind};
 /// let n = |n| ContactPoles::Count(std::num::NonZeroU8::new(n).unwrap());
 /// let s = ContactSet::new(vec![
-///     ContactEntry { poles: n(3), kind: PoleKind::No, power: true },
-///     ContactEntry { poles: n(1), kind: PoleKind::Nc, power: false },
+///     ContactEntry { poles: n(3), kind: PoleKind::No, power: true, delayed: false },
+///     ContactEntry { poles: n(1), kind: PoleKind::Nc, power: false, delayed: false },
 /// ]);
 /// assert_eq!(s.to_string(), "3P+1NC");
 /// assert_eq!(s.poles(), 4);
@@ -149,7 +157,8 @@ impl ContactSet {
     pub fn added_up(&self) -> ContactSet {
         let mut all: Vec<ContactEntry> = Vec::new();
         for e in &self.0 {
-            let same = |o: &&mut ContactEntry| (o.kind, o.power) == (e.kind, e.power) && matches!(o.poles, ContactPoles::Count(_));
+            let same =
+                |o: &&mut ContactEntry| (o.kind, o.power, o.delayed) == (e.kind, e.power, e.delayed) && matches!(o.poles, ContactPoles::Count(_));
             match (&e.poles, all.iter_mut().find(same)) {
                 (ContactPoles::Count(n), Some(ContactEntry { poles: ContactPoles::Count(sum), .. })) => *sum = sum.saturating_add(n.get()),
                 _ => all.push(e.clone()),
@@ -163,8 +172,8 @@ impl ContactSet {
         self.0.iter().map(ContactEntry::len).sum()
     }
 
-    /// Why it is not well formed, if it is not: more than [`MAX_POLES`] poles, or a label that is
-    /// not letters, digits and dots.
+    /// Why it is not well formed, if it is not: more than [`MAX_POLES`] poles, a label that is
+    /// not letters, digits and dots, or a main pole that is delayed.
     pub fn problem(&self) -> Option<String> {
         if self.poles() > MAX_POLES {
             return Some(format!("a part offers at most {MAX_POLES} contacts"));
@@ -172,11 +181,14 @@ impl ContactSet {
         let ok = |l: &ContactLabel| !l.as_str().is_empty() && l.as_str().chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
         self.0
             .iter()
-            .find(|e| match &e.poles {
-                ContactPoles::Labels(ls) => !ls.iter().all(ok) || e.kind == PoleKind::Co,
-                ContactPoles::Changeover(ls) => !ls.iter().all(ok) || e.kind != PoleKind::Co,
-                // A change-over is an auxiliary contact.
-                ContactPoles::Count(_) => e.kind == PoleKind::Co && e.power,
+            .find(|e| {
+                (e.power && e.delayed)
+                    || match &e.poles {
+                        ContactPoles::Labels(ls) => !ls.iter().all(ok) || e.kind == PoleKind::Co,
+                        ContactPoles::Changeover(ls) => !ls.iter().all(ok) || e.kind != PoleKind::Co,
+                        // A change-over is an auxiliary contact.
+                        ContactPoles::Count(_) => e.kind == PoleKind::Co && e.power,
+                    }
             })
             .map(|e| format!("\"{e}\" is not a contact"))
     }

@@ -309,7 +309,7 @@ impl Subs {
 pub(crate) fn sub_items(doc: &Document, c: DeviceId) -> Subs {
     if crate::terminal_strips::strip_of(doc, c).is_some() {
         let ps = crate::terminal_strips::terminal_blocks::positions(doc, c);
-        let fuses = ps.iter().filter(|p| p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse).map(|p| p.label.clone()).collect();
+        let fuses = ps.iter().filter(|p| p.ty.is_fuse()).map(|p| p.label.clone()).collect();
         return Subs::Positions { all: ps.into_iter().map(|p| p.label).collect(), fuses };
     }
     let fuses = crate::symbols::rules::bank_labels(doc, c);

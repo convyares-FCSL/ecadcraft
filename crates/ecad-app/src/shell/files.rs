@@ -4,6 +4,7 @@
 use crate::AppError;
 use crate::shell::app::*;
 use crate::shell::copies::Unread;
+use crate::shell::file_versions::why_not_open;
 use ecad_canvas::view::closing::{Choice, Closing};
 use ecad_engine::history::event_log::EventKind;
 use ecad_engine::project::journal::NotGiven;
@@ -276,7 +277,7 @@ impl App {
             }
             Err(e) => {
                 self.recents.opens_at = None;
-                self.show_error(e.to_string());
+                self.show_error(why_not_open(&e, &path));
             }
         }
     }
@@ -291,8 +292,12 @@ impl App {
 
     /// Attach a project just opened: echo what opening found, and say what else there is: in passing when it asks nothing of the
     /// person, otherwise in a notice. Returns the summary.
-    fn opened(&mut self, (p, summary): (ProjectHandle, String)) -> String {
+    fn opened(&mut self, (p, mut summary): (ProjectHandle, String)) -> String {
         self.attach(p);
+        let updated = self.project.clone().and_then(|p| p.read(&mut self.cad.session, |p, _| p.storage.updated.clone()).ok().flatten());
+        if let Some(u) = updated {
+            summary = summary.replace(&u.sentence(), &crate::shell::file_versions::brought_up_to_date(&u));
+        }
         for line in summary.lines() {
             self.cad.session.echo(line.to_string());
         }
@@ -369,6 +374,9 @@ impl App {
         self.note_steps();
         self.files.keep_open = None;
         self.panel.clear();
+        // A symbol that was being drawn is the project's before, and stands among the drafts of that one.
+        self.library.builder = None;
+        self.library.back_to_page = false;
         // What the project before was told of is not this one's.
         self.say_in_passing(String::new());
         self.dialogs.preview = None;
@@ -815,7 +823,7 @@ impl App {
         self.files.confirming_close = d.then_close.is_some();
         let path = d.path.trim().to_string();
         let r = match d.kind {
-            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(e.to_string())),
+            DialogKind::Open => self.open_project(&path).map(|_| ()).map_err(|e| AppError::refused(why_not_open(&e, &path))),
             DialogKind::FindProject => {
                 if let Some(sought) = self.recents.looking_for.take() {
                     self.find_at(&sought, &path);

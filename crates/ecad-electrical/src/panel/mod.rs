@@ -456,7 +456,12 @@ pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
 pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
     #[cfg(feature = "test-counts")]
     crate::dev::count(crate::dev::Counted::Footprint);
-    footprint_rect(room_size(doc, f.device, &f.place), &f.place)
+    footprint_rect(room_size(doc, f.device, &f.place), stands(doc, f))
+}
+
+/// How footprint `f` stands on its face: the middle of its front, on its rail as the device or its symbol says, and its turn.
+pub fn stands(doc: &Document, f: &Footprint) -> geometry::Stands {
+    (doc.middle_of(f.device, &f.place), f.place.turn)
 }
 
 /// How much of a rail its footprints use.

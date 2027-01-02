@@ -3,7 +3,7 @@
 //!
 //! The sheet of a page in the model: `ecad_model::document::sheet::sheet_of` reads the
 //! page type's stored `sheet`: the page's own `sheet` → the type's project record → the type's
-//! standard record (each only when it parses and is within limits) → `settings.sheet()` → A3. The
+//! standard record (each only when it parses and is within limits) → the project's own → A3. The
 //! type is the page's `page.type`, else derived from `generated` by the fixed six-word table
 //! (`cover`, `revisions`, `contents` → `front`; every other kind → `report`), else `schematic`.
 //! Replay and the inverse of every op give the
@@ -191,7 +191,7 @@ fn a_pages_type_property_names_an_own_or_built_in_type() {
 }
 
 /// The project record over the standard record; a malformed or out-of-limits stored sheet
-/// (`A0 999x999`, `A9`, 10 000 characters, `project`) is skipped as if absent; then settings.sheet().
+/// (`A0 999x999`, `A9`, 10 000 characters, `project`) is skipped as if absent; then the project's own.
 #[test]
 fn the_project_record_wins_over_the_standard_and_a_malformed_sheet_falls_through() {
     let (mut l, p) = fixture();

@@ -55,6 +55,7 @@ pub(crate) static RULES: &[PropRule] = &[
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::CONTACTS_KEY,
         build: Build::Record(contacts_value),
     },
+    PropRule { what: "timer", claims: crate::devices::timers::is_key, build: Build::Timer },
     PropRule {
         what: "contact table",
         claims: |_, o, k| matches!(o, ObjectRef::Device(_)) && k == crate::references::devices::parse::MIRROR_KEY,
@@ -232,15 +233,16 @@ pub(crate) fn text_value(doc: &Document, o: ObjectRef, key: &str, value: Option<
     Ok((after != *d).then(|| Op::ModifyDevice { id: c, before: d.clone(), after }))
 }
 
-/// The `setprop` keys of a device's datasheet values: its size, how it mounts, its door cut-out, (a
+/// The `setprop` keys of a device's datasheet values: its size, how it mounts, where its rail is, its door cut-out, (a
 /// terminal strip's) pitch, and its power values.
-pub(crate) const DATASHEET_KEYS: [&str; 23] = [
+pub(crate) const DATASHEET_KEYS: [&str; 24] = [
     "size",
     "shape",
     "nose",
     "shoulder",
     "blocks",
     "mounting",
+    "rail_at",
     "cut_out",
     "behind",
     "pitch",
@@ -268,6 +270,13 @@ const SHAPE_LENGTH_WORDS: &str = "A shape's length is one number in mm, e.g. 45.
 const BLOCKS_WORDS: &str = "A block is width x height, at x,y from the bottom-left corner of the device, and its depth: 45x45 at 0,22.5 depth 68. A ; stands between two, and there are at most 8.";
 /// The refusal of a shape on a device with no size.
 const SHAPE_NEEDS_SIZE: &str = "Give the device its size first: a shape lies within it.";
+/// The refusal of a rail's place that does not read.
+pub(crate) const RAIL_AT_WORDS: &str =
+    "Rail above lower edge is one length in mm, e.g. 35: from the lower edge of the device's front up to the middle of the rail.";
+/// The refusal of a rail's place on a device that is for no rail.
+const RAIL_AT_NEEDS_RAIL: &str = "rail_at: only a device on a rail has one. Set mounting to rail first.";
+/// The refusal of a plain box on a device whose symbol says another shape.
+const SHAPE_OF_SYMBOL: &str = "The symbol of this device gives it a shape. For a plain box, choose Custom with one block as large as the device.";
 /// The refusal of a cut-out that does not read.
 pub(crate) const CUT_OUT_WORDS: &str = "A cut-out is a diameter (22.5) or width x height (92x92) in mm.";
 /// The refusal of a depth behind that does not read.
@@ -321,16 +330,22 @@ fn shape_value(doc: &Document, c: DeviceId, sheet: &Datasheet, key: &str, value:
             None => Ok(Some(Mm(v))),
         }
     };
-    match (key, &sheet.shape) {
+    // What its symbol says is where a length typed on the device starts from.
+    let said = doc.sheet_of(c).and_then(|s| s.shape.clone());
+    let now = sheet.shape.as_ref().or(said.as_ref());
+    match (key, now) {
+        _ if key != "shape" && value.is_none() && sheet.shape.is_none() && now.is_some() => Ok(None),
         ("shape", now) => {
             let unknown = |v| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "shape", ShapeKind::WORDS));
             let kind = value.map_or(Ok(ShapeKind::Box), |v| ShapeKind::named(v).ok_or_else(|| unknown(v)))?;
             Ok(match kind {
-                _ if now.as_ref().is_some_and(|s| s.kind() == kind) => now.clone(),
+                // Blank is as its symbol says, so a box is not one of them.
+                ShapeKind::Box if value.is_some() && sheet.shape.is_none() && now.is_some() => return Err(CmdError::refused(SHAPE_OF_SYMBOL)),
+                _ if now.is_some_and(|s| s.kind() == kind) => sheet.shape.clone(),
                 ShapeKind::Box => None,
                 ShapeKind::Round => Some(DeviceShape::Round),
                 ShapeKind::Stepped => Some(DeviceShape::Stepped { nose: None, shoulder: None }),
-                ShapeKind::Custom => Some(DeviceShape::Custom { blocks: as_blocks(now.as_ref()) }),
+                ShapeKind::Custom => Some(DeviceShape::Custom { blocks: as_blocks(now) }),
             })
         }
         ("nose", Some(DeviceShape::Stepped { shoulder, .. })) => {
@@ -361,7 +376,7 @@ fn shape_value(doc: &Document, c: DeviceId, sheet: &Datasheet, key: &str, value:
     }
 }
 
-/// A device's datasheet value (`size` `45x90x75`, its [`shape_value`]s, `mounting` `rail`, `cut_out` `22.5` or `92x92`, `behind` `48`, `pitch`
+/// A device's datasheet value (`size` `45x90x75`, its [`shape_value`]s, `mounting` `rail`, `rail_at` `35`, `cut_out` `22.5` or `92x92`, `behind` `48`, `pitch`
 /// `5.2`, `heat_loss` `12` W, `current_drawn`, `inrush` and `boost` in A, `derating` `40C
 /// 2.5%/K`, `climate` one of [`ClimateKind`]'s words, each of its figures under its own key
 /// (`airflow` `100`), `diversity_group` a name; null clears it), read through the
@@ -373,7 +388,7 @@ fn shape_value(doc: &Document, c: DeviceId, sheet: &Datasheet, key: &str, value:
 /// strip ([`PITCH_STRIPS_ONLY`]); a power value out of its range.
 pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Option<&str>) -> Result<Option<Op>, CmdError> {
     use ecad_model::Word;
-    use ecad_model::geometry::units::{Amps, Watts};
+    use ecad_model::geometry::units::{Amps, Mm, Watts, number_text};
     use ecad_model::objects::panel::{CutOutShape, DeviceSize, Mounting, read_mm};
     use ecad_model::objects::power::{Climate, ClimateFigure, ClimateKind, Derating};
     let (c, d) = device_of(doc, o)?;
@@ -392,7 +407,13 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
             .transpose()
     };
     match key {
-        "size" => sheet.size = value.map(|v| DeviceSize::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?,
+        "size" => {
+            sheet.size = value.map(|v| DeviceSize::read(v).ok_or_else(|| CmdError::refused(SIZE_WORDS))).transpose()?;
+            if let Some((rail, size)) = sheet.rail_at.zip(sheet.size).filter(|(r, s)| r.0 >= s.height.0) {
+                let (rail, height) = (number_text(rail.0, "mm"), number_text(size.height.0, "mm"));
+                return Err(CmdError::refused(format!("size: its rail is {rail} above its lower edge, so it is higher than that, not {height}.")));
+            }
+        }
         "shape" | "nose" | "shoulder" | "blocks" => sheet.shape = shape_value(doc, c, &sheet, key, value)?,
         "mounting" => {
             sheet.mounting = value
@@ -401,6 +422,20 @@ pub(crate) fn datasheet_value(doc: &Document, o: ObjectRef, key: &str, value: Op
                         .ok_or_else(|| CmdError::refused(ecad_model::naming::words::unknown_word_message(v, "mounting", <Mounting as Word>::WORDS)))
                 })
                 .transpose()?;
+        }
+        "rail_at" => {
+            let read = |v: &str| read_mm(v, 1)?.first().copied().filter(|v| *v > 0.0);
+            sheet.rail_at = value.map(|v| read(v).ok_or_else(|| CmdError::refused(RAIL_AT_WORDS))).transpose()?.map(Mm);
+            let effective = doc.sheet_of(c);
+            if let Some(rail) = sheet.rail_at {
+                let on_rail = || crate::panel::footprint_of(doc, c).is_some_and(|f| f.place.rail.is_some());
+                if effective.as_ref().and_then(|s| s.mounting) != Some(Mounting::Rail) && !on_rail() {
+                    return Err(CmdError::refused(RAIL_AT_NEEDS_RAIL));
+                }
+                if let Some(size) = effective.and_then(|s| s.size).filter(|s| rail.0 >= s.height.0) {
+                    return Err(CmdError::refused(format!("rail_at: less than {}, the height of the device.", number_text(size.height.0, "mm"))));
+                }
+            }
         }
         "cut_out" => sheet.cut_out = value.map(|v| CutOutShape::read(v).ok_or_else(|| CmdError::refused(CUT_OUT_WORDS))).transpose()?,
         "behind" => {

@@ -61,9 +61,9 @@ impl<'a> NumberPattern<'a> {
         apart.then_some(NumberPattern(parts))
     }
 
-    /// The project's pattern, when it has one that reads.
+    /// The project's pattern, else that of its libraries, when it is one.
     pub fn of(doc: &'a Document) -> Option<Self> {
-        Self::parse(doc.display.get(NUMBER_PATTERN_KEY)?.as_str())
+        Self::parse(doc.display.get(NUMBER_PATTERN_KEY).map_or(doc.said().settings.number_pattern.as_str(), String::as_str))
     }
 
     /// Whether it says where the net is.

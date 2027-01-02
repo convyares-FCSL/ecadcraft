@@ -96,7 +96,10 @@ releases**. **What comes next** opens the roadmap in your browser.
 The version, the day it was built, your system and screen, the language, the standard and the projects folder.
 
 - **Copy details** copies the first five for a report. Nothing of your project and no folder is in it.
-- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu. **Licences** has the licence of ECADCraft, of each font and of what it is built with.
+- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu.
+- **Licences** has the notices and ECADCraft's own licence. Under them is everything the program holds from others: libraries, fonts and code. Pick one
+  to read its licence and see where it is from. The same list is the file `licences.txt` beside the program. A program you built yourself has no list
+  until `cargo xtask licences --write` makes it.
 
 ## New, open, close
 
@@ -111,7 +114,7 @@ These are in **File** in the title bar.
    in **Settings ▸ Project**, and **Drawn by** is in Release ▸ Revisions.
 5. Press **Create**. The project that was open is closed first.
 
-- **Standard**, for an empty project: the built-in IEC, or a copy of the standard of another project, whose file you pick. The company's incoming
+- **Standard**, for an empty project: the built-in ISO, or a copy of the standard of another project, whose file you pick. The company's incoming
   supply comes with it ([The potentials table](wires.md#the-potentials-table)).
 - **Drawings in** is the language printed on the pages: English, German or French ([Drawing language](pages.md#drawing-language)). It is not the
   language you work in.
@@ -153,7 +156,7 @@ For a job like one you have drawn before. What was drawn and set comes along; wh
 | The devices with their tags, parts and links, the wires with their numbers, the cables, terminal strips and connectors | The history, with its branches and checkpoints |
 | The PLC and its channels | The revisions, and the revision clouds on the pages |
 | The panel layout, with its enclosures and loose parts | Each **Order qty** you typed |
-| The locations and functions | The checks you ignored |
+| The locations and functions, the company and its notice | The checks you ignored |
 | The settings, the standard, the project's own styles and symbols, and the logo | The values of your own fields, on every kind of object and in the title block. Their names stay |
 | The company, unless you type another, and the cover's notes | The link to a 3D model |
 | The output sets, the reports and the tests of the simulation | The results of the tests |
@@ -171,6 +174,7 @@ ECAD says why a project is read-only:
 
 - another window or program has it open;
 - its folder cannot be written, or the file is protected;
+- it is from an [older version](#a-project-from-an-older-version) and could not be brought up to date in its folder;
 - the file is [damaged](#a-damaged-file);
 - it is a [sample](#samples): there nothing can be changed at all;
 - it holds something this version of ECAD does not know. The message names it and says where it is.
@@ -187,11 +191,26 @@ project closes.
 - **Just after the other closes,** Windows can take a moment to let go: open it again shortly.
 - **A file replaced or deleted** while it is open is noticed, and ECAD does not write to it ([Saving](saving.md#when-the-file-cannot-be-written)).
 
+### A project from an older version
+
+ECAD brings it up to date as it opens, and a message says so. Nothing in it is lost: pages, history, branches and releases are all there.
+
+- **The file as it was is kept beside it,** with the version that saved it in its name: `Pump (as saved by ECADCraft 0.6.0).ecadproj`. Delete it when
+  you no longer need it.
+- **The older ECADCraft no longer opens the new file.** Somebody who still has that version can go on with the copy, but the two are not joined again.
+- **When nothing can be written,** because the disk is full, the folder is protected or somebody else has the project open, you see the project
+  read-only and its file stays as it was. **Save As…** makes a new file of it, or open it again when there is room.
+- **What opens later** is in [what a project file holds, and what we keep](../reference/what-the-file-keeps.md).
+- **When an older file is damaged,** ECAD does not change it and does not open it. Open it with the version that saved it, use **Save As…** there, and open
+  the new file here.
+
 ### A project that does not open
 
 The file is kept as it is, when:
 
-- **an older or a newer ECAD saved it** in another file version. The message says which. Open it with that ECAD;
+- **it is from before the first public release.** The message says which ECADCraft saved it. Only that one opens it;
+- **a newer ECADCraft saved it.** It can hold things yours does not know, and a drawing shown without them could be wrong, so nothing of it is shown.
+  Open it with that version or a later one;
 - **nothing of it can be read.** Open a [daily copy](recovery.md#daily-copies), your backup, or an earlier version from OneDrive.
 
 ### A damaged file
@@ -230,7 +249,7 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Project** | Project title, project number, drawing number, customer, site, company, the company's notice and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them the title block of the page shown, as it prints, with what you type ([Title blocks](pages.md#title-blocks)) and the logo |
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |
@@ -308,5 +327,5 @@ theme, language and scale, unfinished symbols, and which cables are shown as fan
 ## Limits
 
 - One project at a time.
-- A project saved by an older ECAD in another file version is not converted.
+- A project from before the first public release can only be opened with the ECADCraft that saved it.
 - What can be typed is in [Commands and scripts](scripts.md#projects-and-settings).

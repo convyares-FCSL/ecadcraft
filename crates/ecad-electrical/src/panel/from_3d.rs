@@ -260,8 +260,9 @@ fn compared<P: Placed>(ecad: P, in_3d: P, agreed: Option<P>) -> Compared {
     }
 }
 
-fn device_place(p: &PanelPlacement) -> DevicePlace {
-    DevicePlace { face: p.face, at: p.at, turn: p.turn }
+/// Where device `d` stands at `p`, by the middle of its front, as 3D gives it.
+fn device_place(doc: &Document, d: DeviceId, p: &PanelPlacement) -> DevicePlace {
+    DevicePlace { face: p.face, at: doc.middle_of(d, p), turn: p.turn }
 }
 
 fn place_in_3d(d: &DeviceIn3d) -> DevicePlace {
@@ -383,8 +384,7 @@ fn shape_to_take(
     doc: &Document, d: DeviceId, in_3d: DeviceSize, front: Mm, (face, is_on_rail): (Face, bool), own: Option<DeviceSize>,
 ) -> (DeviceSize, Option<Mm>) {
     let size = size_to_take(doc, d, in_3d, own);
-    let mounting = doc.sheet_of(d).and_then(|x| x.mounting);
-    let Some(whole) = size.depth.filter(|_| goes_through(mounting, face, is_on_rail)) else { return (size, None) };
+    let Some(whole) = size.depth.filter(|_| goes_through(doc, d, face, is_on_rail)) else { return (size, None) };
     let before = front.0.max(LEAST_DEPTH).min(whole.0);
     let behind = ((whole.0 - before) * 1000.0).round() / 1000.0;
     (DeviceSize { depth: Some(Mm(before)), ..size }, Some(Mm(behind)))
@@ -896,8 +896,9 @@ impl Comparison<'_> {
         let last = ecad.and_then(|p| p.in_3d.as_deref());
         let agreed = self.agreed(d.agreed, last.map(place_in_3d));
         // The rail is said for the one place it belongs to.
-        let rails = [ecad.map(|p| (device_place(p), p.rail)), Some((s.place, s.rail))];
-        self.place(of, &who, ecad.map(device_place), s.place, agreed, |c, p| {
+        let place = |p| device_place(self.doc, id, p);
+        let rails = [ecad.map(|p| (place(p), p.rail)), Some((s.place, s.rail))];
+        self.place(of, &who, ecad.map(place), s.place, agreed, |c, p| {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });

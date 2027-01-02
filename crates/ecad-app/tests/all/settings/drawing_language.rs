@@ -134,7 +134,7 @@ fn a_german_project_prints_in_german_under_an_app_in_english() {
     }
     assert!(left.is_empty(), "still English: {left:#?}");
     let bom = &german[&bom_page(&d)];
-    for word in ["Menge", "Bestellmenge", "Kein Artikel gewählt", "1 Packung zu 100", "Gehäuse +CP1", "Seite", "Zeichnungsnr."] {
+    for word in ["Menge", "Bestellmenge", "Kein Artikel gewählt", "1 Packung zu 100", "Gehäuse +CP1", "Blatt", "12 von 36", "Zeichnungsnr."] {
         assert!(bom.iter().any(|t| t == word), "{word}: {bom:?}");
     }
     assert!(bom.iter().any(|t| t == "Zip fixings"), "what a person typed stays: {bom:?}");

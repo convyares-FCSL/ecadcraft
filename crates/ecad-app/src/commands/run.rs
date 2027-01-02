@@ -201,7 +201,9 @@ impl App {
     /// The command's refusal.
     pub fn start_choice(&mut self, choice: &crate::library::search::Choice) -> Result<(), AppError> {
         if let Some(device) = choice.next {
-            return self.start_next(device, &choice.symbol.to_string(), Some(choice.symbol));
+            let symbol = choice.symbol.to_string();
+            let what = choice.contact.as_ref().map_or_else(|| symbol.clone(), |contact| format!("{contact} {symbol}"));
+            return self.start_next(device, &what, Some(choice.symbol));
         }
         self.start_pick(crate::library::search::Pick::Symbol(choice.symbol))?;
         let refusal = choice.device.as_deref().and_then(|tag| self.place_as(Some(tag)));
@@ -261,7 +263,10 @@ impl App {
             crate::library::search::Pick::Device(tag) => tag,
             crate::library::search::Pick::Project(k) => k,
             // Pages and actions are run by the shell, and a row of the Devices list by `place_device`.
-            crate::library::search::Pick::Next(_) | crate::library::search::Pick::Page(_) | crate::library::search::Pick::Action(_) => return Ok(()),
+            crate::library::search::Pick::Next(_)
+            | crate::library::search::Pick::Contact(..)
+            | crate::library::search::Pick::Page(_)
+            | crate::library::search::Pick::Action(_) => return Ok(()),
         };
         let r = self.cad.session.start("place").and_then(|()| self.cad.session.input(ecad_canvas::Input::Text(text))).map_err(|e| e.to_string());
         if let Err(e) = &r {
@@ -847,7 +852,7 @@ impl App {
                 ecad_electrical::numbering::commands::choices(doc),
                 objects,
                 ecad_electrical::devices::padding(doc),
-                u8::try_from(doc.settings().wiring.digits()).unwrap_or(ecad_model::connectivity::wiring::MAX_DIGITS),
+                u8::try_from(doc.wire_digits()).unwrap_or(ecad_model::connectivity::wiring::MAX_DIGITS),
             )
         });
         let Ok((choices, objects, digits, wire_digits)) = read else { return };

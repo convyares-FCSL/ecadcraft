@@ -7,7 +7,7 @@
 //! - **A device drawn with a built-in switch** is worked by hand as that is, whatever type it stores: a main switch stored as a relay is a
 //!   switch. So is a push button.
 //! - **What a symbol says of its device** ([`Behaviour`]) comes before the stored type, and what the device and its main part say comes
-//!   before that, each value by itself. A kind that lacks what it cannot do without is [`Unknown::Misfit`], and never half of two kinds.
+//!   before that, each value by itself. A kind that lacks what it cannot do without is [`Unknown::Misfit`], a latching relay with one coil [`Unknown::OneCoil`], and never half of two kinds.
 //! - **A kind that a person gives for a trial** comes before all that ([`given`]).
 //! - **A device can have more than one function,** each drawn with a built-in symbol of its own ([`Function`]): a push button with a lamp. What a
 //!   hand works is the device itself, before a lamp in it, and else what its type is; each other function is a part, called by its points.
@@ -19,7 +19,8 @@
 //! - **Which points make a pole or a contact** is what everything else goes by ([`Poles`]). The poles of a breaker or a fuse lead each
 //!   from its supply side to its load side.
 //! - **A contact** is open or closed at rest as its built-in symbol draws it. One of another symbol, an edited copy too, is
-//!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips.
+//!   left out and said ([`Unknown::Contact`]). It moves with its device; an overload relay's when it trips; one drawn with a delay after
+//!   the time of its timer. On a device that is no timer that one stays as it is at rest, and that is said ([`Unknown::Delay`]).
 //! - **A coil, a load** and what is fed are found by the points of its main symbol: two of them, or of more the one marked + and
 //!   the one marked -. Of two that are marked, the one marked + comes first, and what is wired to them changes nothing in that.
 //! - **The figures** are the typed ones, and the current is what Calculations has ([`budget::current_alone`]).
@@ -101,8 +102,8 @@ pub(super) fn read(source: &Source<'_>, kinds: &[GivenKind], joins: &mut Joins) 
                 found.given.insert(*c);
                 continue;
             }
-            Some(Err(_)) => {
-                found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Misfit]));
+            Some(Err(lacks)) => {
+                found.devices.push(x.whole(None, Vec::new(), vec![lacks]));
                 continue;
             }
             None => {}
@@ -406,9 +407,14 @@ impl<'s, 'd> Drawn<'s, 'd> {
     fn whole(&self, kind: Option<Kind>, ways: Vec<Way>, mut unknown: Vec<Unknown>) -> (Device, Option<String>) {
         // One of these says more of why it has none.
         if kind.is_none()
-            && !unknown.iter().any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::Misfit | Unknown::NotTried))
+            && !unknown
+                .iter()
+                .any(|u| matches!(u, Unknown::Signal | Unknown::Points | Unknown::Release | Unknown::Misfit | Unknown::OneCoil | Unknown::NotTried))
         {
             unknown.push(Unknown::Kind);
+        }
+        if kind.as_ref().is_some_and(|k| !matches!(k, Kind::Timer(_) | Kind::SafetyRelay(_))) {
+            unknown.extend(ways.iter().any(|w| w.moves == Moves::AfterItsTime).then_some(Unknown::Delay));
         }
         unknown.sort_unstable();
         unknown.dedup();

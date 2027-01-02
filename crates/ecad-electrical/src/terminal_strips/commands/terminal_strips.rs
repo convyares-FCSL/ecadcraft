@@ -8,7 +8,7 @@
 use super::plan::FieldGroup;
 use ecad_model::PointKey;
 use ecad_model::geometry::units::Radians;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_model::{
     ConnectionPoint, ConnectionPointId, DefinitionId, DeviceId, Document, Form, IdAllocator, Item, ItemId, ItemKind, Ledger, Noun, Op, PageId,
@@ -76,8 +76,7 @@ pub fn plan_fence(
     ledger: &Ledger, ids: &mut IdAllocator, high: &mut TagHigh, page: PageId, style: Style, strip: Option<DeviceId>, pe: bool, from: Pt, to: Pt,
     tol: f64,
 ) -> Result<Fence, CmdError> {
-    let ty =
-        if pe { tt::by_key(crate::symbols::StarterKey::TerminalBlockPe) } else { Some(tt::feedthrough()) }.ok_or(CmdError::refused("no PE type"))?;
+    let ty = block_type(ledger.document(), None, pe);
     plan_fence_typed(ledger, ids, high, page, style, strip, FenceKind { ty, level: Some(1), position: None, tag: None }, from, to, tol)
 }
 
@@ -168,7 +167,24 @@ pub(crate) fn plan_fence_typed(
         placed.push((t, position, land.route, land.new));
     }
     ops.extend(edits.ops());
+    if !kind.ty.is_of_its_symbol() {
+        let positions = placed.iter().map(|(_, l, _, _)| l.clone()).collect();
+        ops.extend(typed_as(doc, &ops, strip, kind.ty, positions));
+    }
     Ok(Fence { ops, strip, tag, placed, skipped })
+}
+
+/// The op that has strip `c`, as `ops` leave it, hold its `positions` as type `ty`, which their symbols don't name.
+fn typed_as(doc: &Document, ops: &[Op], c: DeviceId, ty: &'static tt::BlockType, positions: BTreeSet<String>) -> Option<Op> {
+    let made = ops.iter().find_map(|op| match op {
+        Op::CreateDevice { id, device } if *id == c => Some(device),
+        _ => None,
+    });
+    let before = made.or_else(|| doc.devices().get(&c))?;
+    let mut after = before.clone();
+    let ecad_model::DeviceType::TerminalStrip(strip) = &mut after.device_type else { return None };
+    terminal_strips::items::hold_all(strip, c, &positions.into_iter().map(|l| (l, ty)).collect());
+    (after != *before).then(|| Op::ModifyDevice { id: c, before: before.clone(), after })
 }
 
 /// Plan one level symbol (or a whole terminal) of `strip` at position `position`:
@@ -308,15 +324,8 @@ pub fn level_word(doc: &Document, c: Option<DeviceId>, t: &tt::BlockType, word: 
 
 /// The terminal type a `connection_points` call names: `type`, else PE with `pe`, else
 /// feed-through.
-///
-/// # Errors
-/// No PE type (never in a correct build).
-pub fn block_type(ty: Option<&'static tt::BlockType>, pe: bool) -> Result<&'static tt::BlockType, CmdError> {
-    match ty {
-        Some(t) => Ok(t),
-        None if pe => tt::by_key(crate::symbols::StarterKey::TerminalBlockPe).ok_or(CmdError::refused("no PE type")),
-        None => Ok(tt::feedthrough()),
-    }
+pub fn block_type(doc: &Document, ty: Option<&'static tt::BlockType>, pe: bool) -> &'static tt::BlockType {
+    ty.unwrap_or_else(|| tt::as_kept(doc, if pe { tt::pe() } else { tt::feedthrough() }))
 }
 
 /// A `connection_points` call, as given.

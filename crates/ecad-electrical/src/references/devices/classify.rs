@@ -62,6 +62,10 @@ pub struct DrawnPole {
     pub points: Vec<ecad_model::ConnectionPointId>,
     pub kind: PoleKind,
     pub power: bool,
+    /// It moves after the time of its timer, as its symbol says.
+    pub delayed: bool,
+    /// The delay its symbol is drawn with, where that is a built-in one.
+    pub drawn_for: Option<ecad_model::objects::behaviour::TimerFunction>,
     /// A channel of an electronic circuit protector, from its feed to its output: no contact, so no part offers it.
     pub channel: bool,
     pub page: PageId,
@@ -190,6 +194,8 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
                 points: ends.into_iter().flatten().collect(),
                 kind: PoleKind::No,
                 power: true,
+                delayed: false,
+                drawn_for: None,
                 channel: true,
                 page: r.page,
                 at,
@@ -205,6 +211,8 @@ pub fn device(doc: &Document, c: DeviceId) -> Device {
                 points: way.points.iter().copied().flatten().collect(),
                 kind: way.kind,
                 power: way.power,
+                delayed: way.moves == ecad_model::objects::behaviour::WayMoves::AfterItsTime,
+                drawn_for: crate::symbols::delayed::delayed_contact(s.key).map(|(_, does)| does),
                 channel: false,
                 page: r.page,
                 at,

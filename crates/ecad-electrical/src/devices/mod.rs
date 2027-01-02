@@ -24,6 +24,7 @@ pub mod device_list;
 pub mod hover;
 pub mod json;
 pub mod kinds;
+pub mod latching;
 pub mod merge;
 pub mod network;
 pub mod network_page;
@@ -41,6 +42,7 @@ pub(crate) mod symbol_page;
 pub mod tags;
 pub mod text_place;
 pub mod texts;
+pub mod timers;
 pub mod traits;
 pub mod type_letters;
 pub(crate) mod typed_supply;
@@ -238,5 +240,5 @@ pub const PROPERTIES: [(&str, &str); 6] = [
 /// How many digits this project pads tag numbers to (its `tag_padding` setting, at most
 /// [`ecad_model::naming::tag::MAX_PADDING`]).
 pub fn padding(doc: &Document) -> u8 {
-    doc.settings().tag_padding().min(tag::MAX_PADDING)
+    doc.tag_padding().min(tag::MAX_PADDING)
 }

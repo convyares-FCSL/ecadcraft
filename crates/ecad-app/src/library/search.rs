@@ -45,6 +45,8 @@ pub enum Pick {
     Device(String),
     /// Place what this device has still to draw: the Devices list's row, when there is more than one.
     Next(DeviceId),
+    /// Place this contact of the device's list (`17/18`), which more than one symbol could draw.
+    Contact(DeviceId, String),
     /// Show this page.
     Page(ecad_model::PageId),
     /// Run this action (its id in the action table).
@@ -127,8 +129,9 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
         let text = format!("{:<6} {:<26} {}  {}", clip(&s.about.key, 12), clip(&s.about.name, 26), s.from, tr!("libraries.a_symbol"));
         out.push(Row { text, pick: Pick::Project(s.place_key()) });
     }
-    let iso = shelf.offers_iso_symbols();
-    for s in symbols::project::search(&q).into_iter().filter(|_| iso) {
+    let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
+    let iso = shelf.offers_iso_symbols(by.stands_on_iso());
+    for s in symbols::project::search(by, &q).into_iter().filter(|_| iso) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
         out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
     }
@@ -151,6 +154,8 @@ pub struct Choice {
     pub device: Option<String>,
     /// The device this one symbol is placed for, from the Devices list: the tool ends after it.
     pub next: Option<DeviceId>,
+    /// The contact of its list that it draws, where that one was picked.
+    pub contact: Option<String>,
 }
 
 /// Most choices the second step lists.
@@ -167,15 +172,21 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
         Pick::Symbol(key) => {
             let s = symbols::catalogue::starter(*key);
             let next = ecad_engine::devices::draw::next_tag_preview(p, s).unwrap_or_else(|| tr!("library.search.new_tag").into());
-            let mut out =
-                vec![Choice { text: tr!("library.search.new_device_next", next = next.to_string()), symbol: s.key, device: None, next: None }];
+            let mut out = vec![Choice {
+                text: tr!("library.search.new_device_next", next = next.to_string()),
+                symbol: s.key,
+                device: None,
+                next: None,
+                contact: None,
+            }];
             let prefix = ecad_electrical::devices::prefix_for(doc, s);
             let mut found: Vec<(u8, u8, DeviceId, String)> = ecad_electrical::devices::json::devices(doc, None)
                 .into_iter()
                 // Only a device that can have the symbol; any other is reached by its tag.
                 .filter(|c| ecad_electrical::devices::placing::belongs(doc, *c, s))
-                // A head is drawn again on a device by its tag (an additional main symbol), not offered here.
-                .filter(|c| !ecad_electrical::devices::placing::joins_as_additional(doc, *c, s))
+                // A head is drawn again on a device by its tag (an additional main symbol), not offered here. The other coil of a
+                // latching relay is.
+                .filter(|c| !ecad_electrical::devices::placing::draws_again(doc, *c, s))
                 .filter_map(|c| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -193,6 +204,7 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                 symbol: s.key,
                 device: Some(ecad_electrical::devices::tags::tag_words(doc, c)),
                 next: None,
+                contact: None,
             }));
             out
         }
@@ -205,7 +217,7 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                     .filter_map(|n| {
                         let What::Starter(symbol) = n.what else { return None };
                         let text = format!("{:<28} {}", crate::text::label(n.name()), n.labels.join("/"));
-                        Some(Choice { text, symbol, device: Some(tag.clone()), next: Some(*c) })
+                        Some(Choice { text, symbol, device: Some(tag.clone()), next: Some(*c), contact: None })
                     })
                     .collect(),
                 // Nothing says which symbol it has: what it can take.
@@ -213,25 +225,37 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                 Next::None(_) => Vec::new(),
             }
         }
+        Pick::Contact(c, pin) => {
+            use ecad_electrical::devices::next_symbol::{NoSymbol, undrawn};
+            let tag = ecad_electrical::devices::tags::tag_words(doc, *c);
+            let of = undrawn(doc, *c).into_iter().find(|u| u.labels.join("/") == *pin);
+            let Some(Err(NoSymbol::NoFunction(keys))) = of.map(|u| u.symbol) else { return Vec::new() };
+            let choice = |symbol: ecad_electrical::symbols::StarterKey| {
+                let text = format!("{:<28} {pin}", crate::text::label(symbols::catalogue::starter(symbol).name));
+                Choice { text, symbol, device: Some(tag.clone()), next: Some(*c), contact: Some(pin.clone()) }
+            };
+            keys.into_iter().map(choice).collect()
+        }
         Pick::Device(tag) => {
             let Some(c) = ecad_electrical::devices::tags::device_named(doc, tag).ok() else {
                 return Vec::new();
             };
             let own = ecad_model::naming::tag::parse(tag).map(|(px, _)| px).unwrap_or_default();
-            let mut found: Vec<(u8, Choice)> = symbols::catalogue::STARTERS
+            let lacks = ecad_electrical::devices::latching::lacks(doc, c);
+            let mut found: Vec<(bool, u8, Choice)> = symbols::catalogue::STARTERS
                 .iter()
                 .filter(|s| s.is_offered())
                 // A head is drawn again by placing it with the device's tag (an additional main symbol), not offered here.
-                .filter(|s| !ecad_electrical::devices::placing::joins_as_additional(doc, c, s))
+                .filter(|s| !ecad_electrical::devices::placing::draws_again(doc, c, s))
                 .filter_map(|s| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let text = format!("{:<28} {}", s.name, labels.join("/"));
                     let rank = u8::from(ecad_electrical::devices::prefix_for(doc, s) != own);
-                    Some((rank, Choice { text, symbol: s.key, device: Some(tag.clone()), next: None }))
+                    Some((lacks != Some(s.key), rank, Choice { text, symbol: s.key, device: Some(tag.clone()), next: None, contact: None }))
                 })
                 .collect();
-            found.sort_by_key(|(rank, _)| *rank);
-            found.into_iter().take(MAX_CHOICES).map(|(_, c)| c).collect()
+            found.sort_by_key(|(other, rank, _)| (*other, *rank));
+            found.into_iter().take(MAX_CHOICES).map(|(_, _, c)| c).collect()
         }
         Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => Vec::new(),
     }
@@ -366,7 +390,9 @@ impl SymbolSearch {
                         tr!("library.search.place_name_as", name = crate::text::label(symbols::catalogue::starter(*k).name).to_string())
                     }
                     Pick::Device(t) => tr!("library.search.add_to_t", t = t.to_string()),
-                    Pick::Next(_) => tr!("library.search.add_to_t", t = choices.first().and_then(|c| c.device.clone()).unwrap_or_default()),
+                    Pick::Next(_) | Pick::Contact(..) => {
+                        tr!("library.search.add_to_t", t = choices.first().and_then(|c| c.device.clone()).unwrap_or_default())
+                    }
                     Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => String::new(),
                 };
                 ui.label(what);
@@ -448,7 +474,7 @@ impl SymbolSearch {
             self.picked = picked;
         }
         // The Devices list opened this step itself: Back and Esc close it.
-        if back && matches!(self.picked, Some(Pick::Next(_))) {
+        if back && matches!(self.picked, Some(Pick::Next(_) | Pick::Contact(..))) {
             self.open = false;
         }
         if back || chosen.is_some() || !self.open {

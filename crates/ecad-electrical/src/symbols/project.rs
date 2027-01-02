@@ -202,8 +202,7 @@ pub fn bridge_key_ok(d: &Definition, k: &PointKey) -> bool {
     }
     match of_definition(d) {
         Some(s) if matches!(s.kind, Kind::ConnectorHalf { .. }) => *k == SOCKET_KEY || *k == PLUG_KEY,
-        Some(s) => crate::terminal_strips::terminal_blocks::of_starter(s.key).is_some_and(|(t, _)| t.bridge_keys().iter().any(|g| g.contains(k))),
-        None => false,
+        _ => crate::terminal_strips::terminal_blocks::of_symbol(d).is_some_and(|(t, _)| t.bridge_keys().iter().any(|g| g.contains(k))),
     }
 }
 
@@ -231,17 +230,44 @@ fn every_word<'a>(q: &str, said: impl Iterator<Item = &'a str>) -> bool {
 /// tag prefix with or without `-`. The symbol whose key is the query comes first, the rest in table order. A query that
 /// finds none so is looked for word by word, each of them in the name, the aliases or the group. An empty query finds
 /// all, in table order. Only those that are offered are found ([`Starter::is_offered`]).
-pub fn search(query: &str) -> Vec<&'static Starter> {
-    matching(query, Starter::is_offered)
+pub fn search(doc: &Document, query: &str) -> Vec<&'static Starter> {
+    search_with(query, Starter::is_offered, |s, typed| crate::defaults::symbols::library_prefix(doc, s).eq_ignore_ascii_case(typed))
 }
 
-/// As [`search`], with the symbols that can only be looked at: for the Library.
-pub fn search_library(query: &str) -> Vec<&'static Starter> {
-    matching(query, |s| !s.is_size())
+/// The tag letter of each built-in symbol as the libraries of a project give it: for [`Letters::search`] where the project is not at hand.
+#[derive(Debug, Clone)]
+pub struct Letters(std::collections::HashMap<crate::symbols::StarterKey, String>);
+
+impl Default for Letters {
+    fn default() -> Self {
+        Letters::of(&Document::default())
+    }
+}
+
+impl Letters {
+    /// The letters of `doc`.
+    pub fn of(doc: &Document) -> Letters {
+        Letters(STARTERS.iter().map(|s| (s.key, crate::defaults::symbols::library_prefix(doc, s).to_string())).collect())
+    }
+
+    /// The letter of symbol `key`; empty for one without a tag.
+    pub fn of_symbol(&self, key: crate::symbols::StarterKey) -> &str {
+        self.0.get(&key).map_or("", String::as_str)
+    }
+
+    /// [`search`] by these letters.
+    pub fn search(&self, query: &str) -> Vec<&'static Starter> {
+        search_with(query, Starter::is_offered, |s, typed| self.of_symbol(s.key).eq_ignore_ascii_case(typed))
+    }
+
+    /// As [`Letters::search`], with the symbols that can only be looked at: for the Library.
+    pub fn search_library(&self, query: &str) -> Vec<&'static Starter> {
+        search_with(query, |s| !s.is_size(), |s, typed| self.of_symbol(s.key).eq_ignore_ascii_case(typed))
+    }
 }
 
 /// The built-in symbols that `query` finds, of those that `offered` takes.
-fn matching(query: &str, offered: impl Fn(&Starter) -> bool) -> Vec<&'static Starter> {
+fn search_with(query: &str, offered: impl Fn(&Starter) -> bool, has_letter: impl Fn(&Starter, &str) -> bool) -> Vec<&'static Starter> {
     let q = query_text(query);
     if q.is_empty() {
         return STARTERS.iter().filter(|s| offered(s)).collect();
@@ -255,7 +281,7 @@ fn matching(query: &str, offered: impl Fn(&Starter) -> bool) -> Vec<&'static Sta
                 || s.name.to_lowercase().contains(&q)
                 || super::groups::said_by(s.group, &q)
                 || s.aliases.iter().any(|a| a.contains(q.as_str()))
-                || (!bare.is_empty() && s.prefix().eq_ignore_ascii_case(bare))
+                || (!bare.is_empty() && has_letter(s, bare))
         })
         .collect();
     if found.is_empty() {

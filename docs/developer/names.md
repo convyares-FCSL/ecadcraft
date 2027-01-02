@@ -65,6 +65,7 @@ by it.
 | **depth view** | `View::Depth`, `DepthFrom` |
 | **plate to door** | `Enclosure::room` |
 | **depth behind** | `Datasheet::behind` |
+| **rail position** | `Datasheet::rail_at`, `Document::middle_of` |
 | **panel item** | `PanelItem` |
 | **rail** | `PanelItemKind::Rail` |
 | **trunking** | `PanelItemKind::Trunking` |

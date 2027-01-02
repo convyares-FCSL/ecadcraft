@@ -27,12 +27,11 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("front.cover.column_head", Section::Sheets, "0.24", "0.3"),
     ("front.cover.customer", Section::Sheets, "0.38", "0.5"),
     ("page.title_block.top_row", Section::Sheets, "15", "17.5"),
-    ("page.title_block.middle_row", Section::Sheets, "12.5", "10"),
-    ("page.title_block.page_column", Section::Sheets, "30", "40"),
-    ("page.title_block.drawing_column", Section::Sheets, "90", "100"),
-    ("page.title_block.project_column", Section::Sheets, "80", "100"),
-    ("page.title_block.rev_box", Section::Sheets, "25", "30"),
-    ("page.title_block.revision_rows", Section::Sheets, "7", "5"),
+    ("page.title_block.middle_row", Section::Sheets, "10", "12.5"),
+    ("page.title_block.drawing_column", Section::Sheets, "76", "90"),
+    ("page.title_block.project_column", Section::Sheets, "60", "80"),
+    ("page.title_block.rev_box", Section::Sheets, "34", "30"),
+    ("page.title_block.revision_rows", Section::Sheets, "6", "5"),
     ("page.report.row_height", Section::Lists, "5", "7.5"),
     ("page.report.header_height", Section::Lists, "7", "10"),
     ("page.report.line_weight", Section::Lists, "0.25", "0.35"),
@@ -49,6 +48,7 @@ const LOOKS: &[(&str, Section, &str, &str)] = &[
     ("page.line.medium", Section::Sheets, "0.35", "0.5"),
     ("page.line.thick", Section::Sheets, "0.5", "0.7"),
     ("page.line.heavy", Section::Sheets, "0.7", "1"),
+    ("page.line.symbol", Section::Sheets, "0.25", "0.35"),
     ("print.contact_table_row_height", Section::Sheets, "4", "5"),
     ("print.contact_table_group_gap", Section::Sheets, "2", "4"),
     ("strippage.target_below", Section::Terminals, "26", "30"),
@@ -85,14 +85,16 @@ const NOT_IN_THE_DEMO: &[&str] = &[
     "revisions.cloud_arc",
 ];
 
-/// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page.
+/// What each page draws, every cable as its fan: every entity but for its handle, on every sheet of a generated page, and the shapes of its
+/// symbols.
 fn drawn(d: &Document) -> BTreeMap<PageId, Vec<String>> {
     let reports = ReportPages::build(d);
     let (base, none, paper) = (Drawing::default(), HandleMap::default(), &ecad_model::palette::sheet::PAPER);
     let fans: BTreeSet<CableId> = d.cables().keys().copied().collect();
     let page = |p: &PageId| {
         let (drawing, _) = ecad_engine::project::project_page_with(d, *p, &base, &none, &fans, 0.01, Some(&reports), paper).unwrap();
-        (*p, drawing.model.iter().map(|e| format!("{:?} {:?}", e.common, e.kind)).collect())
+        let shapes = drawing.blocks.values().flat_map(|b| b.entities.iter());
+        (*p, drawing.model.iter().chain(shapes).map(|e| format!("{:?} {:?}", e.common, e.kind)).collect())
     };
     d.page_order().iter().map(page).collect()
 }

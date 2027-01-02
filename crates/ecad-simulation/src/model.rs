@@ -589,6 +589,8 @@ pub enum Unknown {
     Output,
     /// Its time: it has [`Figures::timer_ms`].
     Time,
+    /// That it is a timer, which has a delayed contact: that contact never moves.
+    Delay,
     /// What its signal carries: no value is given or read there.
     Signal,
     /// Which points of a sensor are its supply, and which its signal: it gives nothing.
@@ -597,6 +599,8 @@ pub enum Unknown {
     Release,
     /// The kind that it, its part and its symbol say together lacks points or figures it cannot do without: it is grey.
     Misfit,
+    /// It is a latching relay, and only the coil that sets it or the one that resets it is drawn: it is grey.
+    OneCoil,
     /// Where a drive is enabled: it runs as soon as it is fed.
     Enable,
     /// Nothing is missing: IO-Link, a position and a measurement are not tried.
@@ -614,11 +618,13 @@ impl Unknown {
             Unknown::Volts => Sentence::new("Its rated voltage is not known, so it works at any voltage and too much never breaks it. Type the voltage it is made for in its Properties"),
             Unknown::Amps => Sentence::new("The current it draws is not known, so the amps of all that feeds it are too low. Type its current or its power in its Properties"),
             Unknown::Output => Sentence::new("It is not known what voltage it gives, so it gives none. Type its output voltage in its Properties, or a supply for the potential it feeds in the potentials table"),
-            Unknown::Time => Sentence::new("Its time is not known, so it takes 1 s. Type its time in its Properties"),
+            Unknown::Time => Sentence::new("Its time is not known, so it takes 1 s. Type it at Timer time in Device properties, or with Change its kind here"),
+            Unknown::Delay => Sentence::new("Nothing says that it is a timer, so its delayed contacts never move. Draw it with a timer coil, or choose its Timer function in Device properties"),
             Unknown::Signal => Sentence::new("It is not known what its signal carries, so no value is given or read there. Choose one of the listed signals in its Properties, as 4..20 mA, 0..10 V or Pt100"),
             Unknown::Points => Sentence::new("It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor with two points in all gives a current"),
             Unknown::Release => Sentence::new("It is not known whether this coil trips its breaker when its voltage comes or when it goes, so it does nothing. For a trial it can be given as a shunt release or an undervoltage release of the breaker"),
             Unknown::Misfit => Sentence::new("The kind it was given does not fit its symbol: something that kind cannot do without is not said there. So it lets nothing through. Give its symbol the points and contacts of that kind, or give it another one"),
+            Unknown::OneCoil => Sentence::new("Only one coil of this latching relay is drawn. It is tried with two, one that sets it and one that resets it, so it lets nothing through. Place the other one with the same tag: Latching relay coil, set, or Latching relay coil, reset"),
             Unknown::Enable => Sentence::new("It is not known where it is enabled, so it runs as soon as it is fed. Give the points of its enable"),
             Unknown::NotTried => Sentence::new("IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs no change"),
         }

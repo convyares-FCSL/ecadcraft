@@ -536,7 +536,7 @@ fn publish_switches_the_watermark_and_the_print_date_of_the_demo() {
     }
 }
 
-/// Publish on the demo: the PDF file and the DXF folder start in `export` beside the project; DXF files are named by the
+/// Publish on the demo: the PDF file, named by the drawing number, and the DXF folder start in `export` beside the project; DXF files are named by the
 /// project, the zero-padded sheet number and the title, with only safe characters, and sort in book order; the PDF file
 /// name stays as typed after an export.
 #[test]
@@ -547,14 +547,14 @@ fn the_demo_exports_with_project_names_in_its_export_folder() {
     h.run_steps(4);
     let export = dir.join("export");
     let pdf = h.state().dialogs.print_book.as_ref().map(|d| d.path.clone()).unwrap_or_default();
-    assert_eq!(std::path::PathBuf::from(&pdf), export.join("demo.pdf"), "the PDF starts in the export folder");
+    assert_eq!(std::path::PathBuf::from(&pdf), export.join("26014-E-101.pdf"), "the PDF has the drawing number, in the export folder");
     assert_eq!(std::path::PathBuf::from(&h.state().publish.dxf_folder), export.join("DXF"), "so does the DXF folder");
 
     let v = h.state_mut().export_dxf_from_publish().unwrap();
     let names: Vec<String> = v.files.iter().map(|f| f.name.clone()).collect();
     assert!(names.len() > 3, "{names:?}");
     for n in &names {
-        let rest = n.strip_prefix("demo ").unwrap_or_else(|| panic!("prefixed with the project: {n}"));
+        let rest = n.strip_prefix("26014-E-101 ").unwrap_or_else(|| panic!("prefixed with the drawing number: {n}"));
         let digits = rest.chars().take_while(char::is_ascii_digit).count();
         assert!(digits >= 2, "zero-padded: {n}");
         assert!(n.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)), "safe characters: {n}");

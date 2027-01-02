@@ -107,6 +107,11 @@ pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
     STARTERS.iter().find(|s| s.id == o.definition)
 }
 
+/// The starter symbol `d` is, or was drawn from: a built-in symbol edited in a project is still what it was.
+pub fn drawn_from(d: &Definition) -> Option<&'static Starter> {
+    of_definition(d).or_else(|| starter_of_origin(d.derived_from.as_ref()?))
+}
+
 /// The part of definition `d`'s graphics its symbol draws on a page: all of it, but of a PLC channel cell or a slot's
 /// terminal its edge alone, the first of them: its slot draws the rest ([`crate::plc::draw`]).
 pub fn on_page(d: &Definition) -> &[ecad_model::Graphic] {

@@ -60,6 +60,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "libraryopen",
     "libraryoffer",
     "libraryremove",
+    "librarystandard",
+    "librarygroup",
     "joinwires",
     "history",
     "steps",
@@ -159,6 +161,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "stripposition",
     "setdefault",
     "restoredefaults",
+    // What the project has of each library.
+    "libraries",
     // Required fields (Settings ▸ Checks).
     "fieldrules",
     "fieldrule",
@@ -308,6 +312,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "addtest",
     "removetest",
     "givekind",
+    "terminaltype",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

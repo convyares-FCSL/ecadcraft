@@ -95,6 +95,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
     out.extend(kinds_differ(places, c));
+    delays_differ(places, c, &mut out);
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
         let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
@@ -329,4 +330,52 @@ fn kinds_differ(places: &mut Places<'_>, c: DeviceId) -> Option<Check> {
         .with("symbol", Fill::Word(symbol.name()));
     let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
     Some(Check { kind: Kind::KindsDiffer, page, at, object: Object::Device(c), said, fix: None })
+}
+
+/// The rows of device `c` whose delayed contacts are drawn for another timer than it has; and one when its list has a delayed contact that is not
+/// drawn, and what it is drawn with says that it is no timer.
+fn delays_differ(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>) {
+    use crate::devices::timers::{self, Timer, words};
+    let doc = places.doc();
+    let tag = || Fill::own(crate::devices::tags::tag_words(doc, c));
+    let timer = || timers::of(doc, c);
+    for (rep, drawn_for) in timers::misdrawn(doc, c) {
+        let Some(r) = doc.representations().get(&rep) else { continue };
+        let labels: Vec<String> = crate::references::devices::classify::connection_point_points(doc, c, r)
+            .into_iter()
+            .map(|(t, _)| crate::devices::merge::label_of(doc, t))
+            .collect();
+        let said = match timer() {
+            Timer::Does(does) => {
+                Sentence::new("{tag}: contact {contact} is drawn {drawn}, and its timer is {timer}").with("timer", Fill::Word(words(does)))
+            }
+            Timer::Unset => Sentence::new("{tag}: contact {contact} is drawn {drawn}, and nothing says what its timer does"),
+            Timer::NotSaid | Timer::Other(_) => Sentence::new("{tag}: contact {contact} is drawn {drawn}, and the device is no timer"),
+        };
+        let said = said.with("tag", tag()).with("contact", labels.join("/")).with("drawn", Fill::Word(words(drawn_for)));
+        let at = crate::references::devices::classify::anchor(doc, r);
+        out.push(Check { kind: Kind::DelayDiffers, page: Some(r.page), at, object: Object::Device(c), said, fix: None });
+    }
+    let Some(listed) = listed_with_no_delay(doc, c) else { return };
+    let said = if let Timer::Does(does) = timer() {
+        Sentence::new("{tag}: its list has the delayed contact {contact}, and its timer is {timer}").with("timer", Fill::Word(words(does)))
+    } else {
+        Sentence::new("{tag}: its list has the delayed contact {contact}, and the device is no timer")
+    };
+    let said = said.with("tag", tag()).with("contact", listed);
+    let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+    out.push(Check { kind: Kind::DelayDiffers, page, at, object: Object::Device(c), said, fix: None });
+}
+
+/// The first delayed contact in the list of device `c` that is not drawn, when its main symbol is and nothing says that it has a delay.
+fn listed_with_no_delay(doc: &Document, c: DeviceId) -> Option<String> {
+    use crate::references::devices::{classify, parse, table};
+    let (_, offer) = parse::offer_of(doc, c)?;
+    if !offer.iter().any(|o| o.delayed) || crate::devices::timers::of(doc, c).may_delay() {
+        return None;
+    }
+    let device = classify::device(doc, c);
+    device.head?;
+    let rows = table::rows(&mut crate::references::devices::places::Places::new(doc), &device, Some(&offer));
+    rows.iter().find(|r| r.delayed && r.state == table::State::Spare).map(table::Row::label_pair)
 }

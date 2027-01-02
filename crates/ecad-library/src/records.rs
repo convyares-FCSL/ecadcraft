@@ -346,8 +346,22 @@ impl Record for PartTerminal {
 }
 
 impl Record for TerminalType {
-    const COLUMNS: &'static [&'static str] =
-        &["key", "name", "short_name", "code", "symbol", "levels", "decks", "bridged", "breaks", "pe_level", "order", "replaces", "was"];
+    const COLUMNS: &'static [&'static str] = &[
+        "key",
+        "name",
+        "short_name",
+        "code",
+        "symbol",
+        "levels",
+        "decks",
+        "bridged",
+        "breaks",
+        "pe_level",
+        "order",
+        "wire_sizes",
+        "replaces",
+        "was",
+    ];
     const TRANSLATED: Option<&'static str> = Some("name");
 
     fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
@@ -372,6 +386,7 @@ impl Record for TerminalType {
             }
             "breaks" => self.breaks = one_of(t, flag(t), "yes or no")?.unwrap_or_default(),
             "pe_level" => self.pe_level = one_of(t, level(t), "the number of the level that is PE")?,
+            "wire_sizes" => self.wire_sizes = one_of(t, WireRange::parse(t), "the thinnest and the thickest (0.14-4, 26-12 AWG)")?,
             "replaces" => self.replaces = Some(key(t)?),
             _ => self.was = keys(t)?,
         }

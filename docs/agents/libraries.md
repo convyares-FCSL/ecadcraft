@@ -35,6 +35,7 @@ Example Works 1.2 (path/to/library)
 | Heading | What it means |
 | --- | --- |
 | **The library is refused** | None of it can be used: its header does not read, its ID is another's, something leads out of the folder, or it is too large |
+| **It can't be a standard** | It stands on the base, and a value that the base does not have is missing: each is named by its key. Things can still be picked from it |
 | **Left out** | That one thing is not used: a file, a column, a row, a value, a symbol. The rest is |
 | **Notes** | It is used. A word that is not known, or a link to something that is not there |
 
@@ -47,11 +48,16 @@ Rows are numbered as a spreadsheet does it, with the head as row 1. The first 10
 | 0 | Nothing is wrong, or there are only notes |
 | 1 | A folder or a file can't be opened, or can't be written |
 | 2 | The command line is wrong |
-| 3 | A library is refused, or something in it is left out |
+| 3 | A library is refused or can't be a standard, or something in it is left out |
+
+## A standard that stands on the base
+
+A library whose `stands_on` is the base is a standard beside ISO. Nothing of ISO is read for it, so it has to give each value that the base does not have,
+also where its value is the same as ISO's. `library/iso/defaults.toml` has all of them. One that stands on ISO, or on another standard, gives only what differs.
 
 ## Making one file of it
 
-`--build-library` checks the folder first and prints what it finds. Nothing is made of a library that is refused. What is **left out** is not in the
+`--build-library` checks the folder first and prints what it finds. Nothing is made of a library that is refused, or of one that can't be a standard. What is **left out** is not in the
 file, and neither is a word that a note says is not known. The file is read back whole before it gets its name, so there is never half a file. A file
 that is there already is replaced only when it is the same library, by its ID.
 
@@ -75,8 +81,23 @@ These do what [Library ▸ Libraries](../user/library.md#libraries) does, and re
 | --- | --- |
 | `libraryfiles {wait?}` | Lists them: how each is, what it holds, what is offered, what is left out and what the project took |
 | `libraryopen {file, wait?}` | Opens a library file. An agent may not choose a file: a person or a script does |
-| `libraryoffer {library, group, on}` | Offers a group to pick from, or stops |
+| `libraryoffer {library, group, on}` | Offers a group to pick from, or stops. ISO has one switch for projects that stand on it and one for those that do not: it is that of the open project |
 | `libraryremove {library}` | Takes one off the list; its file stays |
+
+These change the open project, each in one step of undo, as [Settings ▸ Standard](../user/styles.md#pick-the-standard) and
+[In this project](../user/library.md#in-this-project) do:
+
+| Command | What it does |
+| --- | --- |
+| `librarystandard {library, preview?}` | Picks the standard. What it stands on comes with it |
+| `librarygroup {library, group, on, preview?}` | Turns a group of a layer off or on in the project |
+| `libraries {group?}` | Read only: the layers, and with `group` each value that counts and the library it is from |
+
+With `preview` nothing is changed. The reply has the `layers`, each of the `changes` with its value `now` and `after`, how many stay the `same` and how many
+are `kept` because the project sets them itself.
+
+In the reply of `libraryfiles`, `installed` is true for a library that came with the program, which `libraryremove` refuses. `instead_of` names the file and
+version of the same library from the other place, installed or opened, that is passed over because this one is newer or as new.
 
 Files are read meanwhile: `wait` is how many seconds to wait for them, and `reading` in the reply says whether any is still being read. A symbol of
 a library is placed as a project's own is, by `short:key`, such as `example:part_2`. The project then has its own copy.

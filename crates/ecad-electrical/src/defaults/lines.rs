@@ -1,4 +1,5 @@
-//! The five line weights that computed pages are drawn in, each used for one kind of line on every one of them. What has a weight of its own (a frame, a wire type, a table) says it there.
+//! The five line weights that computed pages are drawn in, each used for one kind of line on every one of them, and the weight of the lines of
+//! symbols on a drawing. What has a weight of its own (a frame, a wire type, a table) says it there.
 //!
 //! Read them once for a page with [`LineWeights::of`].
 
@@ -40,9 +41,16 @@ pub static THIN: Entry = entry("page.line.thin", "Thin lines");
 static MEDIUM: Entry = entry("page.line.medium", "Medium lines");
 static THICK: Entry = entry("page.line.thick", "Thick lines");
 static HEAVY: Entry = entry("page.line.heavy", "Heavy lines");
+/// The lines of the symbols on a drawing, and of nothing else: wires, clouds and lines drawn by hand have weights of their own.
+static SYMBOL: Entry = entry("page.line.symbol", "Symbol lines");
+
+/// The weight of the lines of symbols in `doc`, in hundredths of a millimetre.
+pub fn symbol_lines(doc: &Document) -> u16 {
+    line_weight(doc, &SYMBOL)
+}
 
 /// Every entry of this file.
-pub static ENTRIES: &[&Entry] = &[&FINE, &THIN, &MEDIUM, &THICK, &HEAVY];
+pub static ENTRIES: &[&Entry] = &[&FINE, &THIN, &MEDIUM, &THICK, &HEAVY, &SYMBOL];
 
 /// The weights of the lines of a project's computed pages, in hundredths of a millimetre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::naming::id::{DeviceId, LibraryId};
 use crate::naming::tag::{self};
-use crate::objects::library::{LayerCopy, Library, RowCells, RowKey};
+use crate::objects::library::{LayerCopy, Library, RowCells, RowKey, StandIn};
 use crate::objects::panel::{PanelItem, PanelPlacement};
 use crate::objects::styles::{StyleCatalogues, StyleLayer, StyleRecord, StyleRef};
 use crate::{ConnectionPoint, Core, CoreId, CorePosition, Device, Document, Form, Item, Properties, Representation, Subject};
@@ -838,6 +838,7 @@ pub(super) fn merge_list<I: Copy + Ord + std::fmt::Display>(
 pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) {
     let (a, t, s) = (ctx.inp.ancestor, ctx.inp.target, ctx.inp.source);
     m.styles = merge_style_layer(ctx, StyleLayer::Project, &a.styles, &t.styles, &s.styles);
+    m.terminal_types_changed();
     if [t, s].iter().all(|d| d.libraries == a.libraries && d.standard == a.standard) {
         return;
     }
@@ -858,6 +859,7 @@ pub(super) fn merge_standard(ctx: &mut Ctx<'_, '_>, m: &mut Document, obj: Obj) 
     // What is no layer of the standard that stays has nothing to say.
     let layers: BTreeSet<LibraryId> = m.standard_layers().map(|(id, _)| id).collect();
     m.libraries.retain(|id, l| l.copy.is_none() || layers.contains(id));
+    m.libraries_changed();
 }
 
 /// Library `id` merged: `None` when it goes.
@@ -921,6 +923,13 @@ fn list_differences(ctx: &mut Ctx<'_, '_>, obj: Obj, what: &str, t: &Library, s:
         let show = |rows: &BTreeMap<RowKey, RowCells>| format!("{} rows", rows.len());
         field(ctx, obj, &format!("library.{}", crate::Word::word(l)), format!("{what} · {words}"), &of(t), &of(t), &of(s), &show);
     }
+    for (key, words, of) in [("library.logo", "logo", [t.logo, s.logo]), ("library.logo_black", "logo in black", [t.logo_black, s.logo_black])] {
+        field(ctx, obj, key, format!("{what} · {words}"), &of[0], &of[0], &of[1], &|i: &Option<crate::ImageId>| {
+            i.map_or_else(|| "none".into(), |i| i.hex())
+        });
+    }
+    let show = |of: &BTreeMap<RowKey, StandIn>| of.iter().map(|(k, by)| format!("{k} drawn as {}", by.key)).collect::<Vec<_>>().join(", ");
+    field(ctx, obj, "library.replaces", format!("{what} · symbols"), &t.replaces, &t.replaces, &s.replaces, &show);
 }
 
 /// How many things in which two libraries differ are named in a question.
@@ -949,6 +958,7 @@ pub(crate) fn style_words(catalogue: crate::objects::styles::StyleCatalogue, id:
         C::Connector => "Connector type",
         C::PartType => "Part type",
         C::PlcPart => "PLC part",
+        C::TerminalType => "Terminal type",
         C::Page | C::Cable | C::Gland | C::RatingTable | C::HeatTransfer => "Style",
     };
     match record.and_then(|r| r.name.as_ref()).map(|n| n.as_str()) {

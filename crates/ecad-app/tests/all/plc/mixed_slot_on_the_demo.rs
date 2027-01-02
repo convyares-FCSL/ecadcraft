@@ -101,7 +101,7 @@ fn a_mixed_slots_page_draws_each_channel_with_the_cell_of_its_signal() {
     let wired = [Wiring::Di, Wiring::Di, Wiring::Di, Wiring::Di, Wiring::Dq, Wiring::Dq, Wiring::Rtd, Wiring::Thermocouple];
     for (i, w) in (0u32..).zip(wired) {
         let roles: Vec<_> = drawn[&i].iter().map(|(r, ..)| *r).collect();
-        assert_eq!(roles, w.points(), "channel {i}");
+        assert_eq!(roles, w.points(&ecad_model::Document::default()), "channel {i}");
     }
     let pins: Vec<&String> = drawn.values().flatten().map(|(_, _, pin)| pin).collect();
     assert_eq!(pins.iter().collect::<BTreeSet<_>>().len(), pins.len(), "no two terminals have one number: {pins:?}");

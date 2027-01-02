@@ -1,5 +1,5 @@
 //! What the host program supplies: the folder for new projects, the settings folder and the way to write a file there that
-//! only this person can read, the sample projects, the person's login name, the file manager, the program for a file, the
+//! only this person can read, the sample projects, the licences of what it holds from others, the person's login name, the file manager, the program for a file, the
 //! browser, the project files in a folder, and the clock. The app has no disk, OS or time-zone access of its own
 //! (layer purpose; `cargo xtask layers` checks it); ecad-desktop installs a [`Host`] at start-up, and until then
 //! [`Host::default`] answers with neutral values (the engine's wall clock, UTC times, no file manager, no program for a file, no browser, no settings folder).
@@ -34,6 +34,11 @@ pub struct Host {
     pub keep_private: ecad_engine::recents::pictures::Keep,
     /// The folder of the sample projects that came with the program ([`ecad_engine::samples`]), when it has one.
     pub samples: Option<std::path::PathBuf>,
+    /// The folder of the libraries installed with the program ([`ecad_engine::libraries::installed_with`]), when it has one.
+    pub libraries: Option<std::path::PathBuf>,
+    /// Read the list of what the program holds from others, with their licences (`licences.txt`, which a release build writes);
+    /// [`NotFound`](std::io::ErrorKind::NotFound) when the program came without one.
+    pub licences: fn() -> std::io::Result<String>,
     /// The `.ecadproj` file names in a folder, sorted (none when it cannot be read); the Open dialog
     /// lists them to pick from.
     pub list_projects: fn(&Path) -> Vec<String>,
@@ -58,6 +63,10 @@ fn no_browser(_: &WebAddress) -> std::io::Result<()> {
 
 fn nothing_kept(_: &Path, _: &[u8]) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no way to keep a file from others is available"))
+}
+
+fn no_licences() -> std::io::Result<String> {
+    Err(std::io::ErrorKind::NotFound.into())
 }
 
 fn no_listing(_: &Path) -> Vec<String> {
@@ -88,6 +97,8 @@ impl Default for Host {
             open_web: no_browser,
             keep_private: nothing_kept,
             samples: None,
+            libraries: None,
+            licences: no_licences,
             list_projects: no_listing,
             now_ms: engine_now_ms,
             local_time: utc_time,

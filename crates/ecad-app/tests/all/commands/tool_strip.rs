@@ -223,11 +223,11 @@ fn a_long_symbol_name_is_read_whole_in_its_tile() {
     demo(&mut h, dir.path());
     h.state_mut().start_tool(ecad_app::commands::actions::find("place.symbol").unwrap());
     h.run_steps(3);
-    h.state_mut().shell.tools.symbol_library.query = "power".into();
+    h.state_mut().shell.tools.symbol_library.query = "emergency".into();
     h.run_steps(3);
-    let tile = h.get_by_label("Power supply, 3-phase").rect();
+    let tile = h.get_by_label("Emergency stop, 2 NC + 1 NO").rect();
     let texts = drawn_texts(&h);
-    let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Power supply, 3-phase").cloned().expect("its name");
+    let (_, name, rows) = texts.iter().find(|(t, ..)| t == "Emergency stop, 2 NC + 1 NO").cloned().expect("its name");
     assert_eq!(rows, 2, "two lines");
     assert!(tile.contains_rect(name), "{name:?} in {tile:?}");
 }

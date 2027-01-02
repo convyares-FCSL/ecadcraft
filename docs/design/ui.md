@@ -88,6 +88,10 @@ The layout is pure arithmetic from the window's size and the shell state to a re
   are kept in the app's own storage per user, never in the `.ecadproj` file: a view is how one person looks at a
   project, not part of it.
 
+**One answer says which drawing is on the screen** (`ecad-app` `shell/view_shown.rs`): the page, a symbol in the builder or a title block. Grid, Snap and Ortho, the
+zoom, Fit and its key, the View tab and the line of what a tool asks all ask it for that drawing's canvas session, and act on that one, never on a page
+that is hidden behind. A symbol and a title block have no such session: there the switches are grey, and each says why.
+
 The app draws the whole window except the drawing area itself. The page view (`ecad_canvas::view`) draws the page
 (rendering, picking, snapping, grips, zoom and pan, a running command's rubber band) into the rectangle the app gives
 it. It has no menus of its own, and letters typed while no command runs start nothing on it.
@@ -103,7 +107,8 @@ A button shows its icon, its label and its key; in Panels a button bound to a to
 last-used tool, and the group's caption opens the rest of it. On every list the groups stand in one order: Rows, Go to, the list's own, Show,
 Data, Report; a button that could never do anything on a list is not on its ribbon. Snap, Grid
 and Ortho are on View, with their popouts on hover. When the groups do not fit they fold into their caption
-button, in a set order, and nothing is cut. What is not built is
+button, in a set order, and nothing is cut. While a symbol is open in the Library, its tools stand in the Symbols tab in place of the browser's buttons
+([the symbol builder](symbol-builder.md#where-its-buttons-are)). What is not built is
 not shown; its roadmap row brings it. A button that does not apply just now stays in place, greyed, with its hover saying why.
 
 Everything done to an existing object is on its **wheel**: a right-click on the page while no tool runs opens

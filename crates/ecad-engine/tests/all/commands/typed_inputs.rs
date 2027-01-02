@@ -87,7 +87,7 @@ fn closed_word_sets_are_listed() {
         ("setdefault", r#"level?: "standard"|"project"|"page"|"object""#),
         (
             "setstyle",
-            r#"catalogue: "cable"|"connector"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"text"|"wire""#,
+            r#"catalogue: "cable"|"connector"|"frame"|"gland"|"heattransfer"|"location"|"page"|"parttype"|"plcpart"|"ratingtable"|"terminal_type"|"text"|"wire""#,
         ),
         ("setstyle", r#"layer?: "project"|"standard""#),
         ("styles", r#"catalogue?: "cable"|"connector"|"frame""#),
@@ -143,7 +143,7 @@ fn every_terminal_block_type_has_its_listed_word() {
     use ecad_electrical::terminal_strips::terminal_blocks::{TYPE_WORDS, TYPES, by_word};
     assert_eq!(TYPE_WORDS.len(), TYPES.len());
     for (w, t) in TYPE_WORDS.iter().zip(TYPES.iter()) {
-        assert!(by_word(w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
+        assert!(by_word(&ecad_model::Document::default(), w).is_some_and(|x| std::ptr::eq(x, t)), "{w} names {}", t.name);
     }
 }
 
@@ -501,7 +501,7 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "setstyle",
             json!({"id": "tag"}),
-            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire") is required"#,
         ),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": 1}), "`fields` must be an object, or null"),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "fields": {"height": [3]}}), "`fields` must be an object, or null"),
@@ -513,13 +513,13 @@ fn the_style_commands_refuse_input_uniformly() {
         (
             "deletestyle",
             json!({"id": "x"}),
-            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire") is required"#,
+            r#"`catalogue` (one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire") is required"#,
         ),
         ("promote", json!({"key": 5}), "`key` must be text, or null"),
         (
             "styles",
             json!({"catalogue": 5}),
-            r#"`catalogue` must be one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "text", "wire", or null"#,
+            r#"`catalogue` must be one of "cable", "connector", "frame", "gland", "heattransfer", "location", "page", "parttype", "plcpart", "ratingtable", "terminal_type", "text", "wire", or null"#,
         ),
     ];
     let mut h = H::new(7014);
@@ -537,6 +537,7 @@ fn the_style_commands_keep_their_rule_words() {
         ("standard", json!({"remove": true}), STANDARD_FIRST),
         ("standard", json!({"new": " "}), NEEDS_NAME),
         ("setstyle", json!({"catalogue": "nope", "id": "tag"}), "`catalogue` must be one of \"cable\", \"connector\", \"frame\""),
+        ("setstyle", json!({"catalogue": "terminal_type", "id": "x", "fields": {}}), "No catalogue \"terminal_type\"; the catalogues are"),
         ("setstyle", json!({"catalogue": "text"}), "Name the style: `id` or `name`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag"}), "Give `fields` to set, `rename`, or `new: true`."),
         ("setstyle", json!({"catalogue": "text", "id": "tag", "layer": "standard", "fields": {"height": 3}}), STANDARD_FIRST),
@@ -566,7 +567,7 @@ fn the_style_commands_keep_their_rule_words() {
 fn the_typed_style_commands_still_work() {
     let mut h = H::new(7016);
     let read = h.run("standard", json!({})).unwrap_or(Value::Null);
-    assert_eq!(read, json!({"name": "IEC (built in)", "id": null}));
+    assert_eq!(read, json!({"name": "ISO", "id": ecad_iso::library().unwrap().header().id.hex()}));
     let made = h.run("standard", json!({"new": "Plant"})).unwrap_or(Value::Null);
     assert_eq!((&made["changed"], &made["standard"]["name"]), (&json!(true), &json!("Plant")));
     let same = h.run("standard", json!({"name": "Plant"})).unwrap_or(Value::Null);
@@ -581,7 +582,7 @@ fn the_typed_style_commands_still_work() {
     let up = h.run("promote", json!({"catalogue": "text", "name": "Big"})).unwrap_or(Value::Null);
     assert_eq!(up["changed"], json!(true));
     let gone = h.run("standard", json!({"remove": true})).unwrap_or(Value::Null);
-    assert_eq!(gone["standard"]["name"], json!("IEC (built in)"));
+    assert_eq!(gone["standard"]["name"], json!("ISO"));
     let own = h.run("setstyle", json!({"catalogue": "text", "new": true, "name": "Small"})).unwrap_or(Value::Null);
     let d = h.run("deletestyle", json!({"catalogue": "text", "name": "Small"})).unwrap_or(Value::Null);
     assert_eq!((&d["deleted"], &d["moved"]), (&own["id"], &json!(0)));
@@ -836,7 +837,7 @@ fn the_terminal_block_commands_keep_their_rule_words() {
         (
             "terminalblocks",
             json!({"from": [0, 0], "to": [9, 9], "type": "nope"}),
-            r#"`type` must be one of "Feedthrough", "PE", "x2", "x2B", "x3", "x3B", "LNPE", "SEN", "SEN2", "DIS", "FUSE", or null"#,
+            r#""nope" is no type of terminal: write Feedthrough, PE, x2, x2B, x3, x3B, LNPE, SEN, SEN2, DIS, FUSE."#,
         ),
         ("terminalblocks", json!({"from": [0, 0], "to": [0, 0]}), "`from` and `to` must differ"),
         ("terminalblocks", json!({"from": [0, 0], "to": [9, 9]}), "The line crosses no wire. Draw it across the wires to land."),
@@ -1187,7 +1188,7 @@ fn the_rating_commands_keep_their_rule_words() {
             json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "x"}),
             "`layer` must be one of \"project\", \"standard\", or null",
         ),
-        ("ratingtable", json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "standard"}), "This project uses IEC (built in)."),
+        ("ratingtable", json!({"name": "T", "csv": "kind,a,b,c,d,value\n", "layer": "standard"}), "This project has no standard of its own."),
     ];
     let mut h = H::new(7040);
     for (cmd, params, says) in rows {
@@ -1401,7 +1402,7 @@ fn the_title_block_commands_keep_their_rule_words() {
         ("titleblock", json!({"id": id, "sheet": "Q9"}), ""),
         ("titleblock", json!({"id": id, "body": {"nonsense": 1}}), "The body does not read as a title block: "),
         ("titleblock", json!({"new": {"sheet": "A3", "name": "mine"}}), "A frame style is already called \"mine\"; choose another name."),
-        ("titleblock", json!({"new": {"sheet": "A3", "layer": "standard"}}), "This project uses IEC (built in)."),
+        ("titleblock", json!({"new": {"sheet": "A3", "layer": "standard"}}), "This project has no standard of its own."),
         ("titleblock", json!({"new": {"sheet": "A3", "name": ""}}), "A style needs a name (1 to 64 characters, no control characters)."),
     ];
     for (cmd, params, says) in rows {

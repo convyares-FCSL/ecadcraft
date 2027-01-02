@@ -203,7 +203,7 @@ pub(super) fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad
     };
     let (x0, x1, local_top, draws) = if s.kind == crate::symbols::Kind::SlotTerminal {
         (-TERMINAL_WIDTH / 2.0, TERMINAL_WIDTH / 2.0, CELL_TOP, Draws::Terminal(Serves::Slot))
-    } else if let Some((w, _)) = crate::symbols::cells::cell_shape(s.key) {
+    } else if let Some((w, _)) = crate::plc::points::cell_shape_in(doc, s.key) {
         let i =
             crate::devices::merge::shown_connection_points(doc, c, r).iter().find_map(|(t, _)| crate::plc::channels::point_of(doc, *t)).map(|x| x.0);
         (-w / 2.0, w / 2.0, CELL_TOP, Draws::Channel(i?, s.key))

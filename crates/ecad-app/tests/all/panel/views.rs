@@ -84,11 +84,20 @@ fn the_overview_names_each_rails_detail_page() {
 }
 
 /// A rail's detail page draws only a window round the rail: fewer footprints than the overview, -K01's among them, all
-/// of its drawing inside the rail's surroundings; and -K01's front shows its terminals, which the overview does not.
+/// of its drawing inside the rail's surroundings; and -K01's front shows the terminals it is given, which the overview does not.
 #[test]
 fn a_rail_detail_page_crops_round_its_rail() {
     let (_tmp, mut h, overview, rail) = demo("crop");
     let (page, _) = detail(&mut h, rail);
+    let k01 = doc(&mut h).components_tagged("-K01")[0];
+    let labels = |p: &[PanelPart], d: &ecad_model::Document| {
+        let of = PanelObject::Footprint(ecad_electrical::panel::footprint_of(d, k01).unwrap().rep);
+        p.iter().filter(|x| x.of == of && x.text == Some(ecad_model::look::TextKind::PointLabel)).count()
+    };
+    let (bare, d) = (parts(&mut h, page), doc(&mut h));
+    assert_eq!(labels(&bare, &d), 0, "nobody gave it terminals");
+    let top = ecad_electrical::panel::terminals::lines(&d, k01)[0].typed();
+    run(&mut h, "setprop", json!({"device": k01.hex(), "key": "terminals_top", "value": top}));
     let (all, cut) = (parts(&mut h, overview), parts(&mut h, page));
     let footprints = |p: &[PanelPart]| {
         let mut v: Vec<PanelObject> = p.iter().map(|x| x.of).filter(|o| matches!(o, PanelObject::Footprint(_))).collect();
@@ -98,7 +107,6 @@ fn a_rail_detail_page_crops_round_its_rail() {
     let (fa, fc) = (footprints(&all), footprints(&cut));
     assert!(!fc.is_empty() && fc.iter().all(|f| fa.contains(f)), "the detail's footprints are the overview's");
     let d = doc(&mut h);
-    let k01 = d.components_tagged("-K01")[0];
     let rep = ecad_electrical::panel::footprint_of(&d, k01).unwrap().rep;
     assert!(fc.contains(&PanelObject::Footprint(rep)), "-K01 is on the rail");
     // Every footprint line lies within the rail's surroundings: no wider than the rail's own drawing, plus its devices.
@@ -106,9 +114,8 @@ fn a_rail_detail_page_crops_round_its_rail() {
     let k01_pts = points(&cut, PanelObject::Footprint(rep));
     assert!(!rail_pts.is_empty() && !k01_pts.is_empty());
     // The generated front: -K01's terminal labels on the detail, not on the overview.
-    let labels =
-        |p: &[PanelPart]| p.iter().filter(|x| x.of == PanelObject::Footprint(rep) && x.text == Some(ecad_model::look::TextKind::PointLabel)).count();
-    assert!(labels(&cut) > 0 && labels(&all) == 0, "terminals on the detail only: {} vs {}", labels(&cut), labels(&all));
+    let (on_detail, on_overview) = (labels(&cut, &d), labels(&all, &d));
+    assert!(on_detail > 0 && on_overview == 0, "terminals on the detail only: {on_detail} vs {on_overview}");
     // The face's outline is cut to the window: its drawing spans less than the overview's plate does.
     let span = |p: &[PanelPart]| {
         let xs: Vec<f64> = p

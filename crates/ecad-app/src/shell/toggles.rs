@@ -155,12 +155,25 @@ impl crate::shell::app::App {
         unit.unwrap_or_default()
     }
 
-    /// Make the `changes` of a toggle or popout.
+    /// Whether toggle `command` is on for the drawing shown. One that it does not take is never on.
+    pub(crate) fn toggle_on(&self, command: &str) -> bool {
+        let canvas = self.canvas_shown().filter(|_| self.drawing_takes(command).is_ok());
+        canvas.is_some_and(|c| is_on(&c.session.drafting_settings(), self.toggle_view(), command))
+    }
+
+    /// A click on toggle `command`, for the drawing shown.
+    pub(crate) fn click_toggle(&mut self, command: &str) {
+        let Some(canvas) = self.canvas_shown().filter(|_| self.drawing_takes(command).is_ok()) else { return };
+        let changes = click(&canvas.session.drafting_settings(), self.toggle_view(), command);
+        self.apply_toggles(changes);
+    }
+
+    /// Make the `changes` of a toggle or popout, to the drawing shown.
     pub fn apply_toggles(&mut self, changes: Vec<Change>) {
         for c in changes {
             match c {
                 Change::Cad(cmd, params) => {
-                    let _ = self.cad.run(cmd, params);
+                    let _ = self.canvas_shown_mut().map(|c| c.run(cmd, params));
                 }
                 Change::Grid(on) => self.shell.state.grid = on,
                 Change::GridLines(on) => self.shell.state.grid_lines = on,

@@ -15,6 +15,7 @@ pub(crate) mod rating_fields;
 pub(crate) mod style_records;
 pub(crate) mod styles;
 pub(crate) mod symbol_definition;
+mod title_block_fit;
 pub(crate) mod title_blocks;
 pub(crate) mod underlay;
 pub(crate) mod user_fields;

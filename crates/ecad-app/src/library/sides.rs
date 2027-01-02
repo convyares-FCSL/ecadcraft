@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ecad_model::objects::panel::{CutOutShape, Mounting};
+use ecad_model::objects::panel::{CutOutShape, Mounting, RailProfile};
 use ecad_model::palette::{Color, Sheet};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
@@ -20,11 +20,11 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2}
 
 use super::builder::{Builder, OUTLINE_MM, PAPER_MARGIN, RING_PX};
 use super::details::section;
-use super::draft::{Draft, Shape, fmt_mm};
+use super::draft::{Draft, Shape, fmt_mm, slot_sample};
 use super::panel_side::{self, MOST_MM};
 use super::smart::{self, Allowed, Direction, Numbers, Repeat, Role, WorkedBy, role_at, set_role_at};
 use super::works::{self, Is, NAME_CHARS, Ready};
-use crate::sketch::{Place, paint_shape};
+use crate::sketch::{Place, paint_shape, paint_text};
 
 /// Stable ids.
 pub const TABS: &str = "library.builder.sides";
@@ -41,7 +41,9 @@ pub const TAKE_POSITION: &str = "library.works.position.take";
 pub const POSITIONS: &str = "simulation.field.positions";
 pub const BEHIND: &str = "library.panel.behind";
 pub const HOLE: &str = "library.panel.hole";
-pub const AS_DRAWN: &str = "library.panel.as_drawn";
+pub const RAIL_AT: &str = "library.panel.rail_at";
+pub const TERMINALS: &str = "library.panel.terminals";
+pub const ADD_ALL: &str = "library.panel.add_all";
 
 /// How high the cards with what comes of a repeat are, and their row.
 const RESULT_H: f32 = 132.0;
@@ -64,6 +66,9 @@ const FRONT: f32 = 0.35;
 const LIGHT: f32 = 0.45;
 /// How big a terminal is on the panel side, millimetres.
 const TERMINAL_MM: f64 = 2.2;
+
+/// How high a line of text is for capitals 1 high.
+const CAPITALS: f32 = 1.4;
 
 /// A side of the symbol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -789,7 +794,33 @@ fn measure(p: &egui::Painter, paper: Rect, front: Rect, scale: f32, sheet: &Shee
     square
 }
 
-/// The front at its real proportions, with its terminals where they are. A click puts the one that is picked there.
+/// What a terminal is called: its label, else the key of its connection point.
+fn terminal_name(point: &ecad_model::ConnectionPointDef) -> String {
+    point.label.as_ref().map_or_else(|| point.key.to_string(), ToString::to_string)
+}
+
+/// The tag a panel layout would write on the front, where it writes it beside `terminals`, in millimetres of the device.
+pub(super) fn tag_on_front(b: &Builder, doc: &ecad_model::Document) -> ecad_engine::panel::draw::TagOnFront {
+    let side = &b.draft.shape.stands;
+    let points = b.draft.made().points;
+    let taken = |(seat, point): (ecad_model::Seat, &ecad_model::ConnectionPointDef)| {
+        let (at, way) = (side.at(&points, seat), panel_side::way(seat.edge()));
+        let half = TERMINAL_MM.max(0.8 * terminal_name(point).chars().count() as f64);
+        let end = Pt::new(at.x - way.x * 3.0 * TERMINAL_MM, at.y - way.y * 3.0 * TERMINAL_MM);
+        (Pt::new(at.x.min(end.x) - half, at.y.min(end.y) - TERMINAL_MM), Pt::new(at.x.max(end.x) + half, at.y.max(end.y) + TERMINAL_MM))
+    };
+    let taken: Vec<_> = side.placed(&points).into_iter().map(taken).collect();
+    let [width, height] = side.front();
+    let size = ecad_model::objects::panel::Size2::new(width, height);
+    let hole = side.hole.filter(|_| side.goes_through());
+    ecad_engine::panel::draw::tag_on_front(doc, size, hole.as_ref(), &taken, &sample_tag(b))
+}
+
+fn sample_tag(b: &Builder) -> String {
+    slot_sample(ecad_model::naming::tag::TAG_KEY, &b.draft.prefix, false)
+}
+
+/// The front at its real proportions, with its tag and its terminals. A click adds the next terminal there while they are on.
 fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
     let paper = Rect::from_min_max(pos2(rect.left() + space::L, rect.top() + PAPER_MARGIN), rect.max - vec2(space::L, space::L));
     ui.painter_at(rect).rect_filled(paper, 4.0, c32(sheet.sheet));
@@ -801,6 +832,16 @@ fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
     let scale = (room.width() / width as f32).min(room.height() / height as f32).min(14.0);
     let place = Place { origin: paper.center(), scale };
     let front = Rect::from_center_size(paper.center(), vec2(width as f32, height as f32) * scale);
+    // The rail runs on behind the front, to both sides.
+    if side.is_on_a_rail() {
+        let middle = front.bottom() - side.rail_at.unwrap_or(height / 2.0) as f32 * scale;
+        let half = RailProfile::default().width().0 as f32 * scale / 2.0;
+        p.rect_filled(Rect::from_x_y_ranges(paper.x_range(), middle - half..=middle + half), 0.0, c32(sheet.grid).gamma_multiply(LIGHT));
+        for y in [middle - half, middle + half] {
+            p.hline(paper.x_range(), y, Stroke::new(line::HAIRLINE_PX, c32(sheet.ink_2)));
+        }
+        p.rect_filled(front, 2.0, c32(sheet.sheet));
+    }
     p.rect_filled(front, 2.0, c32(sheet.grid).gamma_multiply(FRONT));
     let square = measure(&p, paper, front, scale, sheet);
     p.rect_stroke(front, 2.0, Stroke::new(line::EMPHASIS_PX, c32(sheet.ink)), egui::StrokeKind::Middle);
@@ -822,27 +863,40 @@ fn panel(ui: &mut egui::Ui, rect: Rect, b: &mut Builder, sheet: &Sheet) {
         None => tr!("library.panel.no_size", width = fmt_mm(width), height = fmt_mm(height)),
     };
     p.text(front.center_bottom() + vec2(0.0, space::XXL), Align2::CENTER_TOP, words, font(ui_type::BODY.size), c32(sheet.ink_2));
-    b.terminal = b.terminal.min(points.len().saturating_sub(1));
+    if let Some(tag) = b.front_tag {
+        let px = tag.height as f32 * scale * CAPITALS;
+        let (at, turn, align) = match tag.place {
+            Some((at, turn)) => (place.to_screen(at), turn, ecad_model::TextHAlign::Center),
+            // No room on it: a layout writes it beside the device, with a line to it.
+            None => {
+                let edge = pos2(front.right(), front.center().y);
+                let end = edge + vec2(space::XXL, -space::XXL);
+                p.line_segment([edge, end], Stroke::new(line::HAIRLINE_PX, c32(sheet.ink_2)));
+                (end + vec2(space::XS, 0.0), 0.0, ecad_model::TextHAlign::Left)
+            }
+        };
+        paint_text(&p, at, &sample_tag(b), px, turn, align, ecad_model::TextVAlign::Middle, c32(sheet.ink));
+    }
     let r = ui.interact(paper, egui::Id::unique("library.panel.front"), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, tr!("wires.rating.panel")));
     prim::author_id(&r, "library.panel.front");
-    let shown = side.shown(&points);
-    for (i, (seat, point)) in shown.iter().zip(&points).enumerate() {
-        let at = place.to_screen(side.at(&shown, *seat));
+    for (seat, point) in side.placed(&points) {
+        let at = place.to_screen(side.at(&points, seat));
         let radius = TERMINAL_MM as f32 * scale;
-        let ink = c32(if i == b.terminal { sheet.selection } else { sheet.ink });
-        p.circle(at, radius, c32(sheet.sheet), Stroke::new(if i == b.terminal { 2.5 } else { 1.0 }, ink));
+        let ink = c32(sheet.ink);
+        p.circle(at, radius, c32(sheet.sheet), Stroke::new(line::HAIRLINE_PX, ink));
         let slot = vec2(radius, -radius) * 0.65;
         p.line_segment([at - slot, at + slot], Stroke::new(line::HAIRLINE_PX, ink));
         let way = panel_side::way(seat.edge());
         let way = vec2(way.x as f32, -way.y as f32);
-        let label = point.label.as_ref().map_or_else(|| point.key.to_string(), ToString::to_string);
-        p.text(at - way * radius * 1.9, Align2::CENTER_CENTER, label, font((2.6 * scale).clamp(9.0, 22.0)), c32(sheet.ink));
+        p.text(at - way * radius * 1.9, Align2::CENTER_CENTER, terminal_name(point), font((2.6 * scale).clamp(9.0, 22.0)), ink);
     }
-    if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked() && !points.is_empty()) {
-        b.draft.step();
-        b.draft.shape.stands.place(&points, b.terminal, place.to_mm(at));
-        b.terminal = (b.terminal + 1) % points.len();
+    if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked() && side.has_terminals) {
+        let mut to = side;
+        if to.add(&points, place.to_mm(at)) {
+            b.draft.step();
+            b.draft.shape.stands = to;
+        }
     }
 }
 
@@ -902,9 +956,15 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
         ("library.panel.width", tr!("settings.sheets.width"), &mut to.width),
         ("library.panel.height", tr!("settings.text_styles.height"), &mut to.height),
         ("library.panel.depth", tr!("panels.views.depth"), &mut to.depth),
+        (RAIL_AT, tr!("library.panel.rail_at"), &mut to.rail_at),
         (BEHIND, tr!("library.panel.behind"), &mut to.behind),
     ];
-    for (id, words, value) in fields.into_iter().filter(|(id, ..)| *id != BEHIND || now.goes_through()) {
+    let is_shown = |id: &str| match id {
+        RAIL_AT => now.is_on_a_rail(),
+        BEHIND => now.goes_through(),
+        _ => true,
+    };
+    for (id, words, value) in fields.into_iter().filter(|(id, ..)| is_shown(id)) {
         prim::property_row(ui, words, |ui| {
             if let Some(mm) = typed_length(ui, &mut b.typed, id, words, *value) {
                 *value = mm;
@@ -917,34 +977,69 @@ fn panel_fields(ui: &mut egui::Ui, b: &mut Builder) {
     if now.is_half_a_size() {
         prim::note(ui, tr!("library.panel.half_a_size"), Tone::Warning);
     }
-    section(ui, tr!("library.details.connection_points"));
-    let points = b.draft.made().points;
-    says(ui, if points.is_empty() { tr!("library.panel.no_terminals") } else { tr!("library.panel.click_where") });
-    let words = [tr!("panels.views.top"), tr!("panels.views.bottom"), tr!("inspector.texts.left"), tr!("inspector.texts.right")];
-    for (i, (point, seat)) in points.iter().zip(now.shown(&points)).enumerate() {
-        ui.horizontal(|ui| {
-            let label = point.label.as_ref().map_or_else(|| point.key.to_string(), ToString::to_string);
-            let r = ui.selectable_label(i == b.terminal, &label);
-            prim::author_id(&r, &format!("library.panel.terminal.{i}"));
-            if r.clicked() {
-                b.terminal = i;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let was = panel_side::EDGES.iter().position(|e| *e == seat.edge()).unwrap_or_default();
-                let mut at = was;
-                let name = tr!("library.panel.edge_of", terminal = label.clone());
-                Select::new(&mut at, &words, &name).author_id(&format!("library.panel.edge.{i}")).width(NUMBER_W + space::XL).show(ui);
-                if let Some(edge) = panel_side::EDGES.get(at).filter(|_| at != was) {
-                    to.put_last(&points, i, *edge);
-                }
-            });
-        });
-    }
-    if !now.seats.is_empty() && button(ui, tr!("library.panel.as_drawn"), AS_DRAWN, None) {
-        to.seats.clear();
-    }
+    terminal_fields(ui, &b.draft.made().points, &now, &mut to);
     if to != now {
         b.draft.step();
         b.draft.shape.stands = to;
+    }
+}
+
+/// Whether the front has terminals, and which connection point of `points` each one there is.
+fn terminal_fields(ui: &mut egui::Ui, points: &[ecad_model::ConnectionPointDef], now: &panel_side::PanelSide, to: &mut panel_side::PanelSide) {
+    ui.add_space(space::M);
+    let can = now.has_terminals || !points.is_empty();
+    let mut is_on = now.has_terminals;
+    let r = ecad_widgets::control::switch_row(ui, &mut is_on, tr!("reports.panel.terminals"), can);
+    prim::author_id(&r, TERMINALS);
+    if is_on != now.has_terminals {
+        to.turn_terminals(is_on);
+    }
+    if points.is_empty() {
+        says(ui, tr!("library.panel.no_terminals"));
+    }
+    if !now.has_terminals {
+        return;
+    }
+    let names: Vec<String> = points.iter().map(terminal_name).collect();
+    let words: Vec<&str> = names.iter().map(String::as_str).collect();
+    for (i, (seat, point)) in now.placed(points).into_iter().enumerate() {
+        let place = seat_words(seat);
+        prim::property_row(ui, &place, |ui| {
+            let was = points.iter().position(|p| p.key == point.key).unwrap_or_default();
+            let mut at = was;
+            Select::new(&mut at, &words, &tr!("library.panel.terminal_at", place = place.clone()))
+                .author_id(&format!("library.panel.terminal.{i}"))
+                .width(NUMBER_W)
+                .show(ui);
+            if let Some(other) = points.get(at).filter(|_| at != was) {
+                to.allocate(&point.key, &other.key);
+            }
+            if button(ui, tr!("cables.editor.remove"), &format!("library.panel.remove.{i}"), None) {
+                to.seats.remove(&point.key);
+            }
+        });
+    }
+    let waiting: Vec<String> = now.waiting(points).into_iter().map(terminal_name).collect();
+    if let Some(next) = waiting.first() {
+        says(ui, &tr!("library.panel.click_adds", terminal = next.clone()));
+        says(ui, &tr!("library.panel.no_place_yet", terminals = waiting.join(", ")));
+        if button(ui, tr!("library.panel.add_all"), ADD_ALL, None) {
+            to.add_all(points);
+        }
+    }
+}
+
+/// Where a terminal is, in words: its edge and its place along it, and its row past the first.
+fn seat_words(seat: ecad_model::Seat) -> String {
+    use ecad_model::DeviceEdge as E;
+    let edge = match seat.edge() {
+        E::Top => tr!("panels.views.top"),
+        E::Bottom => tr!("panels.views.bottom"),
+        E::Left => tr!("inspector.texts.left"),
+        E::Right => tr!("inspector.texts.right"),
+    };
+    match seat.row() {
+        1 => format!("{edge} {}", seat.place()),
+        row => format!("{edge} {}, {}", seat.place(), tr!("libraries.place.row", n = row.to_string())),
     }
 }

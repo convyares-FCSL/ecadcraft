@@ -39,6 +39,11 @@ use {ecad_engine::Persistence, ecad_engine::export::printbook};
 
 const SEED: u64 = 50;
 
+/// The ID of ISO, the standard that a new project has picked.
+fn iso() -> Value {
+    json!(ecad_iso::library().unwrap().header().id.hex())
+}
+
 fn fixture() -> (H, PageId, DeviceId) {
     let mut h = H::new(SEED);
     let page = h.first_page();
@@ -61,7 +66,7 @@ fn tag_texts(h: &mut H, page: PageId, tag_prefix: &str) -> Vec<(f64, Color)> {
 #[test]
 fn a_new_project_uses_iec_and_lists_the_built_in_styles() {
     let (mut h, ..) = fixture();
-    assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "IEC (built in)", "id": null}));
+    assert_eq!(h.run("standard", json!({})).unwrap(), json!({"name": "ISO", "id": iso()}));
     let text = h.run("styles", json!({"catalogue": "text"})).unwrap();
     // The PLC kinds `channel_text` and `address` are among them.
     assert_eq!(text["styles"].as_array().unwrap().len(), ecad_model::look::TextKind::ALL.len(), "one built-in style per kind");
@@ -97,7 +102,7 @@ fn a_standard_value_reaches_new_devices_and_undoes_back_to_iec() {
     let c: DeviceId = id(&r, "device");
     let tag = h.p(|p| p.ledger.document().devices()[&c].tag_shown()).unwrap();
     assert!(tag.starts_with("-Q"), "{tag}");
-    // Undo the place, the value and the standard: IEC (built in) again.
+    // Undo the place, the value and the standard: ISO again.
     for _ in 0..3 {
         h.cmdline("u");
     }
@@ -199,7 +204,7 @@ fn back_to_iec_needs_a_replacement_for_a_standard_only_style_in_use() {
     let before = h.head();
     let v = h.run("standard", json!({"remove": true, "replace_with": {"text": "tag"}})).unwrap();
     assert_eq!(h.head(), before + 1, "one transaction");
-    assert_eq!(v["message"], json!("1 values and 1 styles went back to IEC; project values stay."));
+    assert_eq!(v["message"], json!("1 values and 1 styles went back to ISO; project values stay."));
     assert!(h.doc().company().is_none());
     h.cmdline("u");
     assert_eq!(h.doc().company().map(|s| s.values.len()), Some(1), "undo restores the values");
@@ -618,7 +623,7 @@ pub(crate) fn rgb(c: ecad_model::palette::Color) -> Rgb {
 /// The paper colour an IEC code draws in.
 pub(crate) fn code_colour(code: &str) -> Color {
     Color::True(rgb(ecad_model::objects::wire::Colours::parse(code)
-        .and_then(|c| ecad_electrical::cables::words::wire_colours(&c, &PAPER))
+        .and_then(|c| ecad_electrical::cables::words::wire_colours(&Default::default(), &c, &PAPER))
         .unwrap_or_else(|| panic!("{code} is a colour"))
         .solid))
 }
@@ -722,7 +727,7 @@ pub(crate) fn find_obj_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut serd
 
 /// The built-in text sizes (cap height, weight) of every kind; the built-in text styles must carry
 /// them exactly.
-pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 25] = [
+pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 26] = [
     ("tag", 2.5, "bold"),
     ("point_label", 1.8, "regular"),
     ("description", 2.0, "regular"),
@@ -735,10 +740,11 @@ pub(crate) const BUILTIN_TEXT: [(&str, f64, &str); 25] = [
     ("cable_text", 1.5, "regular"),
     ("location", 1.5, "regular"),
     ("title_value", 2.5, "regular"),
-    ("title_caption", 1.5, "regular"),
-    ("title_main", 2.5, "bold"),
-    ("title_page", 2.5, "regular"),
-    ("title_rev", 2.5, "regular"),
+    ("title_caption", 1.8, "bold"),
+    ("title_main", 5.0, "bold"),
+    ("title_page", 2.5, "bold"),
+    ("title_rev", 4.0, "bold"),
+    ("title_number", 4.0, "bold"),
     ("grid", 2.5, "regular"),
     ("table", 2.0, "regular"),
     ("table_header", 2.0, "bold"),
@@ -764,16 +770,16 @@ fn with_standard(seed: u64) -> H {
     h
 }
 
-// ------------------------------------------------------------- IEC and the built-ins
+// ------------------------------------------------------------- The picked standard and the built-ins
 
-/// A new project reads IEC (built in), and `styles` lists the built-in text styles with their
+/// A new project reads ISO, and `styles` lists the built-in text styles with their
 /// heights and weights; `text_style(doc, kind)` keeps its signature and gives them.
 #[test]
 fn a_new_project_is_iec_with_the_twenty_built_in_text_styles() {
     let mut h = H::new(0x50a_0101);
     let head = h.head();
     let v = h.run("standard", json!({})).unwrap();
-    assert_eq!((s(&v["name"]), v["id"].clone()), ("IEC (built in)".to_string(), Value::Null), "{v}");
+    assert_eq!((s(&v["name"]), v["id"].clone()), ("ISO".to_string(), iso()), "{v}");
     let d = h.doc();
     assert!(d.company().is_none() && d.styles().is_empty(), "nothing of its own stored for a new project");
     let rows = styles(&mut h, "text");
@@ -917,7 +923,7 @@ fn registry_choice_entries_and_their_levels() {
 }
 
 /// A standard holds registry values at the Standard level; the chain shows them; a project
-/// value wins over it; undo twice is IEC again. (The registry's coil prefix built-in is `K`, so the
+/// value wins over it; undo twice is ISO again. (The registry's coil prefix built-in is `K`, so the
 /// standard writes `Q`.)
 #[test]
 fn standard_level_values_resolve_between_built_in_and_project() {
@@ -950,8 +956,8 @@ fn standard_level_values_resolve_between_built_in_and_project() {
     for _ in 0..3 {
         undo(&mut h);
     }
-    assert!(h.doc() == base, "undo twice more is IEC (built in)");
-    assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "IEC (built in)");
+    assert!(h.doc() == base, "undo twice more is ISO");
+    assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "ISO");
 }
 
 /// A field resolves object (wire only) → project → standard → built-in
@@ -1302,10 +1308,10 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     let before = hash(&path_a);
 
     let mut b = H::new(0x50a_0602);
-    // An IEC project has nothing to copy.
+    // A project with no standard of its own has nothing to copy.
     let iec = save_as(&mut H::new(0x50a_0603), &dir, "iec.ecadproj");
     let m = refused(&mut b, "standard", json!({"from": iec}));
-    assert!(m.contains("IEC (built in)"), "{m}");
+    assert!(m.contains("no standard of its own"), "{m}");
     refused(&mut b, "standard", json!({"from": dir.join("missing.ecadproj").display().to_string()}));
     let (_, _tx) = one_tx(&mut b, "standard", json!({"from": path_a}));
     let r = b.run("standard", json!({})).unwrap();
@@ -1324,7 +1330,7 @@ fn a_standard_is_taken_by_copy_and_keeps_its_id() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// `standard {remove}`: back to IEC in one transaction that picks ISO and takes the company's library out whole; undo restores everything; explicit users of a standard-only
+/// `standard {remove}`: back to ISO in one transaction that picks ISO and takes the company's library out whole; undo restores everything; explicit users of a standard-only
 /// own style need `replace_with`.
 #[test]
 fn back_to_iec_is_one_transaction_and_undo_restores_it() {
@@ -1348,7 +1354,7 @@ fn back_to_iec_is_one_transaction_and_undo_restores_it() {
     let d = h.doc();
     assert!(d.company().is_none());
     assert_eq!(d.devices()[&k].properties.get("text.tag.style").map(String::as_str), Some("tag"));
-    assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "IEC (built in)");
+    assert_eq!(s(&h.run("standard", json!({})).unwrap()["name"]), "ISO");
     undo(&mut h);
     assert!(h.doc() == before, "undo restores the standard, its values, its records and the user");
     redo(&mut h);

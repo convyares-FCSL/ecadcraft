@@ -37,7 +37,7 @@ README.md, LICENSE              for people; they are not read
 | `short`, `name` | The word other files call it by, and its name for people |
 | `version` | Numbers with dots, as a text: `"1.2"` |
 | `made_by`, `language`, `licence` | Who made it, the language of its texts (English when left out), and what others may do with it |
-| `stands_on` | The `id` of the library below. With it the library can be a project's standard; without it, it is only picked from |
+| `stands_on` | The `id` of the library below. With it the library can be a project's standard, and one that stands on the base gives every value that the base does not have; without it, it is only picked from |
 | `[source]` | `from`: where its data comes from. `may_be_shared`: `"yes"` or `"no"` |
 | `[uses]` | The other libraries it names, each a word with an `id` |
 
@@ -93,6 +93,8 @@ single line have keys that begin with `sl`, and their points have keys of their 
 | --- | --- |
 | `size` | `{ width = 28, height = 35, depth = 12 }`, as mounted; `depth` may be left out |
 | `mounting` | `rail`, `plate`, `door`, `wall` or `elsewhere` |
+| `shape` | `"round"`, `{ stepped = { nose = 45, shoulder = 44 } }` (a raised middle that high, and the depth above and below it), or `{ custom = { blocks = [...] } }`, each block `{ at = { x = 0, y = 0 }, size = { width = 18, height = 90 }, depth = 44 }`; left out for a plain box |
+| `rail_at` | For one on a rail: how far the middle of the rail is above the lower edge of the front. Left out: the rail is behind its middle |
 | `cut_out` | The hole in the door or wall: `{ round = { diameter = 22.5 } }` or `{ rect = { width = 92, height = 92 } }` |
 | `behind` | How far it reaches behind that door or wall |
 | `seats` | Where terminals are printed, by their keys: `{ A1 = { edge = "top", row = 1, place = 1 } }`, counted from the edge and from the left or the top |
@@ -130,7 +132,7 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | --- | --- |
 | `parts/*.csv` | `manufacturer`, `manufacturer_part_no` (the one a row must have), `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`, `unit`, `pack_size`, `stock_length`, `on_bom`, `wire_sizes`, `contacts`, `device_type`, `symbol`, `width`, `height`, `depth`, `behind`, `pitch`, `heat_loss`, `current_drawn`, `inrush`, `boost`, `note`, and the ratings of its device type |
 | `part_terminals/*.csv` | `manufacturer`, `manufacturer_part_no`, `terminal` (what is printed at it), `point` (of the symbol), `channel`, `note` |
-| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `replaces`, `was` |
+| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `wire_sizes` (what a clamp takes: `"0.14-4, 26-12 AWG"`), `replaces`, `was` |
 | `connector_families.csv` | `key`, `name`, `group` (its heading in the list), `pins` (the usual numbers of them), `pin_names` (for each number whose pins are not just numbered), `earth` (`yes`: the last pin is PE), `socket` and `plug` (what each half is called, with `{n}` for the pins; the name and the usual words when left out), `picture` (`plain`, `m12`, `dsub`), `one_piece` (the symbol of one with no halves; it has no `pins` then), `also` (other words it is typed by), `order`, `replaces` |
 | `supplies.csv` | `key`, `phases` (`3` or `1`), `line_to_line (V AC)`, `line_to_neutral (V AC)`, `frequency (Hz)`, or `direct (V DC)` alone; `incoming` and `simulation` (its place among those a project is fed with, and among those a circuit is tried with), `source`, `replaces` |
 | `potentials.csv` | `name`, `kind` (blank for a voltage, whose name says it), and for one that a new project has: `prefix` and `numbered` (its wire numbers), `wire_type`, `colours`, `smallest_size`, `line_colour`, `line_weight (mm)`, `order`; `replaces` |

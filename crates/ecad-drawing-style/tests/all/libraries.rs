@@ -119,7 +119,7 @@ fn a_wrong_colour_family_and_supply_of_the_program_are_named() {
 fn a_wrong_line_paper_and_report_of_the_program_are_named() {
     for (file, from, to, at, want) in [
         ("base/defaults.toml", "\"line.dashed\" = \"2, 0.8\"", "\"line.dashed\" = \"2\"", "line.dashed", ", line {}: "),
-        ("base/defaults.toml", "\"page.title_block.height\" = 40", "\"page.title_block.height\" = 30", "title_block.height", ", line {}: "),
+        ("base/defaults.toml", "\"page.title_block.top_row\" = 15", "\"page.title_block.top_row\" = 40", "title_block.top_row", ", line {}: "),
         ("iso/defaults.toml", "0.13, 0.18, 0.25", "0.18, 0.13, 0.25", "line.thicknesses", ", line {}: "),
         ("iso/defaults.toml", "1, 0.8, 0.7071067811865476", "0.8, 1, 0.7071067811865476", "underlay.scales", ", line {}: "),
         ("base/papers.csv", "A3,420,297,", "A3,297,420,", "A3,", ", row {}"),
@@ -129,4 +129,40 @@ fn a_wrong_line_paper_and_report_of_the_program_are_named() {
         let at = format!("{file}{}", want.replace("{}", &line(file, at).to_string()));
         assert!(said.iter().any(|f| f.starts_with(&at)), "{at}\n{said:#?}");
     }
+}
+
+/// A project's copies have every style that comes with the program, one that says nothing as well. So what a later version of the program says of
+/// it changes nothing in the project: here Plain, which the program says something of, was copied when it said nothing.
+#[test]
+fn a_style_that_says_nothing_is_in_the_projects_copy_and_stays_so() {
+    use ecad_electrical::libraries::{of_program, taking};
+    use ecad_model::registry::styles::field_of;
+    use ecad_model::{Document, StyleCatalogue, StyleRecord, StyleRef};
+
+    let mut libraries = of_program(&REGISTRY).unwrap();
+    let id = |word: &str| StyleRef::Builtin(word.into());
+    for c in REGISTRY.catalogues() {
+        for b in c.builtins {
+            let has = libraries
+                .iter()
+                .filter(|(_, l)| l.copy.as_ref().unwrap().styles.get(&c.catalogue).is_some_and(|s| s.contains_key(&id(b.id))))
+                .count();
+            assert!(has > 0, "{} {} is in no copy", c.catalogue, b.id);
+        }
+    }
+    let pages = REGISTRY.catalogues().find(|c| c.catalogue == StyleCatalogue::Page).unwrap();
+    let project = |libraries: &[_]| {
+        let mut doc = Document::default();
+        taking(&doc.clone(), libraries).iter().for_each(|op| op.apply(&mut doc).unwrap());
+        doc
+    };
+    let zones = |doc: &Document, style: &str| field_of(doc, pages, &id(style), "zones", None).unwrap().text().to_string();
+    let now = project(&libraries);
+    assert_eq!((zones(&now, "plain").as_str(), zones(&now, "schematic").as_str()), ("no", "yes"));
+    for (_, l) in &mut libraries {
+        if let Some(r) = l.copy.as_mut().unwrap().styles.get_mut(&StyleCatalogue::Page).and_then(|s| s.get_mut(&id("plain"))) {
+            *r = StyleRecord::empty(StyleCatalogue::Page);
+        }
+    }
+    assert_eq!(zones(&project(&libraries), "plain"), "yes");
 }

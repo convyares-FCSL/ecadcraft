@@ -627,7 +627,7 @@ impl Views {
 
     /// Before phase: every kept view notes `ops` on the document before them. Changes nothing.
     pub fn begin(&self, before: &Document, ops: &[Op]) -> Pending {
-        let effects = Effects::of(ops);
+        let effects = Effects::with_types(before, ops);
         let cx = NoteCx { doc: before, phase: Phase::Before, effects: &effects };
         let mut pending = Pending::default();
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut pending.references);
@@ -671,7 +671,7 @@ impl Views {
             mut given,
             mut cover,
         } = pending;
-        let effects = Effects::of(tx_ops);
+        let effects = Effects::with_types(after, tx_ops);
         let cx = NoteCx { doc: after, phase: Phase::After, effects: &effects };
         note_view::<_, Inputs<'_>>(&self.references, &cx, &mut references);
         note_view::<_, Inputs<'_>>(&self.connectors, &cx, &mut connectors);

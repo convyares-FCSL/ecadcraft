@@ -20,6 +20,25 @@ pub static SYMBOL_LEGEND: Entry = toggle("front.cover.symbol_legend", "Symbol le
 pub static REVISIONS: Entry = toggle("front.cover.revisions", "Revisions");
 pub static STRUCTURE_TAGS: Entry = toggle("front.cover.structure_tags", "Structure tags");
 pub static CUSTOMER_SITE: Entry = toggle("front.cover.customer_site", "Customer and site");
+/// The order of the cover's blocks, line by line, with the share each has of its line ([`crate::defaults::cover::Order`]).
+pub static COVER_BLOCKS: Entry = look(
+    "front.cover.blocks",
+    "Order of the cover's blocks",
+    "Cover",
+    Kind::Parsed { max_chars: 200, parse: |t| crate::defaults::cover::Order::parse(t).is_some() },
+);
+/// The side of the cover its logo is on.
+pub static COVER_LOGO_SIDE: Entry = look("front.cover.logo_side", "Cover logo side", "Cover", Kind::Choice(<LogoSide as ecad_model::Word>::WORDS));
+
+ecad_model::word_enum! {
+    /// A side of the cover.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LogoSide {
+        Left,
+        Right,
+    }
+}
+
 /// What an empty cover heading is stored as: the cover shows the title alone.
 pub const NO_HEADING: &str = "none";
 
@@ -74,12 +93,11 @@ pub static COVER_CUSTOMER: Entry = look("front.cover.customer", "Cover customer 
 
 const TITLE_BLOCK: &str = "Title block";
 
-/// The built-in title block's rows and columns. The block's own height is fixed, so the bottom row takes what the two
-/// above it leave; every value in range leaves it room.
+/// The rows and columns of a title block that takes them from here ([`ecad_model::objects::title_block::TrackSize`]), as the base's does. The
+/// block's own height is fixed, so the bottom row takes what the two above it leave; every value in range leaves it room.
 pub static TITLE_TOP_ROW: Entry = look("page.title_block.top_row", "Title block top row height", TITLE_BLOCK, mm(12.5, 17.5));
 pub static TITLE_MIDDLE_ROW: Entry = look("page.title_block.middle_row", "Title block middle row height", TITLE_BLOCK, mm(7.5, 15.0));
-pub static TITLE_PAGE_COLUMN: Entry = look("page.title_block.page_column", "Page number column width", TITLE_BLOCK, mm(20.0, 50.0));
-pub static TITLE_DRAWING_COLUMN: Entry = look("page.title_block.drawing_column", "Drawing number column width", TITLE_BLOCK, mm(75.0, 150.0));
+pub static TITLE_DRAWING_COLUMN: Entry = look("page.title_block.drawing_column", "Drawing number column width", TITLE_BLOCK, mm(50.0, 110.0));
 pub static TITLE_PROJECT_COLUMN: Entry = look("page.title_block.project_column", "Project column width", TITLE_BLOCK, mm(60.0, 150.0));
 pub static TITLE_REV_BOX: Entry = look("page.title_block.rev_box", "Rev box width", TITLE_BLOCK, mm(15.0, 40.0));
 pub static TITLE_REVISION_ROWS: Entry =
@@ -87,7 +105,7 @@ pub static TITLE_REVISION_ROWS: Entry =
 
 /// The built-in title block's entries.
 pub static TITLE_BLOCK_ENTRIES: &[&Entry] =
-    &[&TITLE_TOP_ROW, &TITLE_MIDDLE_ROW, &TITLE_PAGE_COLUMN, &TITLE_DRAWING_COLUMN, &TITLE_PROJECT_COLUMN, &TITLE_REV_BOX, &TITLE_REVISION_ROWS];
+    &[&TITLE_TOP_ROW, &TITLE_MIDDLE_ROW, &TITLE_DRAWING_COLUMN, &TITLE_PROJECT_COLUMN, &TITLE_REV_BOX, &TITLE_REVISION_ROWS];
 
 const TABLES: &str = "Report tables";
 
@@ -119,13 +137,14 @@ pub static ENTRIES: &[&Entry] = &[
     &COVER_SYMBOL_WIDTH,
     &COVER_SYMBOL_HEIGHT,
     &COVER_LOGO_WIDTH,
+    &COVER_BLOCKS,
+    &COVER_LOGO_SIDE,
     &COVER_BLOCK_TITLE,
     &COVER_BODY,
     &COVER_COLUMN_HEAD,
     &COVER_CUSTOMER,
     &TITLE_TOP_ROW,
     &TITLE_MIDDLE_ROW,
-    &TITLE_PAGE_COLUMN,
     &TITLE_DRAWING_COLUMN,
     &TITLE_PROJECT_COLUMN,
     &TITLE_REV_BOX,

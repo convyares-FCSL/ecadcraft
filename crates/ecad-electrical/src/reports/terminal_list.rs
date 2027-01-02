@@ -41,7 +41,7 @@ pub struct TerminalRow {
 fn rows_of(s: &StripData) -> impl Iterator<Item = TerminalRow> + '_ {
     s.rows.iter().enumerate().map(|(i, r)| {
         // What it is bought as: its own part, else its type's.
-        let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+        let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| t.ty == r.ty).map(|t| &t.line));
         let bars = s.acc.jumper_bars.iter().filter(|l| l.joins(i)).map(|l| match l.clamps_at(i).map(|c| c.to_string()).collect::<Vec<_>>() {
             clamps if r.breaks() => format!("{} ({})", l.text, on_clamp(clamps.join("+"))),
             _ => l.text.clone(),
@@ -171,7 +171,7 @@ impl ListRows for TerminalColumn {
             T::ManufacturerPartNo => opt(r.part[1].as_ref()),
             T::Supplier => opt(r.part[2].as_ref()),
             T::SupplierPartNo => opt(r.part[3].as_ref()),
-            T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.settings().reference_style())).unwrap_or_default()),
+            T::Page => Cell::ok(b.place.as_ref().map(|p| p.text(x.doc.reference_style())).unwrap_or_default()),
             T::User(n) => super::kept::user_cell(n, &b.user),
             _ => Cell::default(),
         }

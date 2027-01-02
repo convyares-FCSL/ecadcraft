@@ -29,6 +29,7 @@ pub(crate) fn why_words(why: NoneLeft) -> &'static str {
         NoneLeft::NoContactsListed => tr!("devices.place.no_contacts_listed"),
         NoneLeft::Strip => tr!("devices.place.a_strip"),
         NoneLeft::Busbar => tr!("devices.place.a_busbar"),
+        NoneLeft::NoSymbol => tr!("devices.place.no_symbol_draws_the_rest"),
     }
 }
 
@@ -45,6 +46,9 @@ impl CannotPlace {
     pub(crate) fn words(&self) -> String {
         match self {
             CannotPlace::Contact(NoSymbol::Kind) => tr!("devices.place.no_symbol_draws_it").to_string(),
+            CannotPlace::Contact(NoSymbol::NoFunction(_)) => tr!("devices.place.no_timer_function").to_string(),
+            CannotPlace::Contact(NoSymbol::NoDelay(_)) => tr!("devices.place.its_contacts_are_plain").to_string(),
+            CannotPlace::Contact(NoSymbol::NoTimer(_)) => tr!("devices.place.it_is_no_timer").to_string(),
             CannotPlace::Contact(NoSymbol::Taken(l)) => tr!("devices.place.number_taken", n = l.clone()),
             CannotPlace::Page => tr!("devices.place.open_a_drawn_page").to_string(),
         }
@@ -94,20 +98,29 @@ impl App {
                 self.shell.tools.placing.dragged = self.start_next(d, &what, key).is_ok() && dragged;
             }
             Next::Symbols(_) | Next::Any => {
-                if self.cad.session.running.is_some() {
-                    self.cad.session.cancel();
-                }
-                self.search.open = true;
-                self.search.focus = true;
-                self.search.picked = Some(Pick::Next(d));
+                self.ask_which_symbol(Pick::Next(d));
             }
             Next::None(why) => self.cad.session.echo(why_words(why)),
         }
     }
 
-    /// Place the contact `pin` (`21/22`) of device `d`'s list, which `symbol` draws: it goes to the cursor.
-    pub(crate) fn place_contact(&mut self, d: DeviceId, pin: &str, symbol: StarterKey, dragged: bool) {
-        self.shell.tools.placing.dragged = self.start_next(d, pin, Some(symbol)).is_ok() && dragged;
+    /// Place the contact `pin` (`21/22`) of device `d`'s list, which `symbol` draws: it goes to the cursor. With no symbol, the symbol
+    /// search's second step asks which one, and so what the timer does.
+    pub(crate) fn place_contact(&mut self, d: DeviceId, pin: &str, symbol: Option<StarterKey>, dragged: bool) {
+        if symbol.is_none() {
+            return self.ask_which_symbol(Pick::Contact(d, pin.to_string()));
+        }
+        self.shell.tools.placing.dragged = self.start_next(d, pin, symbol).is_ok() && dragged;
+    }
+
+    /// Open the symbol search at its second step, for `pick`.
+    fn ask_which_symbol(&mut self, pick: Pick) {
+        if self.cad.session.running.is_some() {
+            self.cad.session.cancel();
+        }
+        self.search.open = true;
+        self.search.focus = true;
+        self.search.picked = Some(pick);
     }
 
     /// Start Place Symbol with the one symbol `key` of device `d`, or a contact, terminal or channel of it by its number (`21/22`): the next point places it and ends the tool.

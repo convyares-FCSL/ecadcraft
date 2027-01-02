@@ -3,6 +3,7 @@ mod blanks;
 pub(crate) mod catalogs;
 pub(crate) mod checks;
 mod choices;
+mod cover;
 mod descriptions;
 pub(crate) mod drawing_language;
 mod frames;

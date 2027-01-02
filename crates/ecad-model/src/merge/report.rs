@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use super::conflicts::field;
 use super::fields::{Fields, Merge3 as _, Shown};
 use super::state::{Ctx, Obj};
+use crate::objects::library::LibraryOrigin;
 use crate::objects::report::{Choices, FilterLine, Form, GroupLine, Lists, Place, Report, ReportColumn, Reports, RollUp, SortLine, Test, ready_made};
 use crate::{Document, Word};
 
@@ -24,7 +25,7 @@ pub(super) fn merge(ctx: &mut Ctx<'_, '_>, obj: Obj, sides: [&Reports; 3]) -> Re
                 field(ctx, obj, &key, what, &a.cloned(), &t.cloned(), &s.cloned(), &show)
             }
         };
-        out.extend(merged.filter(|x| shipped.as_ref() != Some(x)).map(|x| (id, x)));
+        out.extend(merged.filter(|x| !shipped.as_ref().is_some_and(|s| s.says_what(x))).map(|x| (id, x)));
     }
     out
 }
@@ -45,6 +46,13 @@ pub(crate) fn lists(f: &mut Fields<'_, '_, '_>, a: &Lists, t: &Lists, s: &Lists)
         (Lists::PlcChannels(a), Lists::PlcChannels(t), Lists::PlcChannels(s)) => Lists::PlcChannels(choices(f, a, t, s)),
         _ => f.value("lists", "list", a, t, s, Shown::shown),
     }
+}
+
+/// Where a ready-made report came from (`with`), which nobody is asked: the side's that changed it, and the target's where both did.
+pub(crate) fn origin(
+    _: &mut Fields<'_, '_, '_>, a: &Option<LibraryOrigin>, t: &Option<LibraryOrigin>, s: &Option<LibraryOrigin>,
+) -> Option<LibraryOrigin> {
+    if a == t { s.clone() } else { t.clone() }
 }
 
 fn choices<C: Word + PartialEq>(f: &mut Fields<'_, '_, '_>, a: &Choices<C>, t: &Choices<C>, s: &Choices<C>) -> Choices<C> {

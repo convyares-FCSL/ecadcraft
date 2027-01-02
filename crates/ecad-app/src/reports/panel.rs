@@ -207,7 +207,7 @@ impl Reports {
     /// Bring the lists made from the report models up to date with them, once they are of the project as it is.
     pub(crate) fn sync_reports(&mut self, serial: u64, p: &ecad_engine::Project) {
         let (doc, o) = (p.ledger.document(), p.reports());
-        let reference_style = doc.settings().reference_style();
+        let reference_style = doc.reference_style();
         // Project ▸ Terminals' strip list reads the pages too (each strip's plan page).
         if self.strips_shown {
             self.strip_list.sync(serial, doc, o);

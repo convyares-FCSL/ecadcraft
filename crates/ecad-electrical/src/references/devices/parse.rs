@@ -4,8 +4,9 @@ use std::borrow::Cow;
 
 use crate::CmdError;
 use crate::devices::traits::DeviceKind;
+use crate::symbols::rules::contact_digits;
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::objects::devices::contacts::{MAX_OFFSET_MM, MAX_POLES};
+use ecad_model::objects::devices::contacts::{DELAYED, MAX_OFFSET_MM, MAX_POLES};
 use ecad_model::objects::devices::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, TableRows};
 use ecad_model::{ContactMirror, Device as StoredDevice, DeviceId, DeviceType, Document, Pt};
 
@@ -25,6 +26,15 @@ pub struct OfferedPole {
     pub kind: PoleKind,
     /// A power (main) pole rather than an auxiliary contact.
     pub power: bool,
+    /// It moves after the time of its timer.
+    pub delayed: bool,
+}
+
+impl OfferedPole {
+    /// What sort of contact it is.
+    pub(crate) fn sort(&self) -> crate::symbols::delayed::Sort {
+        crate::symbols::delayed::Sort { power: self.power, kind: self.kind, delayed: self.delayed }
+    }
 }
 
 /// The refusal of an unreadable offer.
@@ -33,10 +43,19 @@ pub(crate) fn not_a_contact_list(text: &str) -> String {
     format!("\"{shown}\" is not a contact list. Write it like 3P+1NO+1NC+1CO, or 13/14 NO, 21/22 NC, 11/12/14 CO.")
 }
 
+/// The refusal of an entry that says a delay in another way than the list has it.
+fn not_delayed_so(entry: &str) -> CmdError {
+    let shown: String = entry.trim().chars().take(40).collect();
+    CmdError::refused(format!(
+        "\"{shown}\" is not a delayed contact. Write delayed after the contact, like 17/18 NO delayed or 1CO delayed. Whether it is on-delay or off-delay is the timer function of the device."
+    ))
+}
+
 /// Read a typed offer: entries separated by `+` or `,`, case-insensitive, spaces
 /// ignored. `3P` (power NO poles), `1PNC` (power NC poles), `1NO` / `2NC` (auxiliary contacts), or
 /// one contact with explicit labels: `13/14 NO`, `21/22 NC`, `L1/T1 P`, `1/2 PNC`; change-over contacts `2CO` or
-/// `11/12/14 CO` (common, NC side, NO side).
+/// `11/12/14 CO` (common, NC side, NO side). `delayed` after an auxiliary contact is one that moves after its timer's time:
+/// `17/18 NO delayed`, `1CO delayed`. It is never told from a contact's numbers.
 ///
 /// # Errors
 /// Unreadable text, no poles, or more than [`MAX_POLES`].
@@ -48,6 +67,10 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
         let e: String = entry.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
         if e.is_empty() {
             return Err(bad());
+        }
+        let (e, delayed) = e.strip_suffix(&DELAYED.to_ascii_uppercase()).map_or((e.as_str(), false), |e| (e, true));
+        if e.is_empty() || e.contains("DELAY") {
+            return Err(not_delayed_so(entry));
         }
         let (body, kind, power) = if let Some(b) = e.strip_suffix("PNC") {
             (b, PoleKind::Nc, true)
@@ -62,6 +85,9 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
         } else {
             return Err(bad());
         };
+        if power && delayed {
+            return Err(CmdError::refused(format!("\"{}\" is a main contact: only an auxiliary contact can be delayed.", entry.trim())));
+        }
         let label = |l: &str| {
             let ok = !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
             if ok { ContactLabel::new(l).ok() } else { None }
@@ -87,7 +113,7 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
             }
             ContactPoles::Count(u8::try_from(n).ok().and_then(std::num::NonZeroU8::new).ok_or_else(too_many)?)
         };
-        out.push(ContactEntry { poles, kind, power });
+        out.push(ContactEntry { poles, kind, power, delayed });
         if out.iter().map(ContactEntry::len).sum::<usize>() > MAX_POLES {
             return Err(too_many());
         }
@@ -100,15 +126,17 @@ pub(crate) fn parse_set(text: &str) -> Result<ContactSet, CmdError> {
 
 /// The poles `set` offers, numbered: power NO poles `1/2`, `3/4`…, power NC poles
 /// continuing the power numbering, auxiliary contacts with the IEC sequence digit in written order
-/// (`13/14` NO, `21/22` NC, `31/32/34` CO). A counted pole skips labels already offered.
+/// (`13/14` NO, `21/22` NC, `31/32/34` CO), which a delayed one shares and ends with 5 to 8 (`17/18`, [`contact_digits`]). A counted
+/// pole skips labels already offered, and the sequence digit of a delayed contact is no other's.
 pub(crate) fn poles_offered(set: &ContactSet) -> Vec<OfferedPole> {
     let mut out: Vec<OfferedPole> = Vec::new();
     let (mut power_n, mut seq) = (0u32, 0u32);
     for e in set.entries() {
-        let (kind, power) = (e.kind, e.power);
+        let (kind, power, delayed) = (e.kind, e.power, e.delayed);
+        let listed = |ls: &[ContactLabel]| OfferedPole { labels: ls.iter().map(ToString::to_string).collect(), kind, power, delayed };
         match &e.poles {
-            ContactPoles::Labels(ls) => out.push(OfferedPole { labels: ls.iter().map(ToString::to_string).collect(), kind, power }),
-            ContactPoles::Changeover(ls) => out.push(OfferedPole { labels: ls.iter().map(ToString::to_string).collect(), kind, power }),
+            ContactPoles::Labels(ls) => out.push(listed(ls)),
+            ContactPoles::Changeover(ls) => out.push(listed(ls)),
             ContactPoles::Count(n) => {
                 for _ in 0..n.get() {
                     let labels = loop {
@@ -117,18 +145,18 @@ pub(crate) fn poles_offered(set: &ContactSet) -> Vec<OfferedPole> {
                             vec![(2 * power_n - 1).to_string(), (2 * power_n).to_string()]
                         } else {
                             seq += 1;
-                            let digits: &[u8] = match kind {
-                                PoleKind::No => &[3, 4],
-                                PoleKind::Nc => &[1, 2],
-                                PoleKind::Co => &[1, 2, 4],
-                            };
-                            digits.iter().map(|d| format!("{seq}{d}")).collect::<Vec<_>>()
+                            contact_digits(kind, delayed).iter().map(|d| format!("{seq}{d}")).collect::<Vec<_>>()
                         };
-                        if !out.iter().any(|o| o.labels.iter().any(|l| labels.contains(l))) {
+                        let sequence = |l: &str| l.len() == 2 && l.starts_with(|d: char| d.to_digit(10) == Some(seq));
+                        let is_taken = |o: &OfferedPole| {
+                            let by_digit = !power && !o.power && (delayed || o.delayed);
+                            o.labels.iter().any(|l| labels.contains(l) || (by_digit && sequence(l)))
+                        };
+                        if !out.iter().any(is_taken) {
                             break labels;
                         }
                     };
-                    out.push(OfferedPole { labels, kind, power });
+                    out.push(OfferedPole { labels, kind, power, delayed });
                 }
             }
         }

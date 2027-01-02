@@ -12,6 +12,8 @@ use crate::settings::Section;
 pub enum Own {
     /// The frames as pictures, with the settings of the one picked and the project's sheet.
     Frames,
+    /// The cover, with the order of its blocks.
+    Cover,
     ReferenceStyle,
     ContactTable,
     /// The table of the kinds of text, with the font.
@@ -46,7 +48,7 @@ pub enum Own {
 impl Own {
     /// Whether it is a field of the project settings copy ([`crate::settings::sheets::ProjectProps`]).
     pub(crate) fn in_copy(self) -> bool {
-        !matches!(self, Own::PageTypes | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::Wiring | Own::Catalogue(_))
+        !matches!(self, Own::Cover | Own::PageTypes | Own::StripParts | Own::StripSizes | Own::PowerGroups | Own::Wiring | Own::Catalogue(_))
     }
 
     /// Whether it is a table or a group: its rows stand under its words, from the left edge of the page.
@@ -54,6 +56,7 @@ impl Own {
         matches!(
             self,
             Own::Frames
+                | Own::Cover
                 | Own::PageTypes
                 | Own::TextTable
                 | Own::TagLetters
@@ -191,7 +194,7 @@ const FRAMES: &str = "frames.frames";
 const PAGE_TYPES: &str = "settings.pages.page_types";
 const REFERENCES: &str = "commands.ribbon.references";
 const CONTACT_TABLES: &str = "settings.sheets.contact_tables";
-const COVER: &str = "generated.cover";
+pub(crate) const COVER: &str = "generated.cover";
 /// The tabs of Text and tags.
 const TEXTS: &str = "properties.texts";
 const LETTERS: &str = "settings.line.tag_letters";
@@ -262,8 +265,9 @@ pub const LINES: &[Line] = &[
     // Sheets.
     Line::new(Section::Sheets, "settings.frames.frame_and_sheet", "settings.frames.what").own(Own::Frames).keys(&["print.frame.style"]).tab(FRAMES),
     Line::new(Section::Sheets, "settings.line.point_grid", "settings.line.point_grid.what").keys(&["symbol.point_grid"]).under(Fold::Sizes).tab(FRAMES),
-    Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.page_column", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.title_block_sizes", "settings.line.title_block_sizes.what").keys(&["page.title_block.top_row", "page.title_block.middle_row", "page.title_block.drawing_column", "page.title_block.project_column", "page.title_block.rev_box", "page.title_block.revision_rows"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.line.page_weights", "settings.line.page_weights.what").keys(&["page.line.fine", "page.line.thin", "page.line.medium", "page.line.thick", "page.line.heavy"]).under(Fold::Sizes).tab(FRAMES),
+    Line::new(Section::Sheets, "settings.line.symbol_lines", "settings.line.symbol_lines.what").keys(&["page.line.symbol"]).under(Fold::Sizes).tab(FRAMES),
     Line::new(Section::Sheets, "settings.pages.page_types", "settings.line.page_types.what").own(Own::PageTypes).tab(PAGE_TYPES),
     Line::new(Section::Sheets, "settings.line.reference_reads", "settings.line.reference_reads.what").own(Own::ReferenceStyle).keys(&["print.reference_style"]).tab(REFERENCES),
     Line::new(Section::Sheets, "settings.line.arrow_symbol", "settings.line.arrow_symbol.what").keys(&["continuation.symbol"]).tab(REFERENCES),
@@ -274,8 +278,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Sheets, "settings.line.contact_descriptions", "settings.line.contact_descriptions.what").keys(&["print.contact_table_descriptions"]).tab(CONTACT_TABLES),
     Line::new(Section::Sheets, "settings.defaults.contact_table_gap", "settings.line.contact_table_gap.what").keys(&["print.contact_table_gap"]).tab(CONTACT_TABLES),
     Line::new(Section::Sheets, "settings.line.contact_table_sizes", "settings.line.contact_table_sizes.what").keys(&["print.contact_table_row_height", "print.contact_table_group_gap"]).under(Fold::Sizes).tab(CONTACT_TABLES),
-    Line::new(Section::Sheets, "settings.line.cover_heading", "settings.line.cover_heading.what").keys(&["front.cover.heading"]).tab(COVER),
-    Line::new(Section::Sheets, "settings.line.cover_shows", "settings.line.cover_shows.what").keys(&["front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags", "front.cover.customer_site"]).tab(COVER),
+    Line::new(Section::Sheets, "generated.cover", "settings.line.cover.what").own(Own::Cover).keys(&["front.cover.heading", "front.cover.customer_site", "front.cover.logo_side", "front.cover.blocks", "front.cover.notes", "front.cover.wire_colours", "front.cover.symbol_legend", "front.cover.revisions", "front.cover.structure_tags"]).tab(COVER),
     Line::new(Section::Sheets, "settings.line.cover_sizes", "settings.line.cover_sizes.what").keys(&["front.cover.line_height", "front.cover.block_gap", "front.cover.symbol_width", "front.cover.symbol_height", "front.cover.logo_width", "front.cover.block_title", "front.cover.body", "front.cover.column_head", "front.cover.customer"]).under(Fold::Sizes).tab(COVER),
     // Text and tags.
     Line::new(Section::Text, "properties.texts", "settings.line.texts.what").own(Own::TextTable).keys(TEXT_KEYS).tab(TEXTS),
@@ -290,7 +293,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Text, "defaults.text.offset", "settings.line.text_offset.what").keys(&["text.offset"]).under(Fold::More).tab(TEXTS),
     Line::new(Section::Text, "settings.project.text_styles", "settings.line.text_styles.what").own(Own::Catalogue(StyleCatalogue::Text)).under(Fold::More).tab(TEXTS),
     Line::new(Section::Text, "settings.line.text_spacing", "settings.line.text_spacing.what").keys(&["text.run.align", "text.run.gap", "text.label.gap", "text.line_pitch", "text.wire_clearance", "text.bold_stroke_weight"]).under(Fold::More).tab(TEXTS),
-    Line::new(Section::Text, "settings.line.text_style_of", "settings.line.text_style_of.what").keys(&["text.tag.style", "text.point_label.style", "text.description.style", "text.manufacturer_part_no.style", "text.continuation_name.style", "text.reference.style", "text.continuation_caption.style", "text.wire_label.style", "text.cable_text.style", "text.location.style", "text.title_value.style", "text.title_caption.style", "text.title_main.style", "text.grid.style", "text.table.style", "text.table_header.style", "text.free.style", "text.title_page.style", "text.title_rev.style", "text.table_heading.style", "text.cover.style", "text.channel_text.style", "text.address.style", "text.channel_number.style", "text.terminal_text.style", "text.cable_length.style", "text.panel_tag.style"]).under(Fold::More).tab(TEXTS),
+    Line::new(Section::Text, "settings.line.text_style_of", "settings.line.text_style_of.what").keys(&["text.tag.style", "text.point_label.style", "text.description.style", "text.manufacturer_part_no.style", "text.continuation_name.style", "text.reference.style", "text.continuation_caption.style", "text.wire_label.style", "text.cable_text.style", "text.location.style", "text.title_value.style", "text.title_caption.style", "text.title_main.style", "text.grid.style", "text.table.style", "text.table_header.style", "text.free.style", "text.title_page.style", "text.title_rev.style", "text.title_number.style", "text.table_heading.style", "text.cover.style", "text.channel_text.style", "text.address.style", "text.channel_number.style", "text.terminal_text.style", "text.cable_length.style", "text.panel_tag.style"]).under(Fold::More).tab(TEXTS),
     Line::new(Section::Text, "settings.line.symbol_letters", "settings.line.tag_letters.what").own(Own::TagLetters).under(Fold::More).tab(LETTERS),
     Line::new(Section::Text, "settings.line.page_step", "settings.line.page_step.what").own(Own::PageStep).keys(&["page.number_step"]).under(Fold::More).tab(TAGS),
     Line::new(Section::Text, "defaults.tags.box_shows", "settings.line.box_shows.what").keys(&["tags.box_shows"]).under(Fold::More).tab(TAGS),

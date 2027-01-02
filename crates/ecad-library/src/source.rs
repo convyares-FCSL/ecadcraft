@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ecad_model::naming::words::{Word, flag};
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::objects::shipped_reports;
+use ecad_model::objects::{shipped_reports, shipped_title_block};
 use ecad_model::registry::data::MAX_BYTES;
 use ecad_model::{Language, LibraryId, SymbolFamily};
 use toml::de::{DeTable, DeValue};
@@ -85,6 +85,9 @@ pub struct Opened {
     pub contents: Contents,
     pub findings: Findings,
     pub tally: Tally,
+    /// The keys of the default values that neither it nor what it stands on gives: with any, it can't be a standard. The check finds them,
+    /// of a standard alone.
+    pub lacks: Vec<String>,
 }
 
 /// What a file holds.
@@ -100,13 +103,14 @@ enum Holds {
     OtherTable,
     OtherText,
     Reports,
+    TitleBlocks,
     Pictures,
 }
 
 impl Holds {
     fn endings(self) -> &'static [&'static str] {
         match self {
-            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports => &["toml"],
+            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports | Holds::TitleBlocks => &["toml"],
             Holds::List(_) | Holds::Parts | Holds::PartTerminals | Holds::OtherTable => &["csv"],
             Holds::Pictures => &["png", "jpg", "jpeg", "pdf"],
         }
@@ -125,7 +129,7 @@ const PLACES: &[(&str, Holds)] = &[
     ("glands.csv", Holds::OtherTable),
     ("parts/", Holds::Parts),
     ("part_terminals/", Holds::PartTerminals),
-    ("title_blocks/", Holds::OtherText),
+    ("title_blocks/", Holds::TitleBlocks),
     ("reports/", Holds::Reports),
     ("snippets/", Holds::OtherText),
     ("images/", Holds::Pictures),
@@ -151,7 +155,11 @@ pub(crate) fn is_kept_at(path: &str, picture: bool) -> bool {
     path.split('/').count() <= MAX_DEEP
         && path.split('/').all(|n| is_a_name(n) && !n.starts_with('.'))
         && PLACES.iter().any(|(at, holds)| {
-            let kind = if picture { *holds == Holds::Pictures } else { matches!(holds, Holds::OtherTable | Holds::OtherText | Holds::Reports) };
+            let kind = if picture {
+                *holds == Holds::Pictures
+            } else {
+                matches!(holds, Holds::OtherTable | Holds::OtherText | Holds::Reports | Holds::TitleBlocks)
+            };
             *at == top && kind && holds.endings().contains(&ending.as_str())
         })
 }
@@ -331,7 +339,7 @@ impl Opened {
             self.findings.say(weight, (file, Place::File), "it is not in UTF-8", "Save it as UTF-8 (a spreadsheet calls it CSV UTF-8)");
             return;
         };
-        let Opened { contents, findings, tally } = self;
+        let Opened { contents, findings, tally, .. } = self;
         let mut count = 0;
         match holds {
             Holds::List(list) => each_list!(list, T => T::of_mut(contents).extend(rows(file, text, findings, &mut count))),
@@ -343,24 +351,27 @@ impl Opened {
                     contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
                 }
             }
-            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports | Holds::Pictures => match DeTable::parse(text) {
-                Err(e) => {
-                    let place = e.span().map_or(Place::File, |at| line(text, &at));
-                    findings.say(weight, (file, place), e.message(), "");
-                }
-                Ok(t) => match holds {
-                    Holds::Header => contents.header = header(file, text, t.get_ref(), findings),
-                    Holds::Defaults => contents.defaults = defaults(file, text, t.get_ref(), findings),
-                    Holds::OtherText => contents.kept.push(whole_file(file, Kept { text: text.to_string() })),
-                    Holds::Reports => {
-                        if report(file, text, findings) {
-                            contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
-                        }
+            Holds::Header | Holds::Defaults | Holds::Symbols | Holds::OtherText | Holds::Reports | Holds::TitleBlocks | Holds::Pictures => {
+                match DeTable::parse(text) {
+                    Err(e) => {
+                        let place = e.span().map_or(Place::File, |at| line(text, &at));
+                        findings.say(weight, (file, place), e.message(), "");
                     }
-                    Holds::Symbols => contents.symbols.extend(symbol(file, text, t.get_ref(), findings)),
-                    _ => {}
-                },
-            },
+                    Ok(t) => match holds {
+                        Holds::Header => contents.header = header(file, text, t.get_ref(), findings),
+                        Holds::Defaults => contents.defaults = defaults(file, text, t.get_ref(), findings),
+                        Holds::OtherText => contents.kept.push(whole_file(file, Kept { text: text.to_string() })),
+                        Holds::Reports | Holds::TitleBlocks => {
+                            let reads = if holds == Holds::Reports { report(file, text, findings) } else { title_block(file, text, findings) };
+                            if reads {
+                                contents.kept.push(whole_file(file, Kept { text: text.to_string() }));
+                            }
+                        }
+                        Holds::Symbols => contents.symbols.extend(symbol(file, text, t.get_ref(), findings)),
+                        _ => {}
+                    },
+                }
+            }
         }
         tally.rows += count;
     }
@@ -385,6 +396,19 @@ fn report(file: &Arc<str>, text: &str, findings: &mut Findings) -> bool {
             }
             return true;
         }
+    }
+    false
+}
+
+/// Whether the file `text` of a title block reads. What is wrong is found.
+fn title_block(file: &Arc<str>, text: &str, findings: &mut Findings) -> bool {
+    match shipped_title_block::read(text) {
+        Err(e) => findings.say(Weight::LeftOut, (file, line(text, &e.at)), e.what, e.write),
+        Ok(b) if b.key != named(file) => {
+            let what = format!("its key is `{}`, and the file is named after it", clip(&b.key));
+            findings.say(Weight::LeftOut, (file, Place::File), what, "Name both alike");
+        }
+        Ok(_) => return true,
     }
     false
 }

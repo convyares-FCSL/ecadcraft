@@ -22,7 +22,8 @@ rule changes, change it here, in the same commit as the change of practice.
   once into one local branch, `release/<wave>`, so clashes show early, and brings the lane up to it. When several items are in,
   that branch gets the full checks once and goes up as **one PR** into `dev`, listing its items by lane and number. A PR per lane
   runs the same tests again for each one, which is what slowed us down.
-- **The record version moves once per release.** Files of any other version are refused, never converted. A later format
+- **The record version moves once per release.** A file of an older released version is brought up to date, step by
+  step, after a copy of it is kept; one of a newer version is refused ([how](crates/ecad-file/src/update.rs)). A later format
   change in the same release regenerates the golden project and the pin at that number.
 - **The owner merges.** Agents never merge, auto-merge, delete branches or force-push. A PR goes to the owner only
   when its CI is green and it merges cleanly.
@@ -321,6 +322,9 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # before 
   change of its own. Code copied from another project keeps its notice, and gets a row in `ATTRIBUTION.md`.
 - **Licences of dependencies.** `cargo xtask licences` checks every package against `licenses/allowed.json`. A licence not on it is an
   exception for one package, with its reason, and says `waiting` until the owner says yes. GPL, LGPL and AGPL are never accepted.
+  **One thing that is no package (owner decision):** every AppImage starts with the AppImage project's loader, type2-runtime, which holds
+  libfuse (LGPL-2.1). It is a separate program in front of ours, so it may be given out, unmodified, with the texts in
+  `licenses/appimage-runtime-20251108/`. This covers that loader alone: nothing of ours may hold or link libfuse.
 - Rust only for product code. **Exception (owner decisions, 2026-10-12 and 2026-11-12):** developer
   tools under `tools/` may be written in HTML, CSS and JavaScript (for example the read-only
   inspector page, `tools/ecad-inspector/page/index.html`). They ship with no product, run no server by default, never

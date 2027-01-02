@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A kind given for the device comes before one given for a symbol it is drawn with, and either before what the drawing says.
 //! - Contacts and poles that are not given are those drawn with built-in symbols. They move as the kind has it: those of a timer after its
-//!   time, those of an overload relay when it trips.
+//!   time, unless it is drawn with a timer's symbols, which say it themselves; those of an overload relay when it trips.
 //! - A figure that is not given is the one typed on the device.
 //! - A further function is a part of its own, called by its points. A contact that is drawn is of the first one, unless a further one has its
 //!   points; a figure that is typed is of a further one only when it is typed for just that: the voltage of a lamp, on a device stored as one.
@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ecad_model::geometry::units::Amps;
-use ecad_model::objects::behaviour::{Figures, Springs};
+use ecad_model::objects::behaviour::{Figures, Springs, TimerFunction};
 use ecad_model::objects::devices::Breaker as Rating;
 
 use super::super::super::held::Held;
@@ -132,8 +132,8 @@ impl<'s> Drawn<'s, '_> {
     }
 
     /// The kind that its symbol says, with what the device and its main part say over it. `None`: none of them says one that the
-    /// drawing does not say already.
-    pub(super) fn stored(&self) -> Option<Result<Joined, Vec<Wrong>>> {
+    /// drawing does not say already. What it lacks, when it cannot be made.
+    pub(super) fn stored(&self) -> Option<Result<Joined, Unknown>> {
         let says = |s: &Symbol<'s>| s.says.map(|x| x.behaviour);
         let kind = |s: &&Symbol<'s>| says(s).is_some_and(|b| b.main.kind.is_some());
         // How a built-in switch is worked goes with the contacts of all its blocks. Any other kind that a built-in one says is what it is.
@@ -171,7 +171,10 @@ impl<'s> Drawn<'s, '_> {
         for label in form.functions().flat_map(GivenKind::groups).flatten().filter(|label| !at.contains_key(*label)) {
             wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
         }
-        Some(if wrong.is_empty() { self.made_of(&form, &at, true) } else { Err(wrong) })
+        if form.is == FunctionKind::LatchingRelay && form.role(PointUse::Set).is_empty() != form.role(PointUse::Reset).is_empty() {
+            return Some(Err(Unknown::OneCoil));
+        }
+        Some(if wrong.is_empty() { self.made_of(&form, &at, true).map_err(|_| Unknown::Misfit) } else { Err(Unknown::Misfit) })
     }
 
     /// What the device, its part or its symbol says of how it goes back.
@@ -214,11 +217,16 @@ impl<'s> Drawn<'s, '_> {
                 ways = self.drawn_ways(function.is, &mut unknown);
                 ways.retain(|w| !w.ends.iter().all(|p| of_others.contains(p)));
             }
+            let follows = matches!(function.timing, Some(TimerFunction::Pulse | TimerFunction::Flashing)) && function.is == FunctionKind::Timer;
             if stored && i == 0 {
-                let more = self.contacts(moves_of(function.is).1, &mut unknown);
+                let more = self.contacts(self.contacts_move(function.is), &mut unknown);
                 let is_new = |w: &Way| !w.ends.iter().all(|p| of_others.contains(p)) && !ways.iter().any(|own| own.ends == w.ends);
                 let more: Vec<Way> = more.into_iter().filter(is_new).collect();
                 ways.extend(more);
+            }
+            // A pulse or a flash is all such a timer gives, so every contact of it moves with that and none with the coil alone.
+            for way in ways.iter_mut().filter(|w| follows && w.moves == Moves::WithDevice) {
+                way.moves = Moves::AfterItsTime;
             }
             if ways.is_empty() && function.is.needs_ways() {
                 return Err(vec![no_ways()]);
@@ -285,12 +293,22 @@ impl<'s> Drawn<'s, '_> {
         if wrong.is_empty() { Ok(at) } else { Err(wrong) }
     }
 
+    /// When its contacts move that say nothing of it, before [`Self::made_of`] has those of a pulse or a flash follow that. A timer that is drawn as one has symbols for its delayed contacts, so the others
+    /// move with its coil; one that is drawn as a relay has no others, so all move after its time.
+    fn contacts_move(&self, is: FunctionKind) -> Moves {
+        let is_drawn_timer = || {
+            let says = |s: &Symbol<'_>| s.says.is_some_and(|x| x.behaviour.main.kind == Some(FunctionKind::Timer));
+            self.symbols.iter().any(says) || self.poles.iter().any(|p| p.moves == WayMoves::AfterItsTime)
+        };
+        if is == FunctionKind::Timer && is_drawn_timer() { Moves::WithDevice } else { moves_of(is).1 }
+    }
+
     fn drawn_ways(&self, is: FunctionKind, unknown: &mut Vec<Unknown>) -> Vec<Way> {
         let stored = self.main_poles();
         let poles = if stored.is_empty() { self.pairs() } else { stored };
-        let (poles_move, contacts_move) = moves_of(is);
+        let poles_move = moves_of(is).0;
         let mut ways = self.poles(poles, poles_move == Moves::Never, poles_move);
-        ways.extend(self.contacts(contacts_move, unknown));
+        ways.extend(self.contacts(self.contacts_move(is), unknown));
         ways
     }
 

@@ -1,0 +1,20 @@
+{
+  "en": {
+    "libraries.installed": "Installed with ECADCraft",
+    "libraries.installed_stays": "It was installed with ECADCraft and can't be removed here. Turn off what it offers instead.",
+    "libraries.instead_of_installed": "Version {version} of it is installed with ECADCraft too. The one you opened is newer, so that is used.",
+    "libraries.instead_of_opened": "You also opened version {version} of it, from {file}. The installed one is as new or newer, so that is used."
+  },
+  "de": {
+    "libraries.installed": "Mit ECADCraft installiert",
+    "libraries.installed_stays": "Sie wurde mit ECADCraft installiert und kann hier nicht entfernt werden. Schalten Sie stattdessen aus, was sie anbietet.",
+    "libraries.instead_of_installed": "Version {version} davon ist auch mit ECADCraft installiert. Die geöffnete ist neuer, deshalb wird sie verwendet.",
+    "libraries.instead_of_opened": "Sie haben auch Version {version} davon geöffnet, aus {file}. Die installierte ist gleich neu oder neuer, deshalb wird sie verwendet."
+  },
+  "fr": {
+    "libraries.installed": "Installée avec ECADCraft",
+    "libraries.installed_stays": "Elle a été installée avec ECADCraft et ne peut pas être retirée ici. Désactivez plutôt ce qu'elle propose.",
+    "libraries.instead_of_installed": "Sa version {version} est aussi installée avec ECADCraft. Celle que vous avez ouverte est plus récente, c'est donc elle qui est utilisée.",
+    "libraries.instead_of_opened": "Vous avez aussi ouvert sa version {version}, depuis {file}. Celle qui est installée est aussi récente ou plus récente, c'est donc elle qui est utilisée."
+  }
+}

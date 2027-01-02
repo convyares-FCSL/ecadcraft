@@ -404,7 +404,7 @@ pub(crate) fn strip_plan(
         strip: s.component,
         tag: s.tag.clone(),
         location: s.location.clone(),
-        offered: s.offer.map(|x| x.text()),
+        offered: s.offer.as_ref().map(|x| x.text()),
         drawn: s.drawn,
         spare: s.spare,
         types,

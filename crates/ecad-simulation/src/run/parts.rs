@@ -591,6 +591,7 @@ impl Standing {
                 if c.chatters() {
                     out.push(What::Chatters);
                 }
+                out.extend(c.has_both(now, figures).then_some(What::BothCoils));
                 c.broken
             }
             Standing::Supply(s) => {

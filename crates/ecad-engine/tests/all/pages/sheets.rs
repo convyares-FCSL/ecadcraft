@@ -84,7 +84,7 @@ fn a_new_page_has_an_a3_frame_and_a_filled_title_block() {
     assert!(!ents.is_empty());
     assert!(ents.iter().all(|e| e.common.layer == ecad_electrical::pages::frames::LAYER));
     let texts = frame_texts(&mut h, page);
-    for label in ["A", "B", "C", "D", "E", "F", "1", "2", "3", "4", "5", "6", "7", "8", "Page", "Of", "Rev"] {
+    for label in ["A", "B", "C", "D", "E", "F", "1", "2", "3", "4", "5", "6", "7", "8", "Sheet", "Next", "Rev"] {
         assert!(texts.iter().any(|t| t == label), "{label} in {texts:?}");
     }
     // The paper edge and the frame, at true size.
@@ -143,7 +143,7 @@ fn page_properties_are_one_transaction_each_and_the_title_block_follows() {
     let (label, ops) = last_ops(&mut s.h);
     assert_eq!(label, "Page properties: 100");
     assert!(matches!(ops.as_slice(), [Op::ModifyPage { id, before, after }] if *id == s.supply && before.change(after).number));
-    assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"));
+    assert!(frame_texts(&mut s.h, s.supply).iter().any(|t| t == "100"), "alone, as there are no hundred pages");
     assert_eq!(text_on(&mut s.h, s.field), "100/F3", "the other end names the new number");
     s.h.run("pageprops", json!({"title": "Supply A", "function": "PWR"})).unwrap();
     assert_eq!(s.h.head(), head + 2, "two fields, one transaction");
@@ -213,7 +213,7 @@ fn project_properties_are_one_transaction() {
     // The sheet and the step are settings; a grid change changes every reference text.
     s.h.run("projectprops", json!({"sheet": "A2", "page_number_step": 5})).unwrap();
     let d = s.h.doc();
-    assert_eq!((d.settings().sheet().width, d.settings().sheet().columns, d.settings().page_number_step()), (594, 12, 5));
+    assert_eq!((d.sheet().width, d.sheet().columns, d.page_number_step()), (594, 12, 5));
     let v = s.h.run("projectprops", json!({})).unwrap();
     assert_eq!(v["sheet"], "A2");
     s.h.check();
@@ -406,7 +406,7 @@ fn an_old_project_shows_positions_and_the_default_sheet() {
     assert!(frame_texts(&mut h, first).iter().any(|t| t == "2"), "Total 2");
     let rows = h.p(|p| p.page_rows());
     assert_eq!(rows.iter().map(|r| r.number.as_str()).collect::<Vec<_>>(), ["1", "2"]);
-    assert_eq!(h.doc().settings().sheet(), ecad_model::SheetSpec::default());
+    assert_eq!(h.doc().sheet(), ecad_model::SheetSpec::default());
 }
 
 /// A read-only project refuses every write and still opens a revision.

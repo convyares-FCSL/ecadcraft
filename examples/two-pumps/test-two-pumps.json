@@ -1,0 +1,26 @@
+{
+  "format": "ecad-test/1",
+  "test": "The second pump starts 5 s after the first, and both stop at once",
+  "notes": "The start button pulls in the first contactor and the timer. The lamp is lit until the time is over.",
+  "steps": [
+    { "check": "-K01", "is": "off" },
+    { "check": "-H01", "is": "off" },
+    { "do": "press", "what": "-S02" },
+    { "check": "-K01", "is": "on", "within_ms": 200 },
+    { "do": "let_go", "what": "-S02" },
+    { "check": "-K03", "is": "on" },
+    { "check": "-H01", "is": "on", "within_ms": 100 },
+    { "check": "-M01", "is": "forward", "within_ms": 100 },
+    { "check": "-K02", "is": "off", "for_ms": 4500 },
+    { "check": "-H01", "is": "on" },
+    { "check": "-K02", "is": "on", "within_ms": 600 },
+    { "check": "-H01", "is": "off" },
+    { "check": "-M02", "is": "forward", "within_ms": 100 },
+    { "do": "press", "what": "-S01" },
+    { "check": "-K01", "is": "off", "within_ms": 200 },
+    { "check": "-K02", "is": "off", "within_ms": 200 },
+    { "do": "let_go", "what": "-S01" },
+    { "check": "-M02", "is": "off", "within_ms": 2000 },
+    { "check": "-H01", "is": "off", "for_ms": 500 }
+  ]
+}

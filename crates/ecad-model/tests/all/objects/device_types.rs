@@ -439,10 +439,9 @@ fn a_sensor_s_rating_is_typed() {
 #[test]
 fn a_strip_s_fuse_position_ratings_are_typed() {
     use ecad_model::geometry::units::Amps;
-    use ecad_model::naming::prefix::SymbolId;
     use ecad_model::objects::devices::{BlockFunction, Fuse, FuseClass, PositionLabel, StripItem, TerminalBlock, TerminalStrip, TerminalTypeRef};
-    use ecad_model::{DefinitionId, LibraryId, StripItemId};
-    let fuse_type = TerminalTypeRef(SymbolId { library: LibraryId(1), definition: DefinitionId(2) });
+    use ecad_model::{LibraryId, StripItemId};
+    let fuse_type = TerminalTypeRef::of(LibraryId(1), "terminal_block_fuse");
     let block = |label: &str, f: Fuse| TerminalBlock {
         function: BlockFunction::Fuse(f),
         ..TerminalBlock::new(PositionLabel::new(label).unwrap(), fuse_type)
@@ -727,8 +726,8 @@ fn contacts_and_the_contact_table_are_typed() {
     let n = |n| ContactPoles::Count(std::num::NonZeroU8::new(n).unwrap());
     let pair = |a, b| ContactPoles::Labels([ContactLabel::new(a).unwrap(), ContactLabel::new(b).unwrap()]);
     let set = ContactSet::new(vec![
-        ContactEntry { poles: n(3), kind: PoleKind::No, power: true },
-        ContactEntry { poles: pair("13", "14"), kind: PoleKind::No, power: false },
+        ContactEntry { poles: n(3), kind: PoleKind::No, power: true, delayed: false },
+        ContactEntry { poles: pair("13", "14"), kind: PoleKind::No, power: false, delayed: false },
     ]);
     assert_eq!(set.to_string(), "3P+13/14 NO");
     let mut k = OperatorKind::Coil.empty();
@@ -756,9 +755,12 @@ fn contacts_and_the_contact_table_are_typed() {
     let mut l = Ledger::new(17);
     let c: DeviceId = ids.fresh();
     for wild in [
-        Switching { contacts: ContactSet::new(vec![ContactEntry { poles: n(33), kind: PoleKind::No, power: false }]), ..OperatorKind::Coil.empty() },
         Switching {
-            contacts: ContactSet::new(vec![ContactEntry { poles: pair("1 3", "14"), kind: PoleKind::No, power: false }]),
+            contacts: ContactSet::new(vec![ContactEntry { poles: n(33), kind: PoleKind::No, power: false, delayed: false }]),
+            ..OperatorKind::Coil.empty()
+        },
+        Switching {
+            contacts: ContactSet::new(vec![ContactEntry { poles: pair("1 3", "14"), kind: PoleKind::No, power: false, delayed: false }]),
             ..OperatorKind::Coil.empty()
         },
         Switching { contact_table: Some(ContactTable::At { dx: 5000.0, dy: 0.0 }), ..OperatorKind::Coil.empty() },

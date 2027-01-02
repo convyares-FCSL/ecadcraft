@@ -8,6 +8,8 @@
 //! - **The company's layer** is a standard that stands on another standard ([`crate::Document::company`]). The ops that write at the
 //!   Standard level ([`crate::ObjectRef::Standard`], [`crate::StyleLayer::Standard`]) write there, each only what it changes. Any other copy
 //!   is written by [`crate::Op::SetLibrary`] alone.
+//! - What is **picked** from a library (a terminal type, a ready-made report) is copied when it is first used, and its copy says where it came
+//!   from ([`LibraryOrigin`]). A symbol says it in its own ([`crate::Origin`]).
 //!
 //! Excluded: a library's file and its reader (`ecad-library`), what a value may be ([`crate::registry`]), and which libraries a computer
 //! offers to pick from.
@@ -17,16 +19,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::document::index::Delta;
-use crate::naming::id::LibraryId;
+use crate::naming::id::{DefinitionId, ImageId, LibraryId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::checks::CheckSwitches;
 use crate::objects::fields::FieldRules;
 use crate::objects::styles::{StyleCatalogue, StyleCatalogues, StyleName};
-use crate::{Document, Op, Properties};
+use crate::{ContentHash, Document, Op, Properties};
 
 /// The libraries of a project.
 pub type Libraries = BTreeMap<LibraryId, Library>;
+
+/// The ID of the ISO library, its own for good: a project finds the symbols it has from there by it.
+pub const ISO: LibraryId = LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0001);
+
+/// The ID of the base library, which every standard stands on.
+pub const BASE: LibraryId = LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0002);
 
 /// The most libraries a standard may stand on, one on the other. Guard: it ends the walk down a chain that a file has made a ring of.
 pub const MAX_LAYERS: usize = 8;
@@ -76,6 +84,58 @@ crate::word_enum! {
     }
 }
 
+impl LibraryGroup {
+    /// The group of the default value `key`; `None` for a key the program does not know, which no group turns off.
+    #[must_use]
+    pub fn of_value(key: &str) -> Option<LibraryGroup> {
+        use LibraryGroup as G;
+        let (area, rest) = key.split_once('.')?;
+        Some(match area {
+            "symbol" | "tags" | "cable" | "busbar" if area != "symbol" || rest.ends_with(".prefix") => G::Tags,
+            "symbol" => G::Symbols,
+            "wiring" if rest == "digits" || rest.starts_with("number_") => G::Tags,
+            "rating" | "power" => G::Rules,
+            "wiring" if rest.starts_with("incoming_") => G::Rules,
+            "wiring" | "wire" => G::Wires,
+            "terminal_block" | "connector" | "strip" => G::Terminals,
+            "bom" => G::Reports,
+            "plc" if rest.starts_with("test_sheet.") => G::Reports,
+            "plc" => G::Plc,
+            "page" if rest == "number_step" => G::Tags,
+            "print" if rest == "reference_style" => G::Tags,
+            "revisions" if rest == "columns" => G::Company,
+            "page" | "print" | "front" | "strippage" | "revisions" | "continuation" => G::Pages,
+            "text" | "line" | "location" => G::Text,
+            "panel" | "underlay" => G::Panel,
+            _ => return None,
+        })
+    }
+
+    /// The group of the styles of `catalogue`.
+    #[must_use]
+    pub fn of_style(catalogue: StyleCatalogue) -> LibraryGroup {
+        match catalogue {
+            StyleCatalogue::Text | StyleCatalogue::Location => LibraryGroup::Text,
+            StyleCatalogue::Frame | StyleCatalogue::Page => LibraryGroup::Pages,
+            StyleCatalogue::Wire | StyleCatalogue::Cable | StyleCatalogue::Gland => LibraryGroup::Wires,
+            StyleCatalogue::RatingTable => LibraryGroup::Rules,
+            StyleCatalogue::Connector | StyleCatalogue::PartType | StyleCatalogue::TerminalType => LibraryGroup::Terminals,
+            StyleCatalogue::HeatTransfer => LibraryGroup::Panel,
+            StyleCatalogue::PlcPart => LibraryGroup::Plc,
+        }
+    }
+
+    /// The group of `list`.
+    #[must_use]
+    pub fn of_list(list: LayerList) -> LibraryGroup {
+        match list {
+            LayerList::ConductorColours | LayerList::CoreSchemes => LibraryGroup::Wires,
+            LayerList::ChannelPoints => LibraryGroup::Plc,
+            LayerList::Potentials => LibraryGroup::Rules,
+        }
+    }
+}
+
 crate::word_enum! {
     /// A list that a drawing is read by, so that a layer's copy has it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +152,17 @@ pub type RowCells = Properties;
 
 /// The key of a row in a list of a library.
 pub type RowKey = Text<64>;
+
+/// Where a copy in the project came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryOrigin {
+    pub library: LibraryId,
+    /// Its key among the things of its kind there.
+    pub key: RowKey,
+    /// The hash of the copy as it was taken, this origin left out. A copy whose hash is another one now was edited in the project.
+    pub hash: ContentHash,
+}
 
 /// What a layer says, as the project keeps it.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -115,6 +186,24 @@ pub struct LayerCopy {
     /// Its lists, each row by its key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lists: BTreeMap<LayerList, BTreeMap<RowKey, RowCells>>,
+    /// Its logo, one of the project's images, where a project says none; and the one for a print in Black.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<ImageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_black: Option<ImageId>,
+    /// Its symbols that take the place of one below, by the key of that one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub replaces: BTreeMap<RowKey, StandIn>,
+}
+
+/// A symbol of a layer that takes the place of one below it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandIn {
+    /// Its key in its library.
+    pub key: RowKey,
+    /// What a project knows it by, whether the project has a copy of it or not.
+    pub symbol: DefinitionId,
 }
 
 impl Library {
@@ -126,6 +215,12 @@ impl Library {
     /// Its name, with its version when it has one: `ISO 1`.
     pub fn named(&self) -> String {
         self.version.as_ref().map_or_else(|| self.name.to_string(), |v| format!("{} {v}", self.name))
+    }
+
+    /// Whether it was made in the project: it has no file, so what it says is changed here.
+    #[must_use]
+    pub fn is_own(&self) -> bool {
+        self.short.is_none()
     }
 
     /// Each thing its copy says, by its key, in words; its groups that are off too.
@@ -154,6 +249,9 @@ impl Library {
             let cells = |r: &RowCells| r.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ");
             out.extend(rows.iter().map(|(k, r)| (format!("{} {k}", list.word().replace('_', " ")), format!("({})", cells(r)))));
         }
+        let logos = [("logo", copy.logo), ("logo in black", copy.logo_black)];
+        out.extend(logos.into_iter().filter_map(|(k, i)| Some((k.to_string(), i?.hex()))));
+        out.extend(copy.replaces.iter().map(|(k, by)| (format!("symbol {k}"), format!("drawn as {}", by.key))));
         out
     }
 }
@@ -177,13 +275,35 @@ impl Document {
         std::iter::successors(self.standard.and_then(at), move |(_, l)| l.stands_on.and_then(at)).take(MAX_LAYERS)
     }
 
-    /// The company's layer as a library: the project's standard when it stands on another standard.
+    /// The company's layer as a library: the project's standard when it was made in the project and stands on another standard. What came
+    /// out of a file is only read, so a standard picked from one is none.
     #[must_use]
     pub fn company_library(&self) -> Option<(LibraryId, &Library)> {
         let id = self.standard?;
-        let own = self.libraries.get(&id)?;
+        let own = self.libraries.get(&id).filter(|l| l.is_own())?;
         // What stands on nothing is a base, and what stands on a base is a standard.
         self.libraries.get(&own.stands_on?)?.stands_on.map(|_| (id, own))
+    }
+
+    /// The standard picked from the libraries: the nearest layer that came out of a file.
+    #[must_use]
+    pub fn picked_standard(&self) -> Option<(LibraryId, &Library)> {
+        self.standard_layers().find(|(_, l)| !l.is_own())
+    }
+
+    /// The symbol that a layer of the standard draws in the place of the symbol `key` of a layer below it, with the name of that layer: the
+    /// nearest one that counts here. One that is itself replaced by a nearer layer gives way to that.
+    #[must_use]
+    pub fn stand_in(&self, key: &str) -> Option<(&Library, &StandIn)> {
+        let mut layers: Vec<&Library> = self.standard_layers().map(|(_, l)| l).filter(|l| !l.off.contains(&LibraryGroup::Symbols)).collect();
+        let mut found: Option<(&Library, &StandIn)> = None;
+        // From the lowest up, so that each is asked for what stands below it.
+        while let Some(l) = layers.pop() {
+            let of = l.copy.as_ref().map(|c| &c.replaces);
+            let named = |k: &str| of.and_then(|r| r.iter().find(|(below, _)| below.as_str() == k)).map(|(_, by)| (l, by));
+            found = found.and_then(|(_, by)| named(by.key.as_str())).or_else(|| named(key)).or(found);
+        }
+        found
     }
 
     /// What the company's layer says.
@@ -199,10 +319,12 @@ impl Document {
         change(self);
         index.company(self.company(), Delta::Add);
         self.index = index;
+        self.libraries_changed();
     }
 
     pub(crate) fn company_mut(&mut self) -> Option<&mut LayerCopy> {
         let (id, _) = self.company_library()?;
+        self.libraries_changed();
         self.libraries.get_mut(&id)?.copy.as_mut()
     }
 }
@@ -211,7 +333,7 @@ impl Document {
 ///
 /// For test fixtures: a project takes its layers whole, from the libraries.
 pub fn fixture(id: LibraryId, name: StyleName) -> Vec<Op> {
-    let [base, standard] = [1, 2].map(LibraryId);
+    let (base, standard) = (BASE, ISO);
     let add = |id, library: Library| Op::SetLibrary { id, before: None, after: Some(Box::new(library)) };
     vec![
         add(base, Library { stands_on: None, ..Library::company(crate::text!(StyleName, "Base"), base) }),

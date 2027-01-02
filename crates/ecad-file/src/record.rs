@@ -16,13 +16,17 @@ use crate::records;
 /// Meaning of record contents this build reads and writes, written to the file's `schema_version`
 /// meta. **It moves once per release**: the first change of the file format after a release (a record's
 /// fields or meaning, an op, a canonical form, a model type's shape as a snapshot chunk stores it) bumps
-/// it, and later ones in that release keep the number. A file of any other number is refused
-/// ([`crate::OpenError::OtherVersion`]). A test pins this number with two hashes of the golden fixture, its
+/// it, and later ones in that release keep the number. A file of any other number does not open as it is
+/// ([`crate::project::OtherVersion`]). A test pins this number with two hashes of the golden fixture, its
 /// last transaction and its snapshot's chunks (the crate doc says what they cover), so no change of the
 /// format goes by unseen.
 ///
 /// What the records hold, field by field, is in `docs/reference/file-format.md`.
 pub const SCHEMA_VERSION: u64 = 21;
+
+/// The file version of the first public release: the oldest one that later releases bring up to date. It never moves again once that
+/// release is out.
+pub const FIRST_VERSION: u64 = 21;
 
 /// Longest string in a record (1 MiB).
 pub const MAX_STRING: usize = 1 << 20;
@@ -152,7 +156,15 @@ pub fn tx_value(tx: &m::Transaction) -> Result<Value, FileError> {
 /// # Errors
 /// As [`tx_value`]; `names` is then as it was.
 pub fn bytes(tx: &m::Transaction, names: &mut Names) -> Result<Vec<u8>, FileError> {
-    compact::write(&Step(&tx_value(tx)?), names, tx.seq).map_err(|e| FileError::Compact(e.to_string()))
+    value_bytes(&tx_value(tx)?, names, tx.seq)
+}
+
+/// [`bytes`] of step `seq` whose record is `v`.
+///
+/// # Errors
+/// A value the compact form cannot say; `names` is then as it was.
+pub(crate) fn value_bytes(v: &Value, names: &mut Names, seq: u64) -> Result<Vec<u8>, FileError> {
+    compact::write(&Step(v), names, seq).map_err(|e| FileError::Compact(e.to_string()))
 }
 
 /// A record as its step is written: the same value, each library in it a [`Once`].

@@ -45,7 +45,7 @@ fn slot_points_data_reads() {
         assert_eq!(points::cell_of(cell), Some(w), "{w:?} is drawn by a cell of another wiring");
         let (width, at) = points::cell_shape(cell).unwrap_or_else(|| panic!("{cell} has no shape"));
         let drawn: Vec<ChannelRole> = at.iter().map(|(r, _)| *r).collect();
-        assert_eq!(drawn, w.points(), "{cell} draws its channel's points in order");
+        assert_eq!(drawn, w.points(&ecad_model::Document::default()), "{cell} draws its channel's points in order");
         assert!(at.windows(2).all(|p| (p[1].1 - p[0].1 - points::POINT_PITCH).abs() < 1e-9), "{cell}: one pitch apart");
         assert!(at.iter().all(|(_, x)| x.abs() < width / 2.0), "{cell}: points inside the cell");
     }

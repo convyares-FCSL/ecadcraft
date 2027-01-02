@@ -164,11 +164,18 @@ pub struct SymbolList {
     pub shown: [bool; Source::ALL.len()],
     /// The unfolded headings. What a search finds is always shown.
     pub open: BTreeSet<Heading>,
+    /// The built-in symbols' letters, which the project's libraries give.
+    pub(crate) letters: symbols::project::Letters,
 }
 
 impl Default for SymbolList {
     fn default() -> Self {
-        SymbolList { query: String::new(), shown: [true; Source::ALL.len()], open: BTreeSet::from([Heading::Favourites]) }
+        SymbolList {
+            query: String::new(),
+            shown: [true; Source::ALL.len()],
+            open: BTreeSet::from([Heading::Favourites]),
+            letters: symbols::project::Letters::default(),
+        }
     }
 }
 
@@ -203,6 +210,8 @@ pub struct ProjectSymbols {
     /// The project and its change count they were read at.
     at: Option<crate::library::search::At>,
     list: Rc<Vec<ProjectSymbol>>,
+    /// Whether the project stands on ISO ([`Document::stands_on_iso`]).
+    on_iso: bool,
     /// How many built-in symbols the project embeds in an older version than the library's.
     pub stale: usize,
 }
@@ -276,7 +285,7 @@ fn library_entry(s: &LibrarySymbol) -> Entry<'_> {
 fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
     Entry {
         name: crate::text::label(s.name),
-        source: tr!("library.browser.iec_built_in").to_string(),
+        source: tr!("library.browser.iso_built_in").to_string(),
         def: s.definition().ok(),
         item: Item::Symbol(Tile::Builtin(s.key)),
         group: s.group,
@@ -317,7 +326,7 @@ fn sections<'a>(view: &SymbolList, of: &'a Symbols, favourites: &[SymbolId]) -> 
     let held = |s: &LibrarySymbol| project.iter().any(|p| p.lineage == s.id);
     let offered = || of.libraries.iter().map(|s| &**s).filter(|s| view.shows(Source::Libraries) && !held(s));
     if view.shows(Source::BuiltIn) && of.iso {
-        built_in.extend(symbols::project::search(q).into_iter().map(|s| -> Entry<'a> { built_in_entry(s) }));
+        built_in.extend(view.letters.search(q).into_iter().map(|s| -> Entry<'a> { built_in_entry(s) }));
     }
     let connector = connector_entry().filter(|_| view.shows(Source::BuiltIn) && of.iso);
     if !q.is_empty() {
@@ -742,12 +751,13 @@ impl App {
             let read = self.project.clone().and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
-                    (project_symbols(doc), symbols::starter_update::stale(doc).len())
+                    (project_symbols(doc), symbols::starter_update::stale(doc).len(), symbols::project::Letters::of(doc), doc.stands_on_iso())
                 })
                 .ok()
             });
-            let (list, stale) = read.unwrap_or_default();
-            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale };
+            let (list, stale, letters, on_iso) = read.unwrap_or_else(|| (Vec::new(), 0, Default::default(), true));
+            self.shell.tools.symbol_library.letters = letters;
+            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale, on_iso };
         }
         self.shell.tools.symbols.list.clone()
     }
@@ -756,13 +766,21 @@ impl App {
     fn symbols_shown(&mut self) -> Symbols {
         let project = self.listed_symbols();
         let shelf = &self.library.libraries.shelf;
-        Symbols { project, libraries: shelf.find(&self.shell.tools.symbol_library.query), iso: shelf.offers_iso_symbols() }
+        Symbols {
+            project,
+            libraries: shelf.find(&self.shell.tools.symbol_library.query),
+            iso: shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso),
+        }
     }
 
     /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
     pub(crate) fn symbols_offered(&self) -> usize {
         let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
-        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count() } else { 0 };
+        let iso = if shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso) {
+            symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count()
+        } else {
+            0
+        };
         iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
     }
 
@@ -895,6 +913,14 @@ impl App {
         Ok(())
     }
 
+    /// The tag letter of built-in symbol `s`: the open project's libraries', else the program's.
+    fn letter_of(&mut self, s: &symbols::Starter) -> String {
+        let letter = |doc: &Document| ecad_electrical::defaults::symbols::library_prefix(doc, s).to_string();
+        let project = self.project.clone();
+        let own = project.and_then(|p| p.read(&mut self.cad.session, |p, _| letter(p.ledger.document())).ok());
+        own.unwrap_or_else(|| letter(ecad_engine::project::no_project()))
+    }
+
     /// A new symbol to be drawn, as the symbol `tile` is: its drawing, points, texts and defaults, with no key yet.
     ///
     /// # Errors
@@ -903,7 +929,7 @@ impl App {
         let (def, name, prefix, from) = match tile {
             Tile::Builtin(k) => {
                 let s = symbols::catalogue::starter(k);
-                (s.definition()?.clone(), crate::text::label(s.name).to_string(), Some(s.prefix().to_string()), s.id)
+                (s.definition()?.clone(), crate::text::label(s.name).to_string(), Some(self.letter_of(s)), s.id)
             }
             Tile::Project(l) => {
                 let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;

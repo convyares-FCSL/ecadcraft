@@ -12,8 +12,7 @@ is a **default** and lives in data. These stay constants in code, beside what th
 
 - bounds that guard against hostile input (every `MAX_*` and `MIN_*`, an entry's allowed range);
 - contracts other data depends on: the grids symbols are drawn on (5 mm, `SYMBOL_GRID_MM`,
-  `POINT_GRID_MM`: changing one breaks every library symbol), and the height of the built-in title block
-  (40 mm: what is drawn on a page keeps clear of it);
+  `POINT_GRID_MM`: changing one breaks every library symbol);
 - an algorithm's tuning and font metrics;
 - the app's own screen sizes (those are the UI kit's tokens);
 - words and keys.
@@ -21,7 +20,7 @@ is a **default** and lives in data. These stay constants in code, beside what th
 The sizes inside a computed page (the built-in title block's rows and columns, the cover, report tables, terminal strip
 pages, the weights of cables and busbars) are defaults. Each has a range within which the page still holds together, whatever
 the others are set to; what follows from another size (the title block's bottom row, the Function and Location boxes) is
-worked out, not set.
+worked out, not set. The title block itself is a file of the base library, and its height is the one drawn there.
 
 ## One entry per default, values in a library
 
@@ -56,8 +55,11 @@ the same file.
 Narrowest level first, only the levels the entry allows:
 
 ```
-object → page → project → standard (the company's layer) → built-in
+object → page → project → standard (the company's layer) → the libraries below it → built-in
 ```
+
+The libraries below are the project's own copies, the nearest first; a group of a library that is off is passed over. **Built-in** is the
+program's value, for a key that no copy has.
 
 A stored value that does not parse, is out of range, or names a style that does not exist counts
 as absent, and the next level is used. So a hostile file never gives a value outside the entry's
@@ -72,12 +74,21 @@ is a field read, not a lookup by key.
   and the names of terminals with them, the fields of styles, the built-in styles, and the lists a drawing is
   read by (conductor colours, core schemes, points of a channel, potentials). A new project takes ISO and the
   base in the step that makes it (`ecad_electrical::libraries`); one made from a template has the template's.
-- **The program reads its own built-ins, not yet the copy.** Both are the same until a default changes, so until
-  then nothing can be seen of it. Roadmap row FIL-8 has the values read from the copy.
+- **The copy is read, not the program's built-ins** (`ecad-model/src/registry/layers.rs`): default values, fields of styles, check
+  switches, field rules, conductor colours, core schemes, points of a channel and potentials. So a project keeps the look it was made
+  with. What the copies say *otherwise* than the program is worked out once for a set of copies and kept with the document; where
+  they say the same, the ready-made value is used. Only a changed library works it out again.
+- **Code asks the project:** `registry::resolve`, `registry::default_of`, `styles::field`, `Document::colours`, `known_potentials`,
+  `standard_checks`, `standard_fields`, `said_list`. Guard G16 of `cargo xtask layers` refuses a question to the program's own values
+  outside a list of files: the readers themselves, and what has no project at hand (the dialog of a new project, the pictures of the library).
+- **What is stored and typed is read by the program's words.** A conductor colour is stored by the program's code; a project's library says what
+  it is called and how it is drawn.
 - **"Not set" is stored as not set, never as "equal to the built-in".** A project setting with a
   built-in is optional in the file: absent means the project follows its standard; present means the
   project chose it, even when the value equals the standard's today.
-- **A value that no copy says** is the program's: a default that came later than the copy.
+- **A value that no copy says** is the program's: a default that came later than the copy, and one whose group is off in every copy that
+  has it. For a project whose standard does not stand on ISO the program's values are those of the base alone: a value that only ISO's library says
+  is never read for it, and such a standard has to give each itself ([library file](library-file.md#8-layers)). A built-in style that says nothing is in the copy as it is, so what a later version says of it changes no old project.
 - **A project never picks up a machine's files.** A library reaches a project only as a copy inside it, by an
   explicit edit that is recorded and can be undone (`SetLibrary`, and `SetStandard` for the one that is picked).
   No library is read on open.

@@ -51,7 +51,7 @@ const fn style(id: &'static str, name: &'static str) -> Builtin {
 }
 
 /// Each kind's cap height and weight.
-static BUILTINS: [Builtin; 27] = [
+static BUILTINS: [Builtin; 28] = [
     style("tag", "Tag"),
     style("point_label", "Connection point label"),
     style("description", "Description"),
@@ -71,6 +71,7 @@ static BUILTINS: [Builtin; 27] = [
     style("free", "Free text"),
     style("title_page", "Title block page number"),
     style("title_rev", "Title block revision"),
+    style("title_number", "Title block drawing number"),
     style("table_heading", "Table heading"),
     style("cover", "Cover title"),
     style("channel_text", "PLC channel text"),
@@ -104,7 +105,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: Some(project_field),
     body,
-    adjust: Some(wire_label_height),
+    said_by: Some(wire_label_height),
     set: set_body,
     implicit,
     reach,
@@ -120,11 +121,8 @@ fn body<'a>(_: &'a ecad_model::Document, b: &'a ecad_model::objects::styles::Sty
 
 /// The `wire_label` text style's height is the entry `text.wire_label.height` (one value, one
 /// place).
-fn wire_label_height(b: &ecad_model::registry::styles::Builtin, out: &mut Vec<(&'static str, Value<'static>)>) {
-    if b.id == "wire_label" {
-        out.retain(|(k, _)| *k != "height");
-        out.push(("height", crate::defaults::text::WIRE_LABEL_HEIGHT.builtin()));
-    }
+fn wire_label_height(id: &StyleRef, field: &str) -> Option<&'static ecad_model::registry::Entry> {
+    (field == "height" && matches!(id, StyleRef::Builtin(w) if w == "wire_label")).then_some(&crate::defaults::text::WIRE_LABEL_HEIGHT)
 }
 
 /// What a text kind's choice styles, for counting users.

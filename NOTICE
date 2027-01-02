@@ -19,7 +19,7 @@ Licensed under the MIT License or the Apache License, Version 2.0, at your optio
 
 Third-party material
 
-Software dependencies are listed in Cargo.lock.
+Software dependencies are listed in Cargo.lock, and with their licence texts in licences.txt beside the programs of a release build.
 
 The PDF writer in the pinned craft-pdf 0.1.0 / Krilla 0.8.2 dependency embeds four Compact ICC
 Profiles by Clinton Ingram, under CC0-1.0. They are unmodified dependency assets; no profile file
@@ -52,6 +52,13 @@ Dependency of the library that finds the user's folders: option-ext 0.2.0
 
 By Simon Ochsenreither, under the Mozilla Public License 2.0 (licenses/option-ext-0.2.0/LICENSE.txt). The programs hold it
 unmodified. Its source code is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext, free of charge.
+
+The loader of the AppImage: type2-runtime 20251108
+
+Only in the AppImage, which starts with it: a separate program of the AppImage project, under the MIT License, unmodified. It holds libfuse 3.15.0,
+under the GNU Lesser General Public License, version 2.1. The texts are in licences.txt in the AppImage, and in licenses/appimage-runtime-20251108.
+Their source code is, free of charge, at https://github.com/AppImage/type2-runtime/tree/20251108 and
+https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz
 
 The library that talks to OPC UA servers: async-opcua 0.20.1
 

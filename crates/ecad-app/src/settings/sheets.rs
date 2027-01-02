@@ -37,13 +37,14 @@ pub(crate) const REVISIONS_ID: &str = "ecad.revisions";
 pub const ISSUE_UNDO_ID: &str = "ecad.issueundo";
 
 /// The fields of the dialog's top group: key, label.
-pub const FIELDS: [(&str, &str); 9] = [
+pub const FIELDS: [(&str, &str); 10] = [
     ("title", "Project title"),
     ("drawing_number", "Drawing number"),
     ("project_number", "Project number"),
     ("customer", "Customer"),
     ("site", "Site"),
     ("company", "Company"),
+    ("notice", "Company notice"),
     ("status", "Status"),
     ("function", "Function"),
     ("location", "Location"),
@@ -601,6 +602,7 @@ impl ProjectProps {
             | Own::TextTable
             | Own::RevScheme
             | Own::PageTypes
+            | Own::Cover
             | Own::StripParts
             | Own::StripSizes
             | Own::PowerGroups

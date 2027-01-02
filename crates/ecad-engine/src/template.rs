@@ -90,7 +90,7 @@ pub fn make(path: &str, name: &str, seed: u64, settings: &Settings, progress: &P
     if from.report.damage.is_some() {
         return Err(refused(format!("The project {path} is damaged, so no project was made from it.")));
     }
-    let back = journal::bring_back(&from.binding, settings.dir(), &mut from.ledger, seed.rotate_left(32));
+    let back = journal::bring_back(&from.binding, from.updated.as_ref(), settings.dir(), &mut from.ledger, seed.rotate_left(32));
     if !back.problems.is_empty() {
         let why = back.problems.join(" ");
         return Err(refused(format!("Not all the work kept of {path} can be read, so no project was made from it. Open it first. {why}")));

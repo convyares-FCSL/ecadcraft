@@ -115,7 +115,7 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
         values.push(format!("{} {}", ecad_model::objects::fields::FieldId::WireSize.label(), from.said(doc, size.to_string()).english()));
     }
     if let Some((colours, from)) = &draw.colour {
-        let shown = colours.shown(doc.settings().wiring.colour_style());
+        let shown = doc.colour_writer().write(colours);
         values.push(format!("Colour {}", from.said(doc, shown).english()));
     }
     if !values.is_empty() {

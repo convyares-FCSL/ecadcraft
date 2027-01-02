@@ -140,7 +140,11 @@ fn a_ready_size_is_in_no_list_and_still_placed_and_opened() {
     let from = ecad_iso::symbols();
     for (i, s) in sizes.iter().enumerate() {
         let key = s.key.to_string();
-        assert!(!listed.contains(&key) && ecad_electrical::symbols::project::search(s.name).iter().all(|f| f.key != s.key), "{key}");
+        assert!(
+            !listed.contains(&key)
+                && ecad_electrical::symbols::project::search(&ecad_model::Document::default(), s.name).iter().all(|f| f.key != s.key),
+            "{key}"
+        );
         let of = from.iter().find(|a| a.key == key).and_then(|a| a.size_of.clone()).unwrap();
         assert!(!allowed(by_key(&of).unwrap()).is_empty(), "{key} is a size of {of}, which draws itself");
         place(&mut h, &key, (40.0 + 120.0 * (i % 5) as f64, 40.0 + 60.0 * (i / 5) as f64));
@@ -178,7 +182,7 @@ fn a_single_line_symbol_is_not_put_on_a_page() {
             let why = h.run("place", p).unwrap_err();
             assert!(why.contains("single-line drawing"), "{}: {why}", s.key);
         }
-        assert!(ecad_electrical::symbols::project::search(s.name).iter().all(|f| f.key != s.key), "{}", s.key);
+        assert!(ecad_electrical::symbols::project::search(&ecad_model::Document::default(), s.name).iter().all(|f| f.key != s.key), "{}", s.key);
     }
     assert_eq!(h.head(), head, "nothing was placed");
     assert!(by_key("slfuse").is_some(), "it can be opened by its key");

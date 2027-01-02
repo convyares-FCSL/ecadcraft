@@ -1,7 +1,8 @@
 //! Library ▸ Libraries: the libraries of this computer, and under them what the one picked holds, what the open project took from it and
-//! what of it was left out. What is offered to pick from is switched here for each group.
+//! what of it was left out. What is offered to pick from is switched here for each group. Beside it stands In this project
+//! ([`super::in_project`]).
 //!
-//! The list is the computer's ([`Shelf`]), read beside the window; the project adds what it uses. Nothing here changes the project.
+//! The list is the computer's ([`Shelf`]), read beside the window; the project adds what it uses. Nothing in the list changes the project.
 //!
 //! **Update map:** the rows are worked out again when the shelf or the project changed, another library is picked or the language is
 //! another.
@@ -64,6 +65,11 @@ pub(crate) struct Rows {
 }
 
 impl Rows {
+    /// These columns with these cells, a row for each list of them.
+    pub(super) fn new(cols: Vec<Column>, cells: Vec<Vec<Cell>>) -> Rows {
+        Rows { cols, keys: (0..cells.len()).collect(), cells }
+    }
+
     /// Columns of these titles and widths; a width of 0 takes what is left.
     fn of(cols: &[(&'static str, f32)], cells: Vec<Vec<Cell>>) -> Rows {
         let col = |(i, (title, w)): (usize, &(&'static str, f32))| {
@@ -71,7 +77,7 @@ impl Rows {
             let c = Column::read(u16::try_from(i).unwrap_or_default(), *title, width).unsorted();
             if COUNTS.contains(title) { c.align(Align::Right) } else { c }
         };
-        Rows { cols: cols.iter().enumerate().map(col).collect(), keys: (0..cells.len()).collect(), cells }
+        Rows::new(cols.iter().enumerate().map(col).collect(), cells)
     }
 }
 
@@ -96,19 +102,24 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    fn new(id: &'static str, name: &'static str) -> Sheet {
+    pub(super) fn new(id: &'static str, name: &'static str) -> Sheet {
         let mut table = Table::new(id, name);
         table.toolbar = false;
         Sheet { rows: Rows::default(), table }
     }
 
-    fn put(&mut self, rows: Rows) {
+    pub(super) fn put(&mut self, rows: Rows) {
         self.rows = rows;
         self.table.update(&self.rows, Changed::All);
     }
 
+    /// Picks the row `at`, or none.
+    pub(super) fn pick(&mut self, at: Option<usize>) {
+        self.table.selection.set(at);
+    }
+
     /// Draws it, `high` at most; what was done in it.
-    fn show(&mut self, ui: &mut egui::Ui, high: f32) -> Vec<TableEvent<usize>> {
+    pub(super) fn show(&mut self, ui: &mut egui::Ui, high: f32) -> Vec<TableEvent<usize>> {
         let wide = ui.available_width();
         let shown = ui.allocate_ui(vec2(wide, high), |ui| {
             ui.set_min_height(high);
@@ -127,7 +138,7 @@ impl Sheet {
 }
 
 /// The height of a table of `n` rows with its heading.
-fn rows_h(n: usize) -> f32 {
+pub(super) fn rows_h(n: usize) -> f32 {
     (n as f32 + 1.0) * size::ROW_TABLE + 14.0
 }
 
@@ -151,7 +162,7 @@ pub(crate) struct Row {
 }
 
 /// What the rows were worked out for: the shelf's serial, the project and its change count, and the language.
-type Seen = (u64, Option<crate::library::search::At>, &'static str);
+pub(super) type Seen = (u64, Option<crate::library::search::At>, &'static str);
 
 /// Library ▸ Libraries' state.
 #[derive(Debug)]
@@ -161,6 +172,12 @@ pub struct Libraries {
     /// The file of the library picked; `None` is ISO.
     pub picked: Option<PathBuf>,
     pub part: Part,
+    /// In this project is shown, not the list.
+    pub in_project: bool,
+    pub(crate) project: Box<super::in_project::InProject>,
+    /// A change of the project's standard that was asked for, and the question about it.
+    pub(crate) wanted: Option<super::standard_change::Wanted>,
+    pub(crate) ask: Option<Box<super::standard_change::Ask>>,
     pub(crate) rows: Vec<Row>,
     pub(crate) list: Sheet,
     pub(crate) groups: Sheet,
@@ -180,10 +197,15 @@ pub struct Libraries {
 
 impl Default for Libraries {
     fn default() -> Self {
+        let host = crate::shell::host::host();
         Libraries {
-            shelf: Shelf::new(crate::shell::host::host().settings.clone()),
+            shelf: Shelf::with_installed(host.settings.clone(), host.libraries.clone()),
             picked: None,
             part: Part::Holds,
+            in_project: false,
+            project: Box::default(),
+            wanted: None,
+            ask: None,
             rows: Vec::new(),
             list: Sheet::new(LIST, en!("settings.later.libraries")),
             groups: Sheet::new(GROUPS, en!("libraries.what_it_holds")),
@@ -200,7 +222,7 @@ impl Default for Libraries {
 }
 
 /// The name of a group.
-fn group_name(g: Group) -> &'static str {
+pub(super) fn group_name(g: Group) -> &'static str {
     match g {
         Group::Symbols => tr!("library.browser.symbols"),
         Group::Rules => tr!("libraries.group.rules"),
@@ -331,6 +353,9 @@ fn state_cell(l: &Listed) -> Cell {
         State::Reading => Cell::read(tr!("libraries.state.reading")),
         State::Away => Cell::Badge(tr!("libraries.state.away").to_string(), Tone::Warning),
         State::Unreadable(_) => Cell::Badge(tr!("libraries.state.unreadable").to_string(), Tone::Error),
+        State::UpToDate if l.read.as_ref().is_some_and(|r| r.layers.iter().any(|x| !x.lacks.is_empty())) => {
+            Cell::Badge(tr!("libraries.state.no_standard").to_string(), Tone::Warning)
+        }
         State::UpToDate if left_out > 0 => Cell::Badge(tr!("libraries.n_left_out", n = left_out as u64), Tone::Warning),
         State::UpToDate => Cell::read(tr!("libraries.state.up_to_date")),
     }
@@ -341,7 +366,21 @@ fn count_cell(n: usize) -> Cell {
 }
 
 fn file_words(l: &Listed) -> String {
-    l.file.as_ref().map_or_else(|| tr!("settings.style_catalogues.badge_built_in").to_string(), |f| f.display().to_string())
+    match &l.file {
+        None => tr!("settings.style_catalogues.badge_built_in").to_string(),
+        Some(_) if l.installed => tr!("libraries.installed").to_string(),
+        Some(f) => f.display().to_string(),
+    }
+}
+
+/// That the same library is there from the other place too, and why this one is used.
+fn instead_words(l: &Listed) -> Option<String> {
+    let o = l.instead_of.as_ref()?;
+    Some(if o.installed {
+        tr!("libraries.instead_of_installed", version = o.version.clone())
+    } else {
+        tr!("libraries.instead_of_opened", version = o.version.clone(), file = o.file.display().to_string())
+    })
 }
 
 fn list_rows(rows: &[Row]) -> Rows {
@@ -454,16 +493,23 @@ enum Did {
 }
 
 impl Libraries {
-    /// The row of the library picked, ISO when it is gone.
+    /// Reads the libraries of this computer, when that was not begun yet.
+    pub(crate) fn read_once(&self) {
+        if !self.shelf.reading() && self.shelf.listed().iter().any(|l| l.state == State::Reading) {
+            self.shelf.look();
+        }
+    }
+
+    /// The row of the library picked, or of the one that is used for it; ISO when it is gone.
     pub(crate) fn current(&self) -> Option<&Row> {
-        self.rows.iter().find(|r| r.listed.file == self.picked).or_else(|| self.rows.first())
+        let passed_over = |r: &&Row| r.listed.instead_of.as_ref().is_some_and(|o| Some(&o.file) == self.picked.as_ref());
+        let rows = || self.rows.iter();
+        rows().find(|r| r.listed.file == self.picked).or_else(|| rows().find(passed_over)).or_else(|| self.rows.first())
     }
 
     fn fill(&mut self, seen: Seen, rows: Vec<Row>) {
         self.rows = rows;
-        if self.current().is_some_and(|r| r.listed.file != self.picked) {
-            self.picked = None;
-        }
+        self.picked = self.current().and_then(|r| r.listed.file.clone());
         self.list.put(list_rows(&self.rows));
         self.seen = Some(seen);
         self.filled = None;
@@ -495,6 +541,10 @@ impl Libraries {
         if r.listed.read.is_none() {
             small(ui, tr!("libraries.state.reading"));
             return None;
+        }
+        if let Some(words) = instead_words(&r.listed) {
+            prim::note(ui, &words, Tone::Neutral);
+            ui.add_space(space::S);
         }
         let left_out = r.listed.read.as_ref().map_or(0, |x| x.left_out_count);
         let used = format!("{}  {}", tr!("library.browser.used_in_this_project"), r.used.len());
@@ -569,7 +619,7 @@ fn cant_open(ui: &mut egui::Ui, why: &Why, r: &Row) -> Option<Did> {
     b.clicked().then_some(Did::TryAgain)
 }
 
-fn small(ui: &mut egui::Ui, words: &str) {
+pub(super) fn small(ui: &mut egui::Ui, words: &str) {
     let ink = ecad_widgets::color(ecad_widgets::SHELL.text_2);
     ui.add(egui::Label::new(RichText::new(words).font(bar::font(ui, ui_type::SMALL)).color(ink)).wrap());
 }
@@ -595,7 +645,7 @@ impl App {
         let focused = ctx.input(|i| i.focused);
         let v = &mut self.library.libraries;
         let back = focused && !std::mem::replace(&mut v.focused, focused);
-        if (!v.looked || back) && v.shelf.listed().len() > 1 {
+        if (!v.looked || back) && v.shelf.has_files() {
             v.looked = true;
             v.shelf.look();
         }
@@ -607,14 +657,20 @@ impl App {
         }
     }
 
+    /// What the rows of Libraries are worked out for now.
+    pub(super) fn libraries_seen(&mut self) -> Seen {
+        let at = self.project_open().then(|| (self.seen.project_serial, self.change_count()));
+        (self.library.libraries.shelf.serial(), at, crate::text::current())
+    }
+
     /// The libraries and what the project took from each, when something of it changed. Those of the project's standard come first.
     fn read_libraries(&mut self) {
-        let at = self.project_open().then(|| (self.seen.project_serial, self.change_count()));
-        let seen = (self.library.libraries.shelf.serial(), at, crate::text::current());
+        let seen = self.libraries_seen();
         if self.library.libraries.seen == Some(seen) {
             return;
         }
-        let listed = self.library.libraries.shelf.listed();
+        let on_iso = self.read_doc(Document::stands_on_iso).unwrap_or(true);
+        let listed = self.library.libraries.shelf.listed_for(on_iso);
         let rows = |doc: Option<&Document>| {
             let layers: Vec<LibraryId> = doc.map(|d| d.standard_layers().map(|(id, _)| id).collect()).unwrap_or_default();
             let row = |l: &Listed| Row {
@@ -650,16 +706,17 @@ impl App {
         ui.scope_builder(egui::UiBuilder::new().max_rect(head.shrink2(vec2(space::M, 0.0))), |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = space::XS;
-                let _ = prim::tabs(ui, HEAD_H, &[("ecad.libraries.tab", tr!("settings.later.libraries"))], 0);
-                let off = ui.scope(|ui| {
-                    ui.disable();
-                    let _ = prim::tabs(ui, HEAD_H, &[(IN_PROJECT, tr!("libraries.in_this_project"))], usize::MAX);
-                });
-                let why = ui.interact(off.response.rect, egui::Id::unique(IN_PROJECT), egui::Sense::hover());
-                why.on_hover_text(tr!("libraries.in_this_project_later"));
+                let tabs = [("ecad.libraries.tab", tr!("settings.later.libraries")), (IN_PROJECT, tr!("libraries.in_this_project"))];
+                if let Some(at) = prim::tabs(ui, HEAD_H, &tabs, usize::from(v.in_project)) {
+                    v.in_project = at == 1;
+                }
             });
         });
         let body = Rect::from_min_max(pos2(main.left(), head.bottom() + space::S), main.max);
+        if v.in_project {
+            crate::shell::in_rect(ui, body, VIEW, |ui| self.in_project_view(ui));
+            return;
+        }
         let mut did = None;
         crate::shell::in_rect(ui, body, VIEW, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
@@ -671,6 +728,7 @@ impl App {
     }
 
     fn libraries_do(&mut self, did: Did) {
+        let on_iso = self.read_doc(Document::stands_on_iso).unwrap_or(true);
         let v = &mut self.library.libraries;
         let file = v.picked.clone();
         let r = match did {
@@ -679,7 +737,7 @@ impl App {
                 self.open_inspector();
                 Ok(())
             }
-            Did::Offer(group, on) => v.shelf.offer(file.as_deref(), group, on),
+            Did::Offer(group, on) => v.shelf.offer(file.as_deref(), group, on, on_iso),
             Did::Standard => {
                 self.open_settings(crate::settings::Section::Standard);
                 Ok(())
@@ -720,6 +778,7 @@ impl App {
             LibrariesRun::NewFrom => grey(tr!("libraries.new_from_later")),
             LibrariesRun::SendOut => grey(tr!("libraries.send_out_later")),
             LibrariesRun::Remove if l.is_none_or(|l| l.file.is_none()) => grey(tr!("libraries.iso_stays")),
+            LibrariesRun::Remove if l.is_some_and(|l| l.installed && l.instead_of.is_none()) => grey(tr!("libraries.installed_stays")),
             LibrariesRun::Remove => Ok(()),
             LibrariesRun::Update => grey(tr!("libraries.update_later")),
         }
@@ -744,6 +803,9 @@ impl App {
     /// The Properties of the library picked.
     pub(crate) fn libraries_right(&mut self, ui: &mut egui::Ui) {
         use crate::workspace::detail::{kind_line, prop_row, read, section_head};
+        if self.library.libraries.in_project {
+            return self.in_project_right(ui);
+        }
         self.read_libraries();
         let s = ecad_widgets::SHELL;
         let open = self.project_open();

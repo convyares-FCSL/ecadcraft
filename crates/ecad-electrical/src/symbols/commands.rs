@@ -330,7 +330,7 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     if let Some(why) = symbols::smart::problem(c, rules.grid.then(|| crate::defaults::symbols::point_grid(rules.doc))) {
         push(ProblemItem::Other, why);
     }
-    if let Some(why) = symbols::panel_side::problem(c) {
+    if let Some(why) = symbols::panel_side::problem(c.panel.as_ref(), &c.points) {
         push(ProblemItem::Other, why);
     }
     if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
@@ -495,7 +495,7 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     if c.states.is_none() {
         *d.states = comes.states.clone();
     }
-    symbols::panel_side::goes_on(&mut d, c, &comes.panel, comes.drawn_for);
+    symbols::panel_side::goes_on(&mut d, c.panel.as_ref(), c.drawn_for, (&comes.panel, comes.drawn_for));
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
         d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
@@ -758,6 +758,21 @@ pub fn impact(doc: &Document, defs: &[DefinitionId], new: &Definition) -> Vec<Ro
             row(doc, item, rid, s.definition, old, new, None)
         })
         .collect()
+}
+
+/// The ops drawing each symbol of `reps`, now of the definition beside it, with definition `new_id` (`new`) where it stands.
+///
+/// # Errors
+/// As [`update_ops`].
+pub(crate) fn drawn_with(
+    doc: &Document, ids: &mut IdAllocator, reps: &[(DefinitionId, RepresentationId)], new_id: DefinitionId, new: &Definition,
+) -> Result<Vec<Op>, CmdError> {
+    let one = |(from, rep): &(DefinitionId, RepresentationId)| {
+        let item = *doc.representations().get(rep)?.items.first()?;
+        row(doc, item, *rep, *from, doc.definitions().get(from)?, new, None)
+    };
+    let rows: Vec<Row> = reps.iter().filter_map(one).collect();
+    update_ops(doc, ids, &rows.iter().collect::<Vec<_>>(), new_id, new)
 }
 
 /// The ops moving the copies of `rows` to definition `new_id` (`new`). The

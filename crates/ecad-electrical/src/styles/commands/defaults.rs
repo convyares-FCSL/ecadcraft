@@ -10,7 +10,7 @@
 //! level's value, so the entry resolves one level further out.
 //!
 //! The standard level writes the project's standard's value (`SetProperty` on
-//! `ObjectRef::Standard`); it is refused while the project uses IEC (built in). A style choice
+//! `ObjectRef::Standard`); it is refused while the project has no standard of its own. A style choice
 //! ([`ecad_model::registry::Kind::Style`]) takes a style's ID or name and stores the ID.
 //!
 //! A symbol's family entry (`symbol.<key>.<field>`, [`crate::defaults::symbols::family`]) is
@@ -33,7 +33,7 @@ use crate::styles::commands::text::DefaultEntry;
 use ecad_model::registry::Scope;
 
 /// Refusals, in words.
-pub const STANDARD_READ_ONLY: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
+pub const STANDARD_READ_ONLY: &str = super::styles::STANDARD_FIRST;
 pub const NEEDS_VALUE: &str = "Give a `value`, or `reset: true` to remove this level's value.";
 pub const NEEDS_OBJECT: &str = "The object level needs a `device`, `wire` or `representation`.";
 /// A call with both a value and a reset.
@@ -142,8 +142,8 @@ fn starter_key(entry: &Entry) -> Option<&'static str> {
 
 /// Set (or with `None` remove) starter `key`'s tag prefix in `s`, as Tag Settings writes it: the
 /// starter's own prefix is stored as none.
-pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
-    crate::devices::set_starter_prefix(s, key, prefix);
+pub(crate) fn set_tag_prefix(doc: &Document, s: &mut ProjectSettings, key: &str, prefix: Option<&str>) {
+    crate::devices::set_starter_prefix(doc, s, key, prefix);
 }
 
 /// Write `value` (`None`: remove) into the project setting behind a [`ProjectSource::Settings`]
@@ -151,7 +151,7 @@ pub(crate) fn set_tag_prefix(s: &mut ProjectSettings, key: &str, prefix: Option<
 ///
 /// # Errors
 /// The entry has no setting this command knows (a registry entry added without a writer).
-pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Option<&str>) -> Result<(), CmdError> {
+pub(crate) fn write_setting(doc: &Document, entry: &Entry, s: &mut ProjectSettings, value: Option<&str>) -> Result<(), CmdError> {
     // `None` stores "not chosen", never the built-in's value.
     let number = |v: Option<&str>| v.and_then(|t| t.parse::<f64>().ok());
     // A whole number; the entry's kind has already checked its range.
@@ -178,7 +178,7 @@ pub(crate) fn write_setting(entry: &Entry, s: &mut ProjectSettings, value: Optio
         }
         k if k == defaults::settings::REFERENCE_STYLE.key => s.reference_style = value.and_then(ecad_model::ReferenceStyle::parse),
         _ => match starter_key(entry) {
-            Some(key) => set_tag_prefix(s, key, value),
+            Some(key) => set_tag_prefix(doc, s, key, value),
             None => return Err(CmdError::refused(format!("`{}` has no project setting this command can write.", entry.key))),
         },
     }
@@ -228,7 +228,7 @@ pub fn ops(doc: &Document, entry: &Entry, level: Level, target: Target, value: O
             ProjectSource::Settings(_) => {
                 let before = doc.settings().clone();
                 let mut after = before.clone();
-                write_setting(entry, &mut after, value.as_deref())?;
+                write_setting(doc, entry, &mut after, value.as_deref())?;
                 Ok(if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] })
             }
         },
@@ -401,7 +401,7 @@ pub(crate) fn plan_family(doc: &Document, key: &str, level: Option<Level>, value
             let mut after = before.clone();
             let of = crate::symbols::catalogue::symbol_named(doc, &symbol)
                 .ok_or_else(|| CmdError::not_found("symbol", format!("No symbol is named {symbol}.")))?;
-            crate::devices::set_symbol_prefix(&mut after, of, value.as_deref());
+            crate::devices::set_symbol_prefix(doc, &mut after, of, value.as_deref());
             if after == before { Vec::new() } else { vec![Op::SetProjectSettings { before, after }] }
         }
         _ => {

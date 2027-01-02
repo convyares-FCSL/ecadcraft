@@ -8,8 +8,8 @@
 //!   from `terminal_block_pe` when it is placed); anything else is feed-through.
 //! - The strip's **offer** is its typed count per terminal type (`TerminalStrip::offer`), written and shown as
 //!   `12` or `12+2PE`: feed-through positions, then PE positions (`12+2PE` is 14 positions; a BOM of 12
-//!   feed-through and 2 PE). Positions with no drawn terminal block are **spare**. A type is named by its library
-//!   entry ([`terminal_blocks::type_ref`]); an entry this program's catalogue does not have offers nothing.
+//!   feed-through and 2 PE). Positions with no drawn terminal block are **spare**. A type is named by the
+//!   project's record of it ([`terminal_blocks::type_ref`]); one that this program's catalogue does not have offers nothing.
 //! - A conductor whose two ends are on two terminal blocks of one strip is a **bridge**. Every other
 //!   conductor on a terminal block is listed under the **clamp** it lands on, read from its connection point's key;
 //!   nothing about it is guessed from locations, cables or the drawing's directions.
@@ -38,6 +38,7 @@ pub mod rule;
 pub mod strip_acc;
 pub mod strip_model;
 pub mod terminal_blocks;
+pub mod type_records;
 
 use std::collections::BTreeSet;
 
@@ -114,47 +115,61 @@ pub(crate) fn bridge_of(doc: &Document, w: WireId) -> Option<DeviceId> {
 }
 
 /// A strip's offer: positions per terminal type.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Offer {
     /// Every position, of every type (`12+2PE+4x3`: 18).
     pub positions: u32,
     /// How many of them are PE.
     pub pe: u32,
-    /// Positions per type, in [`crate::terminal_strips::terminal_blocks::TYPES`] order.
-    pub counts: crate::terminal_strips::terminal_blocks::Counts,
+    /// Positions per type.
+    pub counts: terminal_blocks::Counts,
 }
 
 impl Offer {
-    /// As written: `12`, `12+2PE`, `12+2PE+4x3` (catalogue order).
-    pub fn text(self) -> String {
-        crate::terminal_strips::terminal_blocks::counts_text(&self.counts)
+    fn of_counts(counts: terminal_blocks::Counts) -> Offer {
+        Offer { positions: counts.total(), pe: counts.of(terminal_blocks::pe()), counts }
     }
 
-    /// As stored: a count per terminal type it offers, in catalogue order.
-    pub fn entries(self) -> Vec<ecad_model::objects::devices::TypeCount> {
-        crate::terminal_strips::terminal_blocks::count_entries(&self.counts)
+    /// As written: `12`, `12+2PE`, `12+2PE+4x3` (in offer order).
+    pub fn text(&self) -> String {
+        terminal_blocks::counts_text(&self.counts)
     }
 
-    /// Of stored counts: the catalogue's types counted, an entry no catalogue type has left out.
-    pub fn of_entries(entries: &[ecad_model::objects::devices::TypeCount]) -> Option<Offer> {
-        if entries.is_empty() {
-            return None;
-        }
-        let counts = crate::terminal_strips::terminal_blocks::counts_of(entries);
-        let positions = counts.iter().fold(0u32, |a, b| a.saturating_add(*b));
-        Some(Offer { positions, pe: counts.get(1).copied().unwrap_or(0), counts })
+    /// As stored: a count per terminal type it offers, in offer order.
+    pub fn entries(&self) -> Vec<ecad_model::objects::devices::TypeCount> {
+        terminal_blocks::count_entries(&self.counts)
+    }
+
+    /// Of stored counts: the types of `doc` counted, an entry of no type it has left out.
+    pub fn of_entries(doc: &Document, entries: &[ecad_model::objects::devices::TypeCount]) -> Option<Offer> {
+        (!entries.is_empty()).then(|| Offer::of_counts(terminal_blocks::counts_of(doc, entries)))
     }
 
     /// Positions offered of type `t`.
-    pub fn of(&self, t: &crate::terminal_strips::terminal_blocks::BlockType) -> u32 {
-        self.counts.get(crate::terminal_strips::terminal_blocks::index_of(t)).copied().unwrap_or(0)
+    pub fn of(&self, t: &terminal_blocks::BlockType) -> u32 {
+        self.counts.of(t)
+    }
+
+    /// The type it names as `t`, as its project has it.
+    fn named(&self, t: &'static terminal_blocks::BlockType) -> &'static terminal_blocks::BlockType {
+        self.counts.iter().map(|(x, _)| x).find(|x| *x == t).unwrap_or(t)
+    }
+
+    /// Its feed-through type.
+    pub(crate) fn plain_type(&self) -> &'static terminal_blocks::BlockType {
+        self.named(terminal_blocks::feedthrough())
+    }
+
+    /// Its PE type.
+    pub(crate) fn pe_type(&self) -> &'static terminal_blocks::BlockType {
+        self.named(terminal_blocks::pe())
     }
 
     /// Whether feed-through and PE terminals are counted together against it: it offers no other type and none is among
     /// `drawn`, so a PE terminal may take any of its numbers.
-    pub fn counts_together<'a>(&self, mut drawn: impl Iterator<Item = &'a crate::terminal_strips::terminal_blocks::BlockType>) -> bool {
-        let types = crate::terminal_strips::terminal_blocks::TYPES.iter();
-        types.zip(&self.counts).all(|(t, n)| *n == 0 || t.passes_through()) && drawn.all(|t| t.passes_through())
+    pub fn counts_together<'a>(&self, mut drawn: impl Iterator<Item = &'a terminal_blocks::BlockType>) -> bool {
+        let one_of = |t: &terminal_blocks::BlockType| t == terminal_blocks::feedthrough() || t == terminal_blocks::pe();
+        self.counts.iter().all(|(t, _)| one_of(t)) && drawn.all(one_of)
     }
 }
 
@@ -164,38 +179,26 @@ impl Offer {
 /// # Errors
 /// Unreadable text, an unknown code, no positions, or more than [`MAX_POSITIONS`] in all, in
 /// words with the way forward.
-pub fn parse_offer(text: &str) -> Result<Offer, CmdError> {
-    let counts = crate::terminal_strips::terminal_blocks::parse_counts(text)?;
-    let positions = counts.iter().fold(0u32, |a, b| a.saturating_add(*b));
-    Ok(Offer { positions, pe: counts.get(1).copied().unwrap_or(0), counts })
+pub fn parse_offer(doc: &Document, text: &str) -> Result<Offer, CmdError> {
+    terminal_blocks::parse_counts(doc, text).map(Offer::of_counts)
 }
 
 /// The offer Checks' **Offer drawn** writes, as written (`12+2PE`): every type at
 /// least its drawn positions; with no type codes, the plain rule (every drawn terminal, PE kept).
 pub fn offer_drawn_value(doc: &Document, c: DeviceId) -> String {
     use crate::terminal_strips::terminal_blocks as tt;
-    let ps = tt::positions(doc, c);
-    let mut drawn: tt::Counts = [0; tt::TYPE_COUNT];
-    for p in &ps {
-        if let Some(n) = drawn.get_mut(tt::index_of(p.ty)) {
-            *n = n.saturating_add(1);
-        }
-    }
-    let offer = offer_of(doc, c);
-    let mut counts: tt::Counts = [0; tt::TYPE_COUNT];
-    if offer.unwrap_or_default().counts_together(ps.iter().map(|p| p.ty)) {
-        let total = u32::try_from(ps.len()).unwrap_or(MAX_POSITIONS).min(MAX_POSITIONS);
-        let pe = offer.map_or(0, |o| o.pe).max(drawn.get(1).copied().unwrap_or(0)).min(total);
-        if let Some(x) = counts.get_mut(0) {
-            *x = total - pe;
-        }
-        if let Some(x) = counts.get_mut(1) {
-            *x = pe;
-        }
+    let drawn: tt::Counts = tt::positions(doc, c).into_iter().map(|p| p.ty).collect();
+    let offer = offer_of(doc, c).unwrap_or_default();
+    let mut counts = tt::Counts::default();
+    if offer.counts_together(drawn.iter().map(|(t, _)| t)) {
+        let total = drawn.total().min(MAX_POSITIONS);
+        let pe = offer.pe.max(drawn.of(tt::pe())).min(total);
+        counts.add(tt::as_kept(doc, tt::feedthrough()), i64::from(total - pe));
+        counts.add(tt::as_kept(doc, tt::pe()), i64::from(pe));
     } else {
-        for (i, x) in counts.iter_mut().enumerate() {
-            let offered = offer.and_then(|o| o.counts.get(i).copied()).unwrap_or(0);
-            *x = offered.max(drawn.get(i).copied().unwrap_or(0));
+        for (t, n) in offer.counts.iter().chain(drawn.iter()) {
+            let more = i64::from(n) - i64::from(counts.of(t));
+            counts.add(t, more.max(0));
         }
     }
     tt::counts_text(&counts)
@@ -208,7 +211,7 @@ pub(crate) fn plain_number(label: &str) -> Option<u32> {
 
 /// A strip's stored offer, if it has one.
 pub fn offer_of(doc: &Document, c: DeviceId) -> Option<Offer> {
-    Offer::of_entries(&strip_of(doc, c)?.offer)
+    Offer::of_entries(doc, &strip_of(doc, c)?.offer)
 }
 
 /// A core label as given: trimmed; empty or only spaces clears it (`None`).

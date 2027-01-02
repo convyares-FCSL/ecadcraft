@@ -72,6 +72,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::images::specs());
     v.extend(crate::simulation::in_project::specs());
     v.extend(crate::libraries::commands::specs());
+    v.extend(crate::libraries::standard::specs());
     for s in &mut v {
         s.params = help_of(s.id);
     }
@@ -89,6 +90,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<default::Setdefault>(),
     Entry::of::<ecad_electrical::styles::commands::restore::Restoredefaults>(),
     Entry::of::<default::Defaults>(),
+    Entry::of::<ecad_electrical::libraries::commands::Libraries>(),
     Entry::of::<ecad_electrical::checks::commands::Checkrules>(),
     Entry::of::<ecad_electrical::checks::commands::Checkrule>(),
     Entry::of::<ecad_electrical::checks::commands::Ignorecheck>(),
@@ -113,6 +115,7 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::terminal_strips::commands::paste::Strippaste>(),
     Entry::of::<strip_edit::Stripnew>(),
     Entry::of::<strip_edit::Stripposition>(),
+    Entry::of::<ecad_electrical::terminal_strips::commands::types::Terminaltype>(),
     Entry::of::<continuation::Contcaption>().interactive(crate::continuations::interact::contcaption),
     Entry::of::<device_link::Link>().undoable(),
     Entry::of::<device_link::Unlink>().undoable(),
@@ -504,6 +507,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::images::TYPED,
             crate::simulation::in_project::TYPED,
             crate::libraries::commands::TYPED,
+            crate::libraries::standard::TYPED,
         ]
         .concat(),
     );

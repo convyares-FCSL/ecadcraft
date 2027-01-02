@@ -1,15 +1,17 @@
 //! The editor's right panel: per selection, Value (fields), Style (fields and
 //! texts) and Box (every item), folding; with nothing selected, the block itself with Save and Discard.
 
-use ecad_electrical::title_blocks::{bind, text_sizes};
+use ecad_electrical::pages::frames;
+use ecad_electrical::title_blocks::bind;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, TextDraw};
+use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, RevRows, TextDraw};
 use ecad_model::{LengthUnit, UserFieldNo, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
 use eframe::egui::{self, Color32, RichText};
 
 use crate::settings::standards_list::{millimetres_text, typed_millimetres};
+use crate::title_blocks::canvas::own_height;
 use crate::title_blocks::draft::{Draft, snap};
 use crate::title_blocks::fields::{Drops, PALETTE};
 use crate::title_blocks::{Act, Editor, TbWrite};
@@ -251,7 +253,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
         }
         // Style (fields and texts).
         let draw = match &item {
-            BlockItem::Field { draw, .. } | BlockItem::Text { draw, .. } => Some(*draw),
+            BlockItem::Field { draw, .. } | BlockItem::Text { draw, .. } => Some(own_height(*draw, sample.as_ref())),
             _ => None,
         };
         if let Some(draw) = draw {
@@ -284,12 +286,15 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             acts.push(Act::Resample);
                         }
                     }
-                    if let BlockItem::Field { label, .. } = &item {
+                    if let BlockItem::Field { label, own_caption, bind: b, .. } = &item {
+                        // A field's own caption is shown, and is typed over as any other.
+                        let own = own_caption.then(|| frames::caption(b, sample.as_ref().map(|s| s.language).unwrap_or_default()));
+                        let label = own.as_ref().or(label.as_ref());
                         ui.horizontal(|ui| {
                             let mut on = label.is_some();
                             let r = ecad_widgets::prim::Checkbox::new(&mut on, tr!("terminal_strips.plan.label")).show(ui);
                             ecad_widgets::prim::author_id(&r, LABEL);
-                            let mut text = label.clone().unwrap_or_default();
+                            let mut text = label.cloned().unwrap_or_default();
                             let t = ui
                                 .add_enabled_ui(on, |ui| {
                                     ecad_widgets::control::TextEntry::new(&mut text, tr!("terminal_strips.plan.label")).author_id(LABEL_TEXT).show(ui)
@@ -299,8 +304,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             if r.changed() || t.changed() {
                                 let new = on.then(|| text.clone());
                                 set_fields(d, &sel, |it| {
-                                    if let BlockItem::Field { label: x, .. } = it {
-                                        *x = new.clone();
+                                    if let BlockItem::Field { label: x, own_caption, .. } = it {
+                                        (*x, *own_caption) = (new.clone(), false);
                                     }
                                 });
                             }
@@ -308,14 +313,14 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-                        let labels: Vec<String> = text_sizes().iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
+                        let labels: Vec<String> = ed.text_sizes.iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
                         let references: Vec<&str> = labels.iter().map(String::as_str).collect();
-                        let mut i = text_sizes().iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
+                        let mut i = ed.text_sizes.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.size")));
                         ecad_widgets::prim::author_id(&r, SIZE);
-                        if let Some(v) = text_sizes().get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
-                            set_draw(d, &sel, |l| l.size = *v);
+                        if let Some(v) = ed.text_sizes.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
+                            set_draw(d, &sel, |l| *l = TextDraw { size: *v, ..own_height(*l, sample.as_ref()) });
                         }
                     });
                     ui.horizontal(|ui| {
@@ -323,7 +328,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         let r = ecad_widgets::prim::Checkbox::new(&mut b, tr!("settings.text_styles.bold")).show(ui);
                         ecad_widgets::prim::author_id(&r, BOLD);
                         if r.changed() {
-                            set_draw(d, &sel, |l| l.bold = b);
+                            set_draw(d, &sel, |l| *l = TextDraw { bold: b, ..own_height(*l, sample.as_ref()) });
                         }
                     });
                     ui.horizontal(|ui| {
@@ -439,7 +444,8 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     }
                 }
                 if let BlockItem::RevTable { rows, header, newest, .. } = other {
-                    let (mut rws, mut hd, mut nw) = (*rows, *header, usize::from(*newest == Newest::Bottom));
+                    let own = rows.count(sample.as_ref().map_or(1, |s| s.revision_rows));
+                    let (mut rws, mut hd, mut nw) = (own, *header, usize::from(*newest == Newest::Bottom));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
                         let r = ecad_widgets::control::number_drag(
@@ -464,10 +470,13 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         .unwrap_or_default();
                     grey(ui, &tr!("title_blocks.inspector.columns_from_settings_revisions_cols", cols = cols.to_string()));
                     let n = if nw == 1 { Newest::Bottom } else { Newest::Top };
-                    if (rws, hd, n) != (*rows, *header, *newest) {
+                    if (rws, hd, n) != (own, *header, *newest) {
                         d.step();
                         if let Some(BlockItem::RevTable { rows, header, newest, .. }) = d.now.layout.items.get_mut(first) {
-                            (*rows, *header, *newest) = (rws, hd, n);
+                            (*header, *newest) = (hd, n);
+                            if rws != own {
+                                *rows = RevRows::Count(rws);
+                            }
                         }
                     }
                 }
@@ -560,7 +569,7 @@ pub(crate) fn make_field(d: &mut Draft, i: usize) {
     let key = if key.is_empty() { "field".to_string() } else { key };
     let Some(key) = ecad_model::objects::title_block::ProjectKey::new(&key) else { return };
     if let Some(x) = d.now.layout.items.get_mut(i) {
-        *x = BlockItem::Field { at, bind: Binding::Project(key), label: Some(text), draw, if_empty: IfEmpty::Blank };
+        *x = BlockItem::Field { at, bind: Binding::Project(key), label: Some(text), own_caption: false, draw, if_empty: IfEmpty::Blank };
     }
 }
 

@@ -31,7 +31,7 @@ command ids use the same words.
 - `ecad-widgets` is the UI kit (generic controls and screen tokens; tokens are a module).
 - Core is ordered by what a crate knows: `ecad-model` defines what things are (a project, a page, a title block
   and its fields, the text kinds), `ecad-electrical` what they mean electrically (location, function, revisions,
-  what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (built-in title blocks and frames, text styles, fonts
+  what fills a field), `ecad-simulation` what a circuit does when it is tried, `ecad-plc-link` how a PLC is talked to by name, and `ecad-drawing-style` how they look (frames and their title blocks laid out on a sheet, text styles, fonts
   and text fitting). The order is model → store → file → electrical → simulation → plc-link → drawing-style.
 - What a project draws and starts with (symbols, style catalogues, defaults, the types of terminals, connectors and PLC slots, the
   languages) and the words findings are said in are to be a crate of their own, `ecad-library`, between `ecad-file` and
@@ -40,7 +40,7 @@ command ids use the same words.
   ([how it is divided](electrical-modules.md)), and `cargo xtask layers` refuses a use of a later part.
 - Electrical lays out its own content but owns no look: it asks through a `Look` trait that `ecad-model`
   defines and `ecad-drawing-style` implements: a text kind's style, whether a text is shown, a text's width, and a
-  page frame's text styles, lines and title block (the built-in one when the frame defines none). The checks that
+  page frame's text styles, lines and title block (that of the frame `sheet` when the frame defines none). The checks that
   read the look (a title block field cut, the cover legend) stay in electrical and are given it.
 - The defaults registry's mechanism (keys, levels, resolution) is `ecad-model`'s; each crate contributes its own
   entries (electrical the electrical ones, drawing-style the look ones). Drawing-style assembles them into one
@@ -188,8 +188,9 @@ As in [`layout.md`](layout.md), and:
   of kind `auto`, never a name prefix. Every named point gets a snapshot in the save that writes it. A snapshot
   records at most 1,024 entries of each undo and redo stack.
 - **One file version.** `SCHEMA_VERSION` moves once per release, at its first format change; a test pins the format to the
-  golden fixture. A file of any other
-  version is refused in one sentence and left as it is: nothing reads or converts it. An unknown `meta` name, field or
+  golden fixture. An
+  older file, from the first public release on, is brought up to date as it opens, with the old one kept beside it; one
+  from before that release and a newer one are refused in one sentence and left as they are. An unknown `meta` name, field or
   word opens the project read-only, names it, and leaves the file as it is. Transactions, ops and records refuse unknown
   fields.
 - A writer holds an operating-system lock on `<file>.lock`; another opener is read-only. A clean close deletes the
@@ -241,6 +242,9 @@ As in [`layout.md`](layout.md), and:
 - The model origin is the page's bottom-left corner, the paper edge. The grid's zones span the whole frame, title
   block included. A new project's sheet is A3 landscape with columns 1–8 and rows A–F.
 - The sheet frame is drawn on the locked layer `ECAD-FRAME` and is never edited as drawing.
+- A title block is data, in a project and in a library alike: no title block is drawn in code. One function (`TitleBlockLayout::fitted`) lays it
+  out on a sheet. A block stands where its own frame has it and in that frame's line weights, whichever page borrows it.
+- Every frame with no title block of its own takes that of the frame `sheet`, from the project, its standard, or the nearest layer that has one.
 - Reference texts are derived, never stored; editing one is refused. A reference reads from the frame of each
   end's own page, in the project's reference style (a new project uses `105/B3`). An orphan reads `?`.
 - References are by ID, never by tag or page name.
@@ -336,9 +340,11 @@ As in [`layout.md`](layout.md), and:
 - Built-in defaults are data: embedded TOML, one file per area, holding values only; each key's kind, range and
   levels stay in code, so a data file cannot widen what is allowed.
 - A project has its own copy of the default values of each layer of its standard (ISO, the base it stands on, and a company's), taken once, in the
-  step that makes the project. So a new version of the program or of a library changes no old drawing.
+  step that makes the project, and is read by it. So a new version of the program or of a library changes no old drawing.
 - "Not set" is stored as not set, and the nearest layer that says a value gives it. A value that no copy says is the program's: a default that came
-  later than the copy.
+  later than the copy, or one whose group is off in every layer that says it.
+- A standard that stands on the base and not on ISO owes ISO nothing: no value, list, symbol or tag letter of ISO is read for it, and it gives each
+  value that the base does not have. One that lacks a value is named for it and can't be picked. ISO's symbols are then a library to turn on.
 - A library is one unit of a project: one op changes it, and a merge asks about it once. A copy is never written again by an edit of something else.
 - A house style is changed in the project, in the company's layer, by the ops that write one value there.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.

@@ -1,0 +1,17 @@
+{
+  "en": {
+    "shell.home.others": "In this program from others: {n}. Pick one to read its licence.",
+    "shell.home.others_missing": "This program was built without the list of what it holds from others.",
+    "shell.home.others_unreadable": "The list of what this program holds from others can't be read: licences.txt, beside the program."
+  },
+  "fr": {
+    "shell.home.others": "Éléments d'autres auteurs dans ce programme : {n}. Choisissez-en un pour lire sa licence.",
+    "shell.home.others_missing": "Ce programme a été compilé sans la liste des éléments d'autres auteurs qu'il contient.",
+    "shell.home.others_unreadable": "La liste des éléments d'autres auteurs de ce programme est illisible : licences.txt, à côté du programme."
+  },
+  "de": {
+    "shell.home.others": "In diesem Programm von anderen: {n}. Wählen Sie eines, um seine Lizenz zu lesen.",
+    "shell.home.others_missing": "Dieses Programm wurde ohne die Liste dessen gebaut, was es von anderen enthält.",
+    "shell.home.others_unreadable": "Die Liste dessen, was dieses Programm von anderen enthält, ist nicht lesbar: licences.txt, neben dem Programm."
+  }
+}

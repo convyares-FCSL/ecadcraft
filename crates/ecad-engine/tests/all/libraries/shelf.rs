@@ -173,13 +173,13 @@ fn a_group_that_is_not_offered_stays_so_after_a_restart() {
     let file = c.file("example.ecadlib", &MadeUp { parts: 1, ..MadeUp::default() });
     let shelf = c.started();
     open(&shelf, &file);
-    shelf.offer(Some(&file), Group::Symbols, false).unwrap();
-    shelf.offer(None, Group::Symbols, false).unwrap();
-    assert!(shelf.offer(Some(&file), Group::Parts, false).is_err(), "nothing is picked from it yet");
+    shelf.offer(Some(&file), Group::Symbols, false, true).unwrap();
+    shelf.offer(None, Group::Symbols, false, true).unwrap();
+    assert!(shelf.offer(Some(&file), Group::Parts, false, true).is_err(), "nothing is picked from it yet");
     for shelf in [&shelf, &c.started()] {
-        assert!(shelf.find("").is_empty() && !shelf.offers_iso_symbols());
+        assert!(shelf.find("").is_empty() && !shelf.offers_iso_symbols(true));
     }
-    shelf.offer(Some(&file), Group::Symbols, true).unwrap();
+    shelf.offer(Some(&file), Group::Symbols, true, true).unwrap();
     assert_eq!(shelf.find("").len(), 3);
 }
 

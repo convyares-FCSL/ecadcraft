@@ -198,6 +198,17 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("psuok1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0610),
     ("psuok3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0611),
     ("psu3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0612),
+    ("coil_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0613),
+    ("coil_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0614),
+    ("no_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0615),
+    ("nc_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0616),
+    ("no_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0617),
+    ("nc_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_0618),
+    ("co_on_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_061a),
+    ("co_off_delay", 0x0000_ecad_0018_5ea1_0000_0000_0001_061b),
+    ("coil_pulse", 0x0000_ecad_0018_5ea1_0000_0000_0001_061c),
+    ("coil_latching", 0x0000_ecad_0018_5ea1_0000_0000_0001_061d),
+    ("coil_ac", 0x0000_ecad_0018_5ea1_0000_0000_0001_061e),
     ("estop", 0x0000_ecad_0018_5ea1_0000_0000_0001_0680),
     ("latchno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0681),
     ("latchnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0682),
@@ -283,6 +294,8 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("slct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dc),
     ("slmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dd),
     ("sldevice", 0x0000_ecad_0018_5ea1_0000_0000_0001_06de),
+    ("coil_set", 0x0000_ecad_0018_5ea1_0000_0000_0001_061f),
+    ("coil_reset", 0x0000_ecad_0018_5ea1_0000_0000_0001_0620),
 ];
 
 #[test]
@@ -296,6 +309,19 @@ fn every_starter_keeps_its_fixed_id() {
         assert_eq!(by_symbol(s.symbol()).map(|x| x.key), Some(s.key), "{word} by its ID");
     }
     assert_eq!(STARTER_IDS.len(), STARTERS.len(), "a starter without a row in STARTER_IDS");
+}
+
+/// The coils of a latching relay are found by what they do and by what the relay is called, in English, German and French.
+#[test]
+fn the_two_coils_of_a_latching_relay_are_found_by_what_they_do() {
+    let found = |q: &str, key: &str| search(&ecad_model::Document::default(), q).iter().any(|s| s.key.word() == key);
+    for q in ["latching", "haftrelais", "accrochage", "bistable"] {
+        assert!(found(q, "coil_set") && found(q, "coil_reset"), "{q}");
+    }
+    for (set, reset) in [("set coil", "reset coil"), ("setzen", "rücksetzen"), ("enclenchement", "déclenchement")] {
+        assert!(found(set, "coil_set") && found(reset, "coil_reset"), "{set}, {reset}");
+    }
+    assert!(found("set", "coil_set") && found("reset", "coil_reset"));
 }
 
 #[test]
@@ -331,9 +357,9 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), the rest of
-    // the ISO set (55), and single-line symbols (30).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 55 + 30);
+    // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), timers (8),
+    // coils of their own sort (5), the rest of the ISO set (55), and single-line symbols (30).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 5 + 55 + 30);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -476,6 +502,18 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("psuok1", 35.0, 30.0, "L/N/PE/+1/+2/-1/-2/13/14"),
     ("psuok3", 35.0, 30.0, "L1/L2/L3/PE/+1/+2/-1/-2/13/14"),
     ("psu3", 20.0, 15.0, "L1/L2/L3/PE/+/-"),
+    // Timers: as wide as the plain coil and contacts, and the mark of a delay.
+    ("coil_on_delay", 5.0, 10.0, "A1/A2"),
+    ("coil_off_delay", 5.0, 10.0, "A1/A2"),
+    ("no_on_delay", 3.0, 10.0, "17/18"),
+    ("nc_on_delay", 5.0, 10.0, "15/16"),
+    ("no_off_delay", 3.0, 10.0, "17/18"),
+    ("nc_off_delay", 5.0, 10.0, "15/16"),
+    ("co_on_delay", 5.0, 10.0, "15/16/18"),
+    ("co_off_delay", 5.0, 10.0, "15/16/18"),
+    ("coil_pulse", 5.0, 10.0, "A1/A2"),
+    ("coil_latching", 5.0, 10.0, "A1/A2"),
+    ("coil_ac", 5.0, 10.0, "A1/A2"),
     ("estop", 22.1, 10.0, "11/12/21/22"),
     ("latchno", 8.0, 10.0, "13/14"),
     ("latchnc", 10.0, 10.0, "11/12"),
@@ -561,6 +599,8 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("slct", 6.8, 20.0, "SL-IN/SL-OUT/SL-S"),
     ("slmeter", 6.0, 13.0, "SL-P"),
     ("sldevice", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("coil_set", 5.0, 10.0, "A1/A2"),
+    ("coil_reset", 5.0, 10.0, "B1/B2"),
 ];
 
 #[test]
@@ -690,7 +730,7 @@ fn every_tagged_starter_has_anchors() {
 
 #[test]
 fn search_table() {
-    let keys = |q: &str| search(q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
+    let keys = |q: &str| search(&ecad_model::Document::default(), q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
     assert_eq!(keys("-Q"), ["mcb1", "rcbo2", "mpcb3", "mcb1n", "mccb", "isolator", "isolatorfuse", "rcd"]);
     // A bare letter is also a substring of an alias (`dq`, `frequency converter`).
     assert_eq!(
@@ -743,6 +783,13 @@ fn search_table() {
             "safetyhead",
             "psuok1",
             "psuok3",
+            "no_on_delay",
+            "nc_on_delay",
+            "no_off_delay",
+            "nc_off_delay",
+            "co_on_delay",
+            "co_off_delay",
+            "coil_ac",
             "estop",
             "latchno",
             "latchnc",
@@ -861,7 +908,7 @@ fn the_poles_of_every_symbol_line_up() {
 /// is found as it was typed is not mixed with what only has the words.
 #[test]
 fn a_built_in_symbol_is_found_by_its_everyday_names_and_word_by_word() {
-    let found = |q: &str| search(q).iter().map(|s| s.key.word()).collect::<Vec<_>>();
+    let found = |q: &str| search(&ecad_model::Document::default(), q).iter().map(|s| s.key.word()).collect::<Vec<_>>();
     for (q, key) in [
         ("changeover contact", "co"),
         ("normally open contact", "no"),

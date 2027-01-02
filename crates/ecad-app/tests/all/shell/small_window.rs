@@ -135,11 +135,7 @@ fn no_part_of_the_frame_lies_on_another() {
                 let mut parts = vec![("title bar".to_string(), s.title_bar), ("ribbon".into(), s.ribbon), ("bottom bar".into(), s.status)];
                 parts.extend(Card::ALL.iter().map(|c| (format!("{c:?}'s header"), s.card_heads[c.index()])));
                 parts.extend(Card::ALL.iter().filter_map(|c| Some((format!("{c:?}"), s.bodies[c.index()]?))));
-                parts.extend(
-                    [("tool strip", s.tool_strip), ("drawer", s.drawer), ("second view", s.companion)]
-                        .into_iter()
-                        .filter_map(|(n, r)| Some((n.to_string(), r?))),
-                );
+                parts.extend([("drawer", s.drawer), ("second view", s.companion)].into_iter().filter_map(|(n, r)| Some((n.to_string(), r?))));
                 if !workspace.shows_page(tab) {
                     parts.push(("main view".into(), s.main));
                 }

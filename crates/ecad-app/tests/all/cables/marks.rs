@@ -116,9 +116,13 @@ fn the_symbol_library_twist_starts_cable_mark_and_a_click_draws_it() {
     h.state_mut().show_page(page).unwrap();
     h.run_steps(2);
     let (k, _) = text_pair(&mut h);
-    let found: Vec<StarterKey> = ecad_electrical::symbols::project::search("twisted pair").iter().map(|s| s.key).collect();
+    let found: Vec<StarterKey> =
+        ecad_electrical::symbols::project::search(&ecad_model::Document::default(), "twisted pair").iter().map(|s| s.key).collect();
     assert!(found.contains(&StarterKey::Twist), "the library lists the twist: {found:?}");
-    assert!(ecad_electrical::symbols::project::search("screen").iter().any(|s| s.key == StarterKey::Screen), "and the screen");
+    assert!(
+        ecad_electrical::symbols::project::search(&ecad_model::Document::default(), "screen").iter().any(|s| s.key == StarterKey::Screen),
+        "and the screen"
+    );
     h.state_mut().start_pick(ecad_app::library::search::Pick::Symbol(StarterKey::Twist)).unwrap();
     assert_eq!(h.state().cad.session.running.as_ref().map(|r| r.id.to_lowercase()), Some("cablemark".into()), "Cable mark runs");
     h.state_mut().cad.session.input(ecad_canvas::Input::Point(ecad_canvas::geom::Vec2::new(152.5, 160.0))).unwrap();

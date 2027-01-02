@@ -198,7 +198,7 @@ fn where_words(doc: &Document, net: &NetData) -> String {
     let place = net.first_conductor().and_then(|c| {
         wires::routes::routes_of_wire(doc, c).into_iter().filter_map(|r| doc.routes().get(&r)).find_map(|r| {
             let a = *r.points.first()?;
-            Some(wiring::place(doc, r.page, a)?.text(doc.settings().reference_style()))
+            Some(wiring::place(doc, r.page, a)?.text(doc.reference_style()))
         })
     });
     [point, place].into_iter().flatten().collect::<Vec<_>>().join(", ")
@@ -944,11 +944,11 @@ pub(crate) fn settings(doc: &Document, registry: &ecad_model::registry::data::Re
             .get(ecad_model::connectivity::number_pattern::NUMBER_PATTERN_KEY)
             .map(ToString::to_string)
             .filter(|p| ecad_model::connectivity::number_pattern::NumberPattern::parse(p).is_some()),
-        colour_style: w.colour_style(),
+        colour_style: doc.colour_style(),
         label_height: crate::pages::commands::sheets::wire_label_height(doc, registry),
         label_rule,
         label_min_length: wires::label_rule::label_min_length(doc),
-        digits: w.digits(),
+        digits: doc.wire_digits(),
         number_by: w.number_by,
         neutral_earth_bond: w.bond(doc).map(|t| wires::words::point_words(doc, t)),
         unclassified_prefix: w.unclassified_prefix.clone(),

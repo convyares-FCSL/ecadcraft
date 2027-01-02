@@ -193,8 +193,8 @@ hang under one coil.
 **The rule.** A coil is drawn as an [additional main symbol](../devices.md#additional-main-symbols) of a relay or contactor and shows the
 same connection points as another of its coils (A1 and A2 again). One row for the device, at the second coil; it says where each is.
 
-**Exceptions.** No row for a coil with connection points of its own: the set and reset coils of a latching relay, or the two coils of a
-reversing contactor in one body, drawn as A1–A2 and B1–B2.
+**Exceptions.** No row for the set and the reset coil of a latching relay, also when they share a point. None for a coil with connection points
+of its own: the two coils of a reversing contactor in one body, drawn as A1–A2 and B1–B2.
 
 **What it leaves out.** Other symbols drawn more than once, such as a CPU, an earth bar or a heater and its sensor. Two coils of which
 neither is the additional one: that is [A device with two heads](#a-device-with-two-heads).
@@ -277,6 +277,26 @@ Coil with contacts; the part's holds`.
 
 **To put it right.** Draw it with a symbol of its kind, or choose another part. If one of the two is right for this device, say its kind on
 the device: that comes before both.
+
+**Settings.** None of its own.
+
+## Delayed contact that does not fit its timer
+
+**What it means.** The sign on a contact tells the reader when it moves. One with the sign of another timer, or on a device that is no timer, tells it wrong, and the
+wrong relay is ordered or a fault is looked for in the wrong place.
+
+**The rule.** One row for each delayed contact that is drawn for something else than the **Timer function** of its device: an off-delay contact on an on-delay coil, or any
+delayed contact on a plain or latching relay, or on a timer that gives a pulse or flashes: those have plain contacts. One row too for such a device when its list has a
+contact that is `delayed` and not drawn.
+
+**What it leaves out.** Plain contacts on a timer: they move with its coil. And a contact that has the numbers of a delayed one, 17/18, and is drawn plain: numbers say
+nothing of a delay.
+
+**Fine.** -K01 with an on-delay coil and **NO contact, on-delay**. **Not fine.** The same coil with **NO contact, off-delay**:
+`-K01: contact 27/28 is drawn off-delay, and its timer is on-delay`.
+
+**To put it right.** Choose the right **Timer function** in Device properties: the contacts are drawn anew. Or delete the contact and place the right one, or give it to
+the timer it belongs to. For a relay that is a timer, choose its **Timer function**.
 
 **Settings.** None of its own.
 

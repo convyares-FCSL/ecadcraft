@@ -32,7 +32,6 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     assert_eq!(d.ribbon.width(), win.width());
     assert!(win.contains_rect(d.status) && d.status.bottom() < win.bottom(), "one bottom bar floating along the bottom edge");
     assert!(d.status.left() > win.left() && d.status.right() < win.right());
-    assert!(d.tool_strip.is_none(), "the tools are on the ribbon");
     assert!(d.bodies.iter().all(Option::is_none) && d.right_rail && d.right.width() == 0.0, "both sides closed");
     assert!(d.rail.right() < win.right() && d.rail.top() > d.ribbon.bottom(), "the inspector's tabs float at the top right");
     assert_eq!(d.main, Rect::from_min_max(pos2(win.left(), d.title_bar.bottom()), win.max), "on a page the canvas runs under every bar");
@@ -62,7 +61,7 @@ fn the_regions_stack_and_the_canvas_takes_the_rest() {
     let mut project = ShellState { workspace: Workspace::Devices, ..open };
     project.card_open.open[Card::Browser.index()] = true;
     let p = at(&project, win.width(), win.height());
-    assert!(p.bodies[Card::Browser.index()].is_none() && p.tool_strip.is_none() && p.main.left() >= win.left());
+    assert!(p.bodies[Card::Browser.index()].is_none() && p.main.left() >= win.left());
     assert!(p.main.top() >= p.ribbon.bottom(), "a table starts under the ribbon");
     assert!(p.main.bottom() < p.status.top() && p.main.right() < p.rail.left(), "and keeps clear of the bar and the inspector");
     assert!(p.right.width() > o.right.width(), "the table workspaces' inspector is wider");

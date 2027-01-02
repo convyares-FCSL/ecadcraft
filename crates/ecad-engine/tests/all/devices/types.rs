@@ -45,12 +45,13 @@ fn types_match_the_old_predicates() {
     let mut placed = Vec::new();
     for (n, s) in STARTERS.iter().enumerate() {
         let at = [20.0 + 30.0 * (n % 12) as f64, 30.0 + 40.0 * (n / 12) as f64];
-        if let Ok(v) = h.run("place", json!({"symbol": s.key.word(), "at": at}))
+        if let Ok(v) = h.run_in_a_row("place", json!({"symbol": s.key.word(), "at": at}))
             && v.get("device").is_some()
         {
             placed.push((s.key, id::<DeviceId>(&v, "device")));
         }
     }
+    h.check();
     assert!(placed.len() >= 80, "most starters place on their own: {}", placed.len());
     let doc = h.doc();
     let mut spoke = 0;

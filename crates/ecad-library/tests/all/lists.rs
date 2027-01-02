@@ -130,3 +130,24 @@ fn a_wrong_report_is_named_with_its_line() {
     let own = lines(&read("reports/pumps.toml", &report("pumps", "fuses", "\"fuse\"")));
     assert_eq!(own, ["note: reports/pumps.toml: the program offers no report of this key yet."]);
 }
+
+#[test]
+fn a_wrong_title_block_is_named_with_its_line() {
+    let block = |key: &str, size: &str, columns: &str, item: &str| {
+        format!("format = 1\nkey = \"{key}\"\nname = \"Made up\"\nframe = \"sheet\"\nsize = [{size}]\ncolumns = [{columns}]\nitems = [{item}]\n")
+    };
+    let of = |text: &str| lines(&read("title_blocks/works.toml", text));
+    let (rest, line) = ("{ from = 0, size = \"rest\" }", "{ kind = \"line\", a = [0, 30], b = [200, 30] }");
+    assert_eq!(of(&block("works", "200, 30", rest, line)), Vec::<String>::new());
+    let logo = "{ kind = \"logo\", at = { x = 0, y = 0, w = 20, h = 20 }, image = \"0000000000000000000000000000000a\" }";
+    for (text, want) in [
+        (block("house", "200, 30", rest, line), ": its key is `house`, and the file is named after it"),
+        (block("works", "200, 30", "{ from = 0, size = \"wide\" }", line), ", line 6: "),
+        (block("works", "200, 30", rest, "{ kind = \"square\" }"), ", line 7: "),
+        (block("works", "200, 30", &format!("{rest}, {{ from = 100, size = \"rest\" }}"), line), ", line 5: Only one column takes what is left"),
+        (block("works", "200, 30", rest, logo), ""),
+    ] {
+        let found = of(&text);
+        assert!(matches!(found.as_slice(), [one] if one.starts_with(&format!("left out: title_blocks/works.toml{want}"))), "{text}: {found:?}");
+    }
+}

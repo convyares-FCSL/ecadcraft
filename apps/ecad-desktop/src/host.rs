@@ -25,6 +25,8 @@ pub fn host() -> Host {
         open_web,
         keep_private,
         samples: std::env::current_exe().ok().and_then(|p| samples_of(&p)),
+        libraries: std::env::current_exe().ok().and_then(|p| ecad_engine::libraries::installed_with(&p)),
+        licences,
         list_projects,
         now_ms,
         local_time,
@@ -38,6 +40,12 @@ pub fn samples_of(program: &Path) -> Option<std::path::PathBuf> {
     let checkout = beside.parent().and_then(Path::parent);
     let there = |folder: &Path| Some(folder.join("samples")).filter(|f| f.join(ecad_engine::samples::LIST).is_file());
     there(beside).or_else(|| checkout.and_then(there))
+}
+
+/// The list of what the program holds from others, with their licences: the file a release build writes beside it.
+fn licences() -> std::io::Result<String> {
+    let program = std::env::current_exe()?;
+    std::fs::read_to_string(program.with_file_name("licences.txt"))
 }
 
 /// Write `bytes` as the file `path` through a temporary file beside it, both for this person only, as its folder is. On

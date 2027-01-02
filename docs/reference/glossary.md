@@ -125,6 +125,7 @@ What the words mean that ECAD uses on its buttons, in its panels, lists and mess
 | **depth view** | The cabinet cut open, seen from its left or right: the plate, the door and what stands on both, worked out from sizes. |
 | **plate to door** | The room inside an enclosure: from the front of the mounting plate to the shut door. |
 | **depth behind** | How far a device in a door or a wall reaches behind it; datasheets call it the installation depth. |
+| **rail position** | How far the middle of a device's rail is above the lower edge of the device's front. Blank, the rail is behind the middle of the front. |
 | **panel item** | Something drawn on a face that is not a device: a rail, a trunking run, a cut-out, a fitted plate or a dimension. |
 | **rail** | A DIN rail run (TS35 × 7.5, TS35 × 15, TS15). Devices that mount on a rail sit on it. |
 | **trunking** | A wiring duct run with a width, a depth and a type (slotted, closed, tray). |

@@ -641,7 +641,9 @@ pub fn plan_delete_panel_item(doc: &Document, id: PanelItemId) -> Result<Vec<Op>
         if let Form::Footprint(place) = &r.form
             && place.rail == Some(id)
         {
-            let place = ecad_model::PanelPlacement { rail: None, plate: item.plate, ..place.clone() };
+            // It stays where it is seen.
+            let at = if let ecad_model::Subject::Device(d) = r.subject { doc.middle_of(d, place) } else { place.at };
+            let place = ecad_model::PanelPlacement { at, rail: None, plate: item.plate, ..place.clone() };
             let after = ecad_model::Representation { form: Form::Footprint(place), ..r.clone() };
             ops.push(Op::ModifyRepresentation { id: *rep, before: r.clone(), after });
         }

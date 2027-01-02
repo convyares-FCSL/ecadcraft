@@ -5,14 +5,14 @@ use ecad_electrical::panel::underlay::scales;
 use ecad_electrical::plc::testsheet::signed_by;
 use ecad_electrical::styles::wire::{dashes_of, offered_thicknesses};
 use ecad_electrical::title_blocks::text_sizes;
-use ecad_model::SheetSpec;
 use ecad_model::document::papers::{Preset, presets};
-use ecad_model::document::sheet::{Margins, margins_text, paper_for, paper_media, paper_mm, title_block_height};
+use ecad_model::document::sheet::{Margins, margins_text, paper_for, paper_media, paper_mm};
 use ecad_model::objects::report::{all_ready_made, in_a_release, ready_made, shipped_name};
 use ecad_model::palette::{line, wire};
+use ecad_model::{Document, SheetSpec};
 
 fn now() -> Vec<String> {
-    let mut out = Vec::new();
+    let (doc, mut out) = (Document::default(), Vec::new());
     for Preset { name, .. } in presets() {
         let s = SheetSpec::preset(name).unwrap();
         let paper = s.size_name();
@@ -25,14 +25,19 @@ fn now() -> Vec<String> {
         out.push(format!("paper for {w} x {h}: {:?}", paper_for(w, h)));
     }
     out.push(format!("no such paper {:?} {}", paper_mm("B4"), paper_media("B4")));
-    out.push(format!("margins {} | {} | title block {}", margins_text(&Margins::default()), Margins::default().left, title_block_height()));
-    out.push(format!("scales of a drawing under a page {:?}", scales()));
-    out.push(format!("text sizes {:?}", text_sizes()));
-    out.push(format!("thicknesses {:?}", offered_thicknesses()));
-    out.push(format!("signed by {:?}", signed_by()));
-    out.push(format!("dashed {:?}", dashes_of(line::DASHED).unwrap()));
-    out.push(format!("dash-dot {:?}", dashes_of(line::DASHDOT).unwrap()));
-    out.push(format!("busbar {:?}", dashes_of(wire::BUSBAR_LINETYPE).unwrap()));
+    out.push(format!(
+        "margins {} | {} | title block {}",
+        margins_text(&Margins::default()),
+        Margins::default().left,
+        ecad_model::document::sheet::title_block_height()
+    ));
+    out.push(format!("scales of a drawing under a page {:?}", scales(&doc)));
+    out.push(format!("text sizes {:?}", text_sizes(&doc)));
+    out.push(format!("thicknesses {:?}", offered_thicknesses(&doc)));
+    out.push(format!("signed by {:?}", signed_by(&doc)));
+    out.push(format!("dashed {:?}", dashes_of(&doc, line::DASHED).unwrap()));
+    out.push(format!("dash-dot {:?}", dashes_of(&doc, line::DASHDOT).unwrap()));
+    out.push(format!("busbar {:?}", dashes_of(&doc, wire::BUSBAR_LINETYPE).unwrap()));
     for id in all_ready_made() {
         let name = shipped_name(id).unwrap();
         let (released, report) = (in_a_release(id), serde_json::to_string(&ready_made(id).unwrap()).unwrap());

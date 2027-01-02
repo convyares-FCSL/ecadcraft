@@ -345,12 +345,12 @@ pub(crate) fn holder_words_of(doc: &Document, h: Holder) -> String {
 
 /// The prefix of new cable tags: the project's `cable_prefix`, else the library's.
 pub fn cable_prefix(doc: &Document) -> String {
-    doc.settings().cable_prefix.as_ref().map_or_else(|| unlisted::text(&unlisted::CABLE_PREFIX).to_string(), |p| p.to_string())
+    doc.settings().cable_prefix.as_ref().map_or_else(|| unlisted::text(doc, &unlisted::CABLE_PREFIX).to_string(), |p| p.to_string())
 }
 
 /// The prefix of new busbar tags: the project's `busbar_prefix`, else the library's.
 pub fn busbar_prefix(doc: &Document) -> String {
-    doc.settings().busbar_prefix.as_ref().map_or_else(|| unlisted::text(&unlisted::BUSBAR_PREFIX).to_string(), |p| p.to_string())
+    doc.settings().busbar_prefix.as_ref().map_or_else(|| unlisted::text(doc, &unlisted::BUSBAR_PREFIX).to_string(), |p| p.to_string())
 }
 
 /// The tag a new cable gets: `typed` as stored (normalised; `-W?` is the next
@@ -389,7 +389,7 @@ pub(crate) fn duplicate_words(doc: &Document, t: &str, holder: DeviceId, way: &s
 /// The noun of an exclusive kind, for "already has a …".
 pub(super) fn noun(s: &Starter) -> &'static str {
     match s.key {
-        K::Coil => "coil",
+        key if key.is_coil() => "coil",
         K::Mcb1 | K::Mcb2 | K::Mcb1n => "MCB",
         K::Fuse => "fuse",
         K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 | K::Ups | K::Dcdc => "power supply",
@@ -403,7 +403,7 @@ pub(super) fn noun(s: &Starter) -> &'static str {
 /// The plural of [`noun`].
 pub(super) fn noun_plural(s: &Starter) -> &'static str {
     match s.key {
-        K::Coil => "coils",
+        key if key.is_coil() => "coils",
         K::Mcb1 | K::Mcb2 | K::Mcb1n => "MCBs",
         K::Fuse => "fuses",
         K::Psu | K::Psuok1 | K::Psuok3 | K::Psu3 | K::Ups | K::Dcdc => "power supplies",

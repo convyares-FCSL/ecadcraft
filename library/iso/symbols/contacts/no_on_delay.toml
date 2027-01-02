@@ -1,0 +1,35 @@
+# NO contact, on-delay
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "no_on_delay"
+number = 0x615
+version = 1
+name = "NO contact, on-delay"
+search = ["make", "normally open", "n/o", "timer contact", "timed contact", "delayed contact", "on delay", "ton", "delayed closing"]
+group = "contacts"
+letter = "K"
+joins = "contact that closes"
+part = "contact"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "17", at = [0, 5] },
+  { key = "18", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { path = [[-2, -0.75], [-2.259, -0.716], [-2.5, -0.616], [-2.707, -0.457], [-2.866, -0.25], [-2.966, -0.009], [-3, 0.25], [-2.966, 0.509], [-2.866, 0.75], [-2.707, 0.957], [-2.5, 1.116], [-2.259, 1.216], [-2, 1.25]] },
+  { line = [-2.937, 0.6, -1.156, 0.6] },
+  { line = [-2.937, -0.1, -0.844, -0.1] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ moves = "after_its_time", points = ["17", "18"], pole = "no" }]

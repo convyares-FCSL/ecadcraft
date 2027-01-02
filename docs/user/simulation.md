@@ -226,6 +226,45 @@ An I-0-II selector goes back to its middle when it is let go, from one side or f
 Click a drive that tripped to reset it, and right-click it to trip it. After a trip, or when its safe stop opened, it stays off until its
 enable goes off and comes on again. Check says so.
 
+### A timer
+
+The timers of the Symbol library say what they are: **Timer coil, on-delay**, **Timer coil, off-delay** and **Timer coil, pulse**. Only the time is missing, and until you give it
+it is 1 s.
+
+1. Place the coil and its contacts, all with one tag, and wire them.
+2. Select the coil and type the time at **Timer time** in Device properties, under **Rating**: `5 s`, `500 ms`, `2 min`. **Change its kind…** on a right-click in Simulation has it too.
+3. Press **Run** and switch the coil on.
+
+| The coil | Its delayed contacts | Its plain NO and NC |
+| --- | --- | --- |
+| **On-delay** | Move when it has been on for its time. They go back at once when it goes off | Move with the coil, both ways |
+| **Off-delay** | Move at once. They go back when it has been off for its time | Move with the coil, both ways |
+
+- **The coil says what the timer does,** and the contacts follow it. Draw the contacts of the same kind as the coil: an off-delay contact on an
+  on-delay coil is tried as an on-delay one, and Checks lists it
+  ([Delayed contact that does not fit its timer](checks/devices.md#delayed-contact-that-does-not-fit-its-timer)).
+- **Change it** at **Timer function**, above the time. The delayed contacts of that timer and its coil are drawn anew with it, in one step to undo.
+- **A pulse, or flashing:** it has plain NO, NC and change-over contacts only, and they follow the pulse or the flash, not the coil. Draw **Timer coil, pulse**, or choose
+  **pulse** or **flashing** at **Timer function**, and type its time. A pulse begins with the coil and ends when the time is over, or before that when the coil goes off.
+- **A delayed contact on a plain coil** never moves, and **Check** says so: nothing says yet that it is a timer.
+
+### A latching relay
+
+Its contacts stay where the last pulse put them, also with no supply. There are three kinds, and all have plain NO, NC and change-over contacts.
+
+| The relay | Draw | In the simulation |
+| --- | --- | --- |
+| **Two coils,** set and reset | **Latching relay coil, set** (S, A1 and A2) and **Latching relay coil, reset** (R, B1 and B2), both with the tag of the relay | Works as drawn: a pulse at set moves the contacts, one at reset lets them go |
+| **Toggle** (impulse relay): one coil, and each pulse changes it over | The plain **Contactor / relay coil** | Right-click it, **Change its kind…**, and choose **Pulse relay**: nothing on the drawing says it |
+| **One coil, reversed polarity:** a pulse one way sets it, the other way round resets it | **Latching relay coil** (the small arrow, A1 and A2), also for one that is latched mechanically | Not tried: it is grey, lets nothing through, and Check says so |
+
+- **With one of the two coils drawn** the relay is grey and lets nothing through. Check says that the other one is missing.
+- **With both on at once** reset wins, and Check has a warning for as long as it lasts. Don't count on it: what a real relay does then is in its data sheet.
+- **One common point for both coils:** draw the two points and wire both to the common. Or draw them as the one point they are: press **Edit** on the reset
+  coil in Library, label its lower point A2, and place that one on the relay. [A label the device has is the same point](devices.md#additional-main-symbols).
+
+`examples/two-pumps` has a circuit to try: its second pump starts 5 s after the first.
+
 ## Operate and Watch
 
 You work the page you see by clicking on it. The cards **Operate** and **Watch** at the right are for what is on other pages: switch something on

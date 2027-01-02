@@ -111,16 +111,16 @@ fn groups() {
 /// Each starter's kind: make and break contacts, connector halves, and fixed devices.
 #[test]
 fn kinds() {
-    for k in ["co", "swco"] {
+    for k in ["co", "swco", "co_on_delay", "co_off_delay"] {
         assert_eq!(s(k).kind, Kind::ChangeOver, "{k}");
     }
     for k in ["power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"] {
         assert_eq!(s(k).kind, Kind::Fixed { exclusive: false }, "{k}");
     }
-    for k in ["floatno", "rollerno", "interlockno", "pressureno", "flowno"] {
+    for k in ["floatno", "rollerno", "interlockno", "pressureno", "flowno", "no_on_delay", "no_off_delay"] {
         assert_eq!(s(k).kind, Kind::Contact { make: true }, "{k}");
     }
-    for k in ["floatnc", "rollernc", "interlocknc", "pressurenc", "flownc"] {
+    for k in ["floatnc", "rollernc", "interlocknc", "pressurenc", "flownc", "nc_on_delay", "nc_off_delay"] {
         assert_eq!(s(k).kind, Kind::Contact { make: false }, "{k}");
     }
     for e in catalogue() {
@@ -130,9 +130,11 @@ fn kinds() {
             continue;
         }
         let contacts = ["floatno", "rollerno", "interlockno", "floatnc", "rollernc", "interlocknc", "pressureno", "pressurenc", "flowno", "flownc"];
+        let timed = ["no_on_delay", "nc_on_delay", "no_off_delay", "nc_off_delay", "co_on_delay", "co_off_delay"];
         if !["co", "swco", "power1", "power2", "power4", "ssrout", "ecpchannel", "ecpreset", "estop1", "estop2", "estop3", "sel3", "drivectl"]
             .iter()
             .chain(&contacts)
+            .chain(&timed)
             .any(|k| *k == e.key)
         {
             assert_eq!(s(&e.key).kind, Kind::Fixed { exclusive: true }, "{}", e.key);
@@ -179,7 +181,7 @@ fn prefixes_are_registered_defaults() {
             defaults::symbols::prefix_entry(ecad_model::Word::parse(&e.key).unwrap()).unwrap_or_else(|| panic!("{}: no registry entry", e.key));
         assert_eq!(entry.key, format!("symbol.{}.prefix", e.key));
         assert!(ecad_drawing_style::REGISTRY.find(entry.key).is_some_and(|x| std::ptr::eq(x, entry)), "{}: listed in the registry", e.key);
-        assert_eq!(defaults::symbols::builtin_prefix(entry), e.prefix, "{}", e.key);
+        assert_eq!(defaults::symbols::builtin_prefix(&ecad_model::Document::default(), entry), e.prefix, "{}", e.key);
         assert_eq!(s(&e.key).prefix(), e.prefix, "{}: Starter::prefix reads the registry", e.key);
     }
     let mut doc = ecad_model::Document::default();

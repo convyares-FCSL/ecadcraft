@@ -309,6 +309,8 @@ pub struct Files {
     pub(crate) opening_sample: bool,
     /// The folder of the sample projects ([`crate::shell::host::Host::samples`] by default).
     pub samples: Option<PathBuf>,
+    /// Reads the licences of what the program holds from others ([`crate::shell::host::Host::licences`] by default).
+    pub licences: fn() -> std::io::Result<String>,
     /// The read of [`Files::opening`], and which request it answers.
     pub(crate) open_job: ecad_engine::background::Jobs<Result<ecad_engine::project::Opening, ecad_engine::ProjectFileError>>,
     pub(crate) open_serial: u64,
@@ -526,6 +528,21 @@ pub const HOVER_ID: &str = "ecad.hover";
 /// The default hover delay ([`App::hover`]).
 pub(crate) const HOVER_DELAY: f64 = 0.5;
 
+/// [`App::zoom_to_drawing`] of `cad`.
+pub(crate) fn zoom_to_drawn(cad: &mut ecad_canvas::view::CadApp) -> bool {
+    let Ok(d) = cad.session.doc() else { return false };
+    let mut b = ecad_canvas::geom::Bounds2::default();
+    for e in d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER) {
+        b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
+    }
+    if b.is_empty() {
+        return false;
+    }
+    let m = ((b.max.x - b.min.x).max(b.max.y - b.min.y) * 0.1).max(5.0);
+    let (p1, p2) = ([b.min.x - m, b.min.y - m], [b.max.x + m, b.max.y + m]);
+    cad.run("zoom", json!({"mode": "window", "p1": p1, "p2": p2})).is_ok()
+}
+
 impl App {
     /// The app with one new ECAD project. `snapshots`: where exported snapshots go (none when
     /// `None`).
@@ -569,7 +586,7 @@ impl App {
         if let Some(path) = project
             && let Err(e) = t.open_project(path)
         {
-            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = e.to_string()));
+            t.show_error(tr!("shell.app.the_project_file_could_not_be", e = crate::shell::file_versions::why_not_open(&e, path)));
         }
         if let Some(timing) = timing {
             timing.project_open();
@@ -636,6 +653,7 @@ impl App {
                 opening: None,
                 opening_sample: false,
                 samples: crate::shell::host::host().samples.clone(),
+                licences: crate::shell::host::host().licences,
                 open_job: Default::default(),
                 open_serial: 0,
                 copy_due: false,
@@ -775,20 +793,10 @@ impl App {
         self.report_saves();
     }
 
-    /// Zoom the page window to its drawing without the sheet frame (Zoom Extents fits
+    /// Zoom the drawing shown to what is drawn, without the sheet frame (Zoom Extents fits
     /// the whole sheet). Returns `false` when there is no drawing to zoom to.
     pub fn zoom_to_drawing(&mut self) -> bool {
-        let Ok(d) = self.cad.session.doc() else { return false };
-        let mut b = ecad_canvas::geom::Bounds2::default();
-        for e in d.model.iter().filter(|e| e.common.layer != ecad_electrical::pages::frames::LAYER) {
-            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
-        }
-        if b.is_empty() {
-            return false;
-        }
-        let m = ((b.max.x - b.min.x).max(b.max.y - b.min.y) * 0.1).max(5.0);
-        let (p1, p2) = ([b.min.x - m, b.min.y - m], [b.max.x + m, b.max.y + m]);
-        self.cad.run("zoom", json!({"mode": "window", "p1": p1, "p2": p2})).is_ok()
+        self.canvas_shown_mut().is_some_and(zoom_to_drawn)
     }
 
     /// The sheet frame is never selected: a selection that held only the frame
@@ -899,6 +907,7 @@ impl App {
         // the fonts at once.
         self.ecad_style(ui.ctx());
         self.sync_branch();
+        self.sync_colours();
         self.note_steps();
         self.watch_actions(ui.ctx());
         self.dialogs(ui.ctx());
@@ -1255,6 +1264,16 @@ impl App {
         }
         if self.dialogs.revisions.is_some() {
             self.open_revisions();
+        }
+    }
+
+    /// Shows the colours of wires as the open project's libraries have them.
+    fn sync_colours(&mut self) {
+        if let Some(p) = self.project.as_ref() {
+            // A project that is not read keeps the colours of the frame before.
+            let _ = p.read(&mut self.cad.session, |p, _| crate::wires::colour::follow(p.ledger.document()));
+        } else {
+            crate::wires::colour::follow(ecad_engine::project::no_project());
         }
     }
 

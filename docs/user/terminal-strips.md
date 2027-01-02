@@ -204,6 +204,12 @@ Feed-through, PE, two-level, three-level, L/N/PE, sensor, two-deck sensor, disco
 
 - A feed-through or PE block has a point on each side of its circle: top and left are clamp 1, bottom and right clamp 2. The four are one net.
 - Every built-in terminal has two clamps a level. A symbol of your own may have more (`.1.3`: level 1, clamp 3), listed on clamp 2's side as `clamp 3: L1-01`. A level with one clamp is an error in Checks: draw it with a symbol that has two.
+- A project has its own copy of each type it uses. [A command](scripts.md#terminal-strips) changes that copy: its names, levels and
+  bridges, its symbol, its rated current and voltage, and the wire sizes a clamp takes. Every terminal of the type follows, in this project only.
+  It can also make a type of the project's own, which is in the lists beside the others. There is no window for it yet.
+- The levels and bridges of a type are those of its symbol, so a type has to have a built-in symbol that fits them. A level that is drawn or
+  bridged is never taken away.
+- The wire sizes of a type count where its part says none: a wire that is too thin or too thick for the clamp is then in Checks.
 - A bridge on a fuse or disconnect terminal is on the clamp its wire lands on, and the plan names it: `bridge 1 clamp 2`.
 
 ### Numbers and spares

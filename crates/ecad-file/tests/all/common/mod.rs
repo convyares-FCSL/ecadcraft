@@ -528,6 +528,7 @@ pub(crate) fn fixture() -> Fixture {
                             poles: ecad_model::objects::devices::ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()),
                             kind: ecad_model::objects::devices::PoleKind::No,
                             power: true,
+                            delayed: false,
                         }]),
                         supplier: Some("Example Supplies".parse().unwrap()),
                         supplier_part_no: Some("ES-1".parse().unwrap()),
@@ -675,6 +676,14 @@ pub(crate) fn fixture() -> Fixture {
                         terminals: Some(slot_terminals()),
                     }),
                 )),
+            },
+            // What the project keeps of a terminal type, with the library it came from.
+            Op::SetStyle {
+                layer: ecad_model::objects::styles::StyleLayer::Project,
+                catalogue: ecad_model::objects::styles::StyleCatalogue::TerminalType,
+                id: ecad_model::objects::devices::TerminalTypeRef::of(ecad_model::LibraryId(0x11), "terminal_block").style(),
+                before: None,
+                after: Some(terminal_type()),
             },
             // Values typed for one object: a record that says it is on no list.
             Op::SetStyle {
@@ -983,6 +992,7 @@ pub(crate) fn fixture() -> Fixture {
             join: true,
             form: ecad_model::objects::report::Form::Ruled,
             release: Some(true),
+            origin: Some(origin_of("wire_list")),
         };
         let between = Report { place: Place::BetweenCabinets, ..every.clone() };
         let (id, gone): (ReportId, ReportId) = (f.ids.fresh(), f.ids.fresh());
@@ -1225,13 +1235,14 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
     let v = |volts: f64, current: Current| Some(RatedVoltage { volts: Volts(volts), current });
     let contacts = || {
         ContactSet::new(vec![
-            ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true },
+            ContactEntry { poles: ContactPoles::Count(std::num::NonZeroU8::new(3).unwrap()), kind: PoleKind::No, power: true, delayed: false },
             ContactEntry {
                 poles: ContactPoles::Labels([ContactLabel::new("21").unwrap(), ContactLabel::new("22").unwrap()]),
                 kind: PoleKind::Nc,
                 power: false,
+                delayed: false,
             },
-            // A change-over with its three labels (common, NC side, NO side).
+            // A delayed change-over with its three labels (common, NC side, NO side).
             ContactEntry {
                 poles: ContactPoles::Changeover([
                     ContactLabel::new("31").unwrap(),
@@ -1240,6 +1251,7 @@ fn device_types(f: &mut Fixture) -> Vec<Op> {
                 ]),
                 kind: PoleKind::Co,
                 power: false,
+                delayed: true,
             },
         ])
     };
@@ -1786,6 +1798,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
             }),
             mounting: Some(Mounting::Rail),
+            rail_at: None,
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),
             pitch: None,
@@ -2141,10 +2154,7 @@ pub(crate) fn typed_strip() -> ecad_model::objects::devices::TerminalStrip {
         Accessory, BlockFunction, Fuse, GapItem, LevelLabel, PositionLabel, StripItem, StripItemKind, StripPart, TerminalBlock, TerminalNumbering,
         TerminalStrip, TerminalTypeRef, TypeCount, TypePart,
     };
-    let t = TerminalTypeRef(ecad_model::naming::prefix::SymbolId {
-        library: ecad_model::naming::id::LibraryId(0x11),
-        definition: ecad_model::naming::id::DefinitionId(0x22),
-    });
+    let t = TerminalTypeRef::of(ecad_model::LibraryId(0x11), "terminal_block");
     let mut s = TerminalStrip { items: vec![StripItem::accessory(StripItemId(0x100), GapItem::EndStop, false)], ..TerminalStrip::default() };
     for n in 1..=7u128 {
         let mut b = TerminalBlock::new(PositionLabel::new(&n.to_string()).unwrap(), t);
@@ -2262,4 +2272,37 @@ fn wire_sizes() -> ecad_model::objects::styles::wire_sizes::WireSizes {
     .unwrap();
     all.put(SizeLine::new(WireSize::parse("14 AWG").unwrap())).unwrap();
     all
+}
+
+/// Where a copy of `key` of a library came from.
+fn origin_of(key: &str) -> ecad_model::objects::library::LibraryOrigin {
+    ecad_model::objects::library::LibraryOrigin {
+        library: ecad_model::LibraryId(0x11),
+        key: key.parse().unwrap(),
+        hash: ecad_model::ContentHash([0xab; 32]),
+    }
+}
+
+/// A terminal type a project keeps, with every field said.
+pub(crate) fn terminal_type() -> ecad_model::StyleRecord {
+    use ecad_model::naming::prefix::SymbolId;
+    use ecad_model::objects::styles::{StyleBody, TerminalType};
+    let body = TerminalType {
+        short_name: Some("two-level".parse().unwrap()),
+        code: Some("2L".parse().unwrap()),
+        symbol: Some(SymbolId { library: ecad_model::LibraryId(0x11), definition: ecad_model::DefinitionId(0x22) }),
+        levels: vec!["1".parse().unwrap(), "PE".parse().unwrap()],
+        decks: Some(2),
+        bridged: vec![vec![1, 3], vec![2, 4]],
+        breaks: true,
+        pe_level: Some(2),
+        order: Some(3),
+        rated_current: Some(ecad_model::geometry::units::Amps(32.0)),
+        rated_voltage: Some(ecad_model::geometry::units::Volts(800.0)),
+        wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.14-4, 26-12 AWG"),
+    };
+    ecad_model::StyleRecord {
+        origin: Some(origin_of("terminal_block")),
+        ..ecad_model::StyleRecord::new("Two-level terminal", StyleBody::TerminalType(body))
+    }
 }

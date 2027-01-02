@@ -158,7 +158,10 @@ impl crate::shell::app::App {
                 }
             }
             crate::library::search::Pick::Project(key) => self.place_project_symbol(&key),
-            crate::library::search::Pick::Symbol(_) | crate::library::search::Pick::Device(_) | crate::library::search::Pick::Next(_) => {}
+            crate::library::search::Pick::Symbol(_)
+            | crate::library::search::Pick::Device(_)
+            | crate::library::search::Pick::Next(_)
+            | crate::library::search::Pick::Contact(..) => {}
         }
     }
 

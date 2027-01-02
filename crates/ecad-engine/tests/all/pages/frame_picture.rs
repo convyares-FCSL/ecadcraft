@@ -3,7 +3,7 @@
 use crate::common::H;
 use ecad_canvas::doc::Drawing;
 use ecad_drawing_style::catalogues::frame::draw_of;
-use ecad_engine::pages::preview::{frame_drawing, preview_drawing};
+use ecad_engine::pages::preview::{block_drawing, frame_drawing, preview_drawing};
 use ecad_model::document::sheet::{frame_style, sheet_of};
 
 fn drawn(d: &Drawing) -> Vec<String> {
@@ -27,6 +27,39 @@ fn the_picture_of_a_frame_is_what_a_page_with_nothing_on_it_shows() {
     let mut wider = look;
     wider.margins.left += 15.0;
     assert_ne!(drawn(&h.p(|p| frame_drawing(p, page, &id, wider, sheet))), drawn(&picture));
+    assert_eq!(h.doc(), doc);
+}
+
+/// The picture of the title block in Settings (docs/user/projects.md, "The pages of Settings").
+#[test]
+fn the_picture_of_a_title_block_is_the_one_the_page_prints() {
+    use ecad_canvas::doc::EntityKind;
+    use std::collections::BTreeMap;
+    let mut h = H::new(0x5e9);
+    let page = h.p(|p| p.active_page()).unwrap();
+    h.run("projectprops", serde_json::json!({"title": "Transfer pumps", "customer": "A customer with a name that takes two lines"})).unwrap();
+    let doc = h.doc();
+    // Each text with its style, which has its weight, and the font of that style.
+    let texts = |d: &Drawing| -> Vec<String> {
+        let font = |style: &str| d.text_styles.iter().find(|s| s.name.eq_ignore_ascii_case(style)).map(|s| s.font.clone());
+        let text = |e: &ecad_canvas::doc::Entity| match &e.kind {
+            EntityKind::Text(t) => {
+                Some(format!("{} {} {} {:?} {:?} {:?}", t.value, t.height, t.width_factor, font(&t.style), e.common.lineweight, e.common.color))
+            }
+            _ => None,
+        };
+        d.model.iter().filter_map(|e| text(e)).collect()
+    };
+    let printed = texts(&h.p(|p| preview_drawing(p, page)).unwrap());
+    let pictured = texts(&h.p(|p| block_drawing(p, page, &BTreeMap::new())));
+    assert!(pictured.iter().any(|t| t.starts_with("Transfer pumps ")) && pictured.iter().any(|t| t.starts_with("Project title ")), "{pictured:?}");
+    for text in &pictured {
+        assert!(printed.contains(text), "{text} is not as on the page: {printed:?}");
+    }
+    // What is typed and not written yet is drawn too, and the project stays as it is.
+    let typed = BTreeMap::from([("title".to_string(), " Dosing pumps ".to_string())]);
+    let now = texts(&h.p(|p| block_drawing(p, page, &typed)));
+    assert!(now.iter().any(|t| t.starts_with("Dosing pumps ")) && !now.iter().any(|t| t.starts_with("Transfer pumps ")), "{now:?}");
     assert_eq!(h.doc(), doc);
 }
 

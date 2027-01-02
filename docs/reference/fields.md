@@ -39,7 +39,7 @@ language has a second word for a part's field.
 | Link | The web address of the company's own place for a part, such as SharePoint | Web link, URL |
 | Qty | How many, or what length | Quantity |
 | Order qty | What to order for a row's Qty: whole packs of one size (`3 packs of 5`, `2 × 100 m`), or an order typed (`14`, `1 x 25 m reel`) | Quantity to order |
-| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO` | |
+| Contacts | The contacts one of a part has: `3P+1NO+1NC`, `53/54 NO`, `17/18 NO delayed` | |
 | Unit | What Qty counts: `each`, `m`, `length of 2 m` | Style; pcs |
 | Kit | The name of the parts bought together as one kit | |
 | For | The fuses or terminals a part line is for, `1-3, 5`: its Qty is then per each | |
@@ -176,6 +176,7 @@ Stored as `Datasheet`.
 | Size (width, height, depth) | `size` | typed | no |
 | Shape within its size: round (as wide as the size), stepped, or custom from blocks | `shape` | chosen, its lengths typed (blank: a plain box) | no |
 | Mounting | `mounting` | typed | no |
+| Rail position, in mm: the middle of its rail above the lower edge of its front, as mounted (blank: the middle of the front) | `rail_at` | typed | no |
 | Cut-out: the hole it needs in a door | `cut_out` | typed | no |
 | Depth behind, in mm: how far it reaches behind a door or a wall | `behind` | typed | no |
 | Pitch: a terminal strip's width per position | `pitch` | typed | no |
@@ -344,7 +345,7 @@ Stored as `PanelPlacement`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed | identity |
+| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed; on a rail with the rail position known, the part of `at` across the rail is worked out | identity |
 | The rail or fitted plate it stands on | `rail`, `plate` | set when it is placed | no |
 | What 3D last said of it | `in_3d` | read from 3D | no |
 
@@ -573,6 +574,7 @@ Stored as `ProjectInfo`.
 | Customer | `customer` | typed | no |
 | Site: where it is built for or stands | `site` | typed | no |
 | Company: who makes the drawing | `company` | typed | no |
+| Company notice: its small print, as whose property the drawing is. Blank prints no line | `notice` | typed | no |
 | Status | `status` | typed | no |
 | Notes on the cover | `notes` | typed | no |
 
@@ -606,7 +608,8 @@ Stored as `ProjectSettings`.
 | What every terminal strip takes where its own is blank | `strips` | typed | no |
 | Required fields and display names | `fields` | typed | no |
 | Checks turned on or off | `checks` | typed | no |
-| Logo | `logo` | typed (one of the project's images) | no |
+| Logo. Blank shows the company's, when its standard has one | `logo` | typed (one of the project's images) | no |
+| Logo in Black: in its place on a print in Black. Blank prints the logo in grey | `logo_black` | typed (one of the project's images) | no |
 
 Stored as `WiringSettings`.
 
@@ -697,6 +700,7 @@ Stored as `Report`.
 | How its page draws it | `form` | typed | no |
 | Whether a release writes it | `release` | typed | no |
 | Whether rows that say the same are joined into one | `join` | typed | no |
+| The library it came from, for a ready-made one | `origin` | set when it is first changed | no |
 
 Stored as `Choices`.
 
@@ -849,8 +853,12 @@ Stored as `PanelSide`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Its size, how it mounts, the hole it needs, how far it reaches behind | `size`, `mounting`, `cut_out`, `behind` | typed, as a device's | no |
+| Its size, its shape, how it mounts, where its rail is, the hole it needs, how far it reaches behind | `size`, `shape`, `mounting`, `rail_at`, `cut_out`, `behind` | typed, as a device's | no |
 | Where its terminals are printed on the front, by their keys | `seats` | typed | no |
+
+A device takes each of these where it says nothing itself. On a device with a size of its own, the blocks of a `custom` shape get wider or narrower with
+its width; where its height or depth is not the symbol's, or the symbol says no size, the device is a plain box. A `rail_at` that is not below the
+device's upper edge says nothing.
 
 Stored as `Smart`. In the file its pieces stand in `graphics` and `connection_points` of the symbol, and the finished picture is not written.
 
@@ -932,6 +940,17 @@ Stored as `LayerCopy`.
 | Styles and types | `styles` | taken; typed in a company's | no |
 | Required fields and display names, checks turned on or off | `fields`, `checks` | taken; typed in a company's | no |
 | Conductor colours, core schemes, points of a channel, potentials | `lists` | taken | no |
+| The company's logo, and the one for a print in Black | `logo`, `logo_black` | typed (one of the project's images) | no |
+| Its symbols that take the place of one of the library below, by that one's key | `replaces` | taken | no |
+
+A symbol of a layer that takes the place of one below it.
+
+Stored as `StandIn`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its key in its library | `key` | taken | identity |
+| What the project knows it by | `symbol` | taken | identity |
 
 A style or a type on one of the project's or the standard's lists.
 
@@ -941,6 +960,7 @@ Stored as `StyleRecord`.
 | --- | --- | --- | --- |
 | Name | `name` | typed (blank: it changes a built-in one, or is Custom) | no |
 | On a list, or Custom for one cable, gland or wire | `kind` | set when it is made | identity |
+| The library it came from, for a terminal type | `origin` | taken with it | no |
 | Its fields, by what it is a style of | `body` | typed: a cable, wire, gland or part type, a PLC part, or one of those below | identity |
 
 | Style | Stored as | Its fields |
@@ -949,11 +969,23 @@ Stored as `StyleRecord`.
 | Location style | `LocationStyle` | `line_type`, `line_weight`, `line_colour`, `label_style`, `fill` (kept, not drawn) |
 | Page type | `PageType` | `sheet`, `frame`, `title_block`, `zones`, `checks`, `holds` (what its pages are for), `scale` |
 | Frame and title block | `FrameStyle` | `border_weight`, `inner_weight`, `line_colour`, `grid_labels`, `sheet`, `margins`, `centre_marks`, `block` (where the title block sits), `title_block` |
-| Title block's layout | `TitleBlockLayout` | `size`, `items` |
-| Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
+| Title block's layout | `TitleBlockLayout` | `size`, `items`, `columns`, `rows`, `narrow` |
+| A column or a row of a title block | `Track` | `from`, `size`, `least` |
+| A title block's arrangement for narrow sheets | `Narrow` | `below`, `block` |
+| Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `own_caption`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
+| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order`, `rated_current`, `rated_voltage`, `wire_sizes` |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
+
+Where the copy of something in a library came from. That it was edited in the project is worked out from the hash.
+
+Stored as `LibraryOrigin`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| The library, and its key there | `library`, `key` | taken with it | identity |
+| The hash of what was taken | `hash` | worked out when it is taken | identity |
 
 ## Checks a person ignored
 
@@ -1057,6 +1089,7 @@ object's and its number, `device.user_1`, and it is never required.
 | `project.customer` | Customer | no |
 | `project.site` | Site | no |
 | `project.company` | Company | no |
+| `project.notice` | Company notice | no |
 | `project.status` | Status | no |
 
 ## The project as a whole
@@ -1133,7 +1166,7 @@ What a field above holds, where that is more than one word or number.
 | What a device is a part of | `PartOf` | `device`, `name` |
 | Linked symbols | `SymbolLink` | `symbols` |
 | A network port a cable's end is at | `CablePort` | `device`, `port` |
-| A contact | `ContactEntry` | `poles`, `kind`, `power` (a main contact) |
+| A contact | `ContactEntry` | `poles`, `kind`, `power` (a main contact), `delayed` (it moves after the time of its timer) |
 | Where a contact table was moved to | `ContactTable::at` | `dx`, `dy` |
 | A rated voltage | `RatedVoltage` | `volts`, `current` (AC or DC) |
 | A range of current | `CurrentRange` | `low`, `high` |
@@ -1169,7 +1202,8 @@ What a field above holds, where that is more than one word or number.
 | A tag prefix of one symbol | `PrefixRow` | `library`, `definition`, `prefix` |
 | Where a symbol came from | `Origin` | `library`, `definition`, `library_seq`, `content_hash` |
 | A library the project uses | `Library` | `name`, `short`, `version`, `stands_on`, `off`, `copy` |
-| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists` |
+| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black`, `replaces` |
+| A symbol of a layer that takes the place of one below it | `StandIn` | `key`, `symbol` |
 | A CPU | `Cpu` | `family` |
 | A drive | `Drive` | `kind`, `axes` |
 | A slot's attributes | `SlotAttributes` | `safety_rated`, `intrinsically_safe`, `calibration_certificate` |
@@ -1237,4 +1271,4 @@ What a field above holds, where that is more than one word or number.
 | The highest number of a tag prefix | `HighMark` | `mark`, `was`, `generation` |
 | The file an image was made from | `Before` | `media`, `px`, `bytes` |
 | A place in a title block | `Rect` | `x`, `y`, `w`, `h` |
-| How a title block's text is drawn | `TextDraw` | `size`, `bold`, `align`, `colour` |
+| How a title block's text is drawn | `TextDraw` | `size`, `bold`, `align`, `colour`, `style`, `lines` |

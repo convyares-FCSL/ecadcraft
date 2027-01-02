@@ -82,7 +82,7 @@ pub use crate::objects::behaviour::Graphic;
 pub use crate::objects::device_front::{DeviceEdge, DeviceShape, Seat, ShapeBlock, ShapeKind};
 pub use crate::objects::devices::{DeviceGroup, DeviceType, TextField};
 pub use crate::objects::image::{Image, PlacedImage};
-pub use crate::objects::library::{LayerCopy, LayerList, Libraries, Library, LibraryGroup, RowKey};
+pub use crate::objects::library::{LayerCopy, LayerList, Libraries, Library, LibraryGroup, RowKey, StandIn};
 pub use crate::objects::panel::{Datasheet, Enclosure, Face, FacePt, PanelItem, PanelItemKind, PanelPlacement, Scale};
 pub use crate::objects::panel_labels::PanelLabels;
 pub use crate::objects::panel_looks::{ItemFill, ItemLook, PanelLooks};

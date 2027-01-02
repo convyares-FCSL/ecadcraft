@@ -265,7 +265,7 @@ impl ImagesView {
                 }
                 let devices = ecad_electrical::images::devices_with(doc, *id);
                 used.extend(devices.into_iter().map(|d| Use::Device { device: d, tag: ecad_electrical::devices::tags::tag_words(doc, d) }));
-                if doc.settings().logo == Some(*id) {
+                if ecad_electrical::images::is_logo(doc, *id) {
                     used.push(Use::Logo);
                 }
                 let blocks = ecad_electrical::images::title_blocks_with(doc, *id);

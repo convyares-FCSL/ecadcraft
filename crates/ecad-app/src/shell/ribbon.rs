@@ -20,8 +20,9 @@ use ecad_widgets::tokens::{Icon, line, radius, size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::commands::actions::{self, Enabled};
-use crate::commands::ribbon::{self, Button, Group, Menu, PageType, RowRun, Run, STAYS, ShellRun, Stand, TerminalsPart, TerminalsRun};
+use crate::commands::ribbon::{self, Button, Group, LibraryRun, Menu, PageType, RowRun, Run, STAYS, ShellRun, Stand, TerminalsPart, TerminalsRun};
 use crate::shell::app::App;
+use crate::shell::view_shown::ZOOMS;
 use crate::shell::{ListsView, Tab, Workspace, bar};
 use crate::simulation::manage::Part;
 
@@ -654,6 +655,7 @@ fn does(t: &App, run: Run) -> Option<&'static str> {
     use ecad_engine::pointer::shown::What;
     let plc = t.table_shown() == Some(crate::shell::ListsView::Plc);
     match run {
+        Run::Shell(ShellRun::Library(LibraryRun::Builder(run))) => t.symbol_shown().and_then(|b| b.run_does(run)),
         Run::Shell(ShellRun::Show(What::Potential)) => Some(tr!("shell.ribbon.show_potential_does")),
         Run::Shell(ShellRun::Plc(PlcRun::ImportVariables)) => Some(tr!("shell.ribbon.import_variables_does")),
         Run::Shell(ShellRun::Plc(PlcRun::ExportVariables)) => Some(tr!("shell.ribbon.export_variables_does")),
@@ -674,7 +676,7 @@ fn lit(t: &mut App, b: &Button) -> bool {
         }
         Run::Group(g) => g.tools().iter().any(|a| a.is_tool() && runs(a.command)),
         Run::Shell(ShellRun::Filters) => t.shell.filter.is_on(),
-        Run::Shell(ShellRun::Mode(m)) => crate::shell::toggles::is_on(&t.cad.session.drafting_settings(), t.toggle_view(), m),
+        Run::Shell(ShellRun::Mode(m)) => t.toggle_on(m),
         Run::Shell(ShellRun::SidePanels) => t.ribbon.panels,
         Run::Shell(ShellRun::Panel(tab)) => t.card_is_open(crate::shell::cards::Card::of_left(tab)),
         Run::Shell(ShellRun::Properties) => t.card_is_open(crate::shell::cards::Card::Device),
@@ -712,6 +714,11 @@ fn tool_button(t: &mut App, ui: &mut egui::Ui, r: Rect, b: &Button, one_row: boo
     let label = t.simulation_label(b.run);
     let w = label.as_deref().map_or(w, |label| ecad_widgets::ribbon::RibbonButton::new(b.icon, label).one_row(one_row).on(on));
     let resp = w.show_at(ui, r, egui::Id::unique(("ecad.ribbon.button", b.label, b.run_key())));
+    if let Run::Shell(ShellRun::Library(LibraryRun::Builder(run))) = b.run
+        && let Some(id) = run.id()
+    {
+        ecad_widgets::prim::author_id(&resp, id);
+    }
     if let Some(does) = does(t, b.run) {
         name = format!("{name}\n{does}");
     }
@@ -768,7 +775,7 @@ fn mode_popout(t: &mut App, ui: &mut egui::Ui, r: Rect, mode: &'static str) {
     if t.ribbon.popout != Some(mode) {
         return;
     }
-    let settings = t.cad.session.drafting_settings();
+    let Some(settings) = t.canvas_shown().filter(|_| t.drawing_takes(mode).is_ok()).map(|c| c.session.drafting_settings()) else { return };
     let unit = t.length_unit();
     let (changes, over) = crate::shell::toggles::popout(ui, mode, &settings, t.toggle_view(), unit, r);
     t.apply_toggles(changes);
@@ -1035,14 +1042,16 @@ impl App {
         let open = self.project_open();
         let need = |ok: bool| if ok { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.open_a_project").to_string())) };
         match s {
-            ShellRun::Mode(_) | ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks => Ok(()),
+            ShellRun::Mode(m) => self.drawing_takes(m),
+            ShellRun::Fit | ShellRun::ZoomSelection if open && self.drawing_takes(ZOOMS).is_err() => self.drawing_takes(ZOOMS),
+            ShellRun::SidePanels | ShellRun::Panel(_) | ShellRun::Properties | ShellRun::Checks => Ok(()),
             ShellRun::PageChecks => need(open && self.panel.active.is_some()),
             ShellRun::Views => need(open).and_then(|()| self.can_choose_views()),
             ShellRun::StepCheck(_) => need(open).and_then(|()| {
                 if self.panel.checks.can_step() { Ok(()) } else { Err(Greyed::from(tr!("shell.ribbon.no_check_to_go_to").to_string())) }
             }),
             ShellRun::ZoomSelection => need(open).and_then(|()| {
-                if self.cad.session.selection().is_empty() {
+                if self.canvas_shown().is_none_or(|c| c.session.selection().is_empty()) {
                     Err(Greyed::from(tr!("shell.ribbon.select_something_first").to_string()))
                 } else {
                     Ok(())
@@ -1224,11 +1233,7 @@ impl App {
             Run::Shell(s) => match s {
                 ShellRun::SidePanels => self.ribbon.panels = true,
                 ShellRun::Panel(tab) => self.toggle_panel(tab),
-                ShellRun::Mode(m) => {
-                    let settings = self.cad.session.drafting_settings();
-                    let changes = crate::shell::toggles::click(&settings, self.toggle_view(), m);
-                    self.apply_toggles(changes);
-                }
+                ShellRun::Mode(m) => self.click_toggle(m),
                 ShellRun::Properties => self.toggle_inspector(),
                 ShellRun::Views => self.show_views(),
                 ShellRun::Checks => self.show_checks(),
@@ -1431,6 +1436,7 @@ fn groups_now(t: &mut App) -> &'static [Group] {
         (Workspace::Devices, Tab::Devices) if t.panel.devices.pages.any() => ribbon::DEVICES_ON_PAGE,
         (Workspace::Devices, Tab::PartsList) if reports.is_some_and(|r| r.list.parts.pages_of(false).any()) => ribbon::PARTS_LIST_ON_PAGE,
         (Workspace::Devices, Tab::PurchaseList) if reports.is_some_and(|r| r.list.parts.pages_of(true).any()) => ribbon::PURCHASE_LIST_ON_PAGE,
+        (Workspace::Library, Tab::Symbols) if t.library.builder.is_some() => t.library.builder.as_ref().map_or(&[], |b| b.ribbon()),
         (Workspace::Library, Tab::TitleBlocks) if t.library.tb.draft.as_ref().is_some_and(|d| d.builtin) => ribbon::TITLE_BLOCK_BUILT_IN,
         _ if ListsView::of(workspace, tab).is_some_and(|v| reports.and_then(|r| r.plain(v)).is_some_and(|l| l.has_page())) => {
             if tab == Tab::IoList {
@@ -1522,6 +1528,9 @@ mod tests {
                 tabs.push((format!("{name} on a page"), groups));
             }
             tabs.push(("A built-in title block".to_string(), ribbon::TITLE_BLOCK_BUILT_IN));
+            for (name, groups) in [("Symbol", ribbon::SYMBOL_SIDE), ("How it works", ribbon::WORKS_SIDE), ("Panel", ribbon::PANEL_SIDE)] {
+                tabs.push((format!("An open symbol, {name}"), groups));
+            }
             tabs.push(("PLC, connected".to_string(), ribbon::PLC_JOINED));
             for (name, groups) in [
                 ("Live, joined", ribbon::LIVE_JOINED),

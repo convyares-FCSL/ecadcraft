@@ -182,7 +182,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "rail_at": 30.0, "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],
@@ -427,7 +427,7 @@ fn a_strip_and_its_terminals() {
     fn strip_of(d: &Document) -> &TerminalStrip {
         if let DeviceType::TerminalStrip(v) = &device_of(d).device_type { v } else { panic!("a strip") }
     }
-    let fuse = json!({"library": id(7), "definition": id(8)});
+    let fuse = json!(format!("#{}", id(8).as_str().unwrap()));
     let block = json!({
         "label": "2", "terminal_type": fuse, "function": {"fuse": {}}, "marker": true, "new_sheet": true, "part": part_line(), "numbering": "new_number", "user": user(),
         "levels": {"1": "a"}
@@ -447,7 +447,7 @@ fn a_strip_and_its_terminals() {
     }
     .check();
     Record {
-        unset: json!({"label": "1", "terminal_type": {"library": id(7), "definition": id(9)}}),
+        unset: json!({"label": "1", "terminal_type": format!("#{}", id(9).as_str().unwrap())}),
         set: block,
         same: &[],
         // What a block does follows its type.
@@ -508,6 +508,7 @@ fn a_report() {
         unset: json!({"name": "New report", "lists": {"wires": {"columns": []}}}),
         set: json!({
             "name": "Panel wires", "place": {"location": id(2)}, "roll_up": "2", "join": true, "form": "ruled", "release": true,
+            "origin": {"library": id(7), "key": "wire_list", "hash": "ab".repeat(32)},
             "lists": {"wires": {
                 "columns": [{"field": "wire_number"}, {"field": "from", "heading": "Start"}],
                 "filter": [{"field": "cross_section", "test": {"is": "0.75"}}],
@@ -591,12 +592,12 @@ fn the_project_its_settings_and_its_libraries() {
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
             "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
             "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}, "wire.user_1": {"name": "Duty", "kind": "number", "prints": true}}, "checks": {"power-no-load-data": false},
-            "logo": id(4)
+            "logo": id(4), "logo_black": id(5)
         }),
         same: &[],
         asks: &[
             "length_unit", "tag_padding", "tag_prefixes", "cable_prefix", "busbar_prefix", "wiring", "sheet", "page_number_step", "reference_style",
-            "contact_mirror", "strips", "logo",
+            "contact_mirror", "strips", "logo", "logo_black",
         ],
         object: Obj::Project,
         put: |d, v: ProjectSettings| d.settings = v,
@@ -612,7 +613,7 @@ fn the_project_its_settings_and_its_libraries() {
                 "values": {"tags.coil.prefix": "K"}, "field_values": {"text": {"height": "3.5"}},
                 "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
                 "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
-                "lists": {"potentials": {"L1": {"name": "L1"}}}
+                "lists": {"potentials": {"L1": {"name": "L1"}}}, "replaces": {"coil": {"key": "house_coil", "symbol": id(4)}}
             }
         }),
         same: &[],

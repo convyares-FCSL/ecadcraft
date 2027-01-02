@@ -38,6 +38,7 @@ fn whats() -> Vec<What> {
         What::PhaseMissing,
         What::WindingsWrong,
         What::Chatters,
+        What::BothCoils,
         What::Mixed { ac: 230.0, dc: 24.0 },
         What::InputUnclear { channel, volts, rated },
         What::ChannelsJoined,
@@ -166,9 +167,9 @@ fn refusals() -> Vec<Refusal> {
     ]
 }
 
-fn unknowns() -> [Unknown; 13] {
-    use Unknown::{Amps, Channel, Contact, Enable, Kind, NotTried, Output, Points, Rating, Release, Signal, Time, Volts};
-    [Kind, Contact, Channel(3), Rating, Volts, Amps, Output, Time, Signal, Points, Release, Enable, NotTried]
+fn unknowns() -> [Unknown; 15] {
+    use Unknown::{Amps, Channel, Contact, Delay, Enable, Kind, NotTried, OneCoil, Output, Points, Rating, Release, Signal, Time, Volts};
+    [Kind, Contact, Channel(3), Rating, Volts, Amps, Output, Time, Delay, Signal, Points, Release, OneCoil, Enable, NotTried]
 }
 
 fn states() -> Vec<State> {

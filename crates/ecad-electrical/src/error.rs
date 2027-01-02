@@ -98,8 +98,8 @@ impl From<&OpenError> for ErrorKind {
     fn from(e: &OpenError) -> Self {
         match e {
             OpenError::Store(e) => e.into(),
-            OpenError::Damaged(_) | OpenError::NothingSound(_) => ErrorKind::DamagedFile,
-            OpenError::Unsupported(_) | OpenError::OtherVersion { .. } => ErrorKind::NotAllowed,
+            OpenError::Damaged(_) | OpenError::NothingSound(_) | OpenError::NotUpdated { .. } => ErrorKind::DamagedFile,
+            OpenError::Unsupported(_) | OpenError::OtherVersion(_) => ErrorKind::NotAllowed,
         }
     }
 }

@@ -66,7 +66,7 @@ pub static CATALOGUE: Catalogue = Catalogue {
     choices,
     project_field: None,
     body,
-    adjust: None,
+    said_by: None,
     set: set_body,
     implicit,
     reach,

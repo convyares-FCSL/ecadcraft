@@ -141,7 +141,8 @@ fn revision_columns_and_custom_fields() {
     c.exec("issuerevision", json!({}));
     let (texts, _) = frame_texts(&mut c);
     assert!(texts.contains(&"ECR".to_string()) && texts.contains(&"ECR-1".to_string()), "{texts:?}");
-    assert!(!texts.contains(&"Checked".to_string()), "a column left out is not shown: {texts:?}");
+    let approved = |t: &[String]| t.iter().filter(|t| *t == "Approved").count();
+    assert_eq!(approved(&texts), 1, "a column left out is not shown; the box of who approved it is: {texts:?}");
     // An issued row never changes.
     let head = c.log().len();
     let m = c.refused("execute", json!({"command": "revision", "params": {"n": 1, "fields": {"ecr": "X"}}}));
@@ -160,11 +161,10 @@ fn revision_columns_and_custom_fields() {
     // Wide columns are narrowed, never refused.
     let v = c.exec("projectprops", json!({"revision_columns": "rev@100, description, date@100"}));
     assert_eq!(v["narrowed"], json!(ecad_electrical::releases::revisions::NARROWED), "{v}");
-    // Cleared: the built-in columns again (they hold ECR, so its value shows); the custom value is
-    // kept in the file.
+    // Cleared: the built-in columns again, with no ECR; its value is kept in the file.
     c.exec("projectprops", json!({"revision_columns": null}));
     let (texts, _) = frame_texts(&mut c);
-    assert!(texts.contains(&"Checked".to_string()) && texts.contains(&"ECR-1".to_string()), "{texts:?}");
+    assert!(approved(&texts) == 2 && !texts.contains(&"ECR-1".to_string()), "{texts:?}");
     assert_eq!(ecad_electrical::releases::revisions::field_of(c.doc().project(), 1, "ecr").as_deref(), Some("ECR-1"));
     // The revision list page shows the columns, then Version.
     c.exec("projectprops", json!({"revision_columns": "rev, ecr:ECR, description"}));

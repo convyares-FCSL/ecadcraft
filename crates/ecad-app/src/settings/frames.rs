@@ -25,10 +25,11 @@ use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry, Toggle};
 use ecad_widgets::prim::{self, Button, Kind, Segmented, Tone};
 use ecad_widgets::tokens::{size, space};
-use eframe::egui::{self, Rect, pos2, vec2};
+use eframe::egui::{self, Rect, vec2};
 
 use crate::settings::page::{named_row, names_width};
 use crate::settings::sheet_edit::SheetEdit;
+use crate::settings::sheet_picture::SheetPicture;
 use crate::settings::standards_list::{box_stored, box_text, millimetres_text, typed_millimetres};
 use crate::settings::style_catalogues::{self as sc, Detail, DetailAction, DetailState};
 use crate::shell::app::App;
@@ -59,8 +60,6 @@ const BESIDE_W: f32 = 220.0;
 /// A box, and one of the four margins.
 const BOX_W: f32 = size::LABEL_COLUMN;
 const MARGIN_W: f32 = 64.0;
-/// The most pixels a picture is drawn with along a side.
-const MOST_PX: f32 = 2048.0;
 
 /// A frame as its small picture shows it.
 #[derive(Debug, Clone)]
@@ -85,7 +84,7 @@ pub struct Offered {
 /// paper and name. The ready-made one of the size that the project's own sheet has is the same picture again, and is there only
 /// where it is `shown`, used or changed.
 pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> {
-    let project = doc.settings().sheet();
+    let project = doc.sheet();
     let mut out: Vec<Offered> =
         rows(doc, shown).into_iter().map(|r| Offered { sheet: frame_spec(doc, &r.id).unwrap_or(project), name: r.name, id: r.id }).collect();
     out.sort_by_cached_key(|f| (!f.id.is_builtin(), u64::from(f.sheet.width) * u64::from(f.sheet.height), f.name.to_lowercase()));
@@ -95,7 +94,7 @@ pub(crate) fn offered(doc: &Document, shown: Option<&StyleRef>) -> Vec<Offered> 
 /// The frames of `doc`, each with the name it has on every screen ([`name_of`]). The ready-made one that is the same picture again is
 /// there as [`offered`] says.
 pub(crate) fn rows(doc: &Document, shown: Option<&StyleRef>) -> Vec<ecad_model::registry::styles::Row> {
-    let project = doc.settings().sheet();
+    let project = doc.sheet();
     let again = |r: &ecad_model::registry::styles::Row| {
         let sized = r.id.is_builtin() && frame_spec(doc, &r.id) == Some(project);
         sized && !r.overridden && shown != Some(&r.id) && crate::title_blocks::uses(doc, &r.id).is_empty()
@@ -109,7 +108,7 @@ pub(crate) fn rows(doc: &Document, shown: Option<&StyleRef>) -> Vec<ecad_model::
 
 /// The name of frame `id`, the one name it has on every screen.
 pub(crate) fn name_of(doc: &Document, id: &StyleRef) -> String {
-    let sheet = frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+    let sheet = frame_spec(doc, id).unwrap_or(doc.sheet());
     name_on(id, &ecad_model::registry::styles::name(doc, &CATALOGUE, id), &sheet)
 }
 
@@ -154,7 +153,7 @@ impl Kept {
     fn read(doc: &Document, seen: (u64, u64, Option<StyleRef>), active: Option<PageId>) -> Kept {
         let project = project_frame(doc);
         let shown = seen.2.clone().filter(|id| frame_exists(doc, id)).unwrap_or_else(|| project.clone());
-        let project_sheet = doc.settings().sheet();
+        let project_sheet = doc.sheet();
         let tiles = offered(doc, Some(&shown)).into_iter().map(|f| Tile { draw: draw_of(doc, &f.id), name: f.name, sheet: f.sheet, id: f.id });
         Kept {
             seen,
@@ -239,69 +238,26 @@ pub(crate) fn project_frame(doc: &Document) -> StyleRef {
     chosen.and_then(|t| StyleRef::parse(&t)).filter(|id| frame_exists(doc, id)).unwrap_or_else(builtin)
 }
 
-/// What a picture shows: the frame, its look and its sheet, the project's change count, and the pixels it has.
-type Shows = (StyleRef, FrameDraw, SheetSpec, u64, [u32; 2], ecad_model::palette::Color);
+/// What a picture shows: the frame, its look and its sheet, and the project's change count.
+type Shows = (StyleRef, FrameDraw, SheetSpec, u64);
 
 /// A picture of a frame, kept until what it shows changes.
-#[derive(Default)]
-struct Picture {
-    shows: Option<Shows>,
-    texture: Option<egui::TextureHandle>,
-}
+type Picture = SheetPicture<Shows>;
 
-impl Picture {
-    /// Paint `tile` in the middle of `room`, as large as it goes.
-    fn paint(&mut self, t: &mut App, ui: &egui::Ui, room: Rect, tile: &Tile, page: Option<PageId>, may_draw: &mut bool) {
-        let (w, h) = (tile.sheet.width.max(1) as f32, tile.sheet.height.max(1) as f32);
-        let at = Rect::from_center_size(room.center(), vec2(w, h) * (room.width() / w).min(room.height() / h));
-        let px = |side: f32| (side * ui.ctx().pixels_per_point()).round().clamp(16.0, MOST_PX) as u32;
-        let count = t.change_count();
-        let paper = paper(t);
-        let shows = (tile.id.clone(), tile.draw.clone(), tile.sheet, count, [px(at.width()), px(at.height())], paper);
-        if self.shows.as_ref() != Some(&shows) {
-            // A project that is busy is asked again in the next frame.
-            if std::mem::take(may_draw)
-                && let Some(made) = page.map_or(Some(None), |page| image(t, page, &shows))
-            {
-                match (made, &mut self.texture) {
-                    (Some(image), Some(texture)) => texture.set(image, egui::TextureOptions::LINEAR),
-                    (Some(image), none) => *none = Some(ui.ctx().load_texture(PICTURE, image, egui::TextureOptions::LINEAR)),
-                    (None, texture) => *texture = None,
-                }
-                self.shows = Some(shows);
-            }
-            ui.ctx().request_repaint();
-        }
-        match &self.texture {
-            Some(texture) => {
-                let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                ui.painter().image(texture.id(), at, whole, ecad_widgets::style::NO_TINT);
-            }
-            None => {
-                ui.painter().rect_filled(at, 0.0, ecad_widgets::color(paper));
-            }
-        }
-    }
-}
-
-/// The colour of the paper the project is shown on.
-fn paper(t: &mut App) -> ecad_model::palette::Color {
-    let read = t.project.clone().and_then(|p| p.read(&mut t.cad.session, |p, _| p.display.sheet.sheet).ok());
-    read.unwrap_or(ecad_model::palette::sheet::PAPER.sheet)
-}
-
-/// The picture of what is shown, filled in from `page`; none in it where it cannot be drawn, and none at all while the project is
-/// busy.
-fn image(t: &mut App, page: PageId, (id, draw, sheet, _, px, paper): &Shows) -> Option<Option<egui::ColorImage>> {
-    use ecad_engine::pages::preview::{frame_drawing, rasterise, sheet_view};
-    let p = t.project.clone()?;
-    let read = p.read(&mut t.cad.session, |p, _| {
-        let unit = p.ledger.document().settings().length_unit;
-        (frame_drawing(p, page, id, draw.clone(), *sheet), sheet_view(sheet, unit))
+/// Paint `tile` with `picture` in the middle of `room`, filled in from `page`.
+fn paint(picture: &mut Picture, t: &mut App, ui: &egui::Ui, room: Rect, tile: &Tile, page: Option<PageId>, may_draw: &mut bool) {
+    use ecad_engine::pages::preview::{frame_drawing, sheet_view};
+    let shows = (tile.id.clone(), tile.draw.clone(), tile.sheet, t.change_count());
+    picture.paint(t, ui, room, &tile.sheet, shows, may_draw, |t, (id, draw, sheet, _), on| {
+        let Some(page) = page else { return Some(None) };
+        let p = t.project.clone()?;
+        let read = p.read(&mut t.cad.session, |p, _| {
+            let unit = p.ledger.document().settings().length_unit;
+            (frame_drawing(p, page, id, draw.clone(), *sheet), sheet_view(sheet, unit))
+        });
+        let (drawing, view) = read.ok()?;
+        Some(on.image(&drawing, view))
     });
-    let (drawing, view) = read.ok()?;
-    let made = rasterise(&drawing, view, px[0], px[1], [paper.r, paper.g, paper.b], 96.0 / 25.4).ok();
-    Some(made.map(|m| egui::ColorImage::from_rgba_premultiplied([m.width as usize, m.height as usize], &m.rgba)))
 }
 
 /// The part's state.
@@ -503,7 +459,7 @@ fn gallery(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, may_dra
             let id = format!("{TILE}.{}", tile.id.text());
             let picture = v.small.entry(tile.id.clone()).or_default();
             let paint = |ui: &mut egui::Ui, at: Rect| {
-                picture.paint(t, ui, at, tile, k.page, may_draw);
+                paint(picture, t, ui, at, tile, k.page, may_draw);
                 if tile.id == k.project {
                     // In a part of its own: the row of pictures goes on after the tile.
                     let layout = egui::Layout::top_down(egui::Align::Min);
@@ -570,7 +526,7 @@ fn large(t: &mut App, ui: &mut egui::Ui, v: &mut FramesView, k: &Kept, project_s
     if ui.is_rect_visible(room) {
         // It follows what is typed at once; the small ones wait for the next frame.
         let mut now = true;
-        v.large.paint(t, ui, room, &tile, k.page, &mut now);
+        paint(&mut v.large, t, ui, room, &tile, k.page, &mut now);
         *may_draw &= now;
     }
 }

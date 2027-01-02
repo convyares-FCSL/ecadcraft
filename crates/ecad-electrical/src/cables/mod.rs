@@ -557,7 +557,7 @@ fn place_words(doc: &Document, r: &ecad_model::Representation) -> String {
         _ => None,
     });
     at.and_then(|a| ecad_model::connectivity::wiring::place(doc, r.page, a))
-        .map_or_else(|| crate::references::cables::page_number(doc, r.page), |p| p.text(doc.settings().reference_style()))
+        .map_or_else(|| crate::references::cables::page_number(doc, r.page), |p| p.text(doc.reference_style()))
 }
 
 /// The pages cable `k` is drawn on, with the place of its slash (`2/D1`), in book order: its

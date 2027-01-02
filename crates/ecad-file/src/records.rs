@@ -931,6 +931,9 @@ pub struct ProjectSettings {
     /// The image that is the project's logo; left out while it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<m::ImageId>,
+    /// The logo on a print in Black; left out while it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_black: Option<m::ImageId>,
 }
 
 /// Where contact mirror tables go by default.
@@ -2050,6 +2053,7 @@ impl From<&m::ProjectSettings> for ProjectSettings {
             fields: s.fields.clone(),
             checks: s.checks.clone(),
             logo: s.logo,
+            logo_black: s.logo_black,
         }
     }
 }
@@ -2468,6 +2472,7 @@ impl From<ProjectSettings> for m::ProjectSettings {
             fields: s.fields,
             checks: s.checks,
             logo: s.logo,
+            logo_black: s.logo_black,
         }
     }
 }

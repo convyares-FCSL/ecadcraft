@@ -96,7 +96,7 @@ pub fn rows(doc: &Document, registry: &ecad_model::registry::data::Registry, loo
 /// ID when no set declares the catalogue).
 fn frame_name(doc: &Document, registry: &ecad_model::registry::data::Registry, id: &ecad_model::StyleRef) -> String {
     if id.is_builtin() {
-        let sheet = ecad_model::document::sheet::frame_spec(doc, id).unwrap_or(doc.settings().sheet());
+        let sheet = ecad_model::document::sheet::frame_spec(doc, id).unwrap_or(doc.sheet());
         let size = sheet.preset_name().map_or_else(|| sheet.size_name(), str::to_string);
         return format!("{size}, {} \u{d7} {}", sheet.columns, sheet.rows);
     }
@@ -117,7 +117,7 @@ fn unknown_rows(doc: &Document, registry: &ecad_model::registry::data::Registry)
                 } else {
                     r.name.as_ref().map_or_else(|| id.text(), |n| n.as_str().to_string())
                 };
-                // A size past the bounds is drawn with the built-in's
+                // A size past the bounds is drawn with the base's
                 // keep-out strip; say so.
                 if !l.size_ok() {
                     let said = Sentence::new(
@@ -131,8 +131,7 @@ fn unknown_rows(doc: &Document, registry: &ecad_model::registry::data::Registry)
                 }
                 // Every binding that reads can be filled; only items past the
                 // bounds are skipped.
-                let (_, skipped) = l.usable();
-                let n = skipped.items;
+                let n: usize = l.arrangements().map(|a| a.usable().1.items).sum();
                 if n == 0 {
                     continue;
                 }
@@ -179,7 +178,7 @@ fn sheet_rows(doc: &Document, registry: &ecad_model::registry::data::Registry) -
 
 /// The input of `page`, from `base` (an input of a page with the same frame and sheet) with the
 /// page's own values.
-fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> FrameInput {
+fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId, look: &dyn ecad_model::look::Look) -> FrameInput {
     let mut inp = base.clone();
     inp.page_title = doc.pages().get(&page).map(|p| p.title.to_string()).unwrap_or_default();
     inp.page = book.number(doc, page);
@@ -195,7 +194,7 @@ fn page_input(doc: &Document, book: &Book, base: &FrameInput, page: PageId) -> F
     inp.function = shown(crate::locations::designations::Aspect::Function);
     inp.location = shown(crate::locations::designations::Aspect::Location);
     inp.user = crate::title_blocks::bind::user(doc, page, &inp.block.layout);
-    inp
+    inp.folded_texts(doc, look)
 }
 
 /// The fields of `inp`'s block whose value is cut, by item index.
@@ -207,6 +206,9 @@ pub(crate) fn cut_fields(inp: &FrameInput) -> Vec<usize> {
         .filter(|i| match l.items.get(*i) {
             Some(BlockItem::Field { at, bind, draw, if_empty, .. }) => {
                 let v = crate::title_blocks::bind::shown(crate::title_blocks::bind::value(inp, bind), if_empty);
+                if let Some(f) = inp.folded.get(i) {
+                    return f.cut;
+                }
                 let (shown, _) = crate::pages::frames::fit(&v, draw.size, Some(at.w - 2.0 * crate::title_blocks::INSET_MM));
                 !v.is_empty() && shown.ends_with('…') && !v.ends_with('…')
             }
@@ -226,8 +228,7 @@ fn cut_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<Check> {
         // One input per frame, borrowed block and sheet.
         let key = (format!("{} {}", sheet::frame_style(doc, *page).text(), id.text()), sheet::sheet_of(doc, *page).text());
         let base = bases.entry(key).or_insert_with(|| FrameInput::with(doc, *page, book, look, look.frame_text(doc).sizes()));
-        let mut inp = page_input(doc, book, base, *page);
-        inp.total = base.total.clone();
+        let inp = page_input(doc, book, base, *page, look);
         for i in cut_fields(&inp) {
             let name = match inp.block.layout.items.get(i) {
                 Some(BlockItem::Field { bind, label, .. }) => {
@@ -235,6 +236,8 @@ fn cut_rows(doc: &Document, look: &dyn ecad_model::look::Look) -> Vec<Check> {
                 }
                 _ => continue,
             };
+            // The item as it is stored, which **Edit block** opens; none in an arrangement for narrow sheets.
+            let i = inp.block.stored.get(i).copied().unwrap_or(usize::MAX);
             let e = cut.entry((id.text(), i)).or_insert((*page, 0, name));
             e.1 += 1;
         }

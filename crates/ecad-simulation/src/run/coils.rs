@@ -149,6 +149,12 @@ impl CoilPart {
         self.is_led = true;
     }
 
+    /// Whether the two coils of a latching relay work against each other.
+    pub(super) fn has_both(&self, now: &Solution, figures: &Figures) -> bool {
+        let Works::Latches { reset } = self.works else { return false };
+        self.broken.is_none() && [self.made, reset].iter().all(|coil| coil.feeds(now, figures.pull_in))
+    }
+
     pub(super) fn chatters(&self) -> bool {
         self.moved_at.len() > CHATTER_MOVES
     }

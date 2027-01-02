@@ -68,6 +68,11 @@ pub(crate) fn built_demo(dir: &std::path::Path) -> String {
     let page1 = p.read(&mut t.cad.session, |p, _| p.ledger.document().page_order().first().map(|x| x.hex())).unwrap().unwrap();
     let mut vars: Map<String, Value> = Map::new();
     vars.insert("page1".into(), Value::String(page1));
+    let logos: [(&str, &[u8]); 2] = [
+        ("logo", include_bytes!("../../../../../examples/demo/logo.png")),
+        ("logo_black", include_bytes!("../../../../../examples/demo/logo-black.png")),
+    ];
+    vars.extend(logos.map(|(name, file)| (name.to_string(), Value::String(ecad_engine::export::printbook::base64(file)))));
     fn lookup(s: &str, vars: &Map<String, Value>) -> Value {
         let mut parts = s.trim_start_matches('$').split('.');
         let name = parts.next().unwrap_or_default();
@@ -446,7 +451,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     save(&h, &deltas, "022-wire-settings.png");
     assert_eq!(crate::canvas::mouse::head(&mut h), before + 1, "one transaction");
     let d = doc(&mut h);
-    assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
+    assert_eq!(d.colour_style(), ecad_model::geometry::colour::ColourWords::Code3);
     assert!(d.settings().wiring.label_height.is_some_and(|x| (x - 3.0).abs() < 1e-9));
     // The control page's 24 V labels now read BLU.
     let labels = ecad_engine::wires::draw::labels_on_page(&d, p3);
@@ -454,7 +459,7 @@ fn the_demo_labels_and_the_checks_tab_go_to_a_row() {
     ok(&mut h, "u");
     ok(&mut h, "u");
     let d = doc(&mut h);
-    assert_eq!(d.settings().wiring.colour_style(), ecad_model::geometry::colour::ColourWords::Code2);
+    assert_eq!(d.colour_style(), ecad_model::geometry::colour::ColourWords::Code2);
     assert!(d.settings().wiring.label_height.is_none_or(|x| (x - 1.5).abs() < 1e-9));
 
     // The label rule rows by element name; Every wire and 10 mm are one step each.

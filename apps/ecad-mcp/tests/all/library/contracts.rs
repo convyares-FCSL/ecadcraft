@@ -10,7 +10,7 @@ use ecad_engine::agent::policy;
 use ecad_model::Op;
 use serde_json::{Value, json};
 
-use crate::common::{assert_one_by_agent, writer};
+use crate::common::{as_reply, assert_one_by_agent, writer};
 use crate::mcp_contracts::reader;
 
 const WRITER_SEED: u64 = 34;
@@ -142,4 +142,78 @@ fn hostile_keys_and_ratings_get_an_error_never_a_panic() {
         c.refused("execute", json!({"command": cmd, "params": params}));
     }
     assert_eq!(c.log(), before, "head unchanged");
+}
+
+/// `libraries`, as "Library" in `docs/user/scripts.md` says: what the project has of each library, which an agent may read with writes off.
+#[test]
+fn an_agent_reads_what_the_project_has_of_each_library() {
+    use ecad_electrical::libraries::commands::LibrariesReply;
+    let mut r = reader();
+    let n = r.log().len();
+    let empty: LibrariesReply = as_reply(r.exec("libraries", json!({})));
+    let named: Vec<_> = empty.libraries.iter().map(|l| (l.name.as_str(), l.layer)).collect();
+    assert_eq!(named, [("ISO", Some(1)), ("Base", Some(2))]);
+    assert_eq!((r.log().len(), empty.libraries[0].stands_on.as_ref()), (n, Some(&empty.libraries[1].id)));
+
+    let mut c = writer(WRITER_SEED);
+    c.exec("place", json!({"symbol": "coil", "at": [0, 0]}));
+    for i in 0..2 {
+        c.exec("wire", json!({"points": [[200 + 40 * i, 100], [200 + 40 * i, 0]]}));
+    }
+    c.exec("terminalblocks", json!({"from": [180, 50], "to": [260, 50]}));
+    c.exec("report", json!({"report": "Wire list", "name": "Our wires"}));
+    let n = c.log().len();
+    let has: LibrariesReply = as_reply(c.exec("libraries", json!({})));
+    assert_eq!(c.log().len(), n, "it only reads");
+    let [iso, base] = [0, 1].map(|i| has.libraries[i].id.as_str());
+    let things: Vec<_> = has.things.iter().map(|t| (json!(t.kind), t.key.as_str(), t.library.as_str(), t.edited)).collect();
+    for want in [
+        (json!("symbol"), "coil", iso, false),
+        (json!("symbol"), "terminal_block", iso, false),
+        (json!("terminal_type"), "terminal_block", iso, false),
+        (json!("report"), "wire_list", base, true),
+    ] {
+        assert!(things.contains(&want), "{want:?} in {things:?}");
+    }
+    assert_eq!(things.len(), 4, "{things:?}");
+}
+
+/// `librarystandard` and `librarygroup`, as "The libraries of this computer" in `docs/agents/libraries.md` says: an agent sees what one would
+/// change with writes off, and changes the project in one step of its own. `libraries {group}` says what counts and where it is from.
+#[test]
+fn an_agent_changes_the_standard_in_one_step_and_sees_first_what_it_reaches() {
+    use ecad_electrical::libraries::commands::LibrariesReply;
+    use ecad_engine::libraries::standard::StandardReply;
+    let mut r = reader();
+    let n = r.log().len();
+    r.exec("libraryfiles", json!({"wait": 60}));
+    let off = json!({"library": "iso", "group": "pages", "on": false});
+    let asked = json!({"library": "iso", "group": "pages", "on": false, "preview": true});
+    let seen: StandardReply = as_reply(r.exec("librarygroup", asked));
+    assert!(!seen.changed && seen.layers.len() == 2, "{seen:?}");
+    for (command, params) in [("librarygroup", off.clone()), ("librarystandard", json!({"library": "iso"}))] {
+        assert_eq!(r.refused("execute", json!({"command": command, "params": params})), policy::WRITES_OFF);
+    }
+    assert_eq!(r.log().len(), n, "nothing is recorded");
+
+    let mut c = writer(WRITER_SEED + 1);
+    let before = c.log().len();
+    let done: StandardReply = as_reply(c.exec("librarygroup", off));
+    assert!(done.changed);
+    assert_one_by_agent(&mut c, before, "librarygroup");
+    let has: LibrariesReply = as_reply(c.exec("libraries", json!({"group": "pages"})));
+    assert_eq!(has.libraries[0].off, ["pages"]);
+    let base = has.libraries[1].id.as_str();
+    assert!(!has.values.is_empty() && has.values.iter().all(|v| v.from.as_deref().is_none_or(|from| from == base)), "{:?}", has.values);
+    c.exec("libraryfiles", json!({"wait": 60}));
+    let same: StandardReply = as_reply(c.exec("librarystandard", json!({"library": "iso"})));
+    assert!(!same.changed, "ISO is the standard already");
+    for (command, params) in [
+        ("librarystandard", json!({"library": "none such"})),
+        ("librarygroup", json!({"library": "iso", "group": "none such", "on": true})),
+        ("librarygroup", json!({"library": "base", "group": "pages", "on": false})),
+        ("libraries", json!({"group": "\u{0}"})),
+    ] {
+        c.refused("execute", json!({"command": command, "params": params}));
+    }
 }

@@ -2013,7 +2013,7 @@ fn starter_definitions_are_versioned() {
         assert!(ids.insert(d.origin.as_ref().unwrap().definition), "{k}: unique ID");
     }
     for alias in ["pin pair", "mated pin", "socket pin", "plug pin", "male pin", "female pin"] {
-        assert!(!ecad_electrical::symbols::project::search(alias).is_empty(), "search {alias:?}");
+        assert!(!ecad_electrical::symbols::project::search(&ecad_model::Document::default(), alias).is_empty(), "search {alias:?}");
     }
 }
 
@@ -2045,8 +2045,9 @@ fn a_bridge_to_an_unknown_key_is_refused() {
         if st.key.is_continuation() {
             params["name"] = json!("24V");
         }
-        h.run("place", params).unwrap_or_else(|e| panic!("{}: {e}", st.key));
+        h.run_in_a_row("place", params).unwrap_or_else(|e| panic!("{}: {e}", st.key));
     }
+    h.check();
 }
 
 // ------------------------------------------------------------------------------- hostile input

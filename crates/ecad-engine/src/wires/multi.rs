@@ -26,6 +26,7 @@ use ecad_electrical::wires::placing::route_at;
 use ecad_electrical::wires::routes;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::sheet::unit_scale;
+use ecad_model::geometry::colour::ColourTable;
 use ecad_model::{Document, Op, PageId, Pt, RouteId, StyleRef, WireId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -573,11 +574,11 @@ impl Multi {
                 let met = [&drawn.start, &drawn.end].into_iter().find_map(|h| h.potential(doc, i));
                 given.by_hand.colours_on(doc, met.as_deref().or(named.get(i)?.as_deref()))
             };
-            Ok(((0..drawn.wires.len()).map(of).collect::<Vec<_>>(), p.display.sheet))
+            Ok(((0..drawn.wires.len()).map(of).collect::<Vec<_>>(), doc.colours().clone(), p.display.sheet))
         });
-        let (colours, sheet) = colours.unwrap_or((Vec::new(), &ecad_model::palette::sheet::PAPER));
+        let (colours, table, sheet) = colours.unwrap_or((Vec::new(), ColourTable::default(), &ecad_model::palette::sheet::PAPER));
         for (i, path) in drawn.wires.into_iter().enumerate() {
-            match colours.get(i).and_then(Option::as_ref).and_then(|c| coloured_wire(s, &path, c, sheet)) {
+            match colours.get(i).and_then(Option::as_ref).and_then(|c| coloured_wire(s, &path, (&table, c), sheet)) {
                 Some(lines) => out.extend(lines),
                 None => plain.push(path),
             }

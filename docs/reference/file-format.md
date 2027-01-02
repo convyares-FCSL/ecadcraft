@@ -18,17 +18,51 @@ A file records four numbers. Each is independent of the others and of the produc
 | --- | --- | --- | --- |
 | Container version | `meta.container_version` | `2` (`ecad_file::schema::CONTAINER_VERSION`) | refused: the file does not open |
 | Codec | `meta.codec` | `"bin/1"` (`ecad_file::schema::CODEC`) | refused |
-| Record version | `meta.schema_version` | `21` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | refused, in one sentence: "it was saved by an older ECAD in file version 20, and this ECAD opens only file version 21" (or "a newer ECAD") |
+| Record version | `meta.schema_version` | `21` (`ecad_file::SCHEMA_VERSION`, in `ecad-file/src/record.rs`) | does not open as it is: [Files of another version](#files-of-another-version) |
 | Op version | `v` in every op | `1` (`ecad_file::records::OP_VERSION`) | the record is refused (`OpVersion`) |
 
 The **record version** says what record contents mean. It moves once per release: the first change to the format after
 a release (a record's fields or meaning, an op, a canonical form) bumps it, and later changes in that release keep the
 number. A test pins it together with two hashes of the golden fixture, so every changed format fails there until the pin
-is renewed. ECAD opens only files of the version it writes and converts none. The
-version is read before anything else of the file is decoded, so a file of another version is never called damaged,
-and it is left as it was.
+is renewed.
+
+### Files of another version
+
+The record version is read before anything else of the file is decoded, the container version and the codec too, so a file of another
+version is never called damaged, and it is left as it was. `meta.writer` names the program that last saved it.
+
+| The file's record version | What opening does |
+| --- | --- |
+| below `21`, the first public release (`ecad_file::FIRST_VERSION`) | Refused: only the program that saved it opens it |
+| from `21` to the one before this build's | [Brought up to date](#bringing-an-older-file-up-to-date), with a copy of it kept |
+| above this build's | Refused. It may hold words this build does not know, and words it knows may mean something else, so a drawing shown from it could be wrong, and a save could lose what was not understood |
+| this build's, with a word it does not know in a value that stays text, or an unknown `meta` name | Opens read-only and names the word, the setting and where it is. Nothing is written |
+| this build's, with a record that does not read | [Damaged](#damage-and-verify) |
 
 This page describes the one current format; what the records hold is [below](#what-the-records-hold).
+
+#### Bringing an older file up to date
+
+`ecad_file::update` holds the steps, one from each version to the next (`Upgrades::SHIPPED`). There is none yet, as `21` is the first
+version; the build fails when `SCHEMA_VERSION` moves without one. A step is a function that changes one row at a time, as JSON: a
+transaction record, a `branches` row or a `versions` row. A change of the container or of the codec needs more than that.
+
+- **In memory first.** The old file is only read. Every step of every branch is changed, written again and chained again, from
+  `main` on; the chain values that branches, named points and merges hold follow. Where nothing in a record changes, its chain value stays. Snapshots
+  are made again from the steps. Pictures are copied as they are.
+- **The recovery journal** beside the file is read with it, and its changes are put in. What follows a damaged change is not; the whole
+  journal is kept with the copy.
+- **Checked** as Verify does, before the folder is touched.
+- **Then the copy, then the file.** The old file is written to `<name> (as saved by ECADCraft 0.6.0).ecadproj` beside it, byte for byte and flushed,
+  with its journal. Only then does the new file take the old one's place, by the same atomic replace as Save As. A stop in between leaves the old
+  file in place, and the next opening uses the copy that is there. A name that is taken gets a number.
+- **Nothing is written** when it is opened for reading, another session has it, the disk is full, or the folder or the file cannot be written. The
+  project is shown from memory, read-only, with the reason.
+- **An older file that does not read whole** is not brought up to date, as what is missing could go unseen. It is left as it is, and the
+  message says to open it with the ECADCraft that saved it.
+
+A file whose work is in a journal in the settings folder, because its own folder could not be written, does not get that journal's changes: it
+is set aside there, and the message says so.
 
 ## The container
 
@@ -525,8 +559,11 @@ the field. An element is one of two:
 - A **copy** has `values` (by registry key, as `setdefault` takes them), `field_values` (by style catalogue and field), `styles`
   (by catalogue and ID, as the project's own), `fields`, `checks`, and `lists`: `conductor_colours`, `core_schemes`,
   `channel_points` and `potentials`, each row by its key, as its cells by the word of their column. A figure in a cell is in the
-  program's unit. Each is left out while empty.
-- **The company's layer** is the standard when that stands on another standard. What is written at the Standard level
+  program's unit. `replaces` has its symbols that take the place of one below: by the key of that one, the `key` of its own in its
+  library and the `symbol`, the ID a project knows it by. `logo` and `logo_black` are IDs of images of the project, whose bytes are kept
+  once. Each is left out while empty.
+- **The company's layer** is the standard when it was made in the project (it has no `short`) and stands on another standard. A
+  standard picked from a library file is only read. What is written at the Standard level
   (`SetProperty` on `Standard`, and `SetStyle`, `SetFieldRule` and `SetCheckSwitch` at `standard`) is written in its copy, and is
   refused when there is none. Every other change of a library is a `SetLibrary`, and `SetStandard` picks one.
 
@@ -694,8 +731,8 @@ breaks a rule here is a read error, naming the field.
 - `symbol_links` (left out while empty): `[{"symbols": ["<representation id>", …]}]`, each a mechanical link joining 2 to
   32 of the device's own symbols, the leading one first (it keeps the tag; the line and the hidden tags are drawn from
   the group, never stored). A symbol is in one group, once.
-- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `cut_out`,
-  `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
+- `datasheet` (left out while empty): `size` (`width`, `height`, and `depth` only when it is known), `shape`, `mounting`, `rail_at` (the
+  middle of its rail above the lower edge of its front, in mm; left out, the middle of the front is on the rail), `cut_out`, `behind` (how far it reaches behind the door or wall it goes through, in mm, 0 for nothing), `pitch` (a terminal strip's width per position) and `power`: `heat_loss`, `current_drawn`, `inrush`,
   `boost`, `derating`, `climate` and `diversity_group`. `climate` is one of `fan` and `filter_fan` (`airflow`, m³/h), `heater` (`power`, W),
   `air_conditioner` (`cooling`: `power`, and the `inside` and `ambient` in °C it is stated at), `heat_exchanger` (`per_kelvin`, W/K) and
   `custom` (`name`, up to 40 characters, `per_kelvin`, `cooling`), each figure left out while it is not typed: `{"fan": {}}`.
@@ -711,7 +748,8 @@ breaks a rule here is a read error, naming the field.
 - **Rated frequency.** `psu`, `transformer` and `motor` have a `rated_frequency` in hertz, a supply's of its input: a number (`50.0`), a list of
   two for a device made for both (`[50.0, 60.0]`), or a range (`{"low": 47.0, "high": 63.0}`).
 - **Contacts.** A contact offer entry's `kind` may be `co` (a change-over contact), with `poles` a count or
-  `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). A switching device's `contact_table_descriptions` is
+  `{"changeover": ["11", "12", "14"]}` (common, NC side, NO side). `delayed` is `true` for an auxiliary contact that moves after the time of its
+  timer, and left out for any other. Whether that is on-delay or off-delay is the device's, in what it does ([Behaviour](../design/behaviour.md)). A switching device's `contact_table_descriptions` is
   `shown` or `hidden`, and its `contact_table_rows` `used` or `all`, each left out for the project's default.
 - **Sensor.** `sensing` is `proximity`, `float`, `limit`, `interlock`, `temperature`, `pressure`, `flow`, `level`, `light`, `gas`
   or `{"custom": "<1 to 32 characters>"}`; `output` is `contact`, `pnp`, `npn`, `thermocouple` or `signal`. Left out when not
@@ -762,8 +800,10 @@ Each field is left out while empty.
   else left out: nothing is drawn at its terminals, and it still joins their nets and is still bought.
 - `parts`: `{"end_stop"|"end_plate"|"end_plate_pe"|"partition"|"marker"|"strip_label"|"jumper_bar"|"test_plug"|"shield_clamp"|"custom:<name>":
   <part line>}`; a part under `custom:<name>` is that of every accessory of that name.
-- `terminal_parts` (`[{"terminal_type": <symbol identity>, "part": <part line>}]`) and `offer`
-  (`[{"terminal_type": <symbol identity>, "count": 1..}]`), each type once, at most 999 positions offered.
+- `terminal_parts` (`[{"terminal_type": <type>, "part": <part line>}]`) and `offer`
+  (`[{"terminal_type": <type>, "count": 1..}]`), each type once, at most 999 positions offered.
+- A `terminal_type` is the key of the project's style record of it (`#` and 32 hex digits), made from the library's ID and the type's key
+  there, so it is the same on every branch and in every project.
 - `bar_length` (2 to 50) and `marker_card` (1 to 100).
 
 ### PLC
@@ -850,6 +890,31 @@ Each field is left out while empty.
   project's) is how it is drawn.
 - A style record has `kind`, `custom` for the values typed for one cable, wire or cable end (left out for a type on the
   lists): it has no name, is in the project's styles only, and is deleted when nothing uses it.
+- A **title block** is the `title_block` of a frame style (the style catalogue `frame`), in millimetres from its bottom-left corner: `size`, and
+  `items` in the order they are drawn: `line`, `shape`, `text`, `field`, `rev_table` and `logo`. What it says beyond that is left out when it is
+  not used:
+  - `columns` from the left and `rows` from the bottom, each `{"from", "size", "least"}`: `from` is where it starts in the block as drawn, 0 for the
+    first. `size` is where its width or height comes from: left out, as drawn; `rest`, what the others leave of the frame's width, or of the block's
+    height; a size in Settings, `top_row` and `middle_row` for a row, `drawing_column`, `project_column` and `rev_box` for a column.
+    Below `least` the `rest` column is left out, with what is wholly in it, and the others share the width.
+  - `narrow`, `{"below", "block"}`: another arrangement, with a size, columns, rows and items of its own, for a frame narrower than `below`. It has no
+    `narrow` itself.
+  - On a text or a field, `draw` has a height `size` or a text `style` (`value`, `caption`, `title`, `drawing_number`, `page_number` or `revision`),
+    never both, and `lines`, the most lines it takes (2 to 4).
+  - `own_caption` on a field, in place of a `label`: the field's own name, in the language of the drawings.
+  - `rows` of a `rev_table` is a number, or `"settings"`.
+
+  A frame with no title block takes that of the frame `sheet`, and where the project has none for that either, the nearest layer's.
+  A library has a title block in `title_blocks/<key>.toml`, in the same words, with `format`, `key`, `name` and `frame`, the frame it is for, over
+  them ([`house.toml`](../../library/base/title_blocks/house.toml)).
+- A style record that came from a library has an `origin`: `{"library": "<id>", "key": "<its key there>", "hash": "<SHA-256>"}`. The hash is that of
+  the record as it was taken, as canonical JSON and without its origin; a record whose hash is another one now was edited in the project. A
+  ready-made report that was changed has one too, with the hash of the report as its library has it.
+- A terminal type (the style catalogue `terminal_type`, in the project's styles only) has `short_name`, `code`, `symbol` (the `library` and
+  `definition` of the whole terminal), `levels` (their names, of one deck), `decks`, `bridged` (the levels joined inside, `[[1, 3]]`), `breaks`,
+  `pe_level`, `order`, `rated_current` (A), `rated_voltage` (V) and `wire_sizes` (what a clamp takes, `"0.14-4, 26-12 AWG"`), each left out when
+  nothing is said. What a terminal is comes from this record, whichever library it is from. The project has one of each type that a strip or its strip parts name; it
+  comes and goes in the step that changes them, and one edited in the project stays.
 - A gland type (the style catalogue `gland`) has `size`, `diameter_from` and `diameter_to` (mm), `for_shielded`,
   `for_armoured` and `part`, each left out when not set. A cable type has `armoured`.
 - A cable type may have `rated_voltage` (`{"to_earth": 300.0, "between": 500.0}`; `to_earth` left out when its datasheet gives
@@ -915,8 +980,8 @@ Each field is left out while empty.
   more, and a connection point has `more` too (`repeats`, `between`, `stretches`, `end`). The finished picture is never written, and the content hash is
   without it. Its ready contacts are the `ways` of its `behaviour` with the points `c1-1` and `c1-2`, `c2-1` and `c2-2`. In repeat n of it, point `2` has
   the key `2-n`, and no point may have such a key typed.
-- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "mounting",
-  "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
+- A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "shape", "mounting",
+  "rail_at", "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
   connection point's `seat`. A device's own values come first. A place is given to a point of the definition alone, and no two have one place.
 - A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. No page has a symbol that is made for another drawing.
 - `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the
@@ -1100,8 +1165,9 @@ branches or the history's length.
   branch's first write makes an automatic snapshot.
 - **Switching branch** writes the shown branch first, loads the other branch as opening does, and writes
   `meta.active`. A read-only file switches and writes nothing; with changes the file does not have it does not switch.
-- **The invariant check of a loaded snapshot** runs in debug builds and after a crash repair, not on every release
-  open. Chunk hashes are checked on every open.
+- **What is read is checked in every build, at every open:** each chunk against its hash, each record by its types, and the whole state of the
+  snapshot against every invariant. What breaks one is [damage](#damage-and-verify). A value that reads and cannot be used is a row in Checks
+  (`value-unread`).
 - **After a crash**, redb's quick-repair is on for every write transaction, so reopening is fast.
 
 ## Saving

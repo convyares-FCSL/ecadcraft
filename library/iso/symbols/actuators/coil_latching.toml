@@ -1,0 +1,35 @@
+# Latching relay coil
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "coil_latching"
+number = 0x61d
+version = 1
+name = "Latching relay coil"
+search = ["latching relay", "latch", "mechanically latched", "bistable", "keep relay", "relay coil", "coil"]
+group = "actuators"
+letter = "K"
+joins = "device"
+part = "head"
+device = { switching = { operator = { coil = {} } } }
+
+# Where wires join
+terminals = [
+  { key = "A1", at = [0, 5], polarity = "plus" },
+  { key = "A2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-2.5, -1.25], [2.5, -1.25], [2.5, 1.25], [-2.5, 1.25]] },
+  { line = [-1.25, -1.25, -1.25, 1.25] },
+  { path = [[-1.25, 1.25], [-2.5, 0], [-1.25, -1.25]] },
+  { line = [0, 1.25, 0, 5] },
+  { line = [0, -1.25, 0, -5] },
+]
+
+# How it works in the simulation
+[works]
+kind = "latching_relay"
+points = { set = ["A1", "A2"] }

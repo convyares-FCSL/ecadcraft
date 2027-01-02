@@ -309,6 +309,12 @@ pub(crate) fn page_base(doc: &ecad_model::Document) -> Drawing {
     d
 }
 
+/// An empty document, for what is drawn and shown with no project at hand: it is read by the program's own libraries.
+pub fn no_project() -> &'static Document {
+    static EMPTY: std::sync::LazyLock<Document> = std::sync::LazyLock::new(Document::default);
+    &EMPTY
+}
+
 pub(crate) fn base_drawing() -> Drawing {
     let mut d = Drawing::new_metric();
     if d.layer(MARKER_LAYER).is_none() {
@@ -452,6 +458,7 @@ pub(crate) fn project_page_kept(
     extras: Extras, kept: Option<&ReportPages>, plc: Option<&ecad_electrical::plc::kept::Plc>, colours: &'static ecad_model::palette::Sheet,
 ) -> Result<(Drawing, HandleMap), ProjectError> {
     let mut d = base.clone();
+    crate::locations::draw::add_linetype(doc, &mut d);
     for l in doc.layers().values() {
         if d.layer(&l.name).is_none() {
             // A box or an outline drawn by two corners stays upright when a grip of it is dragged.
@@ -478,7 +485,7 @@ pub(crate) fn project_page_kept(
     if d.layer(ecad_electrical::pages::frames::LAYER).is_none() {
         d.layers.push(crate::pages::frame::layer());
     }
-    crate::locations::draw::add_linetype(&mut d);
+    crate::locations::draw::add_linetype(no_project(), &mut d);
     if d.layer(ecad_electrical::terminal_strips::jumper_bars::LAYER).is_none() {
         d.layers.push(CLayer::new(ecad_electrical::terminal_strips::jumper_bars::LAYER));
     }
@@ -515,15 +522,17 @@ pub(crate) fn project_page_kept(
         })
         .collect();
     d.blocks.retain(|name, _| !name.starts_with(ECAD_PREFIX) || used.contains_key(name));
+    let lines = Lineweight::Mm100(ecad_electrical::defaults::lines::symbol_lines(doc));
     for (name, item) in used {
-        if d.blocks.contains_key(&name) {
+        // A kept block is as its symbol is; only the weight of its lines can have changed.
+        if d.blocks.get(&name).is_some_and(|b| b.entities.iter().find(|e| e.common.layer == "0").is_none_or(|e| e.common.lineweight == lines)) {
             continue;
         }
         let def = doc.drawn_symbol(item).ok_or_else(|| format!("the symbol of item {item} is missing")).map_err(ProjectError::refused)?;
         let mut b = Block::new(&name);
         for g in ecad_electrical::symbols::catalogue::on_page(def) {
             let h = d.new_handle();
-            let common = ecad_canvas::doc::Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, ..Default::default() };
+            let common = Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, lineweight: lines, ..Common::default() };
             b.entities.push(Entity { handle: h, common, kind: kind_for_primitive(g) });
         }
         for t in &def.connection_points {

@@ -435,7 +435,7 @@ impl Wire {
             let own = p.defaults.wire_potential.clone();
             let potential = own.or_else(|| ecad_electrical::wires::joining::point_potential(doc, self.first_point?));
             let colours = p.defaults.wire_by_hand.colours_on(doc, potential.as_deref());
-            Ok(colours.and_then(|c| coloured_wire(s, &path, &c, p.display.sheet)))
+            Ok(colours.and_then(|c| coloured_wire(s, &path, (doc.colours(), &c), p.display.sheet)))
         });
         coloured.ok().flatten().ok_or(path)
     }

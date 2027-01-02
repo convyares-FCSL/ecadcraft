@@ -467,6 +467,20 @@ fn a_second_coil_for_a_tag_that_has_one_is_asked_about() {
     assert!(prompt(&h).contains("new device -K02"), "the next click makes a device of its own: {}", prompt(&h));
 }
 
+/// The reset coil beside the set coil is no second coil of the same: no such question, and the prompt names its points.
+#[test]
+fn the_reset_coil_joins_the_relay_with_the_set_coil_as_a_contact_does() {
+    let mut h = new_h();
+    place(&mut h, "coil_set", [0.0, 0.0]);
+    h.s.start("place").unwrap();
+    for w in ["coil_reset", "T", "k1"] {
+        typed(&mut h, w);
+    }
+    assert!(prompt(&h).ends_with("Add this Latching relay coil, reset to it? [Yes/Choose another] <Yes>:"), "{}", prompt(&h));
+    typed(&mut h, "");
+    assert!(prompt(&h).contains("joins -K01 as B1/B2"), "{}", prompt(&h));
+}
+
 #[test]
 fn a_typed_tag_that_exists_offers_to_add_the_symbol_to_that_device() {
     let mut h = new_h();

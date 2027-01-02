@@ -72,6 +72,8 @@ pub enum What {
     WindingsWrong,
     /// Its contacts keep switching its own coil.
     Chatters,
+    /// Both coils of a latching relay have their voltage: the one that resets it wins.
+    BothCoils,
     /// AC and DC on one point.
     Mixed {
         ac: f64,
@@ -206,6 +208,7 @@ impl What {
             | What::PhaseMissing
             | What::WindingsWrong
             | What::Chatters
+            | What::BothCoils
             | What::Mixed { .. }
             | What::ChannelsJoined
             | What::ChannelStayed { .. }
@@ -275,6 +278,7 @@ impl What {
             What::PhaseMissing => Sentence::new("a phase is missing"),
             What::WindingsWrong => Sentence::new("its windings are joined wrongly: they give no field that turns"),
             What::Chatters => Sentence::new("chatters: its own contacts keep switching it"),
+            What::BothCoils => Sentence::new("its set coil and its reset coil have a voltage at once: reset wins"),
             What::Mixed { ac, dc } => Sentence::new("{ac} V AC and {dc} V DC on one point").with("ac", whole(ac)).with("dc", whole(dc)),
             What::InputUnclear { channel, volts, rated } => Sentence::new("input {channel} is neither 0 nor 1: {volts} V, made for {rated} V")
                 .with("channel", channel)

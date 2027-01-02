@@ -7,7 +7,10 @@ use crate::common::{PROJECT, SEED, WRITER};
 use ecad_file::{Project, Store};
 use ecad_model::objects::styles::{FrameStyle, StyleBody};
 use ecad_model::objects::styles::{StyleLayer, StyleRecord, StyleRef};
-use ecad_model::objects::title_block::{Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, Rect, Source, TextDraw, TitleBlockLayout};
+use ecad_model::objects::title_block::{
+    Binding, BlockItem, BlockText, IfEmpty, Ink, LineWeight, Narrow, Newest, PageField, Rect, RevRows, Source, TextDraw, TitleBlockLayout, Track,
+    TrackSize,
+};
 use ecad_model::{Author, Ledger, Op, Primitive, Pt};
 
 struct TempDir(PathBuf);
@@ -32,6 +35,21 @@ impl Drop for TempDir {
 fn layout() -> TitleBlockLayout {
     let mut red = TextDraw { size: 2.5, bold: true, ..TextDraw::default() };
     red.colour = Ink::Red;
+    let narrow = TitleBlockLayout {
+        size: (120.0, 60.0),
+        items: vec![
+            BlockItem::Field {
+                at: Rect::new(0.0, 0.0, 60.0, 12.0),
+                bind: Binding::Page(PageField::Sheet),
+                label: None,
+                own_caption: true,
+                draw: TextDraw { style: Some(BlockText::DrawingNumber), lines: 3, ..TextDraw::default() },
+                if_empty: IfEmpty::Blank,
+            },
+            BlockItem::RevTable { at: Rect::new(0.0, 20.0, 120.0, 40.0), rows: RevRows::Settings, header: true, newest: Newest::Top },
+        ],
+        ..TitleBlockLayout::default()
+    };
     TitleBlockLayout {
         size: (180.0, 40.0),
         items: vec![
@@ -41,10 +59,11 @@ fn layout() -> TitleBlockLayout {
                 at: Rect::new(60.0, 21.0, 60.0, 12.5),
                 bind: Binding::Project(ecad_model::objects::title_block::ProjectKey::new("status").unwrap()),
                 label: Some("Status".into()),
+                own_caption: false,
                 draw: red,
                 if_empty: IfEmpty::Text("n/a".into()),
             },
-            BlockItem::RevTable { at: Rect::new(0.0, 0.0, 60.0, 20.0), rows: 4, header: true, newest: Newest::Bottom },
+            BlockItem::RevTable { at: Rect::new(0.0, 0.0, 60.0, 20.0), rows: RevRows::Count(4), header: true, newest: Newest::Bottom },
             BlockItem::Logo {
                 at: Rect::new(130.0, 22.0, 45.0, 15.0),
                 name: "logo.dxf".into(),
@@ -56,7 +75,15 @@ fn layout() -> TitleBlockLayout {
             },
             BlockItem::Shape { shape: Primitive::Circle { center: Pt::new(90.0, 10.0), radius: 5.0 }, weight: LineWeight::Thick },
         ],
+        // Its columns and rows, and its arrangement for a narrow sheet.
+        columns: vec![track(0.0, TrackSize::Rest, Some(40.0)), track(60.0, TrackSize::ProjectColumn, None), track(130.0, TrackSize::Drawn, None)],
+        rows: vec![track(0.0, TrackSize::Rest, None), track(20.0, TrackSize::TopRow, None)],
+        narrow: Some(Narrow { below: 150.0, block: Box::new(narrow) }),
     }
+}
+
+fn track(from: f64, size: TrackSize, least: Option<f64>) -> Track {
+    Track { from, size, least }
 }
 
 fn ledger() -> Ledger {
@@ -198,4 +225,22 @@ fn hostile_bodies_are_refused_in_words() {
         v["ops"][0]["changes"][0]["to"]["body"] = bad.clone();
         assert!(read(&v).is_err(), "{bad}");
     }
+}
+
+/// A block that has none of its columns, rows, other arrangement, text styles and lines says nothing of them, so a file written before they
+/// were there reads, and is written again as it was.
+#[test]
+fn what_a_block_does_not_use_is_left_out() {
+    let l = ledger();
+    let mut tx = l.full_log().unwrap().into_iter().next().unwrap();
+    let Some(Op::SetStyle { after: Some(rec), .. }) = tx.ops.first_mut() else { panic!("the op that makes the frame") };
+    let block = frame_block(rec).unwrap();
+    block.items.truncate(2);
+    (block.columns, block.rows, block.narrow) = (Vec::new(), Vec::new(), None);
+    let v = ecad_file::record::tx_value(&tx).unwrap();
+    let text = v["ops"][0]["changes"][0]["to"]["body"]["frame"]["title_block"].to_string();
+    for word in ["columns", "rows", "narrow", "style", "lines", "own_caption", "notice"] {
+        assert!(!text.contains(&format!("\"{word}\"")), "{word} in {text}");
+    }
+    assert_eq!(read(&v).unwrap(), tx);
 }

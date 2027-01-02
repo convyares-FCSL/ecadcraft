@@ -13,6 +13,7 @@ use ecad_model::naming::text::Text;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::objects::panel::Datasheet;
 use ecad_model::objects::parts::PartLine;
+use ecad_model::objects::wire_range::WireRange;
 use ecad_model::{Definition, DeviceType, Language, LibraryId, SymbolFamily};
 
 use crate::findings::Place;
@@ -213,6 +214,8 @@ pub struct TerminalType {
     pub pe_level: Option<u8>,
     /// Where it stands in a list: the lowest first, those without one after them.
     pub order: Option<u16>,
+    /// The sizes of wire that a clamp takes, where its part says none.
+    pub wire_sizes: Option<WireRange>,
     pub replaces: Option<String>,
     pub was: Vec<String>,
     /// Its cells as they were written.

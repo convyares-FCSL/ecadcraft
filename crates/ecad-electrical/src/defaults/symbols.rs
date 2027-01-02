@@ -190,6 +190,17 @@ prefixes! {
     PSUOK1 = Psuok1 "psuok1", "Power supply, two outputs and DC OK";
     PSUOK3 = Psuok3 "psuok3", "Power supply, 3-phase, two outputs and DC OK";
     PSU3 = Psu3 "psu3", "Power supply, 3-phase";
+    COIL_ON_DELAY = CoilOnDelay "coil_on_delay", "Timer coil, on-delay";
+    COIL_OFF_DELAY = CoilOffDelay "coil_off_delay", "Timer coil, off-delay";
+    NO_ON_DELAY = NoOnDelay "no_on_delay", "NO contact, on-delay";
+    NC_ON_DELAY = NcOnDelay "nc_on_delay", "NC contact, on-delay";
+    NO_OFF_DELAY = NoOffDelay "no_off_delay", "NO contact, off-delay";
+    NC_OFF_DELAY = NcOffDelay "nc_off_delay", "NC contact, off-delay";
+    CO_ON_DELAY = CoOnDelay "co_on_delay", "Change-over contact, on-delay";
+    CO_OFF_DELAY = CoOffDelay "co_off_delay", "Change-over contact, off-delay";
+    COIL_PULSE = CoilPulse "coil_pulse", "Timer coil, pulse";
+    COIL_LATCHING = CoilLatching "coil_latching", "Latching relay coil";
+    COIL_AC = CoilAc "coil_ac", "AC relay coil";
     ESTOP = Estop "estop", "Emergency stop";
     LATCHNO = Latchno "latchno", "Push button, latching, NO";
     LATCHNC = Latchnc "latchnc", "Push button, latching, NC";
@@ -271,6 +282,8 @@ prefixes! {
     SLCT = Slct "slct", "Current transformer, single-line";
     SLMETER = Slmeter "slmeter", "Meter, single-line";
     SLDEVICE = Sldevice "sldevice", "Generic device, single-line";
+    COIL_SET = CoilSet "coil_set", "Latching relay coil, set";
+    COIL_RESET = CoilReset "coil_reset", "Latching relay coil, reset";
 }
 
 // ---------------------------------------------------------------- the builder
@@ -450,9 +463,9 @@ pub fn own_value(doc: &Document, symbol: &str, field: Field) -> Option<(String, 
     let ok = |v: &str| field.accepts(v).then(|| v.trim().to_string());
     if let Some(s) = crate::symbols::catalogue::by_key(symbol) {
         return match field {
-            Field::Prefix => {
-                prefix_entry(s.key).map(|e| (builtin_prefix(e).to_string(), ecad_model::registry::Source::Builtin)).filter(|(p, _)| !p.is_empty())
-            }
+            Field::Prefix => prefix_entry(s.key)
+                .map(|e| (builtin_prefix(doc, e).to_string(), ecad_model::registry::Source::Builtin))
+                .filter(|(p, _)| !p.is_empty()),
             Field::Description => Some((s.name.to_string(), ecad_model::registry::Source::Builtin)),
             Field::Rating | Field::Join => None,
         };
@@ -481,7 +494,7 @@ pub fn prefix(doc: &Document, key: crate::symbols::StarterKey) -> String {
         return resolve_for(doc, ecad_model::Word::word(key), Field::Prefix).map(|(p, _)| p).unwrap_or_default();
     };
     let resolved = ecad_model::registry::resolve(doc, entry, Scope::project()).text();
-    crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(entry).to_string())
+    crate::devices::prefixes::valid_prefix(&resolved).unwrap_or_else(|| builtin_prefix(doc, entry).to_string())
 }
 
 /// The tag letters of the symbols as a file of values, from the list of the ISO library.
@@ -498,9 +511,14 @@ pub(super) fn letters() -> &'static str {
     &TEXT
 }
 
-/// The built-in prefix of an entry of this file (empty for any other entry).
-pub fn builtin_prefix(entry: &Entry) -> &'static str {
-    match entry.builtin() {
+/// The prefix that the libraries of `doc` give `symbol`, whatever the project itself says.
+pub fn library_prefix<'a>(doc: &'a Document, symbol: &crate::symbols::Starter) -> &'a str {
+    prefix_entry(symbol.key).map_or("", |e| builtin_prefix(doc, e))
+}
+
+/// The prefix that the libraries of `doc` give an entry of this file (empty for any other entry).
+pub fn builtin_prefix<'a>(doc: &'a Document, entry: &Entry) -> &'a str {
+    match ecad_model::registry::default_of(doc, entry) {
         Value::Text(t) => t,
         _ => "",
     }

@@ -110,7 +110,7 @@ impl Fonts {
     pub fn resolve_with(doc: &Document, m: &dyn TextMetrics) -> Fonts {
         let wanted = match ecad_model::registry::resolve(doc, &d::FONT, Scope::project()).value {
             ecad_model::registry::Value::Text(t) => t.to_string(),
-            _ => default_family().to_string(),
+            _ => default_family(doc).to_string(),
         };
         Fonts::for_family_with(doc, wanted, m)
     }
@@ -119,7 +119,7 @@ impl Fonts {
     pub fn for_family_with(doc: &Document, wanted: String, m: &dyn TextMetrics) -> Fonts {
         // The wanted family, the sheet font (registered by the app), then the
         // built-in font, then the stroke font.
-        let family = [wanted.as_str(), default_family(), d::FALLBACK_FONT].into_iter().find(|f| m.found(f)).map(str::to_string);
+        let family = [wanted.as_str(), default_family(doc), d::FALLBACK_FONT].into_iter().find(|f| m.found(f)).map(str::to_string);
         match family {
             Some(f) => {
                 // Text is drawn in the family's SemiBold (the sheet font's 600) where it has one; bold is its Bold
@@ -240,6 +240,7 @@ pub(crate) fn frame_text_with(doc: &Document, m: &dyn TextMetrics) -> FrameText 
         main: t(TextKind::TitleMain),
         page: t(TextKind::TitlePage),
         rev: t(TextKind::TitleRev),
+        number: t(TextKind::TitleNumber),
         bold_weight: draw.fonts_for(TextKind::TitleMain).bold_lineweight,
     }
 }

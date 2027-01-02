@@ -12,8 +12,11 @@
 //!   centre line. The header's `tag` slot is the table's title: the device's tag in its text style, shown unless the table hides it
 //!   (`showtext {kind: "table_header"}`).
 //!
+//! - A delayed contact has the row symbol of its kind with the mark of its delay over it ([`delay_mark`]).
+//!
 //! Excluded: laying the rows out and filling the texts (the table).
 
+use ecad_model::objects::behaviour::TimerFunction;
 use ecad_model::objects::devices::PoleKind;
 use ecad_model::{Definition, DefinitionId, Document, Origin, Primitive, Pt, SlotText, TextHAlign, TextSlot, TextVAlign};
 
@@ -75,6 +78,40 @@ fn slot(text: SlotText, x: f64, h: TextHAlign) -> TextSlot {
 
 fn slot_at(text: SlotText, x: f64, y: f64, h: TextHAlign) -> TextSlot {
     TextSlot { text, at: Pt::new(x, y), h, v: TextVAlign::Middle, rotation: Default::default() }
+}
+
+/// The mark of a delay over a row's blade, as the symbol of a delayed contact has it, turned as the row is: two lines from the blade to an
+/// arc, which for `delay` on-delay opens towards the blade and for off-delay away from it. A pulse has the short stroke at its fixed contact
+/// instead. While nothing says what the timer does, and for one that flashes, the two lines stand alone. It lies within the row's height, and
+/// moves no text.
+pub(crate) fn delay_mark(kind: PoleKind, delay: Option<TimerFunction>) -> Vec<(Pt, Pt)> {
+    /// The middle of the mark along the row, how far its two lines are from it, and the height of the arc's ends and top.
+    const MIDDLE: f64 = -0.3;
+    const APART: f64 = 0.25;
+    const LOW: f64 = 1.55;
+    const RADIUS: f64 = 0.7;
+    let line = |a: (f64, f64), b: (f64, f64)| (Pt::new(a.0, a.1), Pt::new(b.0, b.1));
+    // How steeply the built-in row's blade leaves its pivot at (-1.5, 0).
+    let slope = match kind {
+        PoleKind::No => 0.5,
+        PoleKind::Nc => -1.2 / 3.5,
+        PoleKind::Co => 1.0 / 3.5,
+    };
+    let inner = (RADIUS * RADIUS - APART * APART).sqrt();
+    let (top, arc): (f64, Option<(f64, f64)>) = match delay {
+        Some(TimerFunction::OnDelay) => (LOW + inner, Some((LOW, 1.0))),
+        Some(TimerFunction::OffDelay) => (LOW + RADIUS - inner, Some((LOW + RADIUS, -1.0))),
+        Some(TimerFunction::Pulse | TimerFunction::Flashing) | None => (LOW + RADIUS / 2.0, None),
+    };
+    let mut out: Vec<(Pt, Pt)> = [MIDDLE - APART, MIDDLE + APART].map(|x| line((x, slope * (x + 1.5)), (x, top))).to_vec();
+    if let Some((centre, up)) = arc {
+        let on_arc = |i: u32| {
+            let turn = std::f64::consts::PI * f64::from(i) / 8.0;
+            (MIDDLE - RADIUS * turn.cos(), centre + up * RADIUS * turn.sin())
+        };
+        out.extend((0..8).map(|i| line(on_arc(i), on_arc(i + 1))));
+    }
+    out
 }
 
 /// The built-in base symbol `part`, with its fixed origin.

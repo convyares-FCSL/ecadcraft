@@ -338,12 +338,11 @@ impl ReportModels {
             WireLabel::NumberAndTarget if !this_end.is_empty() => format!("{number} {this_end}"),
             WireLabel::Number | WireLabel::NumberAndTarget => number.to_string(),
         };
-        let words = doc.settings().wiring.colour_style();
         LabelRow {
             this_end,
             other_end,
             size: size.unwrap_or_default().to_string(),
-            colour: colour.map(|c| ecad_model::connectivity::wiring::colour_text(words, c)).unwrap_or_default(),
+            colour: colour.map(|c| doc.colour_writer().text(c)).unwrap_or_default(),
             ..LabelRow::new(of, label, here.location.as_deref())
         }
     }

@@ -273,7 +273,8 @@ pub(crate) fn draw_with_id(ui: &mut Ui, rect: Rect, cell: &Cell, align: Align, f
         }
         Cell::Badge(t, tone) => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));
-            prim::badge(&mut child, t, *tone);
+            let room = child.available_width();
+            prim::label::badge_within(&mut child, t, *tone, room);
         }
         Cell::Mark { text: t, tone, tip } => {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(space::M, 0.0))).layout(layout(align)));

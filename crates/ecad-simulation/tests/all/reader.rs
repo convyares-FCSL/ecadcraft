@@ -871,6 +871,8 @@ fn word(s: &ecad_electrical::symbols::Starter) -> &'static str {
     // A contact is its coil's, a channel its protector's.
     let main = match s.key {
         K::No | K::Nc | K::Co | K::Power1 | K::Power2 | K::Power3 | K::Power4 | K::Power => Some(K::Coil),
+        K::NoOnDelay | K::NcOnDelay | K::CoOnDelay => Some(K::CoilOnDelay),
+        K::NoOffDelay | K::NcOffDelay | K::CoOffDelay => Some(K::CoilOffDelay),
         K::Otripnc | K::Otripno => Some(K::Overload3),
         K::Ssrout => Some(K::Ssrin),
         K::Ecpchannel | K::Ecpreset => Some(K::Ecpfeed),
@@ -936,25 +938,27 @@ fn every_built_in_symbol_has_its_kind() {
     let want = [
         ("PLC card", 14),
         ("breaker", 27),
-        ("coil", 11),
+        ("coil", 12),
         ("disconnect", 4),
         ("drawing only", 9),
         ("drive", 2),
         ("fed sensor", 4),
         ("load", 19),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
-        // drive without its power, the black box, which a person says the kind of, and the parts of the ISO set named below.
-        ("not yet", 18),
+        // drive without its power, the black box, which a person says the kind of, and the parts of the ISO set named below,
+        // and each coil of a latching relay, which needs one that sets it and one that resets it.
+        ("not yet", 21),
         ("passthrough", 72),
         ("safety relay", 2),
         ("sensor", 13),
         ("springs back", 2),
         ("stays", 13),
         ("supply", 12),
+        ("timer", 9),
         ("turns", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 225);
+    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 238);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -962,7 +966,7 @@ fn every_built_in_symbol_has_its_kind() {
          ecp2 ecp4 ecp8 ecpfeed ecpchannel ecpreset terminal_block_fuse \
          otripnc otripno mcb1n mccb rcd"
     );
-    assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout power");
+    assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout coil_ac power");
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect isolator isolatorfuse");
     assert_eq!(
         of("load"),
@@ -984,7 +988,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3 sel3back sel3back2".into())
     );
     // What is not tried yet is a PLC or a sensor or one of these, never something else that was forgotten.
-    let others = "drivectl blackbox diode varistor";
+    let others = "drivectl blackbox coil_latching coil_set coil_reset diode varistor";
     let others: Vec<&str> = others.split(' ').collect();
     assert!(others.iter().all(|key| by_kind["not yet"].iter().any(|k| k == key)));
     for key in by_kind["not yet"].iter().filter(|key| !others.contains(&key.as_str())) {

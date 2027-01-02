@@ -35,9 +35,9 @@ use crate::error::CmdError;
 pub use crate::wires::supplies::{NONE, UsualSupply, for_a_trial, usual};
 pub(crate) use crate::wires::supplies::{read, read_amps, stored, stored_amps};
 
-/// Whether `name` is one that a line or the neutral of an incoming supply has: the names ISO's table of potentials gives those kinds.
-fn mains(name: &str) -> bool {
-    matches!(ecad_model::connectivity::potential_names::listed(name), Some(PotentialKind::Phase | PotentialKind::Neutral))
+/// Whether `name` is one that a line or the neutral of an incoming supply has: the names the table of potentials gives those kinds.
+fn mains(doc: &Document, name: &str) -> bool {
+    matches!(ecad_model::connectivity::potential_names::listed(doc.known_potentials(), name), Some(PotentialKind::Phase | PotentialKind::Neutral))
 }
 
 /// The project's incoming supply, and the level that says so.
@@ -54,15 +54,15 @@ pub(crate) fn protected_at(doc: &Document) -> (Option<Amps>, Source) {
 
 /// Whether `p` is fed by the incoming supply: it follows it, or would start to once one is chosen, as a row of a mains name
 /// or a PEN with no supply does. An earth never is.
-fn on_incoming(p: &PotentialDef) -> bool {
-    let mains = mains(p.name.as_str());
+fn on_incoming(doc: &Document, p: &PotentialDef) -> bool {
+    let mains = mains(doc, p.name.as_str());
     p.kind != Some(PotentialKind::Earth) && (p.follows_incoming || (p.supply.is_none() && (mains || p.kind == Some(PotentialKind::Pen))))
 }
 
 /// What the supply of potential `p` is protected at, and which supply that is; none when it is not typed. One that a device
 /// drawn feeds is not fed by the incoming supply.
 pub(crate) fn protected(doc: &Document, p: &PotentialDef) -> Option<(Upstream, Amps)> {
-    if on_incoming(p) {
+    if on_incoming(doc, p) {
         let drawn = p.fed_by.is_some_and(|c| doc.devices().contains_key(&c));
         return protected_at(doc).0.filter(|_| !drawn).map(|a| (Upstream::Incoming, a));
     }
@@ -106,7 +106,7 @@ pub(crate) fn follow(doc: &Document, ops: &mut Vec<Op>) -> Result<(), CmdError> 
     let before = then.settings().clone();
     let mut after = before.clone();
     for p in &mut after.wiring.potentials {
-        if on_incoming(p) {
+        if on_incoming(doc, p) {
             p.follows_incoming = true;
             p.supply = now;
         }
@@ -132,7 +132,7 @@ pub struct IncomingSetting {
     /// Whether that is the standard's rather than the project's own.
     #[serde(default)]
     pub protected_at_from_standard: bool,
-    /// The usual ones to pick from; any other can be typed.
+    /// The usual ones to pick from, none where the project does not stand on ISO; any other can be typed.
     pub usual: Vec<UsualSupply>,
 }
 
@@ -147,6 +147,7 @@ pub(crate) fn setting(doc: &Document) -> IncomingSetting {
         followed_by: rows.filter(|p| supply.is_some() && p.follows_incoming).map(|p| p.name.clone()).collect(),
         protected_at: amps,
         protected_at_from_standard: amps.is_some() && amps_from == Source::Standard,
-        usual: usual().to_vec(),
+        // They are ISO's list.
+        usual: if doc.stands_on_iso() { usual().to_vec() } else { Vec::new() },
     }
 }
