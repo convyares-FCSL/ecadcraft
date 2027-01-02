@@ -55,6 +55,8 @@ ECADCraft, and when SolidCraft changes something big or breaks the plugin's inte
 | 0.75.0 | Linux | 0.2.17 | 2026-12-28 | Checked before the list of steps was written, so not by it |
 | 0.74.0 | Windows | not noted | not noted | Tried before the list of steps was written, so not by it |
 
+The package of 0.2.19 passes the check of SolidCraft 0.80.0 (`solidcraft-cli plugin check`), which reads a package and runs nothing of it.
+
 ### A SolidCraft that does not fit
 
 - **Too old.** SolidCraft reads the oldest version the plugin takes from its manifest (`min_host_version`, 0.72.0) and refuses to install it in an older one, naming both.
@@ -354,9 +356,12 @@ links none). From the repository's folder:
 cargo xtask release-plugin
 ```
 
-It builds the plugin and makes its package in `target/release/solidcraft-plugin`, the `<out-dir>` below. A plain release build keeps
+It builds the plugin and makes its package in `target/release/solidcraft-plugin`, the `<out-dir>` below: `ecad-panel.zip` is the file to give out.
+First it lists every package compiled into the plugin, the Rust standard library and SolidCraft's interface file, each with its licence and the full
+texts, in `licences.txt`, which goes in the package. A licence that is not in [`licenses/allowed.json`](../../licenses/allowed.json), or one without its
+text, stops it there. A plain release build keeps
 the full path of each library's source, and so the name of your user folder; this command gives those folders neutral names, reads
-the plugin back and fails when it still holds one. **Give nobody a package made another way.** The two steps by themselves, from this folder, for trying a change:
+every file of the package back and fails when one still holds them. **Give nobody a package made another way.** The two steps by themselves, from this folder, for trying a change:
 
 ```sh
 cargo build --release --target wasm32-unknown-unknown -p ecad-solidcraft-plugin
@@ -365,17 +370,29 @@ cargo run -p ecad-solidcraft-pack -- <target-dir>/wasm32-unknown-unknown/release
 
 `ecad-solidcraft-pack` wraps the module as a WebAssembly component (the `wit-component` crate, so no separate
 tool is installed) and writes the package folder `<out-dir>/ecad-panel/` (`plugin.json`, `ecad-panel.wasm`, `NOTICE`, copied from `wit/NOTICE`, `LICENSE-MIT` and `LICENSE-APACHE`, copied from the repository's root, and `icons/`, with the icons
-the manifest names) and `<out-dir>/ecad-panel.zip`. It checks the zip and stops when any of these is missing. Check a package by SolidCraft's rules, and a zip made before by ours:
+the manifest names) and `<out-dir>/ecad-panel.zip`. It checks the zip and stops when any of these is missing. Made by hand like this the package has
+no `licences.txt`, so it is for trying only, and `--check` refuses it. Check a package by SolidCraft's rules, and a zip made before by ours:
 
 ```sh
 solidcraft-cli plugin check <out-dir>/ecad-panel
 cargo run -p ecad-solidcraft-pack -- --check <zip>
 ```
 
+## Give out a version
+
+A version is a release of the repository `cvonayres/ecadcraft-solidcraft` on GitHub, which `updates.github` in the manifest names. SolidCraft installs from
+there by **Install from URL…**, and offers a newer one on the plugin's card. For that it asks:
+
+- **The version goes up** in `Cargo.toml` and `package/plugin.json`, which a test holds alike, and **the tag is that version** with a `v`: `v0.2.19`.
+- **One `.zip` in the release, called `ecad-panel.zip`:** the one `cargo xtask release-plugin` makes. With a second `.zip`, **Install from URL…** refuses the release.
+- **Not a draft and not a pre-release.** SolidCraft takes neither.
+
 ## Install and approve
 
-Install the `.zip` in SolidCraft (**Preferences › Plugins › Install plugin…**, or `plugin.install`). **When an older one is there: Remove it first, then Install, then
-restart SolidCraft.** Installed over it, SolidCraft keeps the folder approved before. The install screen asks for:
+The steps are in the guide, [Install the plugin](../../docs/user/panel-3d.md#install-the-plugin): **Preferences ▸ Plugins ▸ Install from URL…** with
+`cvonayres/ecadcraft-solidcraft`, or **Install plugin…** with the `.zip` (an agent: `plugin.install`). **For another folder, or over a version before
+0.2.19: Remove the plugin first, then Install, then restart SolidCraft.** Installed over the old one, SolidCraft keeps the folder approved before. The
+install screen asks for:
 
 - **The folder `panel`**, read and write: where the plugin reads `index.json` and `*.panel.json` and writes the panel drawing file. Approve the
   folder ECAD shows in **Panels ▸ 3D** (`ECADCraft/3D link` in the home folder), once for all projects. If that folder is deleted, every

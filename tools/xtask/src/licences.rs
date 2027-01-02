@@ -107,8 +107,37 @@ pub(crate) fn write_texts(root: &Path, features: &[&str], to: &Path) -> Result<(
     let version = packages.iter().find(|p| p.name == release::PROGRAMS[0]).map_or("", |p| &p.version);
     let file = to.join(licence_texts::FILE);
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
-    std::fs::write(&file, texts.document.write(version, platform)?).map_err(|e| format!("{}: {e}", file.display()))?;
-    println!("licences: {} things and their texts in {}", texts.document.counts().0, file.display());
+    write_document(&texts.document, &format!("ECADCraft {version} for {platform}"), &file)
+}
+
+/// Writes in the file `to` what the SolidCraft plugin holds from others: the packages compiled into its module, those of its
+/// own workspace in `folder`, and what is copied into that folder.
+///
+/// # Errors
+/// A package's licence is not accepted or brings no text, a notice is missing, or the file cannot be written.
+pub(crate) fn write_plugin_texts(root: &Path, folder: &str, to: &Path) -> Result<(), String> {
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"));
+    let list = List::read(&read(LIST)?)?;
+    let mut found = BTreeMap::new();
+    add_packages(&mut found, &metadata(&root.join(folder), release::PLUGIN_TARGET, &[])?, &[release::PLUGIN])?;
+    let packages: Vec<Package> = found.into_values().filter(|p| p.shipped).collect();
+    let attribution = read(ATTRIBUTION)?;
+    let rows: Vec<Row<'_>> = rows_of_others(&attribution).into_iter().filter(|r| r.is_in(folder)).collect();
+    let mut faults = licence_faults(&packages, &list);
+    faults.extend(notice_faults(&attribution, root));
+    let texts = gather(root, &packages, &list, &rows, &licence_texts::standard_library(root)?);
+    faults.extend(texts.faults);
+    if !faults.is_empty() {
+        return Err(format!("licence problems of the SolidCraft plugin:\n  {}", faults.join("\n  ")));
+    }
+    let version = packages.iter().find(|p| p.name == release::PLUGIN).map_or("", |p| &p.version);
+    write_document(&texts.document, &format!("The ECAD plugin {version} for SolidCraft, of ECADCraft"), to)
+}
+
+/// Writes `document`, which goes along with `program`, in `file`.
+fn write_document(document: &licence_texts::Document, program: &str, file: &Path) -> Result<(), String> {
+    std::fs::write(file, document.write(program)?).map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("licences: {} things and their texts in {}", document.counts().0, file.display());
     Ok(())
 }
 
@@ -427,6 +456,11 @@ impl<'a> Row<'a> {
         self.asset.contains("(dependency") || self.asset.trim_matches('`').starts_with("licenses/")
     }
 
+    /// Whether it is about a file in `folder` of the repository.
+    fn is_in(&self, folder: &str) -> bool {
+        Path::new(self.asset.trim_matches('`')).starts_with(folder)
+    }
+
     /// The name and the address of the first link to where it is from.
     pub(crate) fn link(&self) -> Option<(&'a str, &'a str)> {
         let (name, rest) = self.source.split_once('[')?.1.split_once("](")?;
@@ -538,6 +572,17 @@ mod tests {
 
     fn faults(rows: &[(&str, Value, &str, Value)], list: &List) -> Vec<String> {
         package_faults(&packages(&[workspace(rows)]), list)
+    }
+
+    /// What is copied into the plugin's folder goes in its list, and nothing else that is copied.
+    #[test]
+    fn a_row_is_of_the_folder_its_file_is_in() {
+        let table = "| Asset | Author | Source | Licence | Notes |\n|---|---|---|---|---|\n\
+            | `plugins/one/wit/a.wit` | Someone | [A](https://example.com) | MIT | `plugins/one/NOTICE` |\n\
+            | `plugins/one-more/b.wit` | Someone | [B](https://example.com) | MIT | `plugins/one-more/NOTICE` |\n\
+            | `c.ttf` | Someone | [C](https://example.com) | OFL-1.1 (`OFL.txt`) | |\n";
+        let of: Vec<usize> = rows_of_others(table).iter().filter(|r| r.is_in("plugins/one")).map(|r| r.line).collect();
+        assert_eq!(of, [3]);
     }
 
     #[test]

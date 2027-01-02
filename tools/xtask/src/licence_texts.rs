@@ -1,5 +1,5 @@
 //! `licences.txt`: what the programs hold from others, each with its licence and the full texts that come with it, in one
-//! file that stands beside the programs. About shows it (`ecad-app`, `shell/home/licences.rs` reads it).
+//! file that stands beside the programs, and one of its own in the package of the SolidCraft plugin. About shows it (`ecad-app`, `shell/home/licences.rs` reads it).
 //!
 //! - **Packages:** the texts in the package's own folder, and those of its repository for a package taken from git. One
 //!   that brings no licence text has it in a folder of `licenses/`, which `licenses/allowed.json` names for that version.
@@ -76,13 +76,13 @@ impl Document {
         (self.entries.len(), self.texts.len())
     }
 
-    /// The file's text, for the programs of `version` on `platform`.
+    /// The file's text, for what it goes along with: a program's name, its version and what it runs on.
     ///
     /// # Errors
     /// A name or a text holds what separates the parts of the file.
-    pub(crate) fn write(&self, version: &str, platform: &str) -> Result<String, String> {
+    pub(crate) fn write(&self, program: &str) -> Result<String, String> {
         let mut out = format!(
-            "ECADCraft {version} for {platform}: what it holds from others, and their licences.\n\
+            "{program}: what it holds from others, and their licences.\n\
              ECADCraft's own licence is in LICENSE-MIT and LICENSE-APACHE, and its notices are in NOTICE, beside this file.\n\n\
              Each line of the list: the name{PART}its licence{PART}the numbers of its texts, which follow the list{PART}where it is from.\n\n{LIST_HEAD}\n"
         );
@@ -431,7 +431,7 @@ mod tests {
         let found = place.gather(&packages, &list);
         assert_eq!((found.faults, found.unused), (vec![], vec![]));
         let example = crate::ecad_root().unwrap().join("crates/ecad-app/tests/all/shell/licences.txt");
-        assert_eq!(found.document.write("1.2.3", "a-system").unwrap(), std::fs::read_to_string(example).unwrap());
+        assert_eq!(found.document.write("ECADCraft 1.2.3 for a-system").unwrap(), std::fs::read_to_string(example).unwrap());
     }
 
     #[test]
@@ -489,8 +489,8 @@ mod tests {
     #[test]
     fn a_part_that_would_break_the_file_is_refused() {
         let found = |name: &str, text: &str| vec![Found { name: name.into(), licence: "MIT".into(), from: "x".into(), texts: vec![text.into()] }];
-        assert!(Document::of(found("a", "text")).write("1", "x").is_ok());
-        assert!(Document::of(found("a | b", "text")).write("1", "x").is_err());
-        assert!(Document::of(found("a", "x\n===== TEXT 9 =====")).write("1", "x").is_err());
+        assert!(Document::of(found("a", "text")).write("x").is_ok());
+        assert!(Document::of(found("a | b", "text")).write("x").is_err());
+        assert!(Document::of(found("a", "x\n===== TEXT 9 =====")).write("x").is_err());
     }
 }
