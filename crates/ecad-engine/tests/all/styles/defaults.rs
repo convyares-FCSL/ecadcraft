@@ -49,6 +49,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "none",
                 "rev, date, description",
                 "rev@12, description",
+                // The order of the cover's blocks.
+                "revisions 1, structure_tags 1; notes 1, wire_colours 1; symbol_legend",
                 "Plex",
                 "-",
                 // A bundling factor.
