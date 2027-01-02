@@ -4,7 +4,10 @@
 use ecad_electrical::pages::frames;
 use ecad_electrical::title_blocks::bind;
 use ecad_model::document::sheet::unit_scale;
-use ecad_model::objects::title_block::{Align, Binding, BlockItem, IfEmpty, Ink, LineWeight, Newest, PageField, RevRows, TextDraw};
+use ecad_model::look::TextKind;
+use ecad_model::objects::title_block::{
+    Align, Binding, BlockItem, BlockText, IfEmpty, Ink, LineWeight, MAX_TEXT_LINES, MAX_TEXT_MM, MIN_TEXT_MM, Newest, PageField, RevRows, TextDraw,
+};
 use ecad_model::{LengthUnit, UserFieldNo, Word as _};
 use ecad_text_macros::tr;
 use ecad_widgets::tokens::space;
@@ -19,16 +22,23 @@ use crate::title_blocks::{Act, Editor, TbWrite};
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const SOURCE: &str = "library.tb.inspector.value.source";
 pub const IFEMPTY: &str = "library.tb.inspector.value.ifempty";
+/// A field's caption: its own, a typed one or none; and the one that is typed.
 pub const LABEL: &str = "library.tb.inspector.draw.label";
-pub(crate) const LABEL_TEXT: &str = "library.tb.inspector.draw.label_text";
+pub const LABEL_TEXT: &str = "library.tb.inspector.draw.label_text";
+/// A text's size: a text style or a height; the style, a height that is offered, and one that is typed.
+pub const SIZE_FROM: &str = "library.tb.inspector.draw.size_from";
+pub const STYLE: &str = "library.tb.inspector.draw.style";
+pub const HEIGHT: &str = "library.tb.inspector.draw.height";
 pub const SIZE: &str = "library.tb.inspector.draw.size";
 pub const BOLD: &str = "library.tb.inspector.draw.bold";
+pub const LINES: &str = "library.tb.inspector.draw.lines";
 pub const ALIGN: &str = "library.tb.inspector.draw.align";
 pub const COLOUR: &str = "library.tb.inspector.draw.colour";
 pub const TEXT: &str = "library.tb.inspector.draw.text";
 /// The "If empty" text (Text…).
 pub(crate) const IFEMPTY_TEXT: &str = "library.tb.inspector.value.ifempty_text";
 pub const BOX: [&str; 4] = ["library.tb.inspector.box.x", "library.tb.inspector.box.y", "library.tb.inspector.box.w", "library.tb.inspector.box.h"];
+pub const ROWS_FROM: &str = "library.tb.inspector.box.rows_from";
 pub const ROWS: &str = "library.tb.inspector.box.rows";
 pub const HEADER: &str = "library.tb.inspector.box.header";
 pub(crate) const NEWEST: &str = "library.tb.inspector.box.newest";
@@ -53,6 +63,26 @@ fn grey(ui: &mut egui::Ui, t: &str) {
 fn with_id(r: egui::Response, id: &str) -> egui::Response {
     ecad_widgets::prim::author_id(&r, id);
     r
+}
+
+/// What a caption of a field is: the field's own, in the language of the drawings; what a person typed; or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Caption {
+    Own,
+    Typed,
+    None,
+}
+
+/// What the text style `of` is called where it is set, in Settings.
+fn style_name(of: BlockText) -> &'static str {
+    crate::settings::text_styles::label_of(match of {
+        BlockText::Value => TextKind::TitleValue,
+        BlockText::Caption => TextKind::TitleCaption,
+        BlockText::Title => TextKind::TitleMain,
+        BlockText::DrawingNumber => TextKind::TitleNumber,
+        BlockText::PageNumber => TextKind::TitlePage,
+        BlockText::Revision => TextKind::TitleRev,
+    })
 }
 
 /// A folding section with its one-line summary when folded.
@@ -257,10 +287,10 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
         }
         // Style (fields and texts).
         let draw = match &item {
-            BlockItem::Field { draw, .. } | BlockItem::Text { draw, .. } => Some(own_height(*draw, sample.as_ref())),
+            BlockItem::Field { draw, .. } | BlockItem::Text { draw, .. } => Some((own_height(*draw, sample.as_ref()), draw.style)),
             _ => None,
         };
-        if let Some(draw) = draw {
+        if let Some((draw, style)) = draw {
             section(
                 ui,
                 tr!("settings.sheets.style"),
@@ -291,48 +321,130 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         }
                     }
                     if let BlockItem::Field { label, own_caption, bind: b, .. } = &item {
-                        // A field's own caption is shown, and is typed over as any other.
-                        let own = own_caption.then(|| frames::caption(b, sample.as_ref().map(|s| s.language).unwrap_or_default()));
-                        let label = own.as_ref().or(label.as_ref());
+                        let own = frames::caption(b, sample.as_ref().map(|s| s.language).unwrap_or_default());
+                        let now = match label {
+                            _ if *own_caption => Caption::Own,
+                            Some(_) => Caption::Typed,
+                            None => Caption::None,
+                        };
+                        let all = [Caption::Own, Caption::Typed, Caption::None];
                         ui.horizontal(|ui| {
-                            let mut on = label.is_some();
-                            let r = ecad_widgets::prim::Checkbox::new(&mut on, tr!("terminal_strips.plan.label")).show(ui);
+                            ui.label(RichText::new(tr!("releases.compare.caption")).small().color(c32(s.text_2)));
+                            let mut i = all.iter().position(|c| *c == now).unwrap_or(usize::MAX);
+                            let r = ecad_widgets::prim::segmented(
+                                ui,
+                                &mut i,
+                                &[tr!("title_blocks.inspector.its_own"), tr!("printed.typed"), tr!("cables.editor.none")],
+                            );
+                            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("releases.compare.caption")));
                             ecad_widgets::prim::author_id(&r, LABEL);
-                            let mut text = label.cloned().unwrap_or_default();
-                            let t = ui
-                                .add_enabled_ui(on, |ui| {
-                                    ecad_widgets::control::TextEntry::new(&mut text, tr!("terminal_strips.plan.label")).author_id(LABEL_TEXT).show(ui)
-                                })
-                                .inner;
-                            limit(&mut text, ecad_model::objects::title_block::MAX_BODY_TEXT);
-                            if r.changed() || t.changed() {
-                                let new = on.then(|| text.clone());
-                                set_fields(d, &sel, |it| {
-                                    if let BlockItem::Field { label: x, own_caption, .. } = it {
-                                        (*x, *own_caption) = (new.clone(), false);
-                                    }
-                                });
-                            }
+                            let Some(to) = all.get(i).filter(|c| **c != now) else { return };
+                            // Each of them has its own, and types over what it has now.
+                            let language = sample.as_ref().map(|s| s.language).unwrap_or_default();
+                            set_fields(d, &sel, |it| {
+                                let BlockItem::Field { label, own_caption, bind, .. } = it else { return };
+                                let typed = || if *own_caption { Some(frames::caption(bind, language)) } else { label.clone() };
+                                (*label, *own_caption) = match to {
+                                    Caption::Own => (None, true),
+                                    Caption::Typed => (typed().or_else(|| Some(frames::caption(bind, language))), false),
+                                    Caption::None => (None, false),
+                                };
+                            });
                         });
+                        match now {
+                            Caption::Own => grey(ui, &tr!("title_blocks.inspector.in_the_drawing_language", caption = own)),
+                            Caption::Typed => {
+                                let mut text = label.clone().unwrap_or_default();
+                                let t =
+                                    ecad_widgets::control::TextEntry::new(&mut text, tr!("releases.compare.caption")).author_id(LABEL_TEXT).show(ui);
+                                limit(&mut text, ecad_model::objects::title_block::MAX_BODY_TEXT);
+                                if t.changed() {
+                                    set_fields(d, &sel, |it| {
+                                        if let BlockItem::Field { label: x, own_caption: false, .. } = it {
+                                            *x = Some(text.clone());
+                                        }
+                                    });
+                                }
+                            }
+                            Caption::None => {}
+                        }
                     }
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
+                        let was = usize::from(style.is_none());
+                        let mut i = was;
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &[tr!("text_styles.text_style"), tr!("settings.text_styles.height")]);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.size")));
+                        ecad_widgets::prim::author_id(&r, SIZE_FROM);
+                        if i == was {
+                            return;
+                        }
+                        // The style that is nearest to how it is now; or how its style is now.
+                        let near = |x: &TextDraw, of: BlockText| {
+                            let t = ed.lay.sizes.as_ref().map(|s| *s.text.of_block(of));
+                            t.map_or(f64::INFINITY, |t| (t.mm - x.size).abs() + if t.bold() == x.bold { 0.0 } else { 0.1 })
+                        };
+                        set_draw(d, &sel, |x| {
+                            *x = own_height(*x, sample.as_ref());
+                            if i == 0 {
+                                x.style = BlockText::ALL.iter().copied().min_by(|a, b| near(x, *a).total_cmp(&near(x, *b)));
+                            }
+                        });
+                    });
+                    if let Some(now) = style {
+                        let all = BlockText::ALL;
+                        let named = |of: &BlockText| {
+                            let name = style_name(*of);
+                            let Some(t) = ed.lay.sizes.as_ref().map(|s| *s.text.of_block(*of)) else { return name.to_string() };
+                            let bold = if t.bold() {
+                                format!(", {}", tr!("title_blocks.inspector.bold").trim_start_matches([',', ' ']))
+                            } else {
+                                String::new()
+                            };
+                            format!("{name} · {}{bold}", millimetres_text(t.mm, unit))
+                        };
+                        let names: Vec<String> = all.iter().map(named).collect();
+                        let words: Vec<&str> = names.iter().map(String::as_str).collect();
+                        let mut i = all.iter().position(|x| *x == now).unwrap_or(usize::MAX);
+                        let r = ecad_widgets::control::Select::new(&mut i, &words, tr!("text_styles.text_style")).author_id(STYLE).show(ui);
+                        if r.changed()
+                            && let Some(to) = all.get(i)
+                        {
+                            set_draw(d, &sel, |x| x.style = Some(*to));
+                        }
+                    } else {
                         let labels: Vec<String> = ed.text_sizes.iter().map(|v| crate::shell::spacing::words(v * unit_scale(unit), unit)).collect();
                         let references: Vec<&str> = labels.iter().map(String::as_str).collect();
                         let mut i = ed.text_sizes.iter().position(|v| (v - draw.size).abs() < 1e-9).unwrap_or(usize::MAX);
                         let r = ecad_widgets::prim::segmented(ui, &mut i, &references);
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("cables.list.size")));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("settings.text_styles.height")));
                         ecad_widgets::prim::author_id(&r, SIZE);
-                        if let Some(v) = ed.text_sizes.get(i).filter(|v| (**v - draw.size).abs() > 1e-9) {
-                            set_draw(d, &sel, |l| *l = TextDraw { size: *v, ..own_height(*l, sample.as_ref()) });
-                        }
-                    });
+                        let offered = ed.text_sizes.get(i).copied().filter(|v| (*v - draw.size).abs() > 1e-9);
+                        ui.horizontal(|ui| {
+                            let (mut mm, mut b) = (draw.size, draw.bold);
+                            let range = MIN_TEXT_MM..=MAX_TEXT_MM;
+                            let typed = ecad_widgets::control::number_drag(ui, length(&mut mm, unit, range).speed(0.1).update_while_editing(false));
+                            typed.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("settings.text_styles.height")));
+                            ecad_widgets::prim::author_id(&typed, HEIGHT);
+                            let r = ecad_widgets::prim::Checkbox::new(&mut b, tr!("settings.text_styles.bold")).show(ui);
+                            ecad_widgets::prim::author_id(&r, BOLD);
+                            if let Some(v) = offered.or(typed.changed().then(|| (mm * 100.0).round() / 100.0)) {
+                                set_draw(d, &sel, |l| *l = TextDraw { size: v, ..own_height(*l, sample.as_ref()) });
+                            }
+                            if r.changed() {
+                                set_draw(d, &sel, |l| *l = TextDraw { bold: b, ..own_height(*l, sample.as_ref()) });
+                            }
+                        });
+                    }
                     ui.horizontal(|ui| {
-                        let mut b = draw.bold;
-                        let r = ecad_widgets::prim::Checkbox::new(&mut b, tr!("settings.text_styles.bold")).show(ui);
-                        ecad_widgets::prim::author_id(&r, BOLD);
-                        if r.changed() {
-                            set_draw(d, &sel, |l| *l = TextDraw { bold: b, ..own_height(*l, sample.as_ref()) });
+                        ui.label(RichText::new(tr!("title_blocks.inspector.lines_at_most")).small().color(c32(s.text_2)));
+                        let mut i = usize::from(draw.lines.saturating_sub(1));
+                        let r = ecad_widgets::prim::segmented(ui, &mut i, &["1", "2", "3", "4"]);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::RadioGroup, true, tr!("title_blocks.inspector.lines_at_most")));
+                        ecad_widgets::prim::author_id(&r, LINES);
+                        let lines = (i as u8).saturating_add(1).min(MAX_TEXT_LINES);
+                        if lines != draw.lines {
+                            set_draw(d, &sel, |l| l.lines = lines);
                         }
                     });
                     ui.horizontal(|ui| {
@@ -446,15 +558,18 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 }
                 if let BlockItem::RevTable { rows, header, newest, .. } = other {
                     let own = rows.count(sample.as_ref().map_or(1, |s| s.revision_rows));
+                    let (was, mut from_settings) = (*rows == RevRows::Settings, *rows == RevRows::Settings);
                     let (mut rws, mut hd, mut nw) = (own, *header, usize::from(*newest == Newest::Bottom));
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("inspector.layout_tab.rows")).small().color(c32(s.text_2)));
-                        let r = ecad_widgets::control::number_drag(
-                            ui,
-                            egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS),
-                        );
+                        let set = ecad_widgets::prim::Checkbox::new(&mut from_settings, tr!("title_blocks.tracks.from_settings")).show(ui);
+                        ecad_widgets::prim::author_id(&set, ROWS_FROM);
+                        let typed = egui::DragValue::new(&mut rws).range(1..=ecad_model::objects::title_block::MAX_TABLE_ROWS);
+                        let r = ui.add_enabled_ui(!was, |ui| ecad_widgets::control::number_drag(ui, typed)).inner;
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("inspector.layout_tab.rows")));
                         ecad_widgets::prim::author_id(&r, ROWS);
+                    });
+                    ui.horizontal(|ui| {
                         let h = ecad_widgets::prim::Checkbox::new(&mut hd, tr!("title_blocks.inspector.header")).show(ui);
                         ecad_widgets::prim::author_id(&h, HEADER);
                     });
@@ -471,12 +586,12 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         .unwrap_or_default();
                     grey(ui, &tr!("title_blocks.inspector.columns_from_settings_revisions_cols", cols = cols.to_string()));
                     let n = if nw == 1 { Newest::Bottom } else { Newest::Top };
-                    if (rws, hd, n) != (own, *header, *newest) {
+                    if (rws, hd, n, from_settings) != (own, *header, *newest, was) {
                         d.step();
                         if let Some(BlockItem::RevTable { rows, header, newest, .. }) = d.block_mut().items.get_mut(first) {
                             (*header, *newest) = (hd, n);
-                            if rws != own {
-                                *rows = RevRows::Count(rws);
+                            if from_settings != was || rws != own {
+                                *rows = if from_settings { RevRows::Settings } else { RevRows::Count(rws) };
                             }
                         }
                     }

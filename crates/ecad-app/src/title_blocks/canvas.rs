@@ -747,18 +747,11 @@ pub(crate) fn show(ui: &mut egui::Ui, body: Rect, ed: &mut Editor, sheet: &ecad_
             if let (Some(b), Some(d)) = (choice, ed.draft.as_mut())
                 && let Ok(bind) = ecad_model::objects::title_block::Binding::parse(b)
             {
-                let label = PALETTE
-                    .iter()
-                    .find_map(|row| match row.drops {
-                        Drops::Fields(f) => f.iter().find(|x| x.0 == b).map(|x| x.1.to_string()),
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| bind::name(&bind));
                 OnSheet::new(d, &ed.lay).add(BlockItem::Field {
                     at: r,
                     bind,
-                    label: Some(label),
-                    own_caption: false,
+                    label: None,
+                    own_caption: true,
                     draw: TextDraw::default(),
                     if_empty: Default::default(),
                 });

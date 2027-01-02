@@ -1,11 +1,23 @@
 {
   "en": {
-    "title_blocks.head.show_on": "Show on"
+    "title_blocks.head.show_on": "Show on",
+    "title_blocks.inspector.its_own": "Its own",
+    "title_blocks.inspector.in_the_drawing_language": "{caption}, in the language of the drawings",
+    "title_blocks.inspector.lines_at_most": "Lines at most",
+    "title_blocks.tracks.from_settings": "From Settings"
   },
   "fr": {
-    "title_blocks.head.show_on": "Afficher sur"
+    "title_blocks.head.show_on": "Afficher sur",
+    "title_blocks.inspector.its_own": "La sienne",
+    "title_blocks.inspector.in_the_drawing_language": "{caption}, dans la langue des dessins",
+    "title_blocks.inspector.lines_at_most": "Lignes au plus",
+    "title_blocks.tracks.from_settings": "Des paramètres"
   },
   "de": {
-    "title_blocks.head.show_on": "Zeigen auf"
+    "title_blocks.head.show_on": "Zeigen auf",
+    "title_blocks.inspector.its_own": "Eigene",
+    "title_blocks.inspector.in_the_drawing_language": "{caption}, in der Sprache der Zeichnungen",
+    "title_blocks.inspector.lines_at_most": "Zeilen höchstens",
+    "title_blocks.tracks.from_settings": "Aus den Einstellungen"
   }
 }

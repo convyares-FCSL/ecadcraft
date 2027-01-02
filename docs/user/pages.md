@@ -211,11 +211,22 @@ ANSI B, to see what moves, what is narrower and what has no room there. It chang
 - A block that has another arrangement for narrow sheets, as the built-in one has for A4 portrait, shows that one there, and what you change is
   changed in that one alone.
 
+### What a text looks like
+
+Pick a field or a text on the block. In Properties, under **Style**:
+
+- **Caption** of a field is **Its own**, which is printed in the language of the drawings, one that is **Typed**, or **None**.
+- **Size** is a **Text style**, which follows the title block's text styles in **Settings ▸ Text styles**, or a **Height** of its own: one of those
+  offered, or any that you type.
+- **Lines at most** lets a long value go on over more lines before it is made narrower.
+
+A revision table has as many **Rows** as Settings says, or as you type.
+
 ### Fields and tools
 
 - **Fields** are those of the project, the page and the revision. **Project field…** is a project property of your own, and **Notice** a text that is
   the same on every page. A field's **Filled from**, in Properties, also has the page's **User field 1** to **5** ([User
-  fields](properties.md#user-fields)); one with no name prints nothing.
+  fields](properties.md#user-fields)); one with no name prints nothing. A new field has the caption of its own.
 - **Field** and **Logo** are placed by dragging a box. A logo is a PNG or JPEG, kept with the project's [images](images.md#as-a-logo), or a drawing
   from a DXF. It is fitted to its box and keeps its shape. An empty logo box shows the project's logo.
 - **Line** and **Polyline** go straight across or up; hold Shift to slope them. A line is **Thin** or **Thick**. **Match properties** gives that, or a

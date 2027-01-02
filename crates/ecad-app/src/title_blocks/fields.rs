@@ -22,7 +22,7 @@ pub(crate) const TABLE_SIZE: (f64, f64) = (120.0, 25.0);
 /// What a palette row drops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Drops {
-    /// Fields side by side: (binding, label, red bold).
+    /// Fields side by side: what fills each, and what it is called. Each prints the caption of its own.
     Fields(&'static [(&'static str, &'static str)]),
     Table,
     /// A text that says the same on every page, to be typed over.
@@ -96,7 +96,7 @@ impl PaletteRow {
             Drops::Fields(f) => f
                 .iter()
                 .enumerate()
-                .filter_map(|(i, (b, label))| {
+                .filter_map(|(i, (b, _))| {
                     let x = at.0 + (FIELD_SIZE.0 + 2.0) * i as f64;
                     let bind = Binding::parse(b).ok()?;
                     let red = matches!(&bind, Binding::Project(k) if k.as_str() == "status");
@@ -105,8 +105,8 @@ impl PaletteRow {
                     Some(BlockItem::Field {
                         at: BRect::new(x, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
                         bind,
-                        label: Some((*label).to_string()),
-                        own_caption: false,
+                        label: None,
+                        own_caption: true,
                         draw,
                         if_empty: IfEmpty::Blank,
                     })

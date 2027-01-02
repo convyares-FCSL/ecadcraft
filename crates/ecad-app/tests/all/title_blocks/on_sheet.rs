@@ -1,10 +1,10 @@
 //! The title block editor shows a block on a sheet as it prints there, and what is changed on that sheet goes back to the block.
 
-use ecad_app::title_blocks::{self, head};
+use ecad_app::title_blocks::{self, Tool, fields, head};
 use ecad_model::document::sheet::SheetSpec;
 use ecad_model::objects::shipped_title_block::house;
 use ecad_model::objects::title_block::{BlockItem, TitleBlockLayout};
-use eframe::egui::PointerButton;
+use eframe::egui::{Event, Key, PointerButton};
 
 use crate::canvas::mouse::{Deltas, harness_with, ok};
 use crate::common::{ById, click_key, save_both};
@@ -115,6 +115,46 @@ fn a_narrow_sheet_shows_and_changes_its_own_arrangement() {
     // Back on A3 nothing is selected of the other arrangement.
     show_on(&mut h, "A3");
     assert!(h.state().library.tb.draft.as_ref().unwrap().selected.is_empty());
+}
+
+/// What is added stands where it was put on the sheet, also in a column that is wider there than it is drawn; Delete takes that away alone.
+#[test]
+fn what_is_added_on_a_sheet_stands_there_and_is_taken_away_alone() {
+    let mut h = editor(house(), None);
+    show_on(&mut h, "Tabloid");
+    let last = |h: &H| {
+        let ed = &h.state().library.tb;
+        let fitted = ed.lay.fitted(&block(h));
+        (block(h).items.len() - house().items.len(), fitted.layout.items.last().unwrap().clone())
+    };
+    let v = h.state().library.tb.canvas.view.unwrap();
+    let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+    for (row, size) in [("Customer", (40.0, 8.0)), ("Notice", (80.0, 7.5)), ("Revision table, 4 rows", (120.0, 25.0))] {
+        h.state_mut().library.tb.canvas.drop_free = fields::PALETTE.iter().position(|r| r.label == row);
+        h.run_steps(4);
+        let (more, item) = last(&h);
+        let r = item.bounds().unwrap();
+        assert_eq!(more, 1, "{row}");
+        assert!(near(r.w, size.0) && near(r.h, size.1), "{row}: {r:?}");
+        // A field says its own caption.
+        assert!(!matches!(block(&h).items.last(), Some(BlockItem::Field { own_caption: false, .. })));
+        // The words of a notice are typed next: the keys are the block's again once that is left.
+        crate::common::nothing_focused(&mut h);
+        h.event(Event::PointerMoved(v.at(-5.0, 5.0)));
+        h.run_steps(1);
+        h.key_press(Key::Delete);
+        h.run_steps(3);
+        assert_eq!(&block(&h), house(), "{row}");
+    }
+    h.state_mut().library.tb.tool = Tool::Line;
+    for at in [(31.0, 11.0), (61.0, 11.0)] {
+        crate::common::click(&mut h, v.at(at.0, at.1));
+        h.run_steps(2);
+    }
+    let (more, line) = last(&h);
+    let r = line.bounds().unwrap();
+    assert_eq!(more, 1);
+    assert!(near(r.x, 31.0) && near(r.w, 30.0) && near(r.y, 11.0), "{r:?}");
 }
 
 /// Pictures of both blocks, when a folder is given for them.
