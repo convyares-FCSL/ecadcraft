@@ -25,20 +25,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use ecad_model::objects::devices::TerminalStrip;
 use ecad_model::{ConnectionPointId, Device, DeviceId, Document, IdAllocator, Noun, Op, Subject};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 
 use super::accessories::WordsParam;
 use super::levels_apart;
 use super::retype::plan_type;
 use super::swap::plan_swap;
-use crate::commands::input::Said;
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::terminal_strips::accessories::{MAX_ITEMS, Spot};
 use crate::terminal_strips::items;
 pub(super) use crate::terminal_strips::plain_number as number;
 use crate::terminal_strips::strip_model::{listed, spare_positions};
-use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Counts};
+use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Counts, TypeWord};
 use crate::terminal_strips::{MAX_POSITIONS, Offer, offer_of, parse_offer, strip_of};
 
 /// What `stripposition` does to a position.
@@ -105,7 +104,7 @@ impl Held {
     pub(super) fn of(doc: &Document, c: DeviceId) -> Held {
         let offer = offer_of(doc, c);
         let drawn: Vec<(String, &'static BlockType)> = tt::positions(doc, c).into_iter().map(|p| (p.label, p.ty)).collect();
-        let spare = strip_of(doc, c).map(|s| spares_on(s, offer.as_ref(), &drawn)).unwrap_or_default();
+        let spare = strip_of(doc, c).map(|s| spares_on(doc, s, offer.as_ref(), &drawn)).unwrap_or_default();
         Held { tag: crate::devices::tags::tag_words(doc, c), offer, drawn, spare, order: crate::terminal_strips::accessories::positions(doc, c) }
     }
 
@@ -115,11 +114,7 @@ impl Held {
 
     /// The offer that gives exactly the positions there are now, drawn and spare.
     pub(super) fn counts(&self) -> Counts {
-        let mut n: Counts = [0; tt::TYPE_COUNT];
-        for (_, t) in self.drawn.iter().chain(&self.spare) {
-            add(&mut n, t, 1);
-        }
-        n
+        self.drawn.iter().chain(&self.spare).map(|(_, t)| *t).collect()
     }
 }
 
@@ -196,19 +191,15 @@ pub(super) fn from_the_last(labels: &[String]) -> Vec<(u32, &str)> {
     v
 }
 
-pub(super) fn add(counts: &mut Counts, t: &BlockType, by: i64) {
-    if let Some(n) = counts.get_mut(tt::index_of(t)) {
-        *n = u32::try_from(i64::from(*n) + by).unwrap_or(0);
-    }
-}
-
 fn borrowed<'a>(drawn: &'a [(String, &'static BlockType)]) -> Vec<(&'a str, &'static BlockType)> {
     drawn.iter().map(|(l, t)| (l.as_str(), *t)).collect()
 }
 
 /// The spares `offer` gives `strip`, whose drawn positions are `drawn`.
-pub(super) fn spares_on(strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(String, &'static BlockType)]) -> Vec<(String, &'static BlockType)> {
-    offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(strip))).unwrap_or_default()
+pub(super) fn spares_on(
+    doc: &Document, strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(String, &'static BlockType)],
+) -> Vec<(String, &'static BlockType)> {
+    offer.map(|o| spare_positions(o, &borrowed(drawn), &listed(doc, strip))).unwrap_or_default()
 }
 
 /// Whether `strip`, as an edit leaves it, has the spares `spares` beside its positions `drawn`. A terminal that only a jumper
@@ -217,9 +208,9 @@ pub(super) fn spares_on(strip: &TerminalStrip, offer: Option<&Offer>, drawn: &[(
 /// # Errors
 /// It would, in words.
 pub(super) fn only_these_spares(
-    tag: &str, strip: &TerminalStrip, drawn: &[(String, &'static BlockType)], spares: &BTreeMap<String, &'static BlockType>,
+    doc: &Document, tag: &str, strip: &TerminalStrip, drawn: &[(String, &'static BlockType)], spares: &BTreeMap<String, &'static BlockType>,
 ) -> Result<(), CmdError> {
-    let come = spares_on(strip, Offer::of_entries(&strip.offer).as_ref(), drawn);
+    let come = spares_on(doc, strip, Offer::of_entries(doc, &strip.offer).as_ref(), drawn);
     match come.into_iter().find(|(l, _)| !spares.contains_key(l)) {
         Some((l, _)) => {
             Err(CmdError::refused(format!("A jumper bar joins {tag}:{l}, and the strip has no such terminal. Take it off the bar first.")))
@@ -299,7 +290,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
     let (tag, order) = (&held.tag, &held.order);
     if let Some(n) = counts {
         // Types this program has no library entry for are kept as they are.
-        let unknown: Vec<_> = strip.offer.iter().filter(|x| tt::by_type_ref(x.terminal_type).is_none()).cloned().collect();
+        let unknown: Vec<_> = strip.offer.iter().filter(|x| tt::by_type_ref(doc, x.terminal_type).is_none()).cloned().collect();
         strip.offer = tt::count_entries(&n);
         strip.offer.extend(unknown);
     }
@@ -343,7 +334,7 @@ pub(super) fn numbered_on(doc: &Document, c: DeviceId, held: &Held, change: Chan
         m.put_on(&mut strip, c)?;
     }
     items::hold_all(&mut strip, c, &spares);
-    only_these_spares(tag, &strip, &drawn, &spares)?;
+    only_these_spares(doc, tag, &strip, &drawn, &spares)?;
     let left: Vec<String> = order.iter().filter(|l| !gone.contains(*l)).map(moved).collect();
     for (i, _) in order.iter().enumerate().filter(|(_, l)| gone.contains(*l)) {
         let before = order.iter().take(i).rev().find(|l| !gone.contains(*l));
@@ -546,7 +537,7 @@ fn plan_position(
     let mut wanted: Vec<(String, &'static BlockType)> = Vec::new();
     let (label, message, position) = match edit {
         PositionEdit::Insert | PositionEdit::InsertBefore => {
-            let type_at = |a: &str| ty.or_else(|| held.type_of(a)).unwrap_or_else(tt::feedthrough);
+            let type_at = |a: &str| ty.or_else(|| held.type_of(a)).unwrap_or_else(|| tt::as_kept(doc, tt::feedthrough()));
             let mut numbers = Numbers::of(&held);
             let before = edit == PositionEdit::InsertBefore;
             if at.is_empty() {
@@ -574,9 +565,9 @@ fn plan_position(
             wanted = numbers.put_in();
             let mut n = held.counts();
             for (_, ty) in &wanted {
-                add(&mut n, ty, 1);
+                n.add(ty, 1);
             }
-            if n.iter().sum::<u32>() > MAX_POSITIONS {
+            if n.total() > MAX_POSITIONS {
                 return Err(CmdError::refused(format!("A strip offers at most {MAX_POSITIONS} positions, of every type together.")));
             }
             counts = Some(n);
@@ -631,7 +622,7 @@ fn plan_position(
             if held.offer.is_some() {
                 let mut n = held.counts();
                 for a in &at {
-                    add(&mut n, held.type_of(a).unwrap_or_else(tt::feedthrough), -1);
+                    n.add(held.type_of(a).unwrap_or_else(|| tt::as_kept(doc, tt::feedthrough())), -1);
                 }
                 counts = Some(n);
             }
@@ -714,14 +705,6 @@ fn remove_points(doc: &Document, c: DeviceId, points: &BTreeSet<ConnectionPointI
 // ---------------------------------------------------------------------------------------------
 // The commands (generic: crate::commands::run)
 
-/// A type written as its type word, which reads back as the same type.
-fn type_code<S: Serializer>(ty: &Option<Said<&'static BlockType>>, s: S) -> Result<S::Ok, S::Error> {
-    match ty {
-        Some(t) => s.serialize_str(&t.0.type_word()),
-        None => s.serialize_none(),
-    }
-}
-
 /// Inserts, deletes or moves positions of a terminal strip, drawn or spare, swaps which clamp their wires land on, gives them
 /// another type, or makes them levels of the terminal before them and back. The labels after them count on, and what each
 /// position holds (rating, accessories, jumper bars) goes with its terminal. Or starts a new sheet of the strip's terminal
@@ -745,8 +728,8 @@ pub struct StrippositionParams {
     pub level: Option<u32>,
     /// With "type": the terminal type they become. With "insert" and "insert_before": the new one's (absent: as the position
     /// it goes beside).
-    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none", serialize_with = "type_code")]
-    pub ty: Option<Said<&'static BlockType>>,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<TypeWord>,
     /// With "fields": the values of the positions' user fields, each by its number (`"1"`) or the name shown; "" or null
     /// clears one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -785,7 +768,8 @@ impl Generic for Stripposition {
             Some(WordsParam::List(several)) => several,
             None => Vec::new(),
         };
-        let plan = plan_position(cx.doc, cx.ids, p.strip, p.edit, &at, p.to.as_deref(), p.level, p.ty.map(|t| t.0), p.user.as_ref())?;
+        let ty = p.ty.map(|t| t.find(cx.doc)).transpose()?;
+        let plan = plan_position(cx.doc, cx.ids, p.strip, p.edit, &at, p.to.as_deref(), p.level, ty, p.user.as_ref())?;
         let answer = StrippositionReply { strip: p.strip, position: plan.position, message: plan.message.clone(), lines: plan.lines };
         Ok(Outcome::edit_if_any(plan.label, plan.ops, answer).echo(Some(plan.message)))
     }
@@ -828,7 +812,7 @@ impl Generic for Stripnew {
     const TITLE: &'static str = "New Terminal Strip";
 
     fn run(p: StripnewParams, cx: &mut Cx<'_>) -> Result<Outcome<StripnewReply>, CmdError> {
-        let offer = parse_offer(p.offer.as_deref().unwrap_or("1"))?;
+        let offer = parse_offer(cx.doc, p.offer.as_deref().unwrap_or("1"))?;
         let (held, typed) = crate::devices::commands::place::strip_target(cx.doc, None, p.tag.as_deref())?;
         if let Some(c) = held {
             return Err(CmdError::refused(format!("There is already a terminal strip {}.", crate::devices::tags::tag_words(cx.doc, c))));

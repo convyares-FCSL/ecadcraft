@@ -1,0 +1,30 @@
+ECADCraft 1.2.3 for a-system: what it holds from others, and their licences.
+ECADCraft's own licence is in LICENSE-MIT and LICENSE-APACHE, and its notices are in NOTICE, beside this file.
+
+Each line of the list: the name | its licence | the numbers of its texts, which follow the list | where it is from.
+
+===== LIST =====
+A font | OFL-1.1 | 1 | https://example.com/font
+by-hand 1.0.0 | MIT | 2 3 | https://example.com/by-hand
+plain 2.0.0 | MIT OR Apache-2.0 | 2 4 | https://crates.io/crates/plain
+Rust standard library | MIT OR Apache-2.0 | 5 6 | https://github.com/rust-lang/rust
+
+===== TEXT 1 =====
+The font's licence
+
+===== TEXT 2 =====
+The MIT licence
+
+===== TEXT 3 =====
+Acknowledgements
+of by-hand
+
+===== TEXT 4 =====
+Part of plain
+
+===== TEXT 5 =====
+The Rust Standard Library
+License: MIT "or" Apache-2.0
+
+===== TEXT 6 =====
+Quoted <once>

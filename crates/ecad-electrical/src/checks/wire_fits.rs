@@ -42,12 +42,15 @@ pub(crate) fn rows(doc: &Document, draws: &WireDraws, names: &NetNames, w: WireI
     out
 }
 
-/// The sizes the terminal at connection point `t` takes; `None` when it is no strip's terminal, or its part does not say.
+/// The sizes the terminal at connection point `t` takes: what its part says, else its type; `None` when it is no strip's terminal, or neither
+/// says.
 fn terminal_takes(doc: &Document, t: ConnectionPointId) -> Option<WireRange> {
     let point = doc.connection_points().get(&t)?;
     let strip = point.device()?;
-    crate::terminal_strips::strip_of(doc, strip)?;
-    resolved(doc, strip, &Slot::Terminal(point.label.as_ref()?.as_str())).wire_sizes
+    let on = crate::terminal_strips::strip_of(doc, strip)?;
+    let label = point.label.as_ref()?.as_str();
+    let of_type = || crate::terminal_strips::type_records::wire_sizes(doc, on.block(label)?.terminal_type);
+    resolved(doc, strip, &Slot::Terminal(label)).wire_sizes.or_else(of_type)
 }
 
 /// Whether the parts of the terminals of a strip differ between `before` and `after`, two states of one device.

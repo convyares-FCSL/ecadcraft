@@ -16,6 +16,7 @@ mod notes;
 mod pictures;
 mod plate_page;
 mod plates;
+mod rail_position;
 mod scene;
 mod shapes;
 mod sides;

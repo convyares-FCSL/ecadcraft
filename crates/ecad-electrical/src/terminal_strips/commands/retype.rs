@@ -17,7 +17,6 @@ use ecad_model::{DeviceId, Document, IdAllocator};
 use super::edit::{Change, Held, Plan, numbered_on};
 use super::levels_apart::Redrawn;
 use crate::error::CmdError;
-use crate::symbols::StarterKey;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 
 /// Plan `type` of the positions `at` (in rail order) of strip `c`.
@@ -63,9 +62,10 @@ pub(super) fn plan_type(
             if b.part.take().is_some() {
                 left.insert("part");
             }
-            if ty.key != StarterKey::TerminalBlockFuse && matches!(&b.function, BlockFunction::Fuse(f) if *f != Default::default()) {
+            if !ty.is_fuse() && matches!(&b.function, BlockFunction::Fuse(f) if *f != Default::default()) {
                 left.insert("rating");
             }
+            crate::terminal_strips::items::set_type(b, ty);
             let levels = b.levels.len();
             b.levels.retain(|n, _| u32::from(*n) <= ty.count());
             if b.levels.len() < levels {

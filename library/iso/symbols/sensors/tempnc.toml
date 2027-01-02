@@ -1,0 +1,43 @@
+# Temperature switch, NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "tempnc"
+number = 0x6a9
+version = 1
+name = "Temperature switch, NC"
+search = ["temperature", "thermostat", "sensor", "temperature switch", "overtemperature", "bimetal"]
+group = "sensors"
+letter = "B"
+joins = "contact that opens"
+part = "contact"
+device = { sensor = { output = "contact", sensing = "temperature" } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5], more = "repeats" },
+  { key = "12", at = [0, -5], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-6.5, -1], [-4, -1], [-4, 1.5], [-6.5, 1.5]] },
+  { text = "T", at = [-5.75, -0.5], height = 1.5 },
+  { dashed = [-4, 0.25, 0.95, 0.25] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, 2, 1.5, 2], more = "repeats" },
+  { line = [0, -2, 2, 2.75], more = "repeats" },
+  { dashed = [1.45, 0.25, 10.95, 0.25], more = "between" },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ points = ["11", "12"], pole = "nc" }, { points = ["11-2", "12-2"], pole = "nc" }, { points = ["11-3", "12-3"], pole = "nc" }, { points = ["11-4", "12-4"], pole = "nc" }]

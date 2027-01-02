@@ -631,6 +631,8 @@ crate::word_enum! {
         Site,
         /// Whose drawing it is: the company that makes it.
         Company,
+        /// What that company says in small print, as whose property the drawing is. Blank: nothing is printed.
+        Notice,
         Status,
         #[strum(serialize = "cover.notes")]
         Notes,
@@ -655,6 +657,9 @@ pub struct ProjectInfo {
     /// The company that makes the drawing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company: Option<InfoText>,
+    /// Its small print: whose property the drawing is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<InfoText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<InfoText>,
     /// The cover's notes, one per line.
@@ -677,6 +682,7 @@ impl ProjectInfo {
             InfoField::Customer => self.customer.as_ref().map(Text::as_str),
             InfoField::Site => self.site.as_ref().map(Text::as_str),
             InfoField::Company => self.company.as_ref().map(Text::as_str),
+            InfoField::Notice => self.notice.as_ref().map(Text::as_str),
             InfoField::Status => self.status.as_ref().map(Text::as_str),
             InfoField::Notes => self.notes.as_ref().map(crate::naming::text::LongText::as_str),
         }
@@ -697,6 +703,7 @@ impl ProjectInfo {
             InfoField::Customer => out.customer = line(v)?,
             InfoField::Site => out.site = line(v)?,
             InfoField::Company => out.company = line(v)?,
+            InfoField::Notice => out.notice = line(v)?,
             InfoField::Status => out.status = line(v)?,
             InfoField::Notes => out.notes = v.map(Notes::new).transpose()?,
         }

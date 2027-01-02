@@ -3,13 +3,13 @@
 //! anchor to.
 //!
 //! Rails and trunking are axis-aligned runs: `from` is the run's left or bottom end on its centre line, and
-//! the run covers its width across the axis. A footprint's rectangle is centred on its placement, its
+//! the run covers its width across the axis. A footprint's rectangle is centred on the middle of its front, its
 //! width and height swapped when it is turned a quarter turn sideways.
 
 use ecad_model::Pt;
 use ecad_model::geometry::geom::part_in_box;
 use ecad_model::geometry::units::Mm;
-use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, PanelPlacement, QuarterTurn, Size2};
+use ecad_model::objects::panel::{Axis, Enclosure, Face, FacePt, ItemPoint, PanelItem, PanelItemKind, QuarterTurn, Size2};
 
 /// An axis-aligned rectangle on a face, in face millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -137,28 +137,31 @@ pub fn item_rect(kind: &PanelItemKind) -> Option<Rect> {
     }
 }
 
-/// The rectangle a footprint of front size `size` covers at `place`.
-pub fn footprint_rect(size: Size2, place: &PanelPlacement) -> Rect {
-    let size = if place.turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
-    Rect::centred(place.at, size)
+/// How a device stands on its face: the middle of its front ([`ecad_model::Document::middle_of`]) and its turn.
+pub type Stands = (FacePt, QuarterTurn);
+
+/// The rectangle a footprint of front size `size` covers where it stands.
+pub fn footprint_rect(size: Size2, (middle, turn): Stands) -> Rect {
+    let size = if turn.is_sideways() { Size2::new(size.height.0, size.width.0) } else { size };
+    Rect::centred(middle, size)
 }
 
-/// The point `x` from the left and `y` from the bottom of a device of front size `size`, as the device reads, where it stands at
-/// `place`: the front turns with it.
-pub fn on_device(size: Size2, place: &PanelPlacement, x: f64, y: f64) -> FacePt {
+/// The point `x` from the left and `y` from the bottom of a device of front size `size`, as the device reads, where it stands: the front
+/// turns with it.
+pub fn on_device(size: Size2, (middle, turn): Stands, x: f64, y: f64) -> FacePt {
     let (dx, dy) = (x - size.width.0 / 2.0, y - size.height.0 / 2.0);
-    let (dx, dy) = match place.turn {
+    let (dx, dy) = match turn {
         QuarterTurn::R0 => (dx, dy),
         QuarterTurn::R90 => (-dy, dx),
         QuarterTurn::R180 => (-dx, -dy),
         QuarterTurn::R270 => (dy, -dx),
     };
-    FacePt::new(place.at.x.0 + dx, place.at.y.0 + dy)
+    FacePt::new(middle.x.0 + dx, middle.y.0 + dy)
 }
 
 /// The rectangle that part `r` of a device's front covers, as [`on_device`] has its corners.
-pub fn rect_on_device(size: Size2, place: &PanelPlacement, r: &Rect) -> Rect {
-    let (a, b) = (on_device(size, place, r.x0, r.y0), on_device(size, place, r.x1, r.y1));
+pub fn rect_on_device(size: Size2, stands: Stands, r: &Rect) -> Rect {
+    let (a, b) = (on_device(size, stands, r.x0, r.y0), on_device(size, stands, r.x1, r.y1));
     Rect { x0: a.x.0.min(b.x.0), y0: a.y.0.min(b.y.0), x1: a.x.0.max(b.x.0), y1: a.y.0.max(b.y.0) }
 }
 

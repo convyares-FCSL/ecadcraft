@@ -525,15 +525,17 @@ pub(crate) fn project_page_kept(
         })
         .collect();
     d.blocks.retain(|name, _| !name.starts_with(ECAD_PREFIX) || used.contains_key(name));
+    let lines = Lineweight::Mm100(ecad_electrical::defaults::lines::symbol_lines(doc));
     for (name, item) in used {
-        if d.blocks.contains_key(&name) {
+        // A kept block is as its symbol is; only the weight of its lines can have changed.
+        if d.blocks.get(&name).is_some_and(|b| b.entities.iter().find(|e| e.common.layer == "0").is_none_or(|e| e.common.lineweight == lines)) {
             continue;
         }
         let def = doc.drawn_symbol(item).ok_or_else(|| format!("the symbol of item {item} is missing")).map_err(ProjectError::refused)?;
         let mut b = Block::new(&name);
         for g in ecad_electrical::symbols::catalogue::on_page(def) {
             let h = d.new_handle();
-            let common = ecad_canvas::doc::Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, ..Default::default() };
+            let common = Common { layer: "0".into(), color: ecad_canvas::doc::color::Color::ByBlock, lineweight: lines, ..Common::default() };
             b.entities.push(Entity { handle: h, common, kind: kind_for_primitive(g) });
         }
         for t in &def.connection_points {

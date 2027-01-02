@@ -64,7 +64,7 @@ fn whole_example() -> Memory {
         .with("snippets/ex_start.toml", "# Kept with its comments.\n[ex_scheme]\ncores = [\"BN\",   \"BU\"]\n")
         .with("papers.csv", "name,long (mm),short (mm),columns,rows,series,also,print_name,order\nEx 1,600,300,6,4,iso_a,Example,ex_1_300x600mm,1\n")
         .with("reports/fuses.toml", REPORT)
-        .with("title_blocks/ex_a4.toml", "a = 1.50\n");
+        .with("title_blocks/ex_a4.toml", TITLE_BLOCK);
     l.files.insert("images/relay.png".into(), PNG.to_vec());
     l.files.insert("images/sheets/relay.pdf".into(), PDF.to_vec());
     l
@@ -95,6 +95,9 @@ const LISTS: [&str; 9] = [
     "channel_points.csv",
     "papers.csv",
 ];
+
+const TITLE_BLOCK: &str = "format = 1\nkey = \"ex_a4\"\nname = \"Example A4\"\nframe = \"ex_a4\"\nsize = [190, 20.50]\n\
+    items = [{ kind = \"line\", a = [0, 20.5], b = [190, 20.5] }]\n";
 
 /// Whether two folders say the same, line for line, comments and blank lines apart. Names the first line that differs.
 fn same_text(from: &Memory, back: &Memory) {
@@ -395,10 +398,10 @@ fn only_what_was_read_goes_into_the_file() {
     let l = Memory::default()
         .with("library.toml", &header('a', &format!("colour = \"red\"\n{PARTS}")))
         .with("parts/a.csv", "manufacturer_part_no,width (mm),wide (mm)\n1,x,2\n")
-        .with("terminal_types.csv", "key,name,levels,pe_level\nfeed,Feed,\"1,2\",3\n");
+        .with("terminal_types.csv", "key,name,levels,pe_level,wire_sizes\nfeed,Feed,\"1,2\",3,0.14-4\nslim,Slim,1,,thin\n");
     let read = read_one(&l);
     let said = lines(&read);
-    for word in ["`colour`", "width", "`wide`", "pe_level"] {
+    for word in ["`colour`", "width", "`wide`", "pe_level", "wire_sizes"] {
         assert!(said.iter().any(|l| l.contains(word)), "{word}: {said:#?}");
     }
     let dir = tempfile::tempdir().unwrap();
@@ -406,8 +409,33 @@ fn only_what_was_read_goes_into_the_file() {
     file.write_out(&dir.path().join("out")).unwrap();
     let back = disk(&dir.path().join("out"));
     assert_eq!(back.files["parts/other.csv"], b"manufacturer_part_no\n1\n");
-    assert_eq!(back.files["terminal_types.csv"], b"key,name,levels\nfeed,Feed,\"1,2\"\n");
+    assert_eq!(back.files["terminal_types.csv"], b"key,name,levels,wire_sizes\nfeed,Feed,\"1,2\",0.14-4\nslim,Slim,1,\n");
     assert!(!String::from_utf8_lossy(&back.files["library.toml"]).contains("colour"));
+}
+
+/// The front on a panel, and the drawing a symbol is made for, are the same in the file made of the text.
+#[test]
+fn a_symbol_says_how_its_device_stands_on_a_panel() {
+    let more = "drawn_for = \"panel\"\npanel = { size = { width = 28, height = 35.5 }, mounting = \"door\", rail_at = 12.5, shape = { custom = { blocks = [{ at = { x = 0, y = 0 }, size = { width = 28, height = 35.5 }, depth = 9 }] } }, cut_out = { round = { diameter = 22.5 } }, seats = { 1 = { edge = \"left\", row = 1, place = 2 } } }\n";
+    let l = Memory::default()
+        .with("library.toml", &header('a', PARTS))
+        .with("symbols/other/bank.toml", &BANK.replacen("terminals", &format!("{more}terminals"), 1));
+    let read = read_one(&l);
+    let side = |read: &Opened| {
+        let s = read.contents.symbols.iter().map(|s| &s.is).find(|s| s.about.key == "bank").unwrap_or_else(|| panic!("{:?}", read.findings));
+        ((*s.definition.panel).clone(), s.definition.drawn_for)
+    };
+    let (panel, drawn_for) = side(&read);
+    assert_eq!(drawn_for, ecad_model::DrawnFor::Panel);
+    assert_eq!((panel.size.map(|s| s.typed()).as_deref(), panel.seats.len()), (Some("28x35.5"), 1));
+    assert_eq!(
+        (panel.rail_at.map(|r| r.0), panel.shape.as_ref().map(ecad_model::DeviceShape::kind)),
+        (Some(12.5), Some(ecad_model::ShapeKind::Custom))
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = LibraryFile::open(&file_of(dir.path(), "a.ecadlib", &l)).unwrap();
+    file.write_out(&dir.path().join("out")).unwrap();
+    assert_eq!(side(&read_one(&disk(&dir.path().join("out")))), (panel, drawn_for));
 }
 
 /// It is read whole, from text and from the file made of it, and what its file says stays what was drawn once.

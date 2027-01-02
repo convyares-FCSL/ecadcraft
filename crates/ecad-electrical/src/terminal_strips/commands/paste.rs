@@ -22,7 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::cells::{self, Extra, Given};
-use super::edit::{Held, add, only_these_spares};
+use super::edit::{Held, only_these_spares};
 use super::levels::position_ok;
 use super::strip::{StrippartParams, edited};
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
@@ -172,11 +172,8 @@ impl Read {
 }
 
 /// The type a cell names: its code, its word or its name.
-fn type_named(text: &str) -> Result<&'static BlockType, CmdError> {
-    let named = || tt::TYPES.iter().find(|t| t.name.eq_ignore_ascii_case(text) || t.type_word().eq_ignore_ascii_case(text));
-    tt::by_word(text).or_else(named).ok_or_else(|| {
-        CmdError::refused(format!("\"{}\" is no type of terminal: write {}", ecad_model::naming::text::clip(text, 32), tt::TYPE_WORDS.join(", ")))
-    })
+fn type_named(doc: &ecad_model::Document, text: &str) -> Result<&'static BlockType, CmdError> {
+    tt::named(doc, text)
 }
 
 /// What a row asks of a terminal.
@@ -189,11 +186,11 @@ struct Asked {
 }
 
 impl Asked {
-    fn of(read: &Read, row: &Row) -> Result<Asked, CmdError> {
+    fn of(doc: &ecad_model::Document, read: &Read, row: &Row) -> Result<Asked, CmdError> {
         let part = |f: ListField| read.cell(row, Field::Part(f)).map(|t| Some(t.to_string()));
         Ok(Asked {
             row: row.number,
-            ty: read.cell(row, Field::Type).map(type_named).transpose()?,
+            ty: read.cell(row, Field::Type).map(|t| type_named(doc, t)).transpose()?,
             part: StrippartParams {
                 manufacturer: part(ListField::Manufacturer),
                 manufacturer_part_no: part(ListField::ManufacturerPartNo),
@@ -227,11 +224,7 @@ fn label_of<'a>(cell: &'a str, tag: &str) -> Result<&'a str, CmdError> {
 
 /// The offer for the positions `drawn` and `spare`, as counts.
 fn counts(drawn: &[(String, &'static BlockType)], spare: &BTreeMap<String, &'static BlockType>) -> Counts {
-    let mut n: Counts = [0; tt::TYPE_COUNT];
-    for t in drawn.iter().map(|(_, t)| *t).chain(spare.values().copied()) {
-        add(&mut n, t, 1);
-    }
-    n
+    drawn.iter().map(|(_, t)| *t).chain(spare.values().copied()).collect()
 }
 
 /// `strippaste`: a strip's terminals from pasted rows.
@@ -267,7 +260,7 @@ impl Generic for Strippaste {
         };
         for row in &read.rows {
             if let Some(gap) = read.closing(row) {
-                match Asked::of(&read, row) {
+                match Asked::of(doc, &read, row) {
                     Ok(a) => {
                         closing.insert(gap, a.given);
                     }
@@ -278,12 +271,12 @@ impl Generic for Strippaste {
             let taken = (|| {
                 let cell = read.cell(row, Field::Number).ok_or(CmdError::refused("it has no terminal number"))?;
                 let label = numbered.get(cell).map_or_else(|| label_of(cell, &tag), |n| Ok(n))?.to_string();
-                let a = Asked::of(&read, row)?;
+                let a = Asked::of(doc, &read, row)?;
                 if let Some(first) = asked.get(&label) {
                     return Err(CmdError::refused(format!("{label} is in row {} already", first.row)));
                 }
                 if let Some(ty) = drawn.get(label.as_str()) {
-                    if a.ty.is_some_and(|t| !std::ptr::eq(t, *ty)) {
+                    if a.ty.is_some_and(|t| t != *ty) {
                         return Err(CmdError::refused(format!("{label} is drawn as {}, and its type is its symbol's", ty.type_word())));
                     }
                 } else if !spare.contains_key(&label) {
@@ -294,7 +287,7 @@ impl Generic for Strippaste {
                     if drawn.len() + spare.len() >= MAX_POSITIONS as usize {
                         return Err(CmdError::refused(format!("a strip has at most {MAX_POSITIONS} terminals")));
                     }
-                    spare.insert(label.clone(), tt::feedthrough());
+                    spare.insert(label.clone(), tt::as_kept(doc, tt::feedthrough()));
                 }
                 if let (Some(t), Some(ty)) = (spare.get_mut(&label), a.ty) {
                     *t = ty;
@@ -311,19 +304,19 @@ impl Generic for Strippaste {
         let mut after = device.clone();
         let mut on = strip.clone();
         if spare != was {
-            let unknown: Vec<_> = on.offer.iter().filter(|x| tt::by_type_ref(x.terminal_type).is_none()).cloned().collect();
+            let unknown: Vec<_> = on.offer.iter().filter(|x| tt::by_type_ref(doc, x.terminal_type).is_none()).cloned().collect();
             on.offer = tt::count_entries(&counts(&held.drawn, &spare)).into_iter().chain(unknown).collect();
             items::hold_all(&mut on, c, &spare);
-            only_these_spares(&tag, &on, &held.drawn, &spare)?;
+            only_these_spares(doc, &tag, &on, &held.drawn, &spare)?;
         }
         let mut undressed: BTreeSet<u32> = BTreeSet::new();
         // The parts, over what each type is bought as.
-        let mut defaults: BTreeMap<usize, PartLine> = BTreeMap::new();
+        let mut defaults: BTreeMap<ecad_model::objects::devices::TerminalTypeRef, PartLine> = BTreeMap::new();
         for i in &mut on.items {
             let StripItemKind::TerminalBlock(b) = &mut i.kind else { continue };
             let Some(a) = asked.get(b.label.as_str()) else { continue };
-            let Some(ty) = tt::by_type_ref(b.terminal_type) else { continue };
-            let default = defaults.entry(tt::index_of(ty)).or_insert_with(|| type_part(doc, device, ty));
+            let Some(ty) = tt::by_type_ref(doc, b.terminal_type) else { continue };
+            let default = defaults.entry(ty.id).or_insert_with(|| type_part(doc, device, ty));
             match a.part(b.part.as_deref(), default) {
                 Ok(part) => b.part = part,
                 Err(why) => left_out.push(LeftOut { row: a.row, why: format!("its part: {why}") }),

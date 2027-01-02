@@ -1,0 +1,134 @@
+# The title block of every frame that has none of its own: a strip over the whole width of the frame. Millimetres from its bottom-left corner, as
+# it is drawn on A3; `narrow` is its arrangement on portrait A4, Letter and Legal.
+# How it is written: docs/reference/file-format.md, "A title block".
+format = 1
+key = "house"
+name = "House"
+frame = "sheet"   # the frame whose block it is; the others take it from there
+size = [400, 40]
+
+columns = [
+  { from = 0, size = "rest", least = 55 },   # revisions: left out on a frame too narrow for them
+  { from = 136 },                            # who and when
+  { from = 184 },                            # the logo and the company
+  { from = 230, size = "project_column" },
+  { from = 290, size = "drawing_column" },
+  { from = 366, size = "rev_box" },
+]
+rows = [
+  { from = 0, size = "rest" },
+  { from = 15, size = "middle_row" },
+  { from = 25, size = "top_row" },
+]
+
+items = [
+  # The outline, and the lines round the logo.
+  { kind = "line", a = [0, 0], b = [400, 0], weight = "thick" },
+  { kind = "line", a = [0, 40], b = [400, 40], weight = "thick" },
+  { kind = "line", a = [0, 0], b = [0, 40], weight = "thick" },
+  { kind = "line", a = [400, 0], b = [400, 40], weight = "thick" },
+  { kind = "line", a = [184, 0], b = [184, 40], weight = "thick" },
+  { kind = "line", a = [230, 0], b = [230, 40], weight = "thick" },
+  # The revisions, the newest at the top, over the company's notice.
+  { kind = "rev_table", at = { x = 0, y = 5.5, w = 136, h = 34.5 }, rows = "settings" },
+  { kind = "field", at = { x = 0, y = 0, w = 184, h = 5.5 }, bind = "project:notice", draw = { size = 1.8, lines = 2 } },
+  # Who and when, of the newest revision.
+  { kind = "line", a = [136, 5.5], b = [184, 5.5] },
+  { kind = "line", a = [136, 16.5], b = [184, 16.5] },
+  { kind = "line", a = [136, 28.5], b = [184, 28.5] },
+  { kind = "line", a = [164, 5.5], b = [164, 40] },
+  { kind = "field", at = { x = 136, y = 28.5, w = 28, h = 11.5 }, bind = "revision:drawn", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 164, y = 28.5, w = 20, h = 11.5 }, bind = "revision:drawn_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 136, y = 16.5, w = 28, h = 12 }, bind = "revision:checked", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 164, y = 16.5, w = 20, h = 12 }, bind = "revision:checked_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 136, y = 5.5, w = 28, h = 11 }, bind = "revision:approved", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 164, y = 5.5, w = 20, h = 11 }, bind = "revision:approved_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  # The logo over the company.
+  { kind = "logo", at = { x = 187, y = 7.5, w = 40, h = 31 } },
+  { kind = "field", at = { x = 184, y = 0.8, w = 46, h = 6 }, bind = "project:company", draw = { size = 2.5, bold = true, align = "centre", lines = 2 } },
+  # Between the rows, and between the project and the drawing.
+  { kind = "line", a = [230, 25], b = [400, 25] },
+  { kind = "line", a = [230, 15], b = [400, 15] },
+  { kind = "line", a = [290, 0], b = [290, 40] },
+  # The project.
+  { kind = "line", a = [260, 0], b = [260, 25] },
+  { kind = "field", at = { x = 230, y = 25, w = 60, h = 15 }, bind = "project:title", own_caption = true, draw = { size = 3, lines = 2 } },
+  { kind = "field", at = { x = 230, y = 0, w = 30, h = 15 }, bind = "project:customer", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 260, y = 0, w = 30, h = 15 }, bind = "project:site", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 230, y = 15, w = 30, h = 10 }, bind = "project:project_number", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 260, y = 15, w = 30, h = 10 }, bind = "project:status", own_caption = true, draw = { style = "value", colour = "red", lines = 2 } },
+  # The drawing.
+  { kind = "line", a = [317, 15], b = [317, 25] },
+  { kind = "line", a = [344, 15], b = [344, 25] },
+  { kind = "line", a = [366, 0], b = [366, 25] },
+  { kind = "line", a = [385, 15], b = [385, 25] },
+  { kind = "field", at = { x = 290, y = 25, w = 110, h = 15 }, bind = "page:title", own_caption = true, draw = { style = "title", lines = 2 } },
+  { kind = "field", at = { x = 290, y = 15, w = 27, h = 10 }, bind = "page:function", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 317, y = 15, w = 27, h = 10 }, bind = "page:location", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 344, y = 15, w = 22, h = 10 }, bind = "print:sheet", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 366, y = 15, w = 19, h = 10 }, bind = "page:sheet", own_caption = true, draw = { style = "page_number", lines = 2 } },
+  { kind = "field", at = { x = 385, y = 15, w = 15, h = 10 }, bind = "page:next", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 290, y = 0, w = 76, h = 15 }, bind = "project:drawing_number", own_caption = true, draw = { style = "drawing_number", lines = 2 } },
+  { kind = "field", at = { x = 366, y = 0, w = 34, h = 15 }, bind = "revision:rev", own_caption = true, draw = { style = "revision", align = "centre", lines = 2 } },
+]
+
+[narrow]
+below = 250
+
+[narrow.block]
+size = [190, 66]
+columns = [
+  { from = 0 },                    # the logo and the company
+  { from = 40, size = "rest" },    # the project
+  { from = 92 },                   # the drawing
+  { from = 160 },                  # the page and Rev
+]
+items = [
+  { kind = "line", a = [0, 0], b = [190, 0], weight = "thick" },
+  { kind = "line", a = [0, 66], b = [190, 66], weight = "thick" },
+  { kind = "line", a = [0, 0], b = [0, 66], weight = "thick" },
+  { kind = "line", a = [190, 0], b = [190, 66], weight = "thick" },
+  { kind = "line", a = [0, 38], b = [190, 38], weight = "thick" },
+  { kind = "line", a = [40, 5], b = [40, 38], weight = "thick" },
+  # The revisions, then who and when, and the company's notice at the bottom.
+  { kind = "rev_table", at = { x = 0, y = 48, w = 190, h = 18 }, rows = 3 },
+  { kind = "line", a = [42, 38], b = [42, 48] },
+  { kind = "line", a = [64, 38], b = [64, 48] },
+  { kind = "line", a = [105, 38], b = [105, 48] },
+  { kind = "line", a = [127, 38], b = [127, 48] },
+  { kind = "line", a = [168, 38], b = [168, 48] },
+  { kind = "field", at = { x = 0, y = 38, w = 42, h = 10 }, bind = "revision:drawn", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 42, y = 38, w = 22, h = 10 }, bind = "revision:drawn_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 64, y = 38, w = 41, h = 10 }, bind = "revision:checked", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 105, y = 38, w = 22, h = 10 }, bind = "revision:checked_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 127, y = 38, w = 41, h = 10 }, bind = "revision:approved", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 168, y = 38, w = 22, h = 10 }, bind = "revision:approved_date", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "line", a = [0, 5], b = [190, 5] },
+  { kind = "field", at = { x = 0, y = 0, w = 190, h = 5 }, bind = "project:notice", draw = { size = 1.8, lines = 2 } },
+  # The logo over the company.
+  { kind = "logo", at = { x = 3, y = 11.5, w = 34, h = 25 } },
+  { kind = "field", at = { x = 0, y = 5.8, w = 40, h = 5 }, bind = "project:company", draw = { size = 2.5, bold = true, align = "centre", lines = 2 } },
+  { kind = "line", a = [40, 26], b = [190, 26] },
+  { kind = "line", a = [40, 17], b = [190, 17] },
+  { kind = "line", a = [92, 5], b = [92, 38] },
+  # The project.
+  { kind = "line", a = [66, 5], b = [66, 26] },
+  { kind = "field", at = { x = 40, y = 26, w = 52, h = 12 }, bind = "project:title", own_caption = true, draw = { size = 3, lines = 2 } },
+  { kind = "field", at = { x = 40, y = 5, w = 26, h = 12 }, bind = "project:customer", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 66, y = 5, w = 26, h = 12 }, bind = "project:site", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 40, y = 17, w = 26, h = 9 }, bind = "project:project_number", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 66, y = 17, w = 26, h = 9 }, bind = "project:status", own_caption = true, draw = { style = "value", colour = "red", lines = 2 } },
+  # The drawing.
+  { kind = "line", a = [116, 17], b = [116, 26] },
+  { kind = "line", a = [140, 17], b = [140, 26] },
+  { kind = "line", a = [160, 5], b = [160, 26] },
+  { kind = "line", a = [177, 17], b = [177, 26] },
+  { kind = "field", at = { x = 92, y = 26, w = 98, h = 12 }, bind = "page:title", own_caption = true, draw = { style = "title", lines = 2 } },
+  { kind = "field", at = { x = 92, y = 17, w = 24, h = 9 }, bind = "page:function", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 116, y = 17, w = 24, h = 9 }, bind = "page:location", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 140, y = 17, w = 20, h = 9 }, bind = "print:sheet", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 160, y = 17, w = 17, h = 9 }, bind = "page:sheet", own_caption = true, draw = { style = "page_number", lines = 2 } },
+  { kind = "field", at = { x = 177, y = 17, w = 13, h = 9 }, bind = "page:next", own_caption = true, draw = { style = "value", lines = 2 } },
+  { kind = "field", at = { x = 92, y = 5, w = 68, h = 12 }, bind = "project:drawing_number", own_caption = true, draw = { style = "drawing_number", lines = 2 } },
+  { kind = "field", at = { x = 160, y = 5, w = 30, h = 12 }, bind = "revision:rev", own_caption = true, draw = { style = "revision", align = "centre", lines = 2 } },
+]

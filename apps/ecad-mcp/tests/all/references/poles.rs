@@ -369,7 +369,7 @@ fn the_built_in_symbols() {
     let mut c = writer(0x70_0001);
     let mut places = Places(0);
     let mut drawn = Vec::new();
-    for s in STARTERS.iter().filter(|s| !s.key.is_continuation()) {
+    for s in STARTERS.iter().filter(|s| s.goes_on_a_page() && !s.key.is_continuation()) {
         let at = places.next(&mut c);
         drawn.push((s.key.to_string(), device_of(&c.exec("place", json!({"symbol": s.key.to_string(), "at": at})))));
     }

@@ -20,13 +20,16 @@ pub(crate) enum Reach {
 }
 
 /// What a frame record sets that the grid and the keep-out read: its sheet, its margins and its
-/// block's height.
-type Geometry = (Option<ecad_model::objects::styles::frame::FrameSheet>, Option<ecad_model::objects::styles::frame::FrameMargins>, Option<u64>);
+/// block's heights, with the width below which the narrower arrangement is used.
+type Geometry = (Option<ecad_model::objects::styles::frame::FrameSheet>, Option<ecad_model::objects::styles::frame::FrameMargins>, Vec<Option<u64>>);
 
 fn geometry(r: Option<&ecad_model::StyleRecord>) -> Option<Geometry> {
     let f = r?.body.frame()?;
-    let h = f.title_block.as_ref().and_then(TitleBlockLayout::height).map(f64::to_bits);
-    Some((f.sheet, f.margins, h))
+    let heights = |b: &TitleBlockLayout| {
+        let below = b.narrow.as_ref().map(|n| n.below.to_bits());
+        b.arrangements().map(|a| a.height().map(f64::to_bits)).chain([below]).collect()
+    };
+    Some((f.sheet, f.margins, f.title_block.as_ref().map(heights).unwrap_or_default()))
 }
 
 /// What `effect` reaches through the frames (see [`Reach`]). `doc` is the state the effect applies
@@ -49,6 +52,8 @@ pub(crate) fn frame_reach_of(doc: &Document, effect: &ecad_model::document::effe
                 (Some(a), Some(b)) if a == b => Reach::Unchanged,
                 // A frame made or deleted: a choice naming it starts or stops resolving.
                 (None, _) | (_, None) => Reach::Wide,
+                // Every frame with no block of its own takes the sheet's.
+                _ if **id == ecad_model::StyleRef::Builtin("sheet".to_string()) => Reach::Wide,
                 _ => Reach::Pages(
                     doc.page_order()
                         .iter()

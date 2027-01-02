@@ -1,0 +1,49 @@
+# Network switch
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "netswitch"
+number = 0x6b6
+version = 1
+name = "Network switch"
+search = ["switch", "ethernet switch", "network", "rj45", "ports", "profinet switch", "hub"]
+group = "plc"
+letter = "K"
+joins = "device"
+needs_wire = ["+", "-"]
+part = "head"
+defaults = { has_polarity = true }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 4, most = 16 }, count = 5, numbers = "behind", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [0, 15], polarity = "plus" },
+  { key = "-", at = [5, 15], polarity = "minus" },
+  { key = "PE", at = [10, 15] },
+  { key = "P1", at = [0, -10], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-7.5, -7.5], [7.5, -7.5], [7.5, 10], [-7.5, 10]], more = "stretches" },
+  { line = [0, 15, 0, 10] },
+  { line = [5, 15, 5, 10] },
+  { line = [10, 15, 10, 10] },
+  { shape = [[-3.8, 0.82], [3.8, 0.82], [3.8, -3.55], [2.66, -3.55], [2.66, -4.69], [1.425, -4.69], [1.425, -5.83], [-1.425, -5.83], [-1.425, -4.69], [-2.66, -4.69], [-2.66, -3.55], [-3.8, -3.55]], more = "repeats" },
+  { line = [-2.66, 0.82, -2.66, -0.795], more = "repeats" },
+  { line = [-1.9, 0.82, -1.9, -0.795], more = "repeats" },
+  { line = [-1.14, 0.82, -1.14, -0.795], more = "repeats" },
+  { line = [-0.38, 0.82, -0.38, -0.795], more = "repeats" },
+  { line = [0.38, 0.82, 0.38, -0.795], more = "repeats" },
+  { line = [1.14, 0.82, 1.14, -0.795], more = "repeats" },
+  { line = [1.9, 0.82, 1.9, -0.795], more = "repeats" },
+  { line = [2.66, 0.82, 2.66, -0.795], more = "repeats" },
+  { line = [0, -5.85, 0, -10], more = "repeats" },
+  { text = "SWITCH", at = [20, 5.2], height = 1.778, halign = "center" },
+]

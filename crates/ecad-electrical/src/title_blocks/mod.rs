@@ -1,5 +1,5 @@
 //! Title blocks: the values a frame's block fields show, what an op changes of the pages' frames,
-//! and the checks. The block's layout, the built-in house block and the title block commands are
+//! and the checks. The block's layout on a sheet and the title block commands are
 //! `ecad_drawing_style::title_blocks`; the page reaches them through
 //! [`ecad_model::look::Look::title_block`].
 //!
@@ -29,6 +29,13 @@ pub fn text_sizes(doc: &ecad_model::Document) -> Vec<f64> {
 
 /// Inset of a caption and of a value from its box's edge, mm.
 pub const INSET_MM: f64 = 1.0;
+/// Gap under a caption before the value area, mm.
+pub const CAPTION_GAP_MM: f64 = 1.5;
+
+/// The height a field's caption `label` takes from its box, mm.
+pub fn caption_room(input: &crate::pages::frames::FrameInput, label: Option<&str>) -> f64 {
+    label.filter(|l| !l.is_empty()).map_or(0.0, |_| input.text.caption.mm + CAPTION_GAP_MM)
+}
 
 /// `A3`, `A4 portrait`, or `600×420`: a sheet by its name.
 pub fn sheet_name(spec: &SheetSpec) -> String {

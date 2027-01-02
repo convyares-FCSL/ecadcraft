@@ -265,7 +265,7 @@ fn revision_rows_are_ordered_and_kept_by_restore() {
 #[test]
 fn the_project_info_is_reserved_and_strict() {
     let (mut ledger, _, _) = one_page();
-    for key in ["title", "drawing_number", "project_number", "customer", "site", "company", "status", "cover.notes"] {
+    for key in ["title", "drawing_number", "project_number", "customer", "site", "company", "notice", "status", "cover.notes"] {
         let op = Op::SetProperty { object: ObjectRef::Project, key: key.into(), before: None, after: Some("x".into()) };
         assert!(matches!(ledger.commit(Author::User, key, vec![op]).unwrap_err(), ModelError::Precondition(_)), "{key}");
         assert!(<ecad_model::InfoField as Word>::parse(key).is_some(), "{key} names an info field");

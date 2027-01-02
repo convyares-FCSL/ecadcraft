@@ -56,6 +56,7 @@ says why.
 | `name`, `search`, `group` | What a list shows, the other words that find it, and where it is listed |
 | `names` | Its name in other languages: `{ german = "Spule" }` |
 | `replaces`, `was` | The key of the symbol of the library below whose place it takes, and keys it had before. Not for the built-in library |
+| `size_of` | The key of the smart symbol of this library that draws the same when it is told its number: `"mcb1"` for an MCB with 3 poles. Such a ready size is in no list, no search and no tile. A project that has it keeps it, and it can be placed by its key. Not for one whose ways differ, as NO and NC |
 | `letter` | What its tag starts with; left out for one with no tag |
 | `joins` | How it joins a device: see below |
 | `poles` | The contacts it draws: `"no"`, `"nc"`, `"co"`, and `"no power"` for a main one. Left out for a single contact |
@@ -81,7 +82,22 @@ Each entry of `drawing` is one of these:
 | `{ dashed = [x1, y1, x2, y2] }` | A link, level or upright. `dash` and `gap` set its lengths, 0.75 and 0.5 when left out |
 | `{ text = "M", at = [x, y], height = 1.5 }` | A text |
 
-`panel` is kept for the front on a panel. It is not built, and a file with it is refused.
+There are no fills, colours or line weights. A filled area is drawn as shapes inside one another, 0.12 mm apart, and a dot as three circles.
+
+`drawn_for` says which drawing the symbol is made for: `schematic` (left out), `single_line` or `panel`. Only one for a schematic can be placed on a page. The built-in ones for a
+single line have keys that begin with `sl`, and their points have keys of their own (`SL-IN`, `SL-OUT`), which no schematic symbol has.
+
+`panel` is how its device stands on a panel. Each part is left out while nobody has said it; lengths are in mm, and a device's own values come first.
+
+| Word in `panel` | What it says |
+| --- | --- |
+| `size` | `{ width = 28, height = 35, depth = 12 }`, as mounted; `depth` may be left out |
+| `mounting` | `rail`, `plate`, `door`, `wall` or `elsewhere` |
+| `shape` | `"round"`, `{ stepped = { nose = 45, shoulder = 44 } }` (a raised middle that high, and the depth above and below it), or `{ custom = { blocks = [...] } }`, each block `{ at = { x = 0, y = 0 }, size = { width = 18, height = 90 }, depth = 44 }`; left out for a plain box |
+| `rail_at` | For one on a rail: how far the middle of the rail is above the lower edge of the front. Left out: the rail is behind its middle |
+| `cut_out` | The hole in the door or wall: `{ round = { diameter = 22.5 } }` or `{ rect = { width = 92, height = 92 } }` |
+| `behind` | How far it reaches behind that door or wall |
+| `seats` | Where terminals are printed, by their keys: `{ A1 = { edge = "top", row = 1, place = 1 } }`, counted from the edge and from the left or the top |
 
 ## A symbol that draws itself
 
@@ -95,6 +111,12 @@ worked out.
 | `contacts` | `{ at = [0, 0], spacing = 10, worked_by = "turn" }`: contacts that are ready drawn, beside one another. Which there are is said by `ways` of `works`: the points of the first are `c1-1` and `c1-2`, those of the second `c2-1` and `c2-2` |
 
 In the third of what repeats, terminal `2` has the key `2-3`. Such a key can't be given to another terminal.
+
+- **What it does is said for the most it can have.** `ways` and `bridges` name the points of every repeat that `allowed` has (`11`, `11-2`, `11-3`), and those that
+  are not drawn count for nothing. So a contact that is added works in the simulation as the first does.
+- **Repeat or contacts?** `repeat` is for a symbol that starts with one contact or pole and can have more of the same. `contacts` is for a fixed set that can be of
+  different kinds, closed in different positions; a placed symbol draws all of it or a part.
+- **A box that grows** starts as wide as one repeat and `stretches`; what stands at its far side goes to the `end`.
 
 ## Tables
 
@@ -110,7 +132,7 @@ A CSV has the names of its columns in the first row: the stored words of [Fields
 | --- | --- |
 | `parts/*.csv` | `manufacturer`, `manufacturer_part_no` (the one a row must have), `supplier`, `supplier_part_no`, `description`, `datasheet`, `link`, `unit`, `pack_size`, `stock_length`, `on_bom`, `wire_sizes`, `contacts`, `device_type`, `symbol`, `width`, `height`, `depth`, `behind`, `pitch`, `heat_loss`, `current_drawn`, `inrush`, `boost`, `note`, and the ratings of its device type |
 | `part_terminals/*.csv` | `manufacturer`, `manufacturer_part_no`, `terminal` (what is printed at it), `point` (of the symbol), `channel`, `note` |
-| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `replaces`, `was` |
+| `terminal_types.csv` | `key`, `name`, `short_name` (in a sentence), `code` (in a count: `PE` in `12+2PE`), `symbol`, `levels` (the names of one deck, `"1,2"`), `decks` (when more than one repeats them), `bridged` (levels joined, by number: `"1,2"`, with `/` between two bridges), `breaks`, `pe_level`, `order` (its place in a list), `wire_sizes` (what a clamp takes: `"0.14-4, 26-12 AWG"`), `replaces`, `was` |
 | `connector_families.csv` | `key`, `name`, `group` (its heading in the list), `pins` (the usual numbers of them), `pin_names` (for each number whose pins are not just numbered), `earth` (`yes`: the last pin is PE), `socket` and `plug` (what each half is called, with `{n}` for the pins; the name and the usual words when left out), `picture` (`plain`, `m12`, `dsub`), `one_piece` (the symbol of one with no halves; it has no `pins` then), `also` (other words it is typed by), `order`, `replaces` |
 | `supplies.csv` | `key`, `phases` (`3` or `1`), `line_to_line (V AC)`, `line_to_neutral (V AC)`, `frequency (Hz)`, or `direct (V DC)` alone; `incoming` and `simulation` (its place among those a project is fed with, and among those a circuit is tried with), `source`, `replaces` |
 | `potentials.csv` | `name`, `kind` (blank for a voltage, whose name says it), and for one that a new project has: `prefix` and `numbered` (its wire numbers), `wire_type`, `colours`, `smallest_size`, `line_colour`, `line_weight (mm)`, `order`; `replaces` |

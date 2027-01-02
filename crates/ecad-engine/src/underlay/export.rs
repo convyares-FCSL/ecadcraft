@@ -116,7 +116,9 @@ pub(crate) fn finish(p: &crate::project::Project, e: EnclosureId, x: &PanelExcha
     let without_depth: Vec<String> = doc
         .devices()
         .iter()
-        .filter(|(id, d)| d.datasheet.size.is_some_and(|s| s.depth.is_none()) && in_file.contains(exchange::device_text(**id).as_str()))
+        .filter(|(id, _)| {
+            doc.sheet_of(**id).and_then(|s| s.size).is_some_and(|s| s.depth.is_none()) && in_file.contains(exchange::device_text(**id).as_str())
+        })
         .map(|(id, _)| ecad_electrical::devices::tags::tag_words(doc, *id))
         .collect();
     let mut notes = Vec::new();

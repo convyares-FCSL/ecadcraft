@@ -196,7 +196,7 @@ fn of_a_job() -> Document {
     doc.edit_parts(|p| {
         p.versions.insert(from_json(json!({"version": "Before the change"})), 1);
         p.project.info = from_json(json!({
-            "title": "T", "drawing_number": "D", "project_number": "P", "customer": "C", "site": "S", "company": "Ours",
+            "title": "T", "drawing_number": "D", "project_number": "P", "customer": "C", "site": "S", "company": "Ours", "notice": "Our property",
             "status": "As built", "notes": "All wires 1 mm2",
         }));
         p.project.revisions = from_json(json!([{"rev": {"stage": 0, "n": 1}, "drawn": "CV", "issued": true}]));
@@ -299,7 +299,7 @@ fn job_file(dir: &Path) -> String {
         "projectprops",
         json!({
             "title": old("title"), "drawing_number": old("drawing"), "project_number": old("number"), "customer": old("customer"),
-            "site": old("site"), "status": old("status"), "company": "Our company", "props": {"job_code": old("code"), "cover.notes": "Our note"},
+            "site": old("site"), "status": old("status"), "company": "Our company", "notice": "Our property", "props": {"job_code": old("code"), "cover.notes": "Our note"},
         }),
     )
     .unwrap();

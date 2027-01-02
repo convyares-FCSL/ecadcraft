@@ -114,7 +114,9 @@ fn every_library_symbol_offers_only_the_rating_fields_it_takes() {
     let mut types = Vec::new();
     let mut wrong = Vec::new();
     // A continuation carries a wire and has no device; a slot's terminal is drawn on a slot there is.
-    let alone = |s: &&ecad_electrical::symbols::Starter| !s.key.is_continuation() && s.kind != ecad_electrical::symbols::Kind::SlotTerminal;
+    let alone = |s: &&ecad_electrical::symbols::Starter| {
+        s.goes_on_a_page() && !s.key.is_continuation() && s.kind != ecad_electrical::symbols::Kind::SlotTerminal
+    };
     for s in ecad_electrical::symbols::catalogue::STARTERS.iter().filter(alone) {
         let symbol = ecad_model::Word::word(s.key);
         let mut h = H::new(0x00d4_0405);

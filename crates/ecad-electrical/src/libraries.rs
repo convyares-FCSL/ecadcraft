@@ -11,15 +11,22 @@
 //! Excluded: what a library of a project is ([`ecad_model::objects::library`]), and the values themselves (`library/`).
 
 pub mod commands;
+pub mod says;
 
+use std::collections::BTreeSet;
+
+use ecad_library::Joins;
+use ecad_library::contents::{Contents, Header};
 use ecad_library::file::{LibraryError, LibraryFile};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::library::LibraryOrigin;
 use ecad_model::objects::report::{Report, ready_made, shipped_key};
+use ecad_model::objects::styles::{StyleBody, StyleRecord};
 use ecad_model::registry::data::Registry;
-use ecad_model::{ContentHash, Document, LayerCopy, Library, LibraryId, Op, ReportId, StyleRecord};
+use ecad_model::{ContentHash, Document, LayerCopy, Library, LibraryGroup, LibraryId, Op, ReportId, StandIn, StyleCatalogue, StyleRef};
 
 use crate::error::CmdError;
+use crate::symbols::taken;
 
 fn refused(e: impl std::fmt::Display) -> CmdError {
     CmdError::refused(format!("The libraries of the program can't be read: {e}."))
@@ -41,7 +48,18 @@ pub fn of_program(registry: &Registry) -> Result<Vec<(LibraryId, Library)>, CmdE
 /// `file` as a library of a project, with its `copy`.
 fn taken(file: &LibraryFile, mut copy: LayerCopy) -> Result<(LibraryId, Library), CmdError> {
     copy.lists = file.copied_lists().map_err(|e: LibraryError| refused(e))?;
-    let h = file.header();
+    for (frame, block) in file.title_blocks().map_err(refused)? {
+        let of = copy.styles.entry(StyleCatalogue::Frame).or_default();
+        let record = of.entry(StyleRef::Builtin(frame)).or_insert_with(|| StyleRecord::empty(StyleCatalogue::Frame));
+        if let StyleBody::Frame(f) = &mut record.body {
+            f.title_block = Some(block);
+        }
+    }
+    of_header(file.header(), copy)
+}
+
+/// The library that `h` is the header of, with a project's `copy` of it.
+fn of_header(h: &Header, copy: LayerCopy) -> Result<(LibraryId, Library), CmdError> {
     let library = Library {
         name: h.name.parse().map_err(refused)?,
         short: Some(Text::new(&h.short).map_err(refused)?),
@@ -53,6 +71,28 @@ fn taken(file: &LibraryFile, mut copy: LayerCopy) -> Result<(LibraryId, Library)
     Ok((h.id, library))
 }
 
+/// The library that `contents` has, checked, as a layer of a project's standard: what acts without being picked, and which of its symbols
+/// take the place of one below: those that are a device or part of one. A contact of a library has the numbers it is drawn with, so it takes
+/// no place of one that is numbered on, and a terminal can't be placed from a library yet.
+///
+/// # Errors
+/// It has no header, or one that a project can't keep.
+pub fn layer(registry: &Registry, contents: &Contents) -> Result<(LibraryId, Library), CmdError> {
+    let bad = |e: String| CmdError::refused(format!("This library can't be a standard: {e}."));
+    let h = contents.header.as_ref().ok_or_else(|| bad("it has no header".into()))?;
+    let mut copy = registry.copy_of("defaults.toml", &contents.defaults_text()).map_err(|e| bad(e.to_string()))?;
+    copy.lists = contents.copied_lists();
+    for s in contents.symbols.iter().filter(|s| matches!(s.is.about.joins, Joins::Device | Joins::Part)) {
+        let about = &s.is.about;
+        // One with the key of a built-in symbol is that symbol of this standard, where it stands on no other that has one.
+        let built_in = || crate::symbols::catalogue::by_key(&about.key).map(|_| &about.key);
+        let Some(below) = about.replaces.as_ref().or_else(built_in) else { continue };
+        let key = |text: &str| Text::new(text).map_err(|e| bad(e.to_string()));
+        copy.replaces.insert(key(below)?, StandIn { key: key(&about.key)?, symbol: taken::identity(h.id, about.number) });
+    }
+    of_header(h, copy)
+}
+
 /// The ops that give a project the libraries `of`, the nearest first, and pick the first as its standard. One that it has stays as it is.
 pub fn taking(doc: &Document, of: &[(LibraryId, Library)]) -> Vec<Op> {
     let missing = of.iter().rev().filter(|(id, _)| !doc.libraries().contains_key(id));
@@ -61,6 +101,72 @@ pub fn taking(doc: &Document, of: &[(LibraryId, Library)]) -> Vec<Op> {
         ops.push(Op::SetStandard { before: doc.standard(), after: Some(*id) });
     }
     ops
+}
+
+/// The ops that pick the first of `layers` as the project's standard, with what it stands on behind it, the nearest first.
+///
+/// A layer that the project has already stays as it is: its values change by an update alone. The project's own layer stays on top, and
+/// stands on the one that is picked. A library that is no layer any more goes, unless something in the project came from it: then it stays
+/// as one that things were picked from, without its values.
+pub fn picking(doc: &Document, layers: &[(LibraryId, Library)]) -> Vec<Op> {
+    let Some((picked, _)) = layers.first() else { return Vec::new() };
+    let own = doc.company_library();
+    let mut ops = Vec::new();
+    let mut set = |id: LibraryId, after: Option<Library>| {
+        let before = doc.libraries().get(&id);
+        if before != after.as_ref() {
+            ops.push(Op::SetLibrary { id, before: before.cloned().map(Box::new), after: after.map(Box::new) });
+        }
+    };
+    for (id, l) in layers.iter().rev() {
+        if doc.libraries().get(id).is_none_or(|has| has.copy.is_none()) {
+            set(*id, Some(l.clone()));
+        }
+    }
+    if let Some((id, l)) = own {
+        set(id, Some(Library { stands_on: Some(*picked), ..l.clone() }));
+    }
+    let stays = |id: &LibraryId| layers.iter().any(|(l, _)| l == id) || own.is_some_and(|(own, _)| own == *id);
+    ops.extend(leaving(doc, stays));
+    let after = own.map_or(*picked, |(id, _)| id);
+    if doc.standard() != Some(after) {
+        ops.push(Op::SetStandard { before: doc.standard(), after: Some(after) });
+    }
+    ops
+}
+
+/// The ops for each layer of `doc` that does not stay one: it goes, unless something in the project came from it.
+pub(crate) fn leaving(doc: &Document, stays: impl Fn(&LibraryId) -> bool) -> Vec<Op> {
+    let origins = came_from(doc);
+    let gone = doc.libraries().iter().filter(|(id, l)| l.copy.is_some() && !stays(id));
+    let op = |(id, l): (&LibraryId, &Library)| {
+        let after = origins.contains(id).then(|| Box::new(Library { copy: None, off: Default::default(), ..l.clone() }));
+        Op::SetLibrary { id: *id, before: Some(Box::new(l.clone())), after }
+    };
+    gone.map(op).collect()
+}
+
+/// The libraries that a symbol, a type or a report of the project came from.
+fn came_from(doc: &Document) -> BTreeSet<LibraryId> {
+    let symbols = doc.definitions().values().flat_map(|d| [&d.origin, &d.derived_from]).flatten().map(|o| o.library);
+    let styles = doc.styles().values().flat_map(|of| of.values()).filter_map(|r| r.origin.as_ref());
+    let reports = doc.reports().values().filter_map(|r| r.origin.as_ref());
+    symbols.chain(styles.chain(reports).map(|o| o.library)).collect()
+}
+
+/// The op that lets `group` of the layer `id` count in the project, or not; `None` when it is so already.
+///
+/// # Errors
+/// The project's standard has no such layer, or it is the lowest, which gives the last answer.
+pub fn counting(doc: &Document, id: LibraryId, group: LibraryGroup, on: bool) -> Result<Option<Op>, CmdError> {
+    let found = doc.standard_layers().find(|(l, _)| *l == id);
+    let Some((_, l)) = found else { return Err(CmdError::refused("That library is no layer of this project's standard.")) };
+    if l.stands_on.is_none() {
+        return Err(CmdError::refused(format!("{} gives the last answer, so nothing of it can be turned off.", l.name)));
+    }
+    let mut after = l.clone();
+    let changed = if on { after.off.remove(&group) } else { after.off.insert(group) };
+    Ok(changed.then(|| Op::SetLibrary { id, before: Some(Box::new(l.clone())), after: Some(Box::new(after)) }))
 }
 
 /// The hash of a copy, which is to have no origin in it. `None` is not reachable: everything a copy says can be written.

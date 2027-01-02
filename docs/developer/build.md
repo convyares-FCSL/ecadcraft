@@ -68,7 +68,10 @@ From `Cargo.toml`:
 **A build for someone else.** `cargo xtask release` builds `ecad-desktop` and `ecad-mcp` into the release folder. A
 plain `cargo build --release` writes the full path of every source file into the program, your user name included; this
 command gives those folders neutral names, and fails when a program still holds your user folder or the checkout's. It
-puts the sample projects in `samples` beside the programs. `cargo xtask release-plugin` does the same for the
+puts the sample projects in `samples` beside the programs, and with them `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` and `licences.txt`: every package,
+font and piece of code in the programs for this system that is another author's, with its full licence texts and those of the Rust standard library.
+It stops before it builds when one is missing or not accepted ([`guards.md`](guards.md#licences)). About reads that file; for a build of your own,
+`cargo xtask licences --write` puts it in the release folder. `cargo xtask release-plugin` does the same for the
 [SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package.
 
 **A sample project** is a file in the checkout's `samples` folder and its entry in `samples/samples.json`, in the order Home

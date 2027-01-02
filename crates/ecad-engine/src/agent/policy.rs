@@ -114,7 +114,7 @@ const READ_WITHOUT_FIELDS: &[(&str, &[&str])] = &[
 
 /// Commands whose form with `preview: true` only reads (the merge preview:
 /// the Renumber and Finalise previews).
-const READ_WITH_PREVIEW: &[&str] = &["merge", "renumber", "finalise"];
+const READ_WITH_PREVIEW: &[&str] = &["merge", "renumber", "finalise", "librarystandard", "librarygroup"];
 
 /// Commands whose form naming an issued revision records nothing (`release {rev}`
 /// writes that revision's folder again, beside the project, and never issues; it refuses a `rev`

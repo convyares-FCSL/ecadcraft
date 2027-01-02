@@ -153,6 +153,8 @@ pub(crate) struct Index {
     pub(crate) said: crate::registry::layers::Kept,
     /// The pictures of placed symbols that draw themselves ([`crate::document::pictures`]).
     pub(crate) pictures: crate::document::pictures::Pictures,
+    /// What a reader made of the project's terminal types.
+    pub(crate) terminal_types: crate::objects::styles::terminal::KeptTypes,
 }
 
 impl Index {

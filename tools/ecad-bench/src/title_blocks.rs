@@ -50,6 +50,7 @@ pub fn big_layout() -> TitleBlockLayout {
                 at: Rect::new(x, y, 5.5, 3.5),
                 bind: Binding::Project(ecad_model::objects::title_block::ProjectKey::of_info(ecad_model::InfoField::DrawingNumber)),
                 label: None,
+                own_caption: false,
                 draw: TextDraw::default(),
                 if_empty: Default::default(),
             },
@@ -57,7 +58,7 @@ pub fn big_layout() -> TitleBlockLayout {
     }
     let prims = (0..1000).map(|i| Primitive::Line { a: Pt::new(f64::from(i), 0.0), b: Pt::new(f64::from(i), 10.0) }).collect();
     items.push(BlockItem::Logo { at: Rect::new(150.0, 30.0, 30.0, 9.0), name: "bench".into(), prims, image: None });
-    TitleBlockLayout { size: (180.0, 40.0), items }
+    TitleBlockLayout { size: (180.0, 40.0), items, ..TitleBlockLayout::default() }
 }
 
 fn exec(s: &mut Session, cmd: &str, params: serde_json::Value) -> Result<(f64, serde_json::Value), String> {

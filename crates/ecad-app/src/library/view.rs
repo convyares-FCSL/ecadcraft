@@ -2,6 +2,7 @@
 //! panel (the selected symbol's details, or the builder's Details) and the drawer's review.
 
 use crate::AppError;
+use crate::commands::ribbon::BuilderRun;
 use crate::shell::ribbon::Greyed;
 use ecad_electrical::defaults::symbols::{Field, project_value};
 use ecad_electrical::symbols;
@@ -14,6 +15,7 @@ use crate::library::builder::{self, Act as BuilderAct};
 use crate::library::details::{self, Info};
 use crate::library::draft::Source;
 use crate::library::review;
+use crate::library::sides::Side;
 use crate::shell::Workspace;
 use crate::shell::app::App;
 use crate::shell::symbol_library::Offers;
@@ -25,8 +27,13 @@ impl App {
         self.library_tab_sync();
         let sheet = ecad_widgets::SHELL.page;
         let writable = self.project_open() && self.writable();
-        if let Some(mut b) = self.library.builder.take() {
+        if self.symbol_shown().is_some()
+            && let Some(mut b) = self.library.builder.take()
+        {
             let labels = self.read_doc(|doc| b.draft.point_labels(doc)).unwrap_or_else(|| b.draft.point_labels(&ecad_model::Document::default()));
+            b.front_tag = (b.side == super::sides::Side::Panel).then(|| {
+                self.read_doc(|doc| super::sides::tag_on_front(&b, doc)).unwrap_or_else(|| super::sides::tag_on_front(&b, &Default::default()))
+            });
             let acts = crate::shell::in_rect(ui, main, builder::BUILDER, |ui| builder::show(ui, main, &mut b, &labels, sheet, writable));
             self.library.builder = Some(b);
             for a in acts {
@@ -46,7 +53,10 @@ impl App {
                     }
                 }
             }
-            self.keep_draft();
+            // What is missing is read at the start of a frame.
+            if self.keep_draft() {
+                ui.ctx().request_repaint();
+            }
             return;
         }
         // The Title blocks tab is the title block editor.
@@ -93,15 +103,26 @@ impl App {
 
     /// The ribbon's tab is the Library's: Libraries, Symbols, Parts, Title blocks or Images (View keeps the last).
     pub(crate) fn library_tab_sync(&mut self) {
+        self.library.browser.tab = self.library_tab();
+    }
+
+    /// What the Library shows, by the ribbon's tab.
+    pub(crate) fn library_tab(&self) -> browser::LibraryTab {
         use crate::shell::Tab;
-        self.library.browser.tab = match self.shell.state.tab() {
+        match self.shell.state.tab() {
             Tab::Symbols => browser::LibraryTab::Symbols,
             Tab::Parts => browser::LibraryTab::Parts,
             Tab::Images => browser::LibraryTab::Images,
             Tab::Libraries => browser::LibraryTab::Libraries,
             Tab::TitleBlocks => browser::LibraryTab::TitleBlocks,
             _ => self.library.browser.tab,
-        };
+        }
+    }
+
+    /// Why the symbol of `tile` can't go on a page, if it can't.
+    fn not_on_a_page(&self, tile: Tile) -> Option<&'static str> {
+        let def = self.library.listing.get(tile)?.def.as_ref()?;
+        symbols::panel_side::not_on_a_page(def).map(crate::text::label)
     }
 
     pub(crate) fn browser_acts(&mut self, acts: Vec<browser::Act>) {
@@ -115,6 +136,7 @@ impl App {
                     self.symbol_menu_act(ask, tile);
                     Ok(())
                 }
+                browser::Act::Place(t) if let Some(why) = self.not_on_a_page(t) => Err(AppError::refused(why)),
                 browser::Act::Place(Tile::Project(l)) => {
                     match self.library.listing.get(Tile::Project(l)).map(|e| e.key.clone()).filter(|k| !k.is_empty()) {
                         Some(k) => self.place_project_symbol(&k),
@@ -187,22 +209,12 @@ impl App {
     /// The right panel in the Library: the builder's Details, or the selected symbol's.
     pub(crate) fn library_right(&mut self, ui: &mut egui::Ui) {
         self.library_tab_sync();
-        let writable = self.project_open() && self.writable();
-        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::TitleBlocks {
-            self.title_blocks_right(ui);
-            return;
-        }
-        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Parts {
-            self.library_parts_right(ui);
-            return;
-        }
-        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Libraries {
-            self.libraries_right(ui);
-            return;
-        }
-        if self.library.builder.is_none() && self.library.browser.tab == browser::LibraryTab::Images {
-            self.library_images_right(ui);
-            return;
+        match self.library.browser.tab {
+            browser::LibraryTab::TitleBlocks => return self.title_blocks_right(ui),
+            browser::LibraryTab::Parts => return self.library_parts_right(ui),
+            browser::LibraryTab::Libraries => return self.libraries_right(ui),
+            browser::LibraryTab::Images => return self.library_images_right(ui),
+            browser::LibraryTab::Symbols => {}
         }
         if self.library.builder.is_none() {
             let picked = self.library.browser.selected;
@@ -211,27 +223,19 @@ impl App {
             self.browser_acts(acts);
             return;
         }
-        let info = self.details_info(writable);
         let Some(b) = self.library.builder.as_mut() else { return };
-        let acts = details::show(ui, b, &info);
-        for a in acts {
-            match a {
-                details::Act::Save => self.builder_save(false),
-                details::Act::SaveAsNew => self.builder_save(true),
-                details::Act::Close(forget) => {
-                    self.library.back_to_page = false;
-                    self.close_builder(forget);
-                }
-                details::Act::Standards(key) => {
-                    let k = self.library.builder.as_ref().map(|b| b.draft.key.trim().to_string()).unwrap_or_default();
-                    self.open_standard(Some(&format!("symbol.{k}.{key}")));
-                }
-            }
+        let info = std::mem::take(&mut b.info);
+        let standards = details::show(ui, b, &info);
+        b.info = info;
+        for key in standards {
+            let k = self.library.builder.as_ref().map(|b| b.draft.key.trim().to_string()).unwrap_or_default();
+            self.open_standard(Some(&format!("symbol.{k}.{key}")));
         }
     }
 
-    /// What Details reads from the project.
-    fn details_info(&mut self, writable: bool) -> Info {
+    /// What the builder reads from the project.
+    pub(super) fn details_info(&mut self) -> Info {
+        let writable = self.project_open() && self.writable();
         let Some(b) = self.library.builder.as_ref() else { return Info::default() };
         let draft = b.draft.clone();
         let edited: Option<DefinitionId> = match &draft.source {
@@ -299,7 +303,7 @@ impl App {
     /// The drawer's body in the Library builder (the review) or for Compare: whether it showed.
     pub(crate) fn library_drawer(&mut self, ui: &mut egui::Ui) -> bool {
         let writable = self.project_open() && self.writable();
-        let in_builder = self.shell.state.workspace == Workspace::Library;
+        let in_builder = self.symbol_shown().is_some();
         let review = if in_builder { self.library.builder.as_mut().and_then(|b| b.review.as_mut()) } else { None };
         let (acts, compare) = match review {
             Some(r) => (review::show(ui, r, writable), false),
@@ -335,8 +339,7 @@ impl App {
 
     /// The drawer's tab title while the review or Compare shows.
     pub fn drawer_review_tab(&self) -> Option<&'static str> {
-        let in_builder = self.shell.state.workspace == Workspace::Library;
-        if in_builder && self.library.builder.as_ref().is_some_and(|b| b.review.is_some()) {
+        if self.symbol_shown().is_some_and(|b| b.review.is_some()) {
             Some(crate::text::label(review::TAB))
         } else if self.library.compare.is_some() {
             Some(crate::text::label(review::COMPARE_TAB))
@@ -350,12 +353,20 @@ impl App {
     /// Whether a Library ribbon button can run now, and why not.
     pub(crate) fn library_run_enabled(&mut self, run: crate::commands::ribbon::LibraryRun) -> Result<(), Greyed> {
         use crate::commands::ribbon::LibraryRun;
+        if let Some(b) = self.symbol_shown() {
+            match run {
+                LibraryRun::Tool(tool) => return b.takes(tool).map_err(Greyed::from),
+                LibraryRun::Builder(run) => return b.run_enabled(run),
+                _ => {}
+            }
+        }
         let read_only = || Err(Greyed::from(crate::text::label(crate::commands::actions::READ_ONLY).to_string()));
         let writable = self.project_open() && self.writable();
         let ed = &self.library.tb;
         let builtin = ed.draft.as_ref().is_some_and(|d| d.builtin);
         match run {
             LibraryRun::SaveToLibrary => Err(Greyed::from(tr!("libraries.save_to_library_later").to_string())),
+            LibraryRun::Builder(_) => Err(Greyed::from(tr!("library.view.pick_a_symbol_first"))),
             LibraryRun::Edit | LibraryRun::Place if self.library.browser.selected.is_none() => {
                 Err(Greyed::from(tr!("library.view.pick_a_symbol_first").to_string()))
             }
@@ -384,8 +395,12 @@ impl App {
     /// Whether a Library ribbon button shows as on.
     pub(crate) fn library_run_lit(&self, run: crate::commands::ribbon::LibraryRun) -> bool {
         use crate::commands::ribbon::LibraryRun;
+        if let (Some(b), LibraryRun::Tool(tool)) = (self.symbol_shown(), run) {
+            return b.side == Side::Symbol && b.tool == tool;
+        }
         let ed = &self.library.tb;
         match run {
+            LibraryRun::Builder(run) => run == BuilderRun::Pick,
             LibraryRun::Tool(t) => ed.tool == t,
             LibraryRun::Sample => ed.sample,
             LibraryRun::Snap => ed.snap,
@@ -405,9 +420,21 @@ impl App {
     /// Run a Library ribbon button.
     pub(crate) fn library_run(&mut self, run: crate::commands::ribbon::LibraryRun) {
         use crate::commands::ribbon::LibraryRun;
+        if let LibraryRun::Builder(run) = run {
+            self.builder_run(run);
+            return;
+        }
+        if let LibraryRun::Tool(tool) = run
+            && self.symbol_shown().is_some()
+            && let Some(b) = self.library.builder.as_mut()
+        {
+            b.set_tool(tool);
+            return;
+        }
         let tile = self.library.browser.selected;
         let ed = &mut self.library.tb;
         match run {
+            LibraryRun::Builder(_) => {}
             LibraryRun::Edit => {
                 if let Some(t) = tile {
                     self.browser_acts(vec![browser::Act::Edit(t)]);

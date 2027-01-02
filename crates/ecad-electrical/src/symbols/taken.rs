@@ -7,14 +7,16 @@
 //! - **A project has one copy** of a symbol ([`held`]): placing it again, from a newer library too, takes what the project has.
 //! - Its identity is made from the library's ID and the symbol's number there ([`identity`]), so two branches that place one symbol have the
 //!   same one.
+//! - **A symbol that replaces a built-in one** is placed where that one is asked for ([`stands_in`]), while its layer counts.
 //! - It has a key of its own in the project: the library's, or with a number behind it where that one is taken.
 //!
 //! Excluded: which libraries a computer offers, and reading them (`ecad-engine`).
 
 use ecad_library::Joins;
 use ecad_library::contents::{About, Symbol};
-use ecad_model::{Definition, DefinitionId, Document, Join, LibraryId, Origin, PartRole};
+use ecad_model::{Definition, DefinitionId, Document, Join, Library, LibraryId, Origin, PartRole, StandIn};
 
+use super::Kind;
 use super::project::{MAX_KEY, PROJECT_SYMBOLS, Version, newest, of_program, project_by_key};
 use crate::CmdError;
 
@@ -49,6 +51,14 @@ pub fn not_placed(joins: Joins) -> Option<&'static str> {
 #[must_use]
 pub fn held(doc: &Document, id: DefinitionId) -> Option<Version<'_>> {
     newest(doc, id)
+}
+
+/// The symbol that a layer of the project's standard draws in the place of the built-in symbol `key`, with that layer. A contact, a terminal
+/// and a channel are numbered by the program, so nothing stands in for them.
+#[must_use]
+pub fn stands_in<'d>(doc: &'d Document, key: &str) -> Option<(&'d Library, &'d StandIn)> {
+    super::catalogue::by_key(key).filter(|s| matches!(s.kind, Kind::Fixed { .. }))?;
+    doc.stand_in(key)
 }
 
 /// The library that a symbol of the project came from, when it was taken from one; also where it has been edited since.
@@ -108,7 +118,7 @@ pub fn described(symbol: &Symbol) -> Result<Definition, CmdError> {
 /// # Errors
 /// It can't be placed from a library ([`not_placed`]), or what it says of itself can't be used.
 pub fn copy(doc: &Document, library: LibraryId, about: &About, described: &Definition) -> Result<Definition, CmdError> {
-    if let Some(why) = not_placed(about.joins) {
+    if let Some(why) = not_placed(about.joins).or_else(|| super::panel_side::not_on_a_page(described)) {
         return Err(CmdError::refused(why));
     }
     let bad = |e: String| CmdError::refused(format!("The symbol {} could not be prepared ({e}).", about.name));

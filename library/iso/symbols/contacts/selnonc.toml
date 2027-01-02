@@ -1,0 +1,45 @@
+# Selector switch, 2-position, NO and NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "selnonc"
+number = 0x685
+version = 1
+name = "Selector switch, 2-position, NO and NC"
+search = ["selector", "switch", "rotary switch", "on-off switch", "maintained switch", "cam switch"]
+group = "contacts"
+letter = "S"
+joins = "part"
+poles = ["no", "nc"]
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5] },
+  { key = "14", at = [0, -5] },
+  { key = "21", at = [10, 5] },
+  { key = "22", at = [10, -5] },
+]
+
+# What is drawn
+drawing = [
+  { path = [[-6, 1.5], [-5, 1.5], [-5, -1], [-4, -1]] },
+  { dashed = [-5, 0.25, 10.75, 0.25] },
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, -2, -2, 2.5] },
+  { line = [10, 5, 10, 2] },
+  { line = [10, -5, 10, -2] },
+  { line = [10, 2, 11.5, 2] },
+  { line = [10, -2, 12, 2.75] },
+]
+
+# How it works in the simulation
+[works]
+kind = "switch"
+ways = [{ points = ["13", "14"], pole = "no" }, { points = ["21", "22"], pole = "nc" }]

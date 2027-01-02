@@ -1,0 +1,43 @@
+# Busbar, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slbusbar"
+number = 0x6c1
+version = 1
+name = "Busbar, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "busbar"]
+group = "supplies"
+letter = "W"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 5] },
+  { key = "SL-OUT1", label = "", at = [-10, -5] },
+  { key = "SL-OUT2", label = "", at = [0, -5] },
+  { key = "SL-OUT3", label = "", at = [10, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-15, -0.325], [15, -0.325], [15, 0.325], [-15, 0.325]] },
+  { shape = [[-14.88, -0.205], [14.88, -0.205], [14.88, 0.205], [-14.88, 0.205]] },
+  { shape = [[-14.76, -0.085], [14.76, -0.085], [14.76, 0.085], [-14.76, 0.085]] },
+  { circle = [-10, 0, 0.55] },
+  { circle = [-10, 0, 0.363] },
+  { circle = [-10, 0, 0.182] },
+  { line = [-10, 0, -10, -5] },
+  { circle = [0, 0, 0.55] },
+  { circle = [0, 0, 0.363] },
+  { circle = [0, 0, 0.182] },
+  { line = [0, 0, 0, -5] },
+  { circle = [10, 0, 0.55] },
+  { circle = [10, 0, 0.363] },
+  { circle = [10, 0, 0.182] },
+  { line = [10, 0, 10, -5] },
+  { line = [0, 0, 0, 5] },
+]

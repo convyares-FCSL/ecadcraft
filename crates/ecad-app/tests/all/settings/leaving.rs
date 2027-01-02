@@ -18,6 +18,8 @@ pub(crate) fn demo(section: Section) -> (tempfile::TempDir, H) {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    // The boxes of the project start blank.
+    run(&mut h, "projectprops", json!({"customer": null, "site": null}));
     h.run_steps(3);
     show(&mut h, section);
     (tmp, h)

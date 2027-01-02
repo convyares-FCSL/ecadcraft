@@ -260,8 +260,9 @@ fn compared<P: Placed>(ecad: P, in_3d: P, agreed: Option<P>) -> Compared {
     }
 }
 
-fn device_place(p: &PanelPlacement) -> DevicePlace {
-    DevicePlace { face: p.face, at: p.at, turn: p.turn }
+/// Where device `d` stands at `p`, by the middle of its front, as 3D gives it.
+fn device_place(doc: &Document, d: DeviceId, p: &PanelPlacement) -> DevicePlace {
+    DevicePlace { face: p.face, at: doc.middle_of(d, p), turn: p.turn }
 }
 
 fn place_in_3d(d: &DeviceIn3d) -> DevicePlace {
@@ -383,7 +384,7 @@ fn shape_to_take(
     doc: &Document, d: DeviceId, in_3d: DeviceSize, front: Mm, (face, is_on_rail): (Face, bool), own: Option<DeviceSize>,
 ) -> (DeviceSize, Option<Mm>) {
     let size = size_to_take(doc, d, in_3d, own);
-    let mounting = doc.devices().get(&d).and_then(|x| x.datasheet.mounting);
+    let mounting = doc.sheet_of(d).and_then(|x| x.mounting);
     let Some(whole) = size.depth.filter(|_| goes_through(mounting, face, is_on_rail)) else { return (size, None) };
     let before = front.0.max(LEAST_DEPTH).min(whole.0);
     let behind = ((whole.0 - before) * 1000.0).round() / 1000.0;
@@ -896,8 +897,9 @@ impl Comparison<'_> {
         let last = ecad.and_then(|p| p.in_3d.as_deref());
         let agreed = self.agreed(d.agreed, last.map(place_in_3d));
         // The rail is said for the one place it belongs to.
-        let rails = [ecad.map(|p| (device_place(p), p.rail)), Some((s.place, s.rail))];
-        self.place(of, &who, ecad.map(device_place), s.place, agreed, |c, p| {
+        let place = |p| device_place(self.doc, id, p);
+        let rails = [ecad.map(|p| (place(p), p.rail)), Some((s.place, s.rail))];
+        self.place(of, &who, ecad.map(place), s.place, agreed, |c, p| {
             let rail = rails.iter().flatten().find(|(q, _)| q == p).and_then(|(_, r)| *r);
             c.device_place(p, rail)
         });
@@ -917,8 +919,8 @@ impl Comparison<'_> {
         if s.drawn == Drawn::TooHeavy {
             self.leave_out(tag, WhyLeftOut::TooHeavy);
         }
-        let sheet = self.doc.devices().get(&id).map(|d| &d.datasheet);
-        let (own, own_behind) = (sheet.and_then(|d| d.size), sheet.and_then(|d| d.behind));
+        let sheet = self.doc.sheet_of(id);
+        let (own, own_behind) = (sheet.as_ref().and_then(|d| d.size), sheet.as_ref().and_then(|d| d.behind));
         let (theirs, behind) = shape_to_take(self.doc, id, s.size.into(), s.front, on, own);
         let (was, was_behind) = last.map(|(l, on)| shape_to_take(self.doc, id, l.size, l.front, on, own)).unzip();
         let was_behind = was_behind.flatten();

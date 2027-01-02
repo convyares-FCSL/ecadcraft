@@ -96,7 +96,10 @@ releases**. **What comes next** opens the roadmap in your browser.
 The version, the day it was built, your system and screen, the language, the standard and the projects folder.
 
 - **Copy details** copies the first five for a report. Nothing of your project and no folder is in it.
-- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu. **Licences** has the licence of ECADCraft, of each font and of what it is built with.
+- **GitHub**, **Discord** and **Roadmap** open in your browser. Discord is where to ask, show your work and suggest things; it is also in the **Help** menu.
+- **Licences** has the notices and ECADCraft's own licence. Under them is everything the program holds from others: libraries, fonts and code. Pick one
+  to read its licence and see where it is from. The same list is the file `licences.txt` beside the program. A program you built yourself has no list
+  until `cargo xtask licences --write` makes it.
 
 ## New, open, close
 
@@ -111,7 +114,7 @@ These are in **File** in the title bar.
    in **Settings ▸ Project**, and **Drawn by** is in Release ▸ Revisions.
 5. Press **Create**. The project that was open is closed first.
 
-- **Standard**, for an empty project: the built-in IEC, or a copy of the standard of another project, whose file you pick. The company's incoming
+- **Standard**, for an empty project: the built-in ISO, or a copy of the standard of another project, whose file you pick. The company's incoming
   supply comes with it ([The potentials table](wires.md#the-potentials-table)).
 - **Drawings in** is the language printed on the pages: English, German or French ([Drawing language](pages.md#drawing-language)). It is not the
   language you work in.
@@ -153,7 +156,7 @@ For a job like one you have drawn before. What was drawn and set comes along; wh
 | The devices with their tags, parts and links, the wires with their numbers, the cables, terminal strips and connectors | The history, with its branches and checkpoints |
 | The PLC and its channels | The revisions, and the revision clouds on the pages |
 | The panel layout, with its enclosures and loose parts | Each **Order qty** you typed |
-| The locations and functions | The checks you ignored |
+| The locations and functions, the company and its notice | The checks you ignored |
 | The settings, the standard, the project's own styles and symbols, and the logo | The values of your own fields, on every kind of object and in the title block. Their names stay |
 | The company, unless you type another, and the cover's notes | The link to a 3D model |
 | The output sets, the reports and the tests of the simulation | The results of the tests |
@@ -230,7 +233,7 @@ Its list has two halves, and each setting is on one page:
 
 | This project, saved in its file | What it holds |
 | --- | --- |
-| **Project** | Project title, project number, drawing number, customer, site, company and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them a picture of the title block of the page shown ([Title blocks](pages.md#title-blocks)) and the logo |
+| **Project** | Project title, project number, drawing number, customer, site, company, the company's notice and status, the default function and location, other properties and the way to the functions and locations ([Locations](locations.md)); below them the title block of the page shown, as it prints, with what you type ([Title blocks](pages.md#title-blocks)) and the logo |
 | **Standard** | The standard the project starts from, the [drawing language](pages.md#drawing-language) and the full list of defaults, read only: each opens the place where it is set ([Styles](styles.md)) |
 | **Sheets** | The [frames](pages.md#frames) as pictures with their paper, columns and rows, borders and title blocks; then references and contact tables, page types and the cover ([Pages](pages.md)) |
 | **Text and tags** | How texts look, how tags are written and the letter of each kind of device ([Devices](devices.md#tag-settings)) |

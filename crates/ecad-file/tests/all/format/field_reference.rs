@@ -189,6 +189,12 @@ fn not_in_the_fixture(notes: &mut Stored) {
     note::<o::smart::Smart>(notes, json!({"graphics": graphics, "points": [], "repeat": repeat, "contacts": contacts}));
     let mut drawn = serde_json::to_value(ecad_model::Definition::new("x".parse().unwrap())).unwrap();
     drawn["smart"] = json!({"graphics": [], "points": []});
+    drawn["drawn_for"] = json!("single_line");
+    let seats = json!({"1": {"edge": "top", "row": 1, "place": 1}});
+    let size = json!({"width": 45.0, "height": 90.0, "depth": 75.0});
+    let side = json!({"size": size, "shape": "round", "mounting": "door", "rail_at": 50.0, "cut_out": {"round": {"diameter": 22.5}}, "behind": 48.0, "seats": seats});
+    note::<ecad_model::PanelSide>(notes, side.clone());
+    drawn["panel"] = side;
     note::<ecad_model::Definition>(notes, drawn);
     note::<o::behaviour::SymbolStates>(
         notes,
@@ -238,7 +244,13 @@ fn not_in_the_fixture(notes: &mut Stored) {
         {"kind": "rev_table", "at": at, "rows": 3},
         {"kind": "logo", "at": at, "name": "Logo"},
     ]);
-    note::<o::styles::StyleBody>(notes, json!({"frame": {"title_block": {"size": [180.0, 40.0], "items": items}}}));
+    note::<o::styles::StyleBody>(
+        notes,
+        json!({"frame": {"title_block": {
+            "size": [180.0, 40.0], "items": items, "columns": [{"from": 0.0, "size": "rest", "least": 50.0}],
+            "narrow": {"below": 150.0, "block": {"size": [100.0, 40.0], "items": []}},
+        }}}),
+    );
 }
 
 /// Every struct a project stores, and its fields.
@@ -339,7 +351,7 @@ fn the_field_reference_has_the_words_the_rules_use() {
 
 /// The structs and enums of `ecad-model` that are written, and are no value of a project: they are of its history, are worked out, or are
 /// written in another form, which is what the reference lists.
-const NOT_A_PROJECTS: [(&str, &str); 10] = [
+const NOT_A_PROJECTS: [(&str, &str); 11] = [
     ("Op", "a transaction's (docs/reference/file-format.md)"),
     ("TxKind", "a transaction's"),
     ("BranchPoint", "a transaction's"),
@@ -350,6 +362,7 @@ const NOT_A_PROJECTS: [(&str, &str); 10] = [
     ("Finding", "written as RowRef"),
     ("Ignore", "written as RowRef"),
     ("RevStage", "written as StageWords"),
+    ("StoredDraw", "written as TextDraw"),
 ];
 
 /// The structs and the struct variants of enums in a source file that derive `Serialize`: `Name` or `Enum::Variant`.

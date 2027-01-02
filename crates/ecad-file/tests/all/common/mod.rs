@@ -1849,6 +1849,7 @@ fn panel(f: &mut Fixture) -> Vec<Op> {
                 blocks: vec![ShapeBlock::read("45x90 depth 44").unwrap(), ShapeBlock::read("45x45 at 0,22.5").unwrap()],
             }),
             mounting: Some(Mounting::Rail),
+            rail_at: None,
             cut_out: Some(CutOutShape::Rect { width: Mm(92.0), height: Mm(92.0) }),
             behind: Some(Mm(48.0)),
             pitch: None,
@@ -2347,6 +2348,9 @@ pub(crate) fn terminal_type() -> ecad_model::StyleRecord {
         breaks: true,
         pe_level: Some(2),
         order: Some(3),
+        rated_current: Some(ecad_model::geometry::units::Amps(32.0)),
+        rated_voltage: Some(ecad_model::geometry::units::Volts(800.0)),
+        wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.14-4, 26-12 AWG"),
     };
     ecad_model::StyleRecord {
         origin: Some(origin_of("terminal_block")),

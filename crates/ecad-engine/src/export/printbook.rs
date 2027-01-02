@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ecad_canvas::doc::color::{Color, Rgb};
-use ecad_canvas::doc::{Drawing, EntityStore, Fill, FillPattern, Handle, PictureFiles};
+use ecad_canvas::doc::{Drawing, EntityKind, EntityStore, Fill, FillPattern, Handle, PictureFiles};
 use ecad_canvas::geom::{Mat3, Vec2};
 use ecad_model::document::book::{self, Book};
 use ecad_model::document::papers::papers;
@@ -550,6 +550,9 @@ pub(crate) fn printed_page(
     let (mut d, map) =
         project_page_framed(doc, page, &base, &HandleMap::default(), fan, tol, parts, extras, reports, &ecad_model::palette::sheet::PAPER)?;
     let watermarks = crate::pages::frame::watermarks(parts, &map);
+    // In mono the logo is the one made for it, when there is one.
+    let logo = if colour { None } else { ecad_electrical::images::logo(doc) };
+    let black = logo.and_then(|l| Some((doc.images().get(&l.image)?, doc.images().get(&l.black?)?)));
     let mut store = EntityStore::new();
     for e in d.model.iter() {
         // Mono leaves the dashes of a wire of several colours and a PE position's yellow stripes out (ink on ink).
@@ -567,6 +570,14 @@ pub(crate) fn printed_page(
         // A watermark stays light: in ink it would hide the lines.
         if !(colour && wire_colour) && !watermarks.contains(&e.handle) {
             e.common.color = Color::Index(7);
+        }
+        if let EntityKind::Picture(p) = &mut e.kind
+            && let Some((_, black)) = black.filter(|(logo, _)| e.common.layer == ecad_electrical::pages::frames::LAYER && p.source.key == logo.hash.0)
+        {
+            let at = ecad_model::Pt::new(p.center.x, p.center.y);
+            let size = ecad_electrical::images::fitted(black, p.size.x, p.size.y);
+            let bytes = images.get(&black.hash.0).cloned();
+            *p = crate::images::draw::picture(black, bytes, at, size, ecad_model::objects::panel::QuarterTurn::R0);
         }
         // A solid fill in a colour is its grey in mono, in every file made from this drawing, so what lies on it reads.
         if !colour && let Some(Fill { pattern: FillPattern::Solid, color: Color::True(c), in_place }) = e.kind.fill() {
@@ -668,7 +679,7 @@ pub(crate) fn volume_path(path: &str, i: usize) -> String {
 }
 
 /// Base64 of `bytes` (standard alphabet, padded), as `plot` returns PDF data.
-pub(crate) fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {

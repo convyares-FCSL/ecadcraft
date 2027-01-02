@@ -185,7 +185,7 @@ pub fn block(bytes: &[u8], spec: &SheetSpec, margins: &ecad_model::document::she
             items.len()
         )));
     }
-    let layout = TitleBlockLayout { size, items };
+    let layout = TitleBlockLayout { size, items, ..TitleBlockLayout::default() };
     layout.check()?;
     Ok((layout, r.skipped))
 }

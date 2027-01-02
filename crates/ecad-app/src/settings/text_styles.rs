@@ -88,6 +88,7 @@ pub(crate) fn label_of(k: TextKind) -> &'static str {
         TextKind::Free => tr!("settings.text_styles.free_text"),
         TextKind::TitlePage => tr!("settings.text_styles.page_number_box"),
         TextKind::TitleRev => tr!("settings.text_styles.revision_box"),
+        TextKind::TitleNumber => tr!("settings.text_styles.drawing_number_box"),
         TextKind::TableHeading => tr!("settings.text_styles.table_heading"),
         TextKind::Cover => tr!("settings.text_styles.cover_title"),
         TextKind::ChannelText => tr!("settings.text_styles.plc_channel_text"),

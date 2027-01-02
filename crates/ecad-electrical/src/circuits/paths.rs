@@ -68,7 +68,7 @@ impl Strip {
         for p in positions(doc, c) {
             let all: Arc<[ConnectionPointId]> = p.connection_points().collect();
             s.terminals.extend(all.iter().map(|t| (*t, all.clone())));
-            let fuse = p.ty.key == crate::symbols::StarterKey::TerminalBlockFuse;
+            let fuse = p.ty.is_fuse();
             for points in p.levels.into_values() {
                 if fuse {
                     let sides: Vec<_> = points.into_iter().map(|t| (t, level_of(doc, t).1 >= 2)).collect();

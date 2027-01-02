@@ -294,7 +294,7 @@ impl PanelGroups {
             .iter()
             .filter(|(id, d)| {
                 matches!(d.location, ecad_model::document::book::Place::Unset)
-                    && d.datasheet.mounting != Some(ecad_model::objects::panel::Mounting::Elsewhere)
+                    && doc.sheet_of(**id).is_some_and(|s| s.mounting != Some(ecad_model::objects::panel::Mounting::Elsewhere))
                     && !panel::is_placed(doc, **id)
             })
             .map(|(id, _)| *id)

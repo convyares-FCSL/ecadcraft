@@ -1,0 +1,44 @@
+# Push button that stays in, NO
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "latchno"
+number = 0x681
+version = 1
+name = "Push button that stays in, NO"
+search = ["push button", "latching", "push-push", "maintained", "stays in", "on-off button"]
+group = "contacts"
+letter = "S"
+joins = "contact that closes"
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# Where wires join
+terminals = [
+  { key = "13", at = [0, 5], more = "repeats" },
+  { key = "14", at = [0, -5], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { path = [[-8, 1.5], [-7, 1.5], [-7, -1], [-8, -1]] },
+  { line = [-7, 0.25, -6, 0.25] },
+  { path = [[-6, 0.25], [-5.3, -0.9], [-4.6, 0.25]] },
+  { dashed = [-4.6, 0.25, -1.35, 0.25] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, -2, -2, 2.5], more = "repeats" },
+  { dashed = [-0.5, 0.25, 9, 0.25], more = "between" },
+]
+
+# How it works in the simulation
+[works]
+kind = "switch"
+ways = [{ points = ["13", "14"], pole = "no" }, { points = ["13-2", "14-2"], pole = "no" }, { points = ["13-3", "14-3"], pole = "no" }, { points = ["13-4", "14-4"], pole = "no" }]

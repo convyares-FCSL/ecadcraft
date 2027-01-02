@@ -228,6 +228,7 @@ field_ids! {
     ProjectCustomer, Project, "project.customer", "Customer", false;
     ProjectSite, Project, "project.site", "Site", false;
     ProjectCompany, Project, "project.company", "Company", false;
+    ProjectNotice, Project, "project.notice", "Company notice", false;
     ProjectStatus, Project, "project.status", "Status", false;
 }
 

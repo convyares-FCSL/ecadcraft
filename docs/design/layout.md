@@ -158,7 +158,7 @@ ecad-drawing-style/src/
   defaults/        the look's registry entries (text.rs, styles.rs) and its data set (data.rs)
   text/            text styles (mod.rs), fonts and FontLook (fonts.rs), textstyle and showtext rules (commands.rs)
   catalogues/      the text, location box and frame catalogues
-  title_blocks/    the block a frame draws (block_of), the built-in house block, the title block commands
+  title_blocks/    the block a frame draws, laid out on its sheet (block_of), and the title block commands
 ```
 The rules ask the look through `ecad_model::look::Look`, which `FontLook` implements; the cover layout and text
 fitting (`fit`) are still in `ecad-electrical/src/pages/`.
@@ -201,8 +201,8 @@ ecad-engine/src/
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport
-  libraries/       the library files of this computer: the shelf (mod), what one offers (read); session commands: libraryfiles, libraryopen,
-                   libraryoffer, libraryremove
+  libraries/       the library files of this computer: the shelf (mod), what one offers (read), the standard picked from them (standard); session
+                   commands: libraryfiles, libraryopen, libraryoffer, libraryremove, librarystandard, librarygroup
   underlay/        background drawings (commands, cache, draw) and the exchange folder (exchange_folder); session commands: underlay,
                    modifyunderlay, deleteunderlay, underlayinfo, panelexport
   from_3d/         session commands: panelfrom3dinfo, panelfrom3d

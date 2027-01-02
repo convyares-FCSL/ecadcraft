@@ -212,15 +212,15 @@ fn the_reports_list_and_previews_leave_no_english_message_untranslated() {
 }
 
 #[test]
-fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
+fn the_rails_labels_fit_in_french_and_german() {
     for language in ["en", "fr", "de"] {
         let mut h = harness_with(None);
         h.state_mut().language_command(&format!("ui.language {language}"));
         h.run_steps(3);
         let slots = h.state().shell.slots.expect("laid out");
-        let bars: Vec<egui::Rect> = slots.tool_strip.into_iter().chain([slots.rail]).collect();
+        let bars = [slots.rail];
         let (mut texts, mut marks) = (Vec::new(), Vec::new());
-        // Labels, and the flyouts' corner marks (small triangles).
+        // Labels, and marks (small triangles).
         fn painted(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>, marks: &mut Vec<egui::Rect>) {
             match shape {
                 egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2()))),
@@ -231,7 +231,7 @@ fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
         }
         h.output().shapes.iter().for_each(|c| painted(&c.shape, &mut texts, &mut marks));
         marks.retain(|m| bars.iter().any(|b| b.contains(m.center())));
-        assert!(!marks.is_empty(), "{language}: the strip's groups carry their corner marks");
+        assert!(!marks.is_empty(), "{language}: the rail has its marks");
         let mut inside = 0;
         for (text, r) in &texts {
             let Some(bar) = bars.iter().find(|b| b.contains(r.center())) else { continue };
@@ -239,9 +239,9 @@ fn the_strip_and_the_rail_grow_so_their_labels_fit_in_french_and_german() {
             assert!(r.left() >= bar.left() && r.right() <= bar.right(), "{language}: {text:?} ({r:?}) runs out of its bar ({bar:?})");
             // The glyphs' own box, not the galley's line height: a mark beside a label must not touch it.
             let ink = egui::Rect::from_min_max(egui::pos2(r.left(), r.top() + 2.0), egui::pos2(r.right(), r.bottom() - 2.0));
-            assert!(!marks.iter().any(|m| m.expand(1.0).intersects(ink)), "{language}: {text:?} ({r:?}) touches a flyout's corner mark");
+            assert!(!marks.iter().any(|m| m.expand(1.0).intersects(ink)), "{language}: {text:?} ({r:?}) touches a mark");
         }
-        assert!(inside > 0, "{language}: the strip and the rail paint their labels");
+        assert!(inside > 0, "{language}: the rail paints its labels");
     }
 }
 
@@ -467,6 +467,8 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Simulation",
             "Pause",
             "Images",
+            "Pixels",
+            "kB",
             "Horizontal",
             "Vertical",
             "Auto",
@@ -579,8 +581,17 @@ fn demo_data() -> Vec<String> {
         })
         .flatten()
         .collect();
+    // The pictures of the project, by the names it gave them. One word, `Logo`, would take every row about logos out of the check.
+    let pictures = d.images().values().map(|i| i.name.to_string()).filter(|n| n.contains(' '));
+    // What the program's own libraries say of themselves: the name with the version, who made it, its licence and its language by its own name.
+    let shelf = ecad_engine::libraries::Shelf::new(ecad_engine::cables::views::Settings::none());
+    let listed = shelf.listed();
+    let libraries = listed.iter().filter_map(|l| l.header()).flat_map(|h| {
+        let said = [h.made_by.clone(), h.licence.clone()].into_iter().flatten();
+        said.chain([format!("{} {}", h.name, h.version), "English".to_string()]).collect::<Vec<_>>()
+    });
     // The built-in frame's name (a style), the demo's project and branch, and the built-in title block's own field labels.
-    let built_in = ["ecad-demo", "main", "Title", "Description"].map(String::from);
+    let built_in = ["ecad-demo", "main", "Title", "Description", "Sheet"].map(String::from);
     pages
         .chain(reports)
         .chain(built_in)
@@ -591,6 +602,8 @@ fn demo_data() -> Vec<String> {
         .chain(symbols)
         .chain(wire_types)
         .chain(fields)
+        .chain(pictures)
+        .chain(libraries)
         .filter(|w| !w.is_empty())
         .collect()
 }
@@ -670,6 +683,10 @@ fn workspace_surfaces(language: &str) -> Surfaces {
     h.state_mut().close_project();
     h.run_steps(2);
     h.state_mut().open_project(&path).unwrap();
+    // What a person wrote is in no language of the program.
+    let details = ["title", "project_number", "drawing_number", "customer", "site", "status", "company", "notice"];
+    let blank = details.iter().map(|k| (k.to_string(), serde_json::Value::Null)).collect();
+    h.state_mut().cad.run("projectprops", serde_json::Value::Object(blank)).unwrap();
     h.run_steps(3);
     let mut out = Vec::new();
     for w in Workspace::ALL {

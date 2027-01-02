@@ -152,8 +152,8 @@ fn terminals(doc: &Document, c: DeviceId) -> Vec<NextSymbol> {
     });
     let at: Vec<(&str, &'static tt::BlockType)> = drawn.iter().map(|p| (p.label.as_str(), p.ty)).collect();
     let strip = crate::terminal_strips::strip_of(doc, c);
-    let offer = strip.and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(&s.offer)?)));
-    let spare = offer.map(|(s, o)| spare_positions(&o, &at, &crate::terminal_strips::strip_model::listed(s))).unwrap_or_default();
+    let offer = strip.and_then(|s| Some((s, crate::terminal_strips::Offer::of_entries(doc, &s.offer)?)));
+    let spare = offer.map(|(s, o)| spare_positions(&o, &at, &crate::terminal_strips::strip_model::listed(doc, s))).unwrap_or_default();
     lacks.chain(spare.into_iter().map(|(l, ty)| symbol(ty.starter_key(None), l))).collect()
 }
 

@@ -366,7 +366,6 @@ fn every_built_in_lives_in_exactly_one_place() {
             mb::SHEET => b.sheet.text(),
             mb::PAGE_NUMBER_STEP => b.page_number_step.to_string(),
             mb::REFERENCE_STYLE => b.reference_style.word().to_string(),
-            mb::TITLE_BLOCK_HEIGHT => b.title_block_height.to_string(),
             wiring::NUMBER_AUTO_KEY => ecad_model::naming::words::flag_word(b.numbering.auto).to_string(),
             wiring::NUMBER_CORES_KEY => ecad_model::naming::words::flag_word(b.numbering.cores).to_string(),
             wiring::NUMBER_ORDER_KEY => b.numbering.order.word().to_string(),

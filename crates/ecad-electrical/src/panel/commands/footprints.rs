@@ -5,8 +5,8 @@
 //! - Placing or moving a footprint onto an enclosure proposes the enclosure's location for the device, by the
 //!   rules of every proposal: an unset device takes it, a device at the same location is left, a device at
 //!   another location is a conflict, listed and left unless `location` is `move` (or a tag, which sets that).
-//! - A rail device placed with no `rail` goes on the rail under its centre, its centre on the rail's centre
-//!   line. A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
+//! - A rail device placed with no `rail` goes on the rail under the point it is placed at, which is then clipped to the rail's centre
+//!   line: its middle is there, or as far off it as the device or its symbol says ([`Document::middle_of`]). A footprint moved off its rail is no longer on it (or is on the rail it is moved onto).
 //! - A rail moved or turned carries the footprints on it, in the same transaction; a fitted plate moved carries all that is on
 //!   it ([`super::plates`]).
 //! - Several things moved together are one transaction, each landing as it would by itself.
@@ -165,7 +165,7 @@ fn on_centre_line(it: &PanelItem, at: FacePt) -> FacePt {
 }
 
 fn mounts_on_rail(doc: &Document, d: DeviceId) -> bool {
-    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Rail))
+    doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Rail))
 }
 
 /// The rail `place` is on after it moved to `at` on `face`: the same rail while its centre is still on it, else
@@ -201,17 +201,23 @@ fn along_its_rail(doc: &Document, place: &PanelPlacement, by: [f64; 2]) -> Optio
 /// Where footprint `f` of enclosure `e` lands after a move by `by`, on `face` when it changes face: along the rail it stays on, on the centre
 /// line of one it comes to, else where the move takes it. `panelmove` puts it there, and the preview of a move shows it there.
 pub fn landing(doc: &Document, e: EnclosureId, f: &Footprint, by: [f64; 2], face: Option<Face>) -> PanelPlacement {
-    let mut place = PanelPlacement { face: face.unwrap_or(f.place.face), at: shifted(f.place.at, by), ..f.place.clone() };
+    let (middle, clip) = (doc.middle_of(f.device, &f.place), doc.clip_of(f.device, &f.place));
+    // Which rail it comes to is asked of the point where it is clipped on, which need not be its middle.
+    let mut place = PanelPlacement { face: face.unwrap_or(f.place.face), at: shifted(clip, by), ..f.place.clone() };
     if let Some(at) = along_its_rail(doc, &f.place, by).filter(|_| place.face == f.place.face) {
         place.at = at;
+        if by != [0.0, 0.0] {
+            place.at = doc.clip_of(f.device, &place);
+        }
     } else {
         place.rail = rail_after(doc, e, f.device, &place);
-        if let Some(r) = place.rail.and_then(|r| doc.panel_items().get(&r)) {
-            place.at = on_centre_line(r, place.at);
-        }
+        place.at = match place.rail.and_then(|r| doc.panel_items().get(&r)) {
+            Some(r) => on_centre_line(r, place.at),
+            None => shifted(middle, by),
+        };
     }
     // A device on a rail is where its rail is.
-    let stays = |p: &PanelPlacement| plate_after(doc, p.plate, (f.place.face, f.place.at), (p.face, p.at));
+    let stays = |p: &PanelPlacement| plate_after(doc, p.plate, (f.place.face, middle), (p.face, p.at));
     place.plate = if place.rail.is_some() { None } else { stays(&place) };
     place
 }
@@ -236,7 +242,7 @@ pub(super) fn on_named_plate(doc: &Document, e: EnclosureId, d: DeviceId, place:
 ///
 /// `device` is a tag (`-K01`) or an ID; `page` is the enclosure's panel layout page, the page of the device's
 /// location's enclosure unless given. `at` is the footprint's centre, `[x, y]` in mm from the face's
-/// bottom-left corner; `turn` is `0`, `90`, `180` or `270`. A rail device with no `rail` goes on the rail
+/// bottom-left corner, or on a rail the point that is clipped to it; `turn` is `0`, `90`, `180` or `270`. A rail device with no `rail` goes on the rail
 /// under `at`. `location` is `propose` (the default: set an unset location, leave another), `move` (also set
 /// another), `keep` (propose nothing) or a tag. Refused for a device already on the panel or mounted
 /// elsewhere.
@@ -294,7 +300,7 @@ impl Generic for PlaceFootprintCmd {
         if crate::panel::busbar_place(doc, d).is_some() {
             return Err(CmdError::refused(format!("{} already lies across devices on the panel; take it off there first.", tag(doc, d))));
         }
-        if doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere)) {
+        if doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Elsewhere)) {
             return Err(CmdError::refused(format!("{} mounts elsewhere; change its mounting to place it.", tag(doc, d))));
         }
         let page = match p.page {
@@ -320,7 +326,8 @@ impl Generic for PlaceFootprintCmd {
             }),
             None => None,
         };
-        let place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail, plate: None, in_3d: None };
+        let mut place = PanelPlacement { face, at, turn: p.turn.unwrap_or_default(), rail, plate: None, in_3d: None };
+        place.at = doc.clip_of(d, &place);
         // A device that goes on a rail is on the plate its rail is on, so a plate given with it says nothing more.
         let place = if rail.is_some() && p.rail.is_none() { place } else { on_named_plate(doc, e, d, place, p.plate.map(Some))? };
         let on = place.plate.map_or_else(String::new, |x| format!(", on {}", plate_name(doc, x)));
@@ -580,7 +587,7 @@ fn move_together(p: &PanelMoveParams, cx: &mut Cx<'_>, mode: &Mode) -> Result<Ou
         let mut place = landing(doc, *e, f, p.by, p.face);
         if place.rail.is_some_and(|r| all.items.iter().any(|(id, _)| *id == r)) {
             // That rail goes away from under it.
-            place = PanelPlacement { at: shifted(f.place.at, p.by), rail: None, ..place };
+            place = PanelPlacement { at: shifted(doc.middle_of(f.device, &f.place), p.by), rail: None, ..place };
         }
         ops.extend(place_op(doc, f, place));
         let enc = doc.enclosures().get(e).ok_or(CmdError::NotFound(Noun::Object))?;
@@ -685,7 +692,8 @@ impl Generic for PanelRotateCmd {
         let doc = cx.doc;
         match subject(doc, p.device.as_deref(), p.item)? {
             Subjected::Footprint(f, e) => {
-                let place = PanelPlacement { turn: f.place.turn.next(), ..f.place.clone() };
+                let mut place = PanelPlacement { at: doc.middle_of(f.device, &f.place), turn: f.place.turn.next(), ..f.place.clone() };
+                place.at = doc.clip_of(f.device, &place);
                 let ops: Vec<Op> = place_op(doc, &f, place).into_iter().collect();
                 let cp = doc.enclosures().get(&e).map_or_else(String::new, |x| code(doc, x));
                 let t = tag(doc, f.device);
@@ -714,7 +722,8 @@ impl Generic for PanelRotateCmd {
                 let mut ops = Vec::new();
                 if before.is_rail() {
                     for f in on_rail(doc, id) {
-                        let place = PanelPlacement { at: turned(f.place.at, origin), turn: f.place.turn.next(), ..f.place.clone() };
+                        let place =
+                            PanelPlacement { at: turned(doc.clip_of(f.device, &f.place), origin), turn: f.place.turn.next(), ..f.place.clone() };
                         ops.extend(place_op(doc, &f, place));
                     }
                 }

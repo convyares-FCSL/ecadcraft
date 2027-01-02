@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "motor1"
 number = 0xe
-version = 1
+version = 2
 name = "Motor, single-phase"
 search = ["motor", "single phase motor", "ac motor", "fan motor"]
 group = "actuators"
@@ -13,6 +13,9 @@ letter = "M"
 joins = "device"
 part = "head"
 device = { motor = { kind = "single_phase" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [

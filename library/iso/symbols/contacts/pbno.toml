@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "pbno"
 number = 0x9
-version = 1
+version = 2
 name = "Push button, NO"
 search = ["push", "button", "start", "pushbutton", "push-button", "start button", "reset button", "momentary"]
 group = "contacts"
@@ -14,22 +14,29 @@ joins = "contact that closes"
 part = "contact"
 device = { switching = { operator = "manual" } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
 # Where wires join
 terminals = [
-  { key = "13", at = [0, 5] },
-  { key = "14", at = [0, -5] },
+  { key = "13", at = [0, 5], more = "repeats" },
+  { key = "14", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { line = [0, 5, 0, 2] },
-  { line = [0, -5, 0, -2] },
-  { line = [0, -2, -2, 2.5] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, -2, -2, 2.5], more = "repeats" },
   { dashed = [-4, 0.25, -1, 0.25] },
   { path = [[-5, 1.5], [-4, 1.5], [-4, -1], [-5, -1]] },
+  { dashed = [-0.5, 0.25, 9, 0.25], more = "between" },
 ]
 
 # How it works in the simulation
 [works]
 kind = "button"
-ways = [{ points = ["13", "14"], pole = "no" }]
+ways = [{ points = ["13", "14"], pole = "no" }, { points = ["13-2", "14-2"], pole = "no" }, { points = ["13-3", "14-3"], pole = "no" }, { points = ["13-4", "14-4"], pole = "no" }]

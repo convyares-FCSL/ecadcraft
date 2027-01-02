@@ -27,15 +27,12 @@ pub mod commands;
 pub mod draw;
 pub(crate) mod edit;
 
-/// The word a symbol has among its search words (`aliases`) when it is drawn for a single-line page.
-pub const FOR_SINGLE_LINE: &str = "single_line";
-
 /// Two places on one line, in drawing units.
 const LEVEL: f64 = 1e-6;
 
 /// Whether symbol `d` is drawn for a single-line page, as the symbol itself says. The one place that reads it.
 pub fn is_for_single_line(d: &Definition) -> bool {
-    d.defaults.aliases.iter().any(|a| a.as_str().eq_ignore_ascii_case(FOR_SINGLE_LINE))
+    d.drawn_for == ecad_model::DrawnFor::SingleLine
 }
 
 /// Whether `page` is a single-line page.
@@ -59,9 +56,6 @@ pub struct DrawnSymbol {
     pub definition: DefinitionId,
     pub placement: Placement,
 }
-
-/// The refusal of a single-line symbol placed as one of the schematic.
-pub const NOT_IN_A_SCHEMATIC: &str = "This is a single-line symbol: place it with Single-line symbol, on a Single-line page.";
 
 /// A line on a single-line page, where it is now.
 #[derive(Debug, Clone, PartialEq)]

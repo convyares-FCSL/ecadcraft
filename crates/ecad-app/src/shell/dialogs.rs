@@ -238,6 +238,8 @@ impl App {
             }
         } else if let Some(offer) = self.files.offer.clone() {
             self.copies_dialog(ctx, &offer);
+        } else {
+            self.standard_dialog(ctx);
         }
     }
 

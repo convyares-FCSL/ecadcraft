@@ -118,9 +118,12 @@ list](devices.md#find-and-list-devices).
 | --- | --- |
 | **Size W × H × D (mm)** | `45x90x75`, or `45x90`: the layout needs only the front |
 | **Mounting** | Rail, plate, door, wall, or elsewhere, which is not on this enclosure |
+| **Rail above lower edge (mm)** | On a device for a rail: from the lower edge of its front up to the middle of the rail. Blank, the rail is behind its middle |
 | **Cut-out (mm)** | The hole it needs: `22.5` or `92x92` |
 | **Depth behind (mm)** | On a device in a door or a wall: how far it [reaches behind](#depth-does-the-door-shut) |
 | **Pitch (mm)** | On a terminal strip: it is as wide as its positions times the pitch. One that came from 3D has the width of its model, end brackets included |
+
+What a device leaves blank comes from its [symbol](library.md#panel), and is shown faint.
 
 A device with no size is drawn dashed, 45 × 90, with `size?`, and a line under the view says so. A strip changed to another type loses its pitch.
 
@@ -139,16 +142,21 @@ The panel shows the outline, with a line at each step where the page draws [devi
 view](#depth-does-the-door-shut) and its check go by the steps; while a depth is blank the device counts as a box of its size. A device with a
 [picture from 3D](panel-3d.md) is drawn with that instead. The BOM and a drilling drawing do not change.
 
+A shape can come from the symbol, and is then shown faint. For a plain box on such a device choose **Custom** with one block as large as the device.
+Blocks that come from the symbol get wider or narrower with a device of another width; a device of another height or depth is then a plain box.
+
 ### Terminals as printed
 
-The [page of a rail](#pages-of-rails) shows the terminals on each device's front. They are worked out from its symbols until you type them as they are
-printed on the device: under the size, in **Terminals, top**, **bottom**, **left** and **right**. Type from the left, or from the top on a side edge:
+A device is a box of its size with its tag. When you also want its terminals, for its wiring, the [page of a rail](#pages-of-rails) shows them on its
+front. They come from its [symbol](library.md#panel), for every device that uses it; or type them for one device as they are printed on it: under the
+size, in **Terminals, top**, **bottom**, **left** and **right**. Type from the left, or from the top on a side edge:
 
 `1/L1 3/L2 5/L3 13NO | A1 - - A2`
 
 - `|` starts the next row inwards, `-` is a gap. A label with a space in it, or one that is only `-`, goes in quotation marks: `"-"`.
 - Rows across from each other have their places in line once both are typed: `- - 6` at the bottom stands under the third label of the top.
-- An edge left empty goes on being worked out. A point you left out is named under the line (`Not placed: 21 22`); that is no error.
+- Until a device has any, the fields show faint what its drawing suggests. That is not printed: type it to have it.
+- Once it has some, each terminal with no place is named under a line (`Not placed: 21 22`) and is not on the front; that is no error.
 - A label the device does not have is named and left as a gap. A line with no label of the device is refused.
 - Pick several equal devices to type the line once for all.
 
@@ -409,7 +417,7 @@ on the overview too.
    blank is the plate's.
 3. Press **Create**. A part that has its page already opens it.
 
-- **One rail:** the rail and its devices, and 15 mm past them, with the terminals on each device ([Terminals as printed](#terminals-as-printed)).
+- **One rail:** the rail and its devices, and 15 mm past them, with the terminals of each device that has them ([Terminals as printed](#terminals-as-printed)).
 - **Several rails:** the plate's whole width, from halfway to the next rail above to halfway to the next below, so pages of rails 1/2, 3/4 and 5/6
   cover the plate. A trunking run between two pages' rails is whole on both. The band follows its rails; a rectangle stays as it is.
 - **Rail names:** each rail is named, `Rail 1` at the top. On the overview it says which page has it (`Rail 1 · detail: page 6`). Checks numbers rails

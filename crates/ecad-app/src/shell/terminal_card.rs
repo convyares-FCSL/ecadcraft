@@ -69,9 +69,9 @@ struct Shown {
     refused: Option<String>,
 }
 
-/// Whether a type is a picture on the card: one with one level. The others are in the list.
+/// Whether a type is a picture on the card: one with one level, of a symbol of its own. The others are in the list.
 fn at_hand(t: &BlockType) -> bool {
-    !t.multi()
+    !t.multi() && t.is_of_its_symbol()
 }
 
 impl Shown {
@@ -97,8 +97,8 @@ impl Shown {
             tag: c.tag(p),
             new: c.on(doc).is_none(),
             strips,
-            types: tt::offered(doc).map(|t| (t, at_hand(t).then(|| tt::symbol(doc, t, Some(1)).cloned()).flatten())).collect(),
-            levels: c.on(doc).map_or_else(|| c.ty.builtin_level_names(), |strip| tt::level_names(doc, strip, c.ty)),
+            types: tt::types(doc).iter().map(|t| (*t, at_hand(t).then(|| tt::symbol(doc, t, Some(1)).cloned()).flatten())).collect(),
+            levels: c.on(doc).map_or_else(|| c.block_type(doc).builtin_level_names(), |strip| tt::level_names(doc, strip, c.block_type(doc))),
             next,
             refused,
         }
@@ -145,7 +145,7 @@ impl App {
                 if let Some(strip) = known {
                     c.strip = Onto::Strip(strip);
                 }
-                if let Some(t) = tt::by_key_word(&last.terminal_type).filter(|_| ty.is_none()) {
+                if let Some(t) = tt::by_key_word(p.ledger.document(), &last.terminal_type).filter(|_| ty.is_none()) {
                     c.take_type(t);
                 }
             }

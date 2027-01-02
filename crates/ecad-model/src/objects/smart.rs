@@ -459,6 +459,12 @@ impl Smart {
         }
     }
 
+    /// The keys of every point it can have, with the most it may draw and every contact that `f` has. What a symbol says of its points may name any of them.
+    pub fn every_key(&self, f: &Function) -> Vec<PointKey> {
+        let most = self.repeat.as_ref().and_then(|r| r.allowed.all().last().copied());
+        self.picture(most, &stands(f, false), &[]).points.into_iter().map(|p| p.key).collect()
+    }
+
     fn repeated(&self, count: Option<usize>) -> Picture {
         let plain = || Picture {
             graphics: self.graphics.iter().map(|g| g.piece.clone()).collect(),

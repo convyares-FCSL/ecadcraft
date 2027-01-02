@@ -98,7 +98,7 @@ impl ReferencesView {
     /// Before and after a transaction of `ops` on `before`, giving `after` (tests and benches
     /// that have no pipeline): the same notes and update as the pipeline's.
     pub fn commit(&mut self, before: &Document, after: &Document, ops: &[Op], inputs: &Inputs<'_>) -> Outcome {
-        let effects = ecad_model::document::effect::Effects::of(ops);
+        let effects = ecad_model::document::effect::Effects::with_types(before, ops);
         let mut scope = ReferencesScope::default();
         crate::views::note_view::<_, Inputs<'_>>(self, &NoteCx { doc: before, phase: Phase::Before, effects: &effects }, &mut scope);
         self.take(before, &mut scope, &*inputs.engine.look);

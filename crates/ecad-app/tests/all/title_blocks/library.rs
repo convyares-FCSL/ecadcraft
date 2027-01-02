@@ -105,6 +105,30 @@ fn the_editor_drops_a_field_saves_once_and_keeps_built_ins_read_only() {
     assert!(h.state().library.tb.ask_discard);
 }
 
+/// The editor has no controls for columns, rows and text styles: a copy of the built-in block has them, and keeps them through an edit.
+#[test]
+fn an_edit_keeps_the_columns_the_rows_and_the_text_styles() {
+    use ecad_model::StyleRef;
+    use ecad_model::objects::shipped_title_block::house;
+    let mut h = fixture(None);
+    h.state_mut().open_title_blocks(None);
+    h.run_steps(4);
+    click(&mut h, head::COPY);
+    h.run_steps(3);
+    h.state_mut().library.tb.canvas.drop_free = fields::PALETTE.iter().position(|r| r.label == "Drawing number");
+    h.run_steps(4);
+    h.state_mut().library.tb.draft.as_mut().unwrap().selected.clear();
+    h.run_steps(3);
+    click(&mut h, inspector::SAVE);
+    h.run_steps(3);
+    let id = StyleRef::parse(&h.state().library.tb.draft.as_ref().unwrap().id).unwrap();
+    let doc = crate::canvas::mouse::doc(&mut h);
+    let block = ecad_model::document::sheet::own_block(&doc, &id).expect("the copy has its block");
+    assert_eq!((&block.columns, &block.rows), (&house().columns, &house().rows));
+    assert_eq!(block.items[..house().items.len()], house().items[..]);
+    assert_eq!(block.items.len(), house().items.len() + 1);
+}
+
 /// The Logo tool places by a dragged box: a plain click on the block says so instead of doing nothing.
 #[test]
 fn a_click_with_the_logo_tool_says_to_drag_a_box() {

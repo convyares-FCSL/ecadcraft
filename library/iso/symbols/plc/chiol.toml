@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "chiol"
 number = 0x411
-version = 1
+version = 2
 name = "PLC IO-Link port"
 search = ["plc", "io-link", "iol", "port", "channel", "io-link channel", "iol port", "smart sensor"]
 group = "plc"
@@ -27,9 +27,9 @@ terminals = [
 # What is drawn
 drawing = [
   { line = [-40, 5, 40, 5] },
-  { text = "C", at = [-29, -1.5], height = 1.5 },
-  { text = "RES", at = [-9, -1.5], height = 1.5 },
-  { text = "US", at = [11, -1.5], height = 1.5 },
-  { text = "M", at = [31, -1.5], height = 1.5 },
+  { text = "C", at = [-30, -1.5], height = 1.5, halign = "center" },
+  { text = "RES", at = [-10, -1.5], height = 1.5, halign = "center" },
+  { text = "US", at = [10, -1.5], height = 1.5, halign = "center" },
+  { text = "M", at = [30, -1.5], height = 1.5, halign = "center" },
   { shape = [[0, -11], [1.5, -12.5], [0, -14], [-1.5, -12.5]] },
 ]

@@ -1,6 +1,6 @@
 # Library
 
-The symbols you place: the built-in IEC symbols, those you draw yourself, and those of library files you open. A project keeps a copy of
+The symbols you place: the built-in ISO symbols, those you draw yourself, and those of library files you open. A project keeps a copy of
 every symbol it uses, so it never depends on another file, and a drawing does not change when ECAD does.
 
 | To | Do this |
@@ -88,24 +88,49 @@ needs the library to open it, and a newer file changes no drawing.
 - **Show in folder**, in Properties, opens the folder the file is in.
 
 **Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
-The tab shows how many it holds and says so. **In this project**, **New from this**, **Send out**, **Look at update** and **Save to
+The tab shows how many it holds and says so. **New from this**, **Send out**, **Look at update** and **Save to
 library** are grey, and say why when you rest on them.
+
+## In this project
+
+One library is the project's **standard**, picked in [Settings ▸ Standard](styles.md#pick-the-standard). What it stands on comes with it: a company's library,
+then ISO, then the base. **Library ▸ Libraries ▸ In this project** shows them side by side, the nearest first, with a row for each group.
+
+- **You get** names the libraries the project gets a group from. Where two have the same thing, the one further left counts.
+- **The switch** turns a group of one library off in this project, and the next library answers. Before it is done, a question shows what changes, with a
+  place of your drawing now and after. It is one step of undo, and symbols already drawn stay. The lowest library is always on.
+- **Pick a row** to see in Properties what the project gets, library by library: each value, those this project sets itself, and the symbols, terminal
+  types and reports of the group that were edited here.
+- **Change standard…** goes to Settings ▸ Standard.
+
+**A symbol that replaces another** is the one you place. A company's own coil is placed wherever you pick **Contactor / relay coil**, and the first one
+makes this project's copy. Contacts, terminals and PLC channels are always the built-in ones. If the library is not open on this computer and the project has no copy
+yet, the built-in symbol is placed and the command line says so.
 
 ## Built-in symbols
 
 | Kind | Symbols |
 | --- | --- |
-| Coils and contacts | NO, NC, change-over, and 1- to 4-pole power contacts; solid-state relays |
+| Coils and contacts | NO, NC, change-over, and power contacts (1 to 4 poles, `L1` to `T4`); solid-state relays; the trip contacts of an overload relay (95-96 and 97-98) |
 | Timers | The coil of an on-delay and of an off-delay timer, with NO, NC and change-over contacts for each; the coil of a timer that gives a pulse |
 | Other relay coils | A latching relay (mechanically latched) and an AC relay |
-| Protection | A main isolator (3-pole), MCBs (1-, 2- and 3-pole), motor circuit breakers, overload relays, RCBOs and RCDs, fuses, a fuse terminal and fuse banks |
-| Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), drives, a transformer, motors (3-phase, single-phase and DC), solenoid valves, a heater, lamps |
-| Operators and sensors | Push buttons, a selector with three positions (1-0-2), emergency stops (1 NC, 2 NC, and 2 NC with an NO for a PLC), and proximity, float, roller and interlock switches; a thermocouple |
+| Protection | Isolators, with fuses or without, MCBs, an MCB with N, and an MCCB with trip settings, for as many poles as you need; RCDs for 1 or 3 poles and N; motor circuit breakers, overload relays, RCBOs, fuses, a fuse terminal and fuse banks; a varistor and a diode |
+| Supplies and loads | Power supplies (for one phase and three, plain and with a DC OK contact), a DC/DC converter, a DC UPS and a battery, drives, transformers (single-phase, 3-phase, with a centre tap to earth, with taps), mains filters, motors (3-phase with 3 or 6 terminals, single-phase and DC), fans, solenoid valves, a heater, a resistor, lamps, a horn, a buzzer and a beacon |
+| Operators | Push buttons that spring back or stay in, selectors with two positions and with three (1-0-2, which stay or spring back), key switches, emergency stops |
+| Sensors | Proximity switches (2- and 3-wire), photoelectric sensors (3- and 4-wire), a light barrier in two parts, float, flow, pressure, temperature, roller and interlock switches; transmitters; resistance thermometers (2-, 3- and 4-wire), a thermocouple, a PTC thermistor |
 | Safety | A safety relay with its contacts (3 NO and 1 NC), or without them: place NO and NC contacts with its tag |
-| Earth | Plain earth and protective earth, where a wire ends; earth bars with 5, 10 or 20 screws |
-| Terminals and connectors | Terminal blocks, connector halves (plain, D-sub, M12), RJ45 and USB bulkheads |
-| PLC and references | Slot bodies and channels; the reference arrows |
+| Earth | Plain earth and protective earth, where a wire ends; an earth bar with 1 to 40 screws |
+| Terminals and connectors | Terminal blocks, connector halves (plain, D-sub, M12), a socket outlet, RJ45 and USB bulkheads (with their pins, or as one connector for one cable) |
+| Cables | A twisted pair, a screen, and the pieces of a long screen: start, middle, end, end with earth |
+| PLC, network and references | Slot bodies and channels; a network switch with 4 to 16 ports; the reference arrows |
+| Single-line drawings | 29 symbols, from the incoming supply to the motor. They can be looked at and searched for in **Library ▸ Symbols**, and not placed on a page yet |
 | What has no symbol yet | A black box. **Edit symbol** changes its terminals |
+
+**More contacts or poles on one symbol:** push buttons, selectors, key switches, emergency stops, the switches of float, flow, pressure, temperature, position and guard,
+MCBs, MCCBs, isolators, RCDs, fuses and power contacts start with the usual number. Select one on the page and change how many it draws under **Drawn here** in Properties. What is added has the
+next numbers (`23 24` after `13 14`), and all of it works together in the simulation. For NO and NC in one symbol there are ready ones, or place an NC with the same tag.
+There is one tile for each of them and none for a size: a search for `3-pole` finds the MCB, and you set its number. The sizes of before, as `mcb3`, stay in the
+projects that use them, and can be placed by typing their key.
 
 **Sizes** are those that print on A3. A contact, coil, lamp or push button is 10 mm from connection point to connection point, with poles 5 mm apart;
 an MCB or motor circuit breaker 15 mm; an RCBO or RCD 20 mm; a motor Ø 12 mm; a terminal Ø 2 mm.
@@ -141,23 +166,25 @@ In the simulation their 24V terminal gives nothing, so feed EN and the safe stop
 
 ## Draw a new symbol
 
-1. Press **Library ▸ Symbol**. The builder opens on an empty sheet with a grid. **Before it can be placed**, at the right, shows what is still
-   missing.
+1. Press **Library ▸ Symbol**. The builder opens on an empty sheet with a grid, and its tools take the place of the **Symbols** tab's buttons on the
+   ribbon. **Before it can be placed**, at the right, shows what is still missing.
 2. **Draw** it (D) with the tools of a page: Line, Polyline, Rectangle, Circle, Arc. **Text** (T) is for a text that is always the same.
-3. **Connection point** (C): click where a wire lands, usually at the end of a lead. It goes on the 5 mm grid. Type its label (`L+`, `PE`), or press
+3. **Point** (C), a connection point: click where a wire lands, usually at the end of a lead. It goes on the 5 mm grid. Type its label (`L+`, `PE`), or press
    Enter for none.
-4. **Text slot** (S): click where a text of the device goes: tag, description, rating, part number, manufacturer, function, location. **R** turns it,
+4. **Slot** (S), a place for text: click where a text of the device goes: tag, description, rating, part number, manufacturer, function, location. **R** turns it,
    **H** and **V** change its alignment. A [reference arrow's symbol](references.md#the-arrows-symbol) has its own three.
 5. **Origin** (O): click the point that the cursor holds when you place it.
 6. In **Details** give it a name, a key (`psu1`) and a tag prefix (`G`), and say what that letter stands for (`Power supplies`).
-7. Press **Save to project**. It stands under **This project**; **Place** places it.
+7. **Drawn for** says which drawing it is made for: **Schematic**, **Single-line** or **Panel**. Only a schematic symbol can be placed on a page; the others
+   can be kept and looked at.
+8. Press **Save to project**, at the left of the ribbon. While it is grey, hold the pointer on it: it says what is missing. The symbol stands under **This project**; **Place** places it.
 
-**The builder keeps your draft** when you leave Library or ECAD stops. It stands under **Drafts**, with **Resume** and **Discard**. Nothing is in the
-project until you save.
+**The builder keeps your draft.** Open another tab or workspace and come back to **Symbols**: it is as you left it. **Close** goes back to the
+symbols, and what you changed stands under **Drafts**, with **Resume** and **Discard**, also after ECAD stops. Nothing is in the project until you save.
 
 ### Smart options: contacts, and what repeats
 
-Under **Smart options** in **Details**. Leave them out for a plain symbol.
+Press **Contacts** or **Repeat** on the ribbon, or under **Smart options** in **Details**. Leave them out for a plain symbol.
 
 **+ Contacts** puts in a contact that is ready drawn, with its terminals numbered (`13 14`). **+ Add at the end** adds the next (`23 24`), and
 **− Remove the last** takes one away. Each is **open** or **closed** at rest. **Worked by** draws the sign of a push button or of a handle that turns.
@@ -182,14 +209,32 @@ A connection point with a wire on it never goes: ECADCraft refuses the change an
 Needed only for the [simulation](simulation.md). Pick the tab **How it works** and say what it is: a switch or button, a breaker, a coil, a load or a
 sensor. For a switch, pick a ready set of positions, such as **1 - 0 - 2**. Then pick a position above the drawing and **click a contact** to close
 or open it there. The position **at rest** is the one pages and prints show. A position can spring back when it is let go.
+**Position** and **Remove the last**, on the ribbon, add one at the end and take it away.
 
 It is stored when you save, as a step of its own: undoing a new symbol takes two steps. What this form has no field for, as a timer's time, is set with
 [Give it a kind…](simulation.md#tell-it-what-your-own-symbols-are).
 
 ### Panel
 
-The tab **Panel** has the real size of the front, how it is mounted, and where each terminal is. **Not built yet:** it stays in the draft, and is not
-saved with the symbol.
+The tab **Panel** says how the device stands on a [panel layout](panel-layout.md): how it is **Mounted**, its **Width**, **Height** and **Depth**, for
+one on a rail the **Rail above lower edge**, and for one in a door or a wall the **Hole** and the **Depth behind**. Leave blank what you don't know: a
+box of the right size with its tag is enough for most layouts.
+
+The **grid** behind the front is at its real scale, and says what one square is, so you can count a size. The rail is drawn behind the front where the
+device holds on to it: blank, that is the middle.
+
+Turn on **Terminals** to show on the front which terminal is where. It starts with none:
+
+- **Click on the front** where a terminal is. It is the next connection point of the symbol that has no place yet.
+- The list says which connection point each one is. Pick another there; one that is used already swaps with it. **Remove** takes it off the front.
+- **Add all** puts those with no place yet where the drawing suggests.
+
+Turn it off to take them all away. The symbol's connection points on the schematic stay as they are.
+
+A shape the symbol has, such as a raised middle, is kept as it is when you save.
+
+A device uses these values only where it says nothing itself. In its Properties they are shown faint, and typing another is for that device alone. A
+terminal strip takes none of them, as it is as long as its terminals.
 
 ### What a connection point says
 
@@ -206,10 +251,11 @@ In **Details** each point has a row:
 ### Change what is drawn
 
 **Select** (V) picks; Shift adds or takes away. A box drawn to the left also takes what it only touches. Then drag it, move it with the arrow keys,
-turn it (**R**), mirror it (**X**), duplicate it (Ctrl+D) or delete it. A single shape is stretched by its grips. Ctrl+Z and Ctrl+Y work inside the
-draft. The builder always snaps to its grid.
+turn it (**R**), mirror it (**X**), duplicate it (Ctrl+D) or delete it. A single shape is stretched by its grips. Ctrl+Z, Ctrl+Y and
+the two arrows at the top of the window work inside the draft. The builder always snaps to its grid, and the wheel zooms: that is why Grid, Snap, Ortho
+and the zoom are grey in the bottom bar here.
 
-**Modify** (M; again for the next tool) works on what is selected. With nothing selected, click what it is for.
+**Modify** works on what is selected: its tools are on the ribbon, more of them under its name, and M takes one after the other. With nothing selected, click what it is for.
 
 | Tool | Does |
 | --- | --- |
@@ -226,7 +272,7 @@ draft. The builder always snaps to its grid.
 1. Select lines and texts on a page, such as a box with leads and the text `-LS1`.
 2. Choose **Make symbol**, at the right of the wheel. The builder shows them on the grid.
 3. Look at what it offers, drawn dashed: free line ends as connection points, a text like a tag as the tag's place. Accept them in **Details**.
-4. **Accept all and save to project** puts a device with the new symbol in place of the drawing. Untick **Replace the drawing on page …** to keep the
+4. **Save to project** accepts what is still offered, and puts a device with the new symbol in place of the drawing. Untick **Replace the drawing on page …** to keep the
    lines.
 
 A [device drawn from lines](devices.md#make-a-device-from-a-drawing) has **Make symbol** on its wheel. It keeps the device, its connection points and

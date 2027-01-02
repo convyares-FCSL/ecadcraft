@@ -27,6 +27,7 @@ use crate::shell::app::App;
 use crate::shell::bar;
 use crate::shell::layout::{HEAD_H, Slots};
 use crate::shell::placing::Step;
+use crate::shell::view_shown::Drawing;
 
 /// The area the card is drawn in.
 pub const AREA: &str = "ecad.shell.tool_card";
@@ -177,25 +178,28 @@ impl App {
         self.follow_wire_set();
         self.follow_terminal();
         self.follow_box();
-        let prompt = self.cad.session.current_prompt();
-        let on_page = self.shell.state.workspace.shows_page(self.shell.state.tab()) && self.shell.page_rect.is_some();
-        let tool = self.cad.session.running.as_ref().map(|r| r.id.to_lowercase());
+        let session = self.canvas_shown().map(|c| &c.session);
+        let prompt = session.and_then(|s| s.current_prompt());
+        let tool = session.and_then(|s| s.running.as_ref()).map(|r| r.id.to_lowercase());
+        let on_page = self.drawing_rect().is_some();
         let (Some(tool), Some(prompt), true) = (tool, prompt, on_page) else {
-            self.no_tool_card(ui, on_page);
+            self.no_tool_card(ui, on_page && self.drawing_shown() == Some(Drawing::Page));
             return;
         };
-        let (connector, wires, cable) = (self.builder_shown(), self.wire_set_running(), self.slash_running());
-        let (terminal, plc, boxed) = (self.terminal_running(), self.plc_running(), self.box_asks());
-        let reference = self.reference_running();
-        let single_line = self.single_line_running();
-        let cable_drawn = self.cable_asks();
+        // The tools with lines of their own are a page's.
+        let paged = self.drawing_shown() == Some(Drawing::Page);
+        let (connector, wires, cable) = (paged && self.builder_shown(), paged && self.wire_set_running(), paged && self.slash_running());
+        let (terminal, plc, boxed) = (paged && self.terminal_running(), paged && self.plc_running(), paged && self.box_asks());
+        let reference = paged && self.reference_running();
+        let single_line = paged && self.single_line_running();
+        let cable_drawn = paged && self.cable_asks();
         // While Wire asks for a typed answer, the card shows that question.
-        let wire = self.wire_running() && prompt.accept.point;
+        let wire = paged && self.wire_running() && prompt.accept.point;
         let own = wire || connector || wires || cable || terminal || plc || boxed || reference || single_line;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
-        let in_panels = placing && prompt.accept.point;
+        let in_panels = paged && placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
-            self.no_tool_card(ui, on_page);
+            self.no_tool_card(ui, paged);
             return;
         }
         let waiting = self.waiting_conflicts();
@@ -263,19 +267,21 @@ impl App {
 
     /// Whether the answer to `prompt` is typed. Words typed on the page itself have their place there.
     fn is_typed(&self, prompt: &Prompt) -> bool {
-        self.cad.canvas.words.is_none() && (prompt.accept.text || (prompt.accept.number && !prompt.accept.point))
+        self.canvas_shown().is_some_and(|c| c.canvas.words.is_none()) && (prompt.accept.text || (prompt.accept.number && !prompt.accept.point))
     }
 
     /// Enter: what was typed is the answer, or Enter itself, as on the page.
     fn enter_answer(&mut self) {
-        self.by_hand(|t| t.cad.enter());
+        self.by_hand(|t| t.canvas_shown_mut().map(|c| c.enter()));
         self.command.focus_drawing = true;
         self.after_logic();
     }
 
     /// The tool ends, whatever it has taken so far.
     pub(crate) fn end_tool(&mut self) {
-        self.cad.end_command();
+        if let Some(c) = self.canvas_shown_mut() {
+            c.end_command();
+        }
         self.command.focus_drawing = true;
         self.after_logic();
     }
@@ -291,12 +297,14 @@ impl App {
             self.take_option(answer);
         }
         if typed && self.is_typed(prompt) {
-            let mut text = self.cad.cmd.buffer.clone();
+            let mut text = self.canvas_shown().map(|c| c.cmd.buffer.clone()).unwrap_or_default();
             let name = crate::text::label(ANSWER);
             let entry = TextEntry::new(&mut text, name).author_id("ecad.tool_card.answer").width(ui.available_width());
             let r = entry.placeholder(prompt.default.as_deref().map(crate::text::label).unwrap_or_default()).show(ui);
-            if r.changed() {
-                self.cad.cmd.buffer = text;
+            if r.changed()
+                && let Some(c) = self.canvas_shown_mut()
+            {
+                c.cmd.buffer = text;
             }
             if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
                 self.enter_answer();
@@ -306,10 +314,10 @@ impl App {
 
     /// Give the tool an option of its prompt.
     pub(crate) fn take_option(&mut self, answer: Input) {
-        if let (Input::Keyword(k), Some(p)) = (&answer, self.cad.session.current_prompt()) {
+        if let (Input::Keyword(k), Some(p)) = (&answer, self.canvas_shown().and_then(|c| c.session.current_prompt())) {
             self.shell.tools.builder.sent = Some((p.message.trim().to_string(), k.clone()));
         }
-        let _ = self.cad.session.input(answer);
+        let _ = self.canvas_shown_mut().map(|c| c.session.input(answer));
         self.after_logic();
     }
 

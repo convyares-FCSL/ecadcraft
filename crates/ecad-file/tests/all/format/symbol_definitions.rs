@@ -33,6 +33,16 @@ fn symbol() -> Definition {
         ..Default::default()
     };
     d.derived_from = from_library(coil(3.0), DefinitionId(0x77), 7).origin;
+    let seat = Seat::new(DeviceEdge::Left, 2, 3).unwrap();
+    *d.panel = PanelSide {
+        size: Some(ecad_model::objects::panel::DeviceSize::new(28.0, 35.0, Some(12.0))),
+        mounting: Some(ecad_model::objects::panel::Mounting::Door),
+        shape: Some(ecad_model::DeviceShape::Custom { blocks: ecad_model::ShapeBlock::read("28x35 at 0,0 depth 9").into_iter().collect() }),
+        rail_at: Some(ecad_model::geometry::units::Mm(20.0)),
+        cut_out: ecad_model::objects::panel::CutOutShape::read("22.5"),
+        behind: Some(ecad_model::geometry::units::Mm(48.0)),
+        seats: d.connection_points.iter().take(1).map(|p| (p.key.clone(), seat)).collect(),
+    };
     d
 }
 
@@ -40,7 +50,7 @@ fn symbol() -> Definition {
 fn empty_new_fields_are_left_out_and_old_hashes_hold() {
     let bare = coil(3.0);
     let line = serde_json::to_string(&ecad_file::records::Definition::from(&bare)).unwrap();
-    for word in ["texts", "defaults", "derived_from"] {
+    for word in ["texts", "defaults", "derived_from", "panel", "drawn_for"] {
         assert!(!line.contains(word), "{word} in {line}");
     }
     // The known hashes (`canonical_contracts`) pin the old record and hash; here: a slot, a
@@ -51,6 +61,8 @@ fn empty_new_fields_are_left_out_and_old_hashes_hold() {
         Definition { texts: full.texts.clone(), ..bare.clone() },
         Definition { defaults: full.defaults.clone(), ..bare.clone() },
         Definition { derived_from: full.derived_from.clone(), ..bare.clone() },
+        Definition { panel: full.panel.clone(), ..bare.clone() },
+        Definition { drawn_for: DrawnFor::Panel, ..bare.clone() },
     ] {
         assert_ne!(ecad_file::definition_hash(&d).unwrap(), h);
     }

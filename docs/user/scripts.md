@@ -47,7 +47,7 @@ the read-only developer tools.
 - `restoredefaults {"keys": ["tags.padding"], "settings": ["checks"]}` takes the project's own values off many at once, and answers each value as it was
   and as it is.
 - `standard {}` reads the project's standard. `standard {"new": "House"}` makes one, `standard {"from": "<other .ecadproj>"}` copies one (not for an
-  agent), and `standard {"remove": true}` goes back to IEC.
+  agent), and `standard {"remove": true}` goes back to the picked one.
 
 ## Drawing and texts
 
@@ -81,11 +81,14 @@ movepage {"pages": ["<page id>"], "folder": "<folder id>"}
 deletepage {"pages": ["<page id>"]}
 duplicatepage {"page": "<page id>"}
 titleblocks {}
+titleblock {"id": "sheet"}
 showtext {"kind": "manufacturer", "show": "no", "page": "<id>"}
 setstyle {"catalogue": "page", "id": "panel", "fields": {"scale": "1:5"}}
 ```
 
 - `openpage` records nothing and works with writes off.
+- `titleblock` with an `id` gives that title block with its `body`. With a `body` too it changes the block. Copy a built-in one
+  first: `titleblock {"new": {"from": "sheet", "sheet": "A3"}}`.
 - `deletepage` does not take a panel layout page: that goes with its enclosure, `deleteenclosure {"location": "+CP1"}`.
 - `showtext` with a `page` is for that page only. `setstyle` with the catalogue `page` changes a page type: here the scale of a new panel layout page.
 
@@ -189,7 +192,7 @@ networkcable {"cable": "-W12", "to": null}
 
 - `setprop {"device": "<id>", "key": "description", "value": "Pump contactor"}`; `"devices": [...]` changes several at once, each value checked as on one.
 - `pageprops {"page": "<id>"}` and `projectprops {}` read; add fields to set them.
-- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `cut_out` (`22.5` for a round hole,
+- On the panel: the keys `size` (`45x90x75`, width x height x depth in mm, or `45x90` with no depth), `mounting`, `rail_at` (mm, on a device for a rail), `cut_out` (`22.5` for a round hole,
   `92x92` for a rectangle), `behind` (mm) and, on a terminal strip, `pitch`. An empty value clears one. The rest is under
   [Panel layout](#panel-layout).
 - Power: `heat_loss` (W), `current_drawn`, `inrush` and `boost` (A), `derating` (`40C 2.5%/K`), `diversity_group` (a group's name), and `climate` (`fan`,
@@ -291,7 +294,8 @@ networkcable {"cable": "-W12", "to": null}
 - `setprop {"cable":"-W01","key":"colour.<core>","value":"WH/BU/RD"}`; `group.<core>` has the number of its pair and `drain.<core>` `yes` or `no`.
 - Where the shield is earthed: `cableedit {"cable":"-W01","set":{"from":{"shield_earthed":"overall"},"to":{"shield_earthed":"none"}}}` (`none`,
   `overall`, `pairs`, `overall+pairs`; null: not said).
-- `cablemark {"cable": "-W01", "symbol": "twist", "at": [x, y]}` (or `screen`), with `degrees` and `all`.
+- `cablemark {"cable": "-W01", "symbol": "twist", "at": [x, y]}` (or `screen`, or a piece of a long screen: `screenstart`, `screenmiddle`, `screenend`, `screenearth`),
+  with `degrees` and `all`.
 - `cableview {"cable":"-W01","view":"fan"}` (`traditional`, `text`); `cableview {}` lists them. Fan and traditional are not changes to the project.
   `cablefan {"cable":"-W01","end":"A","at":0.25}` moves a join: a point, a share of the way along, or null for the middle.
 - The length of a cable drawn as text: `showtext {"kind": "cable_length", "show": "no", "cable": "<id>"}` and
@@ -359,6 +363,7 @@ stripposition {"strip": "<id>", "edit": "insert", "at": "4"}
 stripposition {"strip": "<id>", "edit": "move", "at": ["2", "3"], "to": "8"}
 stripposition {"strip": "<id>", "edit": "promote", "at": "4", "level": 2}
 stripposition {"strip": "<id>", "edit": "type", "at": ["4", "5"], "type": "fuse"}
+terminaltype {"type": "x2", "new": "Motor terminal", "code": "MOT", "levels": ["U", "V"], "rated_current": 32}
 stripposition {"strip": "<id>", "edit": "fields", "at": ["4", "5"], "user": {"1": "Shop"}}
 placebyrule {"strips": ["<id>"]}
 stripends {"strips": ["<id>"], "end_stop_start": true, "end_stop_end": true, "end_plate": true}
@@ -381,6 +386,9 @@ renumber {"kind": "terminal_blocks", "preview": true}
 
 - `terminalblocks` takes at most 200 crossings.
 - `stripposition` also has the edits `insert_before`, `delete`, `up`, `swap`, `demote`, `new_sheet` and `same_sheet`.
+- `terminaltype` edits a terminal type for every terminal of it in the project: `name`, `short_name`, `code`, `levels`, `bridged`, `pe_level`,
+  `symbol`, `rated_current`, `rated_voltage` and `wire_sizes`. With `new` it makes one of the project's own, and with `"delete": true` it takes out one
+  that nothing uses. A count takes its code: `strip {"strip": "<id>", "offer": "12+2MOT"}`.
 - `jumperbar` also takes `remove`, `split_at` and `delete`.
 - `newpage` with `"style": "table"` makes the terminal plan; without `strip` it has every strip.
 - `stripplan` only reads. Each of its rows has a `kind`, `terminal_block` or `accessory`.
@@ -593,7 +601,7 @@ starts drawing by clicks.
 - `panelrotate {"device":"-K01"}` or `{"item":"<id>"}`; `closeup {"item":"<rail id>"}`.
 - `panelcopy {"item":"<id>","by":[0,-150]}`, or `{"device":"-K04","by":[45,0]}` for a new device like it.
 - `panelarray {"item":"<id>","rows":2,"columns":4,"spacing":[60,-80]}`.
-- `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `cut_out`, `behind` or `pitch`.
+- `setprop` with the key `size` (`45x90x75`), `mounting` (`rail`, `plate`, `door`, `wall`, `elsewhere`), `rail_at`, `cut_out`, `behind` or `pitch`.
 - `setprop {"device":"<id>","key":"shape","value":"stepped"}` (`box`, `round`, `custom`), then `nose` (the height of the raised middle) and `shoulder`
   (the depth at the terminals), or `blocks` (`"45x90 at 0,0 depth 44; 45x45 at 0,22.5 depth 68"`).
 - `setprop {"device":"<id>","key":"terminals_top","value":"1/L1 3/L2 5/L3 | A1 - A2"}`, and `terminals_bottom`, `terminals_left` and
@@ -865,6 +873,8 @@ The columns of each:
 | `libraryopen {file, wait?}` | Opens a library file (not for an agent); `wait` is how many seconds to wait until it is read |
 | `libraryoffer {library, group, on}` | Offers a group of a library to pick from, or stops |
 | `libraryremove {library}` | Takes a library off the list; its file stays |
+| `librarystandard {library, preview?}` | Picks the project's standard from the libraries of this computer, in one step; with `preview` it only says what would change |
+| `librarygroup {library, group, on, preview?}` | Lets a group of a layer of the standard count in the project, or not; `preview` as above |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
@@ -874,8 +884,9 @@ The columns of each:
   `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`. A copy of a built-in one takes
   its family unless it is given one.
 - `place` with a project symbol's key places its newest version.
-- `libraries {}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on) and the
-  groups that are `off`; and under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
+- `libraries {group?}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on), how
+  many things it `says` of each group and the groups that are `off`. With `group`, `values` has each thing that counts of it and the library it is `from`;
+  without `from` the project says it itself. And under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
   there and whether it was `edited` in the project.
 
 ## Images and background drawings
@@ -883,7 +894,8 @@ The columns of each:
 - `images {}`, `addimage {"path": "logo.png"}`, `renameimage`, `replaceimage`, `removeimage`, `cleanupimages`.
 - `placeimage {"image": "Logo", "at": [60, 40], "width": 40}` puts one on a page; `modifyplacedimage` and `deleteplacedimage` change and remove it.
   `deviceimages` links images to a device.
-- `projectlogo {"image": "Logo"}` sets the project's logo, and `projectlogo {}` takes it away.
+- `projectlogo {"image": "Logo"}` sets the project's logo, and `projectlogo {}` takes it away. `black` names the one for a print in Black, and
+  `"layer": "standard"` sets the company's.
 - `underlay {"path": "C:/Drawings/Machine.dxf"}` puts a background drawing on the page shown. `page` names another; `at` (where its bottom-left corner
   goes, in mm) and `scale` (`0.1` is 1:10) place it. An agent gives the DXF's text as `dxf`.
 - `modifyunderlay {"page": "<id>", "at": [30, 60], "scale": 0.5}` moves it or draws it at another scale, `deleteunderlay {"page": "<id>"}` takes it off,
@@ -980,6 +992,6 @@ setprop {"aids": ["<id>"], "key": "cable", "value": "-W01"}
 refgoto {"source": "<representation id>"}
 ```
 
-A symbol is a single-line one when `symbolnew` is given `"defaults": {"aliases": "single_line"}`; it has a connection point wherever a feed
+A symbol is a single-line one when `symbolnew` is given `"drawn_for": "single_line"`; it has a connection point wherever a feed
 ends. `singlelinesymbol` answers with the places its feeds end on. `setprop` takes `cable` and `conductors` of a feed, and `name` and `supply`
 of a busbar.

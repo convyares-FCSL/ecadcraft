@@ -11,6 +11,7 @@ search = ["isolator", "main isolator", "main switch", "switch-disconnector", "sw
 group = "protection"
 letter = "Q"
 joins = "device"
+size_of = "isolator"
 part = "head"
 device = { switching = { operator = "manual" } }
 

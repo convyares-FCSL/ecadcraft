@@ -327,7 +327,7 @@ pub(crate) fn plan_toposition(
     };
     let stag = crate::devices::tags::tag_words(doc, strip);
     let starter = crate::devices::json::starter("terminal_block_fuse")?;
-    let ty = tt::by_key(crate::symbols::StarterKey::TerminalBlockFuse).ok_or(CmdError::refused("no fuse type"))?;
+    let ty = tt::by_key(crate::symbols::StarterKey::TerminalBlockFuse).map(|t| tt::as_kept(doc, t)).ok_or(CmdError::refused("no fuse type"))?;
     let mut ops = Vec::new();
     let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
     let mut chooser = tt::Chooser::new(doc, Some(strip));

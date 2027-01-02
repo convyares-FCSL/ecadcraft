@@ -259,6 +259,50 @@ fn about_copies_its_details_and_opens_links_and_licences() {
     }
 }
 
+/// About ECAD lists what the program holds from others, and shows the texts of the one picked; without the list, or with one
+/// that is cut off, it says so. Pictures in both themes when `ECAD_TESTER_SHOTS` names a folder, of the list named by
+/// `ECAD_TESTER_LICENCES` when there is one.
+#[test]
+fn about_lists_what_the_program_holds_from_others() {
+    use ecad_app::shell::home::View;
+    const LIST: &str = include_str!("licences.txt");
+    let about = |h: &mut H, read: fn() -> std::io::Result<String>| {
+        h.state_mut().set_home(false);
+        h.run_steps(3);
+        h.state_mut().files.licences = read;
+        h.state_mut().open_home_at(View::About);
+        h.run_steps(5);
+    };
+    let deltas = crate::common::Deltas::default();
+    let mut h = common::harness(common::Opts::new().size(1920.0, 1080.0).sixty().deltas(Some(deltas.clone())).app(new_app()));
+    about(&mut h, || Err(std::io::ErrorKind::NotFound.into()));
+    assert!(h.query_all_by_label_contains("without the list").next().is_some());
+    about(&mut h, || Ok(LIST[..LIST.find("===== TEXT 6").unwrap()].to_string()));
+    assert!(h.query_all_by_label_contains("can't be read").next().is_some(), "a text is missing");
+    about(&mut h, || Ok(LIST.to_string()));
+    let text = |h: &H, name: &str| h.query_all_by_label(name).any(|n| n.accesskit_node().role() == eframe::egui::accesskit::Role::MultilineTextInput);
+    assert!(!text(&h, "by-hand 1.0.0"));
+    h.get_by_id("ecad.home.about.others.1").click();
+    h.run_steps(4);
+    assert!(text(&h, "by-hand 1.0.0"), "the texts of the one picked");
+    assert!(h.query_by_label("https://example.com/by-hand").is_some(), "where it is from");
+    h.run_steps(30);
+    let bottom = h.query_all_by_label("by-hand 1.0.0").map(|n| n.rect().bottom()).fold(0.0, f32::max);
+    assert!(bottom < 1010.0, "they are brought into view: {bottom}");
+    h.get_by_id("ecad.home.about.others.1").click();
+    h.run_steps(4);
+    assert!(!text(&h, "by-hand 1.0.0"), "picked again, it closes");
+    if let Some(out) = crate::pages::project_panel::shots() {
+        about(&mut h, || std::env::var("ECAD_TESTER_LICENCES").map_or_else(|_| Ok(LIST.to_string()), std::fs::read_to_string));
+        h.get_by_id("ecad.home.about.others.3").click();
+        for (theme, name) in [(ecad_widgets::Theme::LIGHT, "light"), (ecad_widgets::Theme::DARK, "dark")] {
+            h.state_mut().shell.state.theme = ecad_app::shell::theme::Choice::One(theme);
+            h.run_steps(30);
+            drop(crate::canvas::mouse::shot(&h, &deltas, &out.join(format!("about-licences-{name}.png"))));
+        }
+    }
+}
+
 /// The build is named by its commit: About ECAD and the ? menu show the version and the commit the app is built at.
 #[test]
 fn about_and_the_help_menu_show_the_build_commit() {

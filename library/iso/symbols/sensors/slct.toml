@@ -1,0 +1,31 @@
+# Current transformer, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slct"
+number = 0x6dc
+version = 1
+name = "Current transformer, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "current transformer"]
+group = "sensors"
+letter = "B"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+  { key = "SL-S", label = "", at = [5, 0] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, -10] },
+  { circle = [0, 0, 1.8] },
+  { line = [1.8, 0, 5, 0] },
+  { line = [3, -0.8, 3.8, 0.8] },
+  { line = [3.7, -0.8, 4.5, 0.8] },
+]

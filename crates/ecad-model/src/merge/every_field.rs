@@ -182,7 +182,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "rail_at": 30.0, "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],
@@ -592,12 +592,12 @@ fn the_project_its_settings_and_its_libraries() {
             "busbar_prefix": "B", "wiring": {"scheme": "page", "digits": 3, "potentials": [], "number_by": "conductor", "neutral_earth_bond": id(4)}, "sheet": sheet(),
             "page_number_step": 5, "reference_style": "PageColumn", "contact_mirror": "off", "letter_words": {"K": "Relays"}, "power": {"groups": [{"name": "Lights", "on": {"count": 1}}]},
             "strips": {"bar_length": 10}, "fields": {"part.supplier": {"required": true}, "wire.user_1": {"name": "Duty", "kind": "number", "prints": true}}, "checks": {"power-no-load-data": false},
-            "logo": id(4)
+            "logo": id(4), "logo_black": id(5)
         }),
         same: &[],
         asks: &[
             "length_unit", "tag_padding", "tag_prefixes", "cable_prefix", "busbar_prefix", "wiring", "sheet", "page_number_step", "reference_style",
-            "contact_mirror", "strips", "logo",
+            "contact_mirror", "strips", "logo", "logo_black",
         ],
         object: Obj::Project,
         put: |d, v: ProjectSettings| d.settings = v,
@@ -613,7 +613,7 @@ fn the_project_its_settings_and_its_libraries() {
                 "values": {"tags.coil.prefix": "K"}, "field_values": {"text": {"height": "3.5"}},
                 "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
                 "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
-                "lists": {"potentials": {"L1": {"name": "L1"}}}
+                "lists": {"potentials": {"L1": {"name": "L1"}}}, "replaces": {"coil": {"key": "house_coil", "symbol": id(4)}}
             }
         }),
         same: &[],

@@ -48,8 +48,8 @@ fn page(h: &mut H) -> PageId {
     let symbols = [(BREAKER, "Breaker, single-line", "Q", breaker, 5.0), (MOTOR, "Motor, single-line", "M", motor, 10.0)];
     for ((key, name, prefix, graphics, tag), points) in symbols.into_iter().zip(points) {
         let slots = json!([{"text": "tag", "at": [tag, 0], "v": "middle"}]);
-        let defaults = json!({"prefix": prefix, "aliases": "single_line"});
-        run(h, "symbolnew", json!({"name": name, "key": key, "graphics": graphics, "points": points, "slots": slots, "defaults": defaults}));
+        let defaults = json!({"prefix": prefix});
+        run(h, "symbolnew", json!({"name": name, "key": key, "graphics": graphics, "points": points, "slots": slots, "defaults": defaults, "drawn_for": "single_line"}));
     }
     let v = run(h, "newpage", json!({"type": "singleline", "title": "Distribution"}));
     let page = PageId::parse(v["page"].as_str().unwrap()).unwrap();

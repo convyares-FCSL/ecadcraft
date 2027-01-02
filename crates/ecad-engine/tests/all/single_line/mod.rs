@@ -42,8 +42,8 @@ pub(crate) fn symbols(h: &mut H) {
         (TRANSFORMER, "Transformer, single-line", "T", transformer, vec![point("1", 15.), point("2", -15.)]),
     ];
     for (key, name, prefix, graphics, points) in all {
-        let defaults = json!({"prefix": prefix, "join": "device", "aliases": "single_line"});
-        h.run("symbolnew", json!({"name": name, "key": key, "graphics": graphics, "points": points, "slots": [{"text": "tag", "at": [7.5, 0], "v": "middle"}], "defaults": defaults}))
+        let defaults = json!({"prefix": prefix, "join": "device"});
+        h.run("symbolnew", json!({"name": name, "key": key, "graphics": graphics, "points": points, "slots": [{"text": "tag", "at": [7.5, 0], "v": "middle"}], "defaults": defaults, "drawn_for": "single_line"}))
             .unwrap_or_else(|e| panic!("{key}: {e}"));
     }
 }

@@ -283,7 +283,7 @@ fn strip(doc: &Document, plans: &Strips, c: DeviceId, tag: &str, at: &Option<Str
     let drawn = terminal_blocks::positions(doc, c);
     // The offer names what is bought, more where more are drawn.
     let offered = ecad_electrical::terminal_strips::offer_of(doc, c);
-    let of = |t: &terminal_blocks::BlockType| (offered.map_or(0, |o| o.of(t) as usize), drawn.iter().filter(|p| p.ty.key == t.key).count());
+    let of = |t: &terminal_blocks::BlockType| (offered.as_ref().map_or(0, |o| o.of(t) as usize), drawn.iter().filter(|p| p.ty.key == t.key).count());
     // One type drawn beyond the offer takes another's spare positions, and Checks says so.
     let over = offered.is_some() && terminal_blocks::TYPES.iter().map(of).any(|(offered, drawn)| drawn > offered);
     if over {

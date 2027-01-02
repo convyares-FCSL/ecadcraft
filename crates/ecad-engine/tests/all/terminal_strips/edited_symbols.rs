@@ -38,7 +38,8 @@ fn said(h: &mut H) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (c, d) in doc.devices() {
         let Some(strip) = d.device_type.as_strip() else { continue };
-        let items: Vec<_> = strip.blocks().map(|(_, b)| (b.label.to_string(), by_type_ref(b.terminal_type).map(|t| t.key), &b.function)).collect();
+        let items: Vec<_> =
+            strip.blocks().map(|(_, b)| (b.label.to_string(), by_type_ref(&doc, b.terminal_type).map(|t| t.key), &b.function)).collect();
         out.insert(format!("strip {}", c.hex()), format!("{items:?}"));
         let drawn: Vec<_> = positions(&doc, *c).iter().map(|p| (p.label.clone(), p.ty.key, p.mixed.len())).collect();
         out.insert(format!("drawn {}", c.hex()), format!("{drawn:?}"));
@@ -123,7 +124,7 @@ fn edited(mut h: H, types: &[&BlockType]) {
 
 #[test]
 fn a_terminal_whose_symbol_is_edited_keeps_its_type() {
-    let types: Vec<&BlockType> = ["FUSE", "DIS", "x2"].into_iter().map(|t| by_word(t).unwrap()).collect();
+    let types: Vec<&BlockType> = ["FUSE", "DIS", "x2"].into_iter().map(|t| by_word(&ecad_model::Document::default(), t).unwrap()).collect();
     edited(H::new(7410), &types);
 }
 

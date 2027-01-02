@@ -1,0 +1,27 @@
+# Resistor
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "resistor"
+number = 0x6aa
+version = 1
+name = "Resistor"
+search = ["resistor", "resistance", "terminating resistor", "braking resistor", "dropper"]
+group = "actuators"
+letter = "R"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2.5] },
+  { line = [0, -2.5, 0, -5] },
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+]

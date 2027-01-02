@@ -32,7 +32,7 @@ mod wiring;
 pub use calculations::CalcRun;
 pub use devices::{DEVICES_ON_PAGE, PARTS_LIST_ON_PAGE, PURCHASE_LIST_ON_PAGE, PartsRun, StructureRun};
 pub use draw::ReportPageRun;
-pub use library::{ImagesRun, LibrariesRun, LibraryRun, TITLE_BLOCK_BUILT_IN};
+pub use library::{BuilderRun, ImagesRun, LibrariesRun, LibraryRun, PANEL_SIDE, SYMBOL_SIDE, TITLE_BLOCK_BUILT_IN, WORKS_SIDE};
 pub use lists::{PLAIN_ON_PAGE, RowRun, TableExport};
 pub use panels::{DetailPart, LabelRun, ManageRun, PanelsRun};
 pub use plc::{IO_LIST_ON_PAGE, PLC_JOINED, PlcRun};

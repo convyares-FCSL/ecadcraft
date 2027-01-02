@@ -1,0 +1,32 @@
+# Any other load, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slload"
+number = 0x6db
+version = 1
+name = "Any other load, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "any other load"]
+group = "actuators"
+letter = "E"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-P", label = "", at = [0, 10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, -3] },
+  { shape = [[-1.2, -1.5], [0, -4], [1.2, -1.5]] },
+  { shape = [[-1.009, -1.62], [0, -3.723], [1.009, -1.62]] },
+  { shape = [[-0.819, -1.74], [0, -3.445], [0.819, -1.74]] },
+  { shape = [[-0.628, -1.86], [0, -3.168], [0.628, -1.86]] },
+  { shape = [[-0.437, -1.98], [0, -2.891], [0.437, -1.98]] },
+  { shape = [[-0.246, -2.1], [0, -2.613], [0.246, -2.1]] },
+  { shape = [[-0.056, -2.22], [0, -2.336], [0.056, -2.22]] },
+]

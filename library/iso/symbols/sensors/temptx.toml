@@ -1,0 +1,34 @@
+# Temperature transmitter, 2-wire
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "temptx"
+number = 0x6a7
+version = 1
+name = "Temperature transmitter, 2-wire"
+search = ["temperature", "4-20 mA", "sensor", "transducer", "loop powered", "transmitter"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "temperature" } }
+defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "+", at = [-5, 5], polarity = "plus" },
+  { key = "-", at = [-5, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -2.5], [10, -2.5], [10, 2.5], [-10, 2.5]] },
+  { line = [-10, -2.5, 10, 2.5] },
+  { line = [-5, 5, -5, 2.5] },
+  { line = [-5, -5, -5, -2.5] },
+  { text = "T", at = [-7, 0.3], height = 1.704 },
+]

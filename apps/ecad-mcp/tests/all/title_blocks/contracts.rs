@@ -67,6 +67,28 @@ fn the_title_block_commands_record_one_transaction_by_the_agent() {
     assert_eq!(c.log().len(), n);
 }
 
+/// The block that every frame without its own draws is replaced by a body with a `layer`, and the reply has it as it is stored and as it is
+/// laid out on a sheet.
+#[test]
+fn the_block_of_every_frame_is_replaced_in_one_transaction() {
+    let mut c = writer(WRITER_SEED);
+    let before = c.exec("titleblock", json!({"id": "sheet", "sheet": "A4 portrait"}));
+    assert_eq!(before["body"]["columns"][0]["size"], json!("rest"), "as it is stored");
+    assert_eq!(before["drawn"]["size"], json!([190.0, 66.0]), "as it is laid out");
+    let low = json!({"size": [190, 20], "items": [{"kind": "field", "at": {"x": 0, "y": 0, "w": 60, "h": 10}, "bind": "page:sheet", "own_caption": true, "draw": {"style": "drawing_number", "lines": 2}}]});
+    let body = json!({"size": [400, 30], "columns": [{"from": 0}, {"from": 100, "size": "rest"}], "narrow": {"below": 250, "block": low}, "items": [
+        {"kind": "line", "a": [0, 30], "b": [400, 30]}
+    ]});
+    let m = c.refused("execute", json!({"command": "titleblock", "params": {"id": "sheet", "body": body}}));
+    assert!(m.contains("`layer`"), "{m}");
+    one_undoable(&mut c, "titleblock", json!({"id": "sheet", "layer": "project", "body": body}), "Title block Schematic sheet");
+    let wide = c.exec("titleblock", json!({"id": "sheet", "sheet": "A2"}));
+    assert_eq!((&wide["drawn"]["size"], &wide["body"]["narrow"]["below"]), (&json!([574.0, 30.0]), &json!(250.0)));
+    assert_eq!(c.exec("titleblock", json!({"id": "sheet", "sheet": "A4 portrait"}))["drawn"]["size"], json!([190.0, 20.0]));
+    let m = c.refused("execute", json!({"command": "titleblock", "params": {"id": "sheet", "layer": "project", "body": {"size": [400, 30], "columns": [{"from": 5}], "items": []}}}));
+    assert!(m.contains("starts at 0"), "{m}");
+}
+
 #[test]
 fn writes_are_refused_with_writes_off_and_the_reads_still_answer() {
     let mut r = crate::mcp_contracts::reader();

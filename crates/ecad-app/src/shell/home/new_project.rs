@@ -116,7 +116,7 @@ fn start(ui: &mut egui::Ui, d: &mut NewDraft, samples: Vec<Sample>) {
 fn standard(ui: &mut egui::Ui, d: &mut NewDraft) {
     let mut which = usize::from(d.standard == StartStandard::FromProject);
     control::row(ui, tr!("library.browser.standard"), |ui| {
-        Select::new(&mut which, &[tr!("shell.home.standard_iec"), tr!("shell.home.standard_from_project")], tr!("library.browser.standard"))
+        Select::new(&mut which, &[tr!("shell.home.standard_iso"), tr!("shell.home.standard_from_project")], tr!("library.browser.standard"))
             .author_id(NEW_STANDARD)
             .show(ui)
     });

@@ -115,15 +115,18 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "joins",
     "replaces",
     "was",
+    "size_of",
     "poles",
     "may_stay_unwired",
     "needs_wire",
     "part",
     "device",
+    "drawn_for",
     "bridges",
     "defaults",
     "repeat",
     "contacts",
+    "panel",
     "terminals",
     "drawing",
     "texts",
@@ -132,8 +135,6 @@ pub(crate) const SYMBOL_WORDS: &[&str] = &[
 ];
 /// Those of them that only the drawing and the simulation need. The others say what the symbol is.
 pub(crate) const DRAWN_WORDS: &[&str] = &["part", "device", "bridges", "defaults", "terminals", "drawing", "texts", "works", "also_works"];
-/// A word kept for what is not built yet: the front on a panel.
-const KEPT: &[&str] = &["panel"];
 
 /// The words of a header, in the order the program writes them, and those of its table `[source]`.
 pub(crate) const HEADER_WORDS: &[&str] =
@@ -333,6 +334,7 @@ pub(crate) struct Top {
     pub(crate) needs_wire: Vec<String>,
     pub(crate) replaces: Option<String>,
     pub(crate) was: Vec<String>,
+    pub(crate) size_of: Option<String>,
 }
 
 /// The top of the symbol's file `t`, whose file name without its ending is `file`.
@@ -341,9 +343,6 @@ pub(crate) struct Top {
 /// The first fault. A symbol is left out whole: a word that is not known may be part of what it draws.
 pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
     let out = |at: Range<usize>, what: String, write: &str| Fault::new(Weight::LeftOut, at, what, write);
-    if let Some((k, _)) = t.iter().find(|(k, _)| KEPT.contains(&k.get_ref().as_ref())) {
-        return Err(out(k.span(), format!("`{}` is not built yet", k.get_ref()), "Take it out"));
-    }
     if let Some((k, _)) = t.iter().find(|(k, _)| !SYMBOL_WORDS.contains(&k.get_ref().as_ref())) {
         return Err(out(k.span(), format!("`{}` is not a word of a symbol's file", k.get_ref()), "Take it out, or correct it"));
     }
@@ -396,8 +395,9 @@ pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
     }
     let was = words("was")?;
     let replaces = t.get("replaces").map(|_| word("replaces")).transpose()?;
-    if let Some(k) = was.iter().map(String::as_str).chain(replaces).find(|k| !is_key(k)) {
-        let of = if replaces == Some(k) { "replaces" } else { "was" };
+    let size_of = t.get("size_of").map(|_| word("size_of")).transpose()?;
+    if let Some(k) = was.iter().map(String::as_str).chain(replaces).chain(size_of).find(|k| !is_key(k)) {
+        let of = [("replaces", replaces), ("size_of", size_of)].into_iter().find(|(_, x)| *x == Some(k)).map_or("was", |(of, _)| of);
         return Err(out(at(of), format!("`{of}`: `{}` is not a key", clip(k)), &format!("Write the key of a symbol: {KEY_WORDS}")));
     }
     Ok(Top {
@@ -415,6 +415,7 @@ pub(crate) fn symbol(t: &DeTable<'_>, file: &str) -> Result<Top, Fault> {
         needs_wire: words("needs_wire")?,
         replaces: replaces.map(str::to_string),
         was,
+        size_of: size_of.map(str::to_string),
     })
 }
 

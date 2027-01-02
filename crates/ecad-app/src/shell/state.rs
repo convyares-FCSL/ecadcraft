@@ -497,8 +497,8 @@ pub struct ShellState {
     pub simulated_supply: String,
     /// The step, in milliseconds, that the circuit on the screen is worked out in, on this computer (Settings ▸ Drawing).
     pub calculated_in_ms: u32,
-    /// The Library shows the symbol builder (its tool strip, and the 380 px right
-    /// panel). View state, never stored.
+    /// The Library shows the symbol builder, with its 380 px right panel. View
+    /// state, set each frame, never stored.
     #[serde(skip)]
     pub builder: bool,
     /// A symbol review or Compare is shown in the drawer under the canvas. View

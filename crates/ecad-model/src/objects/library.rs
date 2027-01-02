@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::document::index::Delta;
-use crate::naming::id::LibraryId;
+use crate::naming::id::{DefinitionId, ImageId, LibraryId};
 use crate::naming::text::Text;
 use crate::naming::words::Word;
 use crate::objects::checks::CheckSwitches;
@@ -180,6 +180,24 @@ pub struct LayerCopy {
     /// Its lists, each row by its key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lists: BTreeMap<LayerList, BTreeMap<RowKey, RowCells>>,
+    /// Its logo, one of the project's images, where a project says none; and the one for a print in Black.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<ImageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo_black: Option<ImageId>,
+    /// Its symbols that take the place of one below, by the key of that one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub replaces: BTreeMap<RowKey, StandIn>,
+}
+
+/// A symbol of a layer that takes the place of one below it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StandIn {
+    /// Its key in its library.
+    pub key: RowKey,
+    /// What a project knows it by, whether the project has a copy of it or not.
+    pub symbol: DefinitionId,
 }
 
 impl Library {
@@ -191,6 +209,12 @@ impl Library {
     /// Its name, with its version when it has one: `ISO 1`.
     pub fn named(&self) -> String {
         self.version.as_ref().map_or_else(|| self.name.to_string(), |v| format!("{} {v}", self.name))
+    }
+
+    /// Whether it was made in the project: it has no file, so what it says is changed here.
+    #[must_use]
+    pub fn is_own(&self) -> bool {
+        self.short.is_none()
     }
 
     /// Each thing its copy says, by its key, in words; its groups that are off too.
@@ -219,6 +243,9 @@ impl Library {
             let cells = |r: &RowCells| r.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ");
             out.extend(rows.iter().map(|(k, r)| (format!("{} {k}", list.word().replace('_', " ")), format!("({})", cells(r)))));
         }
+        let logos = [("logo", copy.logo), ("logo in black", copy.logo_black)];
+        out.extend(logos.into_iter().filter_map(|(k, i)| Some((k.to_string(), i?.hex()))));
+        out.extend(copy.replaces.iter().map(|(k, by)| (format!("symbol {k}"), format!("drawn as {}", by.key))));
         out
     }
 }
@@ -242,13 +269,35 @@ impl Document {
         std::iter::successors(self.standard.and_then(at), move |(_, l)| l.stands_on.and_then(at)).take(MAX_LAYERS)
     }
 
-    /// The company's layer as a library: the project's standard when it stands on another standard.
+    /// The company's layer as a library: the project's standard when it was made in the project and stands on another standard. What came
+    /// out of a file is only read, so a standard picked from one is none.
     #[must_use]
     pub fn company_library(&self) -> Option<(LibraryId, &Library)> {
         let id = self.standard?;
-        let own = self.libraries.get(&id)?;
+        let own = self.libraries.get(&id).filter(|l| l.is_own())?;
         // What stands on nothing is a base, and what stands on a base is a standard.
         self.libraries.get(&own.stands_on?)?.stands_on.map(|_| (id, own))
+    }
+
+    /// The standard picked from the libraries: the nearest layer that came out of a file.
+    #[must_use]
+    pub fn picked_standard(&self) -> Option<(LibraryId, &Library)> {
+        self.standard_layers().find(|(_, l)| !l.is_own())
+    }
+
+    /// The symbol that a layer of the standard draws in the place of the symbol `key` of a layer below it, with the name of that layer: the
+    /// nearest one that counts here. One that is itself replaced by a nearer layer gives way to that.
+    #[must_use]
+    pub fn stand_in(&self, key: &str) -> Option<(&Library, &StandIn)> {
+        let mut layers: Vec<&Library> = self.standard_layers().map(|(_, l)| l).filter(|l| !l.off.contains(&LibraryGroup::Symbols)).collect();
+        let mut found: Option<(&Library, &StandIn)> = None;
+        // From the lowest up, so that each is asked for what stands below it.
+        while let Some(l) = layers.pop() {
+            let of = l.copy.as_ref().map(|c| &c.replaces);
+            let named = |k: &str| of.and_then(|r| r.iter().find(|(below, _)| below.as_str() == k)).map(|(_, by)| (l, by));
+            found = found.and_then(|(_, by)| named(by.key.as_str())).or_else(|| named(key)).or(found);
+        }
+        found
     }
 
     /// What the company's layer says.

@@ -60,6 +60,8 @@ const ECAD_COMMANDS: &[&str] = &[
     "libraryopen",
     "libraryoffer",
     "libraryremove",
+    "librarystandard",
+    "librarygroup",
     "joinwires",
     "history",
     "steps",

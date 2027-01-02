@@ -104,7 +104,7 @@ fn from_side(doc: &Document, e: EnclosureId, side: Face, all: &[Footprint]) -> F
     let on_it = |f: &&Footprint| f.place.face == side && side != Face::Plate && f.place.rail.is_none();
     let needs_none = |d: DeviceId| {
         use ecad_model::objects::panel::Mounting;
-        matches!(doc.devices().get(&d).and_then(|x| x.datasheet.mounting), Some(Mounting::Rail | Mounting::Plate))
+        matches!(doc.sheet_of(d).and_then(|x| x.mounting), Some(Mounting::Rail | Mounting::Plate))
     };
     let without =
         all.iter().filter(on_it).filter(|f| !named.contains(&f.device) && !needs_none(f.device)).map(|f| (f.place.plate, f.device)).collect();

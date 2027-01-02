@@ -29,6 +29,7 @@ use ecad_model::{ConnectionPointId, Device, DeviceId, DeviceType, Document, Op, 
 
 use crate::symbols::StarterKey;
 use crate::terminal_strips::accessories::Acc;
+use crate::terminal_strips::positions::settled;
 use crate::terminal_strips::strip_model::{listed, spare_positions};
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType};
 use crate::terminal_strips::{Offer, strip_of};
@@ -67,7 +68,7 @@ fn new_block(label: PositionLabel, ty: &BlockType) -> TerminalBlock {
 }
 
 /// `b` drawn as `ty`: its type and function; a fuse stays rated. A part of its own was the other type's, and goes.
-fn set_type(b: &mut TerminalBlock, ty: &BlockType) {
+pub(crate) fn set_type(b: &mut TerminalBlock, ty: &BlockType) {
     let r = tt::type_ref(ty);
     if b.terminal_type != r {
         b.terminal_type = r;
@@ -158,7 +159,7 @@ fn claims(was: &TerminalStrip, now: &TerminalStrip, groups: &BTreeMap<&str, Vec<
 
 /// Strip `c` as its drawing (`points`) and offer make it: `was` before the edit, `now` as the edit's own ops leave it,
 /// `erased` the levels the edit takes off the drawing.
-fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &Erased) -> TerminalStrip {
+fn reconciled(doc: &Document, c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[Point], erased: &Erased) -> TerminalStrip {
     let mut groups: BTreeMap<&str, Vec<&Point>> = BTreeMap::new();
     for p in points {
         groups.entry(p.label.as_str()).or_default().push(p);
@@ -168,14 +169,17 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
     }
     let claims = claims(was, now, &groups);
     let holder: BTreeMap<StripItemId, &str> = claims.iter().map(|(l, id)| (*id, l.as_str())).collect();
-    // A terminal's own symbol decides, else what the strip has there.
+    let has: BTreeMap<StripItemId, &TerminalBlock> = now.blocks().collect();
+    // A terminal's own symbol decides, and the strip where it says none or draws several types.
     let type_at = |label: &str| {
-        let on_strip = || now.block(label).and_then(|b| tt::by_type_ref(b.terminal_type));
-        groups.get(label).and_then(|g| g.first()).map(|p| p.ty.or_else(on_strip).unwrap_or_else(tt::feedthrough))
+        let held = claims.get(label).and_then(|id| has.get(id)).copied().or_else(|| now.block(label));
+        let on_strip = held.and_then(|b| tt::by_type_ref(doc, b.terminal_type));
+        let p = groups.get(label).and_then(|g| g.first())?;
+        Some(p.ty.map(|drawn| settled(drawn, on_strip)).or(on_strip).unwrap_or_else(tt::feedthrough))
     };
     let drawn: Vec<(&str, &'static BlockType)> = groups.keys().filter_map(|l| Some((*l, type_at(l)?))).collect();
     let mut spares: BTreeMap<String, &'static BlockType> =
-        Offer::of_entries(&now.offer).map(|o| spare_positions(&o, &drawn, &listed(now)).into_iter().collect()).unwrap_or_default();
+        Offer::of_entries(doc, &now.offer).map(|o| spare_positions(&o, &drawn, &listed(doc, now)).into_iter().collect()).unwrap_or_default();
     let joined: BTreeSet<StripItemId> = now.jumper_bars.values().flat_map(|j| &j.ends).map(|e| e.item).collect();
     let had: BTreeMap<&str, StripItemId> = was.blocks().map(|(id, b)| (b.label.as_str(), id)).collect();
     let was_drawn: BTreeSet<StripItemId> =
@@ -207,8 +211,8 @@ fn reconciled(c: DeviceId, was: &TerminalStrip, now: &TerminalStrip, points: &[P
                     b.label = l;
                     moved.insert(id);
                 }
-                if let Some(ty) = groups.get(label).and_then(|g| g.first()).and_then(|p| p.ty) {
-                    set_type(b, ty);
+                if let Some(drawn) = groups.get(label).and_then(|g| g.first()).and_then(|p| p.ty) {
+                    set_type(b, settled(drawn, tt::by_type_ref(doc, b.terminal_type)));
                 }
             } else {
                 // Its points, if it had any, are on another block now.
@@ -364,7 +368,7 @@ pub fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
                 Some(Point { id, label, was, ty: tt::drawn_type(doc, id) })
             })
             .collect();
-        let after = reconciled(c, was.unwrap_or(now), now, &points, &erased);
+        let after = reconciled(doc, c, was.unwrap_or(now), now, &points, &erased);
         if after != *now {
             let after = Device { device_type: DeviceType::TerminalStrip(after), ..d.clone() };
             out.push(Op::ModifyDevice { id: c, before: d.clone(), after });
@@ -395,7 +399,7 @@ pub(crate) fn relabelled(doc: &Document, ops: &[Op]) -> Vec<(DeviceId, TerminalS
                     Some(Point { id, label: PositionLabel::new(label.as_str()).ok()?, was: Some(old.to_string()), ty: tt::drawn_type(doc, id) })
                 })
                 .collect();
-            Some((c, was.clone(), reconciled(c, was, was, &points, &Erased::default())))
+            Some((c, was.clone(), reconciled(doc, c, was, was, &points, &Erased::default())))
         })
         .collect()
 }
