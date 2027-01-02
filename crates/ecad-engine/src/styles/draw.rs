@@ -139,6 +139,10 @@ impl TextMetrics for EngineMetrics {
         ecad_canvas::fonts::text_width(&font, &in_font(&font, text), height, 1.0)
     }
 
+    fn depth(&self, name: &str, height: f64) -> f64 {
+        ecad_canvas::fonts::text_depth(&ecad_canvas::fonts::TextFont::resolve(name), height)
+    }
+
     fn stroke_font(&self) -> &str {
         ecad_canvas::fonts::BUILTIN_FONT
     }

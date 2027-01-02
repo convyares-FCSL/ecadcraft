@@ -27,6 +27,11 @@ pub fn text_width(font: &TextFont, text: &str, height: f64, width_factor: f64) -
     text::width(Fonts::shared(), font.0.as_ref(), text, height, width_factor)
 }
 
+/// How far `font` reaches below the baseline at `height`: a text that stands on its bottom is drawn that much higher.
+pub fn text_depth(font: &TextFont, height: f64) -> f64 {
+    font.0.as_ref().and_then(Font::descent).unwrap_or(text::DEPTH) * height
+}
+
 /// How wide `text` is in the built-in font.
 pub fn line_width(text: &str, height: f64, width_factor: f64) -> f64 {
     text::width(Fonts::shared(), None, text, height, width_factor)

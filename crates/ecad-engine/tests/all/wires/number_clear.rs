@@ -65,6 +65,32 @@ fn a_number_goes_along_its_wire_past_the_symbols_beside_it() {
     }
 }
 
+/// The letters of a label are as far from their wire under it as over it, by what the font draws: a label stands on the lowest its font
+/// reaches, so its letters are higher than its place.
+#[test]
+fn a_label_is_as_far_from_its_wire_on_either_side() {
+    let letters = |under: bool| {
+        let mut h = H::new(0x1F93);
+        let w = numbered(&mut h, json!([[0, 100], [200, 100]]), "907");
+        if under {
+            h.run("place", json!({"symbol": "terminal_block", "at": [500, 500]})).unwrap();
+            let (lo, _) = symbols(&mut h).into_iter().find(|b| b.0.x > 400.0).unwrap();
+            for x in (0..=200).step_by(5) {
+                h.run("place", json!({"symbol": "terminal_block", "at": [x, 100.0 + 0.5 + (500.0 - lo.y)]})).unwrap();
+            }
+        }
+        let l = number_of(&mut h, w);
+        let d = h.s.doc().unwrap();
+        let texts = d.model.iter().filter_map(|e| if let ecad_canvas::doc::EntityKind::Text(t) = &e.kind { Some(t) } else { None });
+        let t = texts.into_iter().find(|t| t.value == "907").unwrap();
+        let base = ecad_canvas::text::place(ecad_canvas::text::Fonts::shared(), d, t).start.y;
+        (base - 100.0, base - 100.0 + l.height)
+    };
+    let (over, under) = (letters(false), letters(true));
+    assert!(over.0 > 0.0 && under.1 < 0.0, "one over the wire, one under it: {over:?} {under:?}");
+    assert!((over.0 + under.1).abs() < 1e-6, "over {} mm, under {} mm", over.0, -under.1);
+}
+
 /// With no free place on any straight the number still shows, whole, beside its wire.
 #[test]
 fn a_number_with_no_free_place_is_still_shown() {
