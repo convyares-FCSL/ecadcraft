@@ -24,6 +24,9 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 2
   # The AppImages too. The loader each starts with must be the one whose licences are in licenses/appimage-runtime-20251108.
   WITH_APPIMAGE: "yes"
+  # A push to package/quick* tries the Windows installer alone, with programs that are not made fast: nothing of it is given to anybody.
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ startsWith(github.ref_name, 'package/quick') && '0' || '3' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ startsWith(github.ref_name, 'package/quick') && '256' || '16' }}
 
 jobs:
   windows:
@@ -187,6 +190,7 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.arch }}
+    if: ${{ !startsWith(github.ref_name, 'package/quick') }}
     strategy:
       fail-fast: false
       matrix:
