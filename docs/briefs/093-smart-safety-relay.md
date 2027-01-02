@@ -1,7 +1,7 @@
 # 093: Modular symbols, each put together from a head and what is added to it
 
-**Status:** Draft. The heads, what is added to each and the symbols that stay simple are agreed with the owner (2027-01-02). Nothing is built. How
-it is stored comes first: the two points marked "Still to answer".
+**Status:** Draft. The heads, what is added to each and the symbols that stay simple are agreed with the owner (2027-01-02). So is
+how it is stored. Nothing is built.
 
 ## Modular and smart
 
@@ -85,7 +85,7 @@ A large relay on the market, read from its front, asks for more than the blocks 
 ## What stands in the way today
 
 - A symbol that grows today has **one** thing that repeats ([how](../design/symbol-builder.md)). This needs several blocks that are chosen apart from each
-  other, so what a placed symbol stores grows. That is a change of the stored form.
+  other, so what is stored about a device grows. That is a change of the stored form.
 - In a simulation a safety relay needs a supply and one channel or more, so the wired expansion,
   which has no channel, and the expansion on the bus, which has no supply, can't be tried yet.
 
@@ -206,19 +206,19 @@ row of contact positions, each switched between NO, NC and change-over. Agreed w
   ammeter, voltmeter, hour meter, current transformer, connection to the frame.
 - **Still to draw in the library,** in ISO and US: the proximity switch with 4 wires, the photoelectric sensor with 2, and the pulse coil of a latching
   relay (ISO: `T` in the small box, beside `S` and `R`; US: `IR` in the circle and `IMPULSE` beside it).
-- **Still to draw in the US library:** the AC coil (`AC` beside the circle), the pulse timer coil (`TR`, `ONE SHOT`), the reverse latching coil (`L/U`,
+- **How the US library draws them:** the AC coil (`AC` beside the circle), the pulse timer coil (`TR`, `ONE SHOT`), the reverse latching coil (`L/U`,
   `POLARIZED`), and the change-over contact with on-delay and with off-delay: one hinged arm at rest on NC,
   with an arrow that points the way the delayed movement goes: to NO for on-delay, to NC for off-delay.
 
 ## The symbols that are not modular
 
-These are placed whole: 132 that are in the library and stay, and 17 new ones. A symbol is here or in the table of heads, never in both. A number says how
+These are placed whole: 131 that are in the library and stay, and 17 new ones. A symbol is here or in the table of heads, never in both. A number says how
 many symbols share the name.
 
 | Group | Symbols |
 | --- | --- |
 | Basics | Resistor; Potentiometer; Capacitor (2); Inductor or choke; Diode; LED; Bridge rectifier; Varistor; RC suppressor |
-| Contacts | Power contact; NO contact; NC contact; Change-over contact; NO, delayed (3); NC, delayed (2); Change-over, delayed (2); Solid-state relay output |
+| Contacts | Power contact; NO contact; NC contact; Change-over contact; NO, delayed (2); NC, delayed (2); Change-over, delayed (2); Solid-state relay output |
 | Overload relay | Overload relay (3) |
 | Protection | Electronic circuit protector (6); Surge arrester |
 | Terminals | Terminal; PE terminal; Disconnect terminal; Fuse terminal (2); Two-level terminal (6); Three-level terminal (8); L/N/PE terminal (4); Sensor terminal (4); Sensor terminal, two decks (7) |
@@ -236,14 +236,24 @@ many symbols share the name.
 
 ## How it is stored and when it is finished
 
-- **Stored:** a list of blocks on the placed symbol, each NO, NC or change-over, at once or delayed, with the switch positions it is closed in. Left
-  out means as today.
-- **Still to answer:** where the head's own choices are kept, as that list holds contacts only: latching or spring return,
-  what turns a selector, its list of positions and which one is Off, the poles and the neutral, what trips
-  a breaker, and the power, input, reset, feedback and bus link of a safety relay. The same for what is added and is no contact: the windings and
-  taps of a transformer, the channels and networks of a PLC slot, the terminals and size of a black box, the pins of a connector, the ports and power
-  inputs of a network switch, and the elements of a stack light.
-- **Still to answer:** a further contact placed elsewhere, for a selector with three positions or more, has to say which positions work it.
+**Each thing is said once.** What the device is goes on the device. What only this drawing of it shows goes on the placed symbol, in `draws`.
+
+- **The choices:** the device gets one new optional field, `modular`, with a typed form for each family: the head's choices and the list of what is
+  added. Left out means what the head starts with.
+- **What already has a place stays there,** and `modular` does not repeat it:
+  - the names of a switch's positions, its rest position and its springs in `behaviour`; Off is the rest position;
+  - the positions a contact is closed in, in `closed_in`, by the number of the contact;
+  - the groups of a PLC slot in `PlcSlot`, its networks in `network_connections`, and the pins of a connector in `Connector`.
+- **Each added item keeps its number** when another is removed. The keys of its terminals come from that number, and the printed labels from its place.
+- **`draws`** says which contacts, which coil and which half of a connector are drawn here, and looks: size, outline, spacing, top or bottom.
+- **A contact of a selector placed elsewhere:** one of the head's contacts is named in `draws.contacts`, and its positions come from the device. A plain
+  contact with the selector's tag says its own, in a new `draws.closed_in`. With three positions or more and nothing said, a check reports it and the
+  simulation does not move it: it never guesses. A change to the switch's positions updates every contact in the same command.
+- **Networks:** Ethernet, RS-232, RS-422 and RS-485 become types of their own, each with how it is connected, and `Serial` goes: in an older file it
+  becomes Custom, named Serial. This is done apart from the modular symbols.
+- **Connectors:** the commands go by what the placed symbol draws, its half in `draws`, and by the pins in `Connector`, not by which symbol it is. The
+  earth pin is `earth_pin` on `Connector`, with the key `S:PE` or `P:PE`; the standard gives its label. The commands change first, with the symbols
+  there are and the connector tests unchanged. Then the symbols are swapped.
 - **Finished** means that every family in the table works on the page, in the contact lists, in the BOM and in the simulation, for both ISO and US,
   with tests.
 - **All or nothing:** it is built on a branch of its own, `feature/smart-blocks`, after the other open jobs, with the old symbols taken out in the
