@@ -38,7 +38,7 @@ pub(crate) fn sheet(doc: &Document, d: &mut Draw, draws: &DrawStyles, unit: Leng
         let tag = if b.continued { lang.said(&Sentence::new("{what} (continued)").with("what", b.node.tag.clone())) } else { b.node.tag.clone() };
         d.text(at((x + 1.5, y + 3.5)), draw(TextKind::PanelTag), &tag, HAlign::Left, None, room);
         d.text(at((x + 1.5, y + 7.5)), draw(TextKind::Table), &lang.said(&b.node.what), HAlign::Left, None, room);
-        d.text(at((x + 1.5, y + 11.3)), draw(TextKind::Table), &b.node.address, HAlign::Left, None, room);
+        d.text(at((x + 1.5, y + 11.3)), draw(TextKind::Table), &b.node.connected(lang), HAlign::Left, None, room);
         if !b.free.is_empty() {
             let free = lang.said(&Sentence::new("Free: {ports}").with("ports", b.free.join(", ")));
             d.text(at((x + 1.5, y + 15.1)), draw(TextKind::TableHeader), &free, HAlign::Left, Some(LABEL_ACI), room);

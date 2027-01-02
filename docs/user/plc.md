@@ -386,7 +386,7 @@ first one. A node's copy takes its slots with it, and has no network address or 
 node leaves its slots on no node. It has no key here: with a channel picked, Del would take the whole slot.
 
 The **Network** tab draws every device that is on a network, PLC slots and others alike, by the network it is on, over a
-table of the connections (device, type, location, network, address, ports, cables, the page it is drawn on, slots of its node). A device on two networks is
+table of the connections (device, type, location, network, address, ports, **Connected by**, cables, the page it is drawn on, slots of its node). A device on two networks is
 under both. A click on a slot's picks its node, and on another device's goes to its symbols. Nodes on no network come last.
 Under each network are what its cables make of it (a line, a ring, a star) and a line for each cable. Cables are added at the
 ports, in a device's [Network connections](devices.md#network-connections).
@@ -594,7 +594,7 @@ n channels**, **Clear the typed address**, …).
 
 - A network's heading says its name, what its cables make of it (**line**, **ring**, **star**, **tree**, or **mesh** when a
   tree has a cable too many), and how many devices and cables it has.
-- Each device is a box with its tag, description, address on that network and the ports that are **free**. A click on it in the
+- Each device is a box with its tag, description, address on that network, how it is connected (`192.168.0.10 · RJ45`, where it is said) and the ports that are **free**. A click on it in the
   PDF goes to its symbol. A device on two networks is on both.
 - Each cable is a line between two boxes with its tag, cable type and length, and the port at each end inside the box.
 - A line of devices runs along the row and back on the next. A ring is two rows. A star or a tree starts at the device with most
