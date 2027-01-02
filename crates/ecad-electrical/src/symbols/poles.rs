@@ -141,8 +141,9 @@ mod tests {
         for s in crate::symbols::catalogue::STARTERS.iter() {
             let d = s.iso_definition().unwrap();
             let ecad_model::DeviceType::Protection(p) = &d.device_type else { continue };
-            // A protector's feed and reset input are drawn apart from its channels.
-            if !p.overcurrent() || matches!(s.key, StarterKey::Ecpfeed | StarterKey::Ecpreset) {
+            // A protector's feed and reset input are drawn apart from its channels. A single-line symbol's points take no wire, so
+            // they have no sides.
+            if !p.overcurrent() || !d.drawn_for.is_schematic() || matches!(s.key, StarterKey::Ecpfeed | StarterKey::Ecpreset) {
                 continue;
             }
             let label = |x: &ecad_model::ConnectionPointDef| x.label.as_ref().map_or_else(|| x.key.to_string(), ToString::to_string);

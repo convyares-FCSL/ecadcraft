@@ -64,6 +64,7 @@ pub mod reference_card;
 pub mod report_problem;
 pub mod ribbon;
 pub mod runtime;
+pub mod single_line_card;
 pub(crate) mod spacing;
 pub mod state;
 pub mod status_bar;

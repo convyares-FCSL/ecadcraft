@@ -48,6 +48,7 @@ pub(super) fn groups(tab: Tab, page: PageType) -> &'static [Group] {
         Tab::Number => NUMBER,
         Tab::Modify => MODIFY,
         Tab::Annotate => ANNOTATE,
+        _ if page == PageType::SingleLine => SINGLE_LINE,
         _ => HOME,
     }
 }
@@ -56,7 +57,7 @@ pub(super) fn groups(tab: Tab, page: PageType) -> &'static [Group] {
 pub(super) const DRAWING: &[&[Group]] = &[HOME, PLACE, WIRE, CABLE, NUMBER, MODIFY, ANNOTATE];
 
 /// Every tab's groups.
-pub(crate) const TABS: &[&[Group]] = &[HOME, PLACE, WIRE, CABLE, NUMBER, MODIFY, ANNOTATE, REPORT, PAGES, CHECK];
+pub(crate) const TABS: &[&[Group]] = &[HOME, SINGLE_LINE, PLACE, WIRE, CABLE, NUMBER, MODIFY, ANNOTATE, REPORT, PAGES, CHECK];
 
 pub(crate) const MIRRORS: &[Button] = &[b("Mirror in a line", Icon::Mirror, None, Run::Action("edit.mirror_line"))];
 
@@ -100,6 +101,24 @@ const HOME: &[Group] = &[
     tab("Cable", 2, &[DRAW_CABLE, until(4, CABLE_VIEW)]),
     tab("Number", 1, &[NUMBER_WIRES, until(3, ALIGN)]),
     tab("Modify", STAYS, &[MOVE, until(4, SCOOT), until(3, ROTATE)]),
+    tab("Annotate", 0, &[until(2, TEXT), until(1, LOCATION), until(1, FUNCTION)]),
+];
+
+/// Draw ▸ Home on a single-line page: what is drawn there, and the way to the schematic.
+const SINGLE_LINE: &[Group] = &[
+    tab(
+        "page_types.single_line",
+        STAYS,
+        &[
+            b("single_line.button.symbol", Icon::Pin, None, Run::Action("singleline.symbol")),
+            b("single_line.supply", Icon::Power, None, Run::Action("singleline.supply")),
+            b("single_line.button.feed", Icon::CableBundle, None, Run::Action("singleline.feed")),
+            b("single_line.button.busbar", Icon::Line, None, Run::Action("singleline.busbar")),
+            b("single_line.button.way", Icon::Flow, None, Run::Action("singleline.way")),
+            b("single_line.other_picture", Icon::GoTo, None, Run::Action("singleline.other")),
+        ],
+    ),
+    tab("Modify", STAYS, &[MOVE, until(3, ROTATE)]),
     tab("Annotate", 0, &[until(2, TEXT), until(1, LOCATION), until(1, FUNCTION)]),
 ];
 

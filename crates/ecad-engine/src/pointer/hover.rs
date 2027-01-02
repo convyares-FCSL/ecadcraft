@@ -42,6 +42,9 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
                 if let Some(node) = ecad_electrical::plc::drawn_overview::node_shown(doc, a) {
                     return ecad_electrical::devices::hover::device_lines(doc, node).into();
                 }
+                if let Some(lines) = ecad_electrical::single_line::hover_lines(doc, page, a) {
+                    return Some(lines);
+                }
                 ecad_electrical::continuations::arrow(doc, r)?;
                 return Some(ecad_electrical::continuations::hover_lines(doc, a, r));
             }
@@ -98,7 +101,7 @@ pub fn hover_lines(p: &Project, uid: u64, h: Handle) -> Option<Vec<HoverLine>> {
                 Subject::Aid(a) if ecad_electrical::continuations::arrow(doc, rid).is_some() => {
                     ecad_electrical::continuations::hover_lines(doc, a, rid)
                 }
-                Subject::Aid(_) => Vec::new(),
+                Subject::Aid(a) => ecad_electrical::single_line::hover_lines(doc, page, a).unwrap_or_default(),
                 // A drawn slash: traditional, or a fan that cannot be drawn on this page.
                 Subject::Cable(k) => {
                     let shown = match p.view_of(k) {

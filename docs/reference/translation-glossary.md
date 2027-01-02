@@ -130,6 +130,8 @@ their own id; "Group" reads as the noun, and a button that groups holds the verb
 | Schematic | Schéma | Schaltplan |
 | Network | Réseau | Netzwerk |
 | Single-line | Unifilaire | Einlinienplan |
+| Feed (single-line) | Départ | Abgang |
+| Way (single-line) | Sortie | Abzweig |
 | Panel layout | Implantation d'armoire | Schaltschrankaufbau |
 | Report | Rapport | Bericht |
 | Plain | Simple | Einfach |

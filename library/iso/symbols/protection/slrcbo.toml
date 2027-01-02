@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slrcbo"
 number = 0x6cd
-version = 1
+version = 2
 name = "RCBO, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "rcbo"]
 group = "protection"
 letter = "Q"
 joins = "part"
+device = { protection = { rcbo = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

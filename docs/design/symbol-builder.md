@@ -86,7 +86,8 @@ no table is filled in. One position is at rest: pages and prints draw the symbol
   value moves what is shown and no device has to be placed again.
 - **A terminal strip takes nothing of it.** One terminal's size says nothing of a strip, which is as long as its positions.
 - **Which drawing a symbol is made for is said by whoever draws it** (`drawn_for`: a schematic, left out; a single line; a panel), and never worked out
-  from its group or its name. Only one for a schematic goes on a page: a line to any other would count as a wire.
+  from its group or its name. One for a single line goes on a [Single-line page](single-line.md) and
+  nowhere else: in a schematic a line to it would count as a wire. One for a panel goes on no page yet.
 - **Nothing is stored twice.** A symbol's picture is worked out from the above and kept, one for each symbol, number and set of contacts in use. Whoever
   asks what a placed symbol draws is given that one.
 

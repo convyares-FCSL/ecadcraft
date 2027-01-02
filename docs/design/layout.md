@@ -133,6 +133,7 @@ ecad-electrical/src/
                    load, kept (results and update map), rows (Checks rows), commands. Results are Checks
                    rows. Future power budget, short circuit and selectivity go here, nothing else
   locations/       locations, functions, location boxes, designations
+  single_line/     single-line pages: what is on them (mod), their texts and marks (draw), what an edit takes along (edit), commands
   lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
   pages/           page types, page numbers, folders, frames, generated pages, the cover (front), their views
@@ -197,6 +198,7 @@ ecad-engine/src/
   plc/             draw, interact (a new slot's Node and Slot in Place Symbol), session commands:
                    plcchannels, plcpage, plcflip
   locations/       draw, interact (location form)
+  single_line/     what goes down next (next), the click tools (tool), session command: singlelinesymbol
   pages/           draw (frame, cover, generated pages), preview, session commands: newpage, openpage,
                    ecadinspect, deletepage, openrevision, closerevision, undoissue
   title_blocks/    draw (layout, dxf), session command: titleblockimport

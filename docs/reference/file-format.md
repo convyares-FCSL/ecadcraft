@@ -952,6 +952,19 @@ Each field is left out while empty.
 - A PLC node's overview on a drawn page is the aid `{"overview": {"node": id}}`. Its representation has the role `overview`,
   the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
   it. It has no connection points. The node may be gone.
+- What is on a single-line page is the aid `{"single_line": …}`, one of five. Its representation has the role `single-line`, the aid as
+  its subject, one item and no connection points. Nothing of it is a wire.
+  - `{"symbol": {"device": id}}`: a device's symbol. The item is a symbol.
+  - `{"line": {"ends": […, …], "cable": id, "conductors": {"lines": 3, "neutral": true, "earth": true}}}`: a feed, with a line or polyline
+    as its item. An end is `{"symbol": {"symbol": id, "point": key}}` or `{"busbar": {"busbar": id, "along": mm}}`, naming the aid it is
+    on; the feed is drawn to where that is now. Left out: `cable` where it stands for none, `conductors` where none were picked, and
+    `neutral` and `earth` where there is none. `lines` is 1 to 3.
+  - `{"busbar": {"name": "…", "rated_current": A, "supply": …}}`: a busbar, each left out while empty, the supply written as a potential's.
+    The item is a line.
+  - `{"supply": {"name": "…"}}`: the incoming supply, with its name if it has one. Its voltage is the setting `wiring.incoming_supply`. The
+    item is a symbol.
+  - `{"way": {"name": "…", "power": W, "current": A, "spare": true}}`: what a feeder goes to where no device stands for it, each left out
+    while empty or false. The item is a symbol.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). A reference arrow's symbol has `wire_number`
   (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)
@@ -983,7 +996,7 @@ Each field is left out while empty.
 - A definition's `panel` (left out while it says nothing) is how its device stands on a panel: `{"size": {"width", "height", "depth"}, "shape", "mounting",
   "rail_at", "cut_out", "behind", "seats": {"<point key>": {"edge", "row", "place"}}}`, each left out while it is not said, as in a device's `datasheet` and a
   connection point's `seat`. A device's own values come first. A place is given to a point of the definition alone, and no two have one place.
-- A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. No page has a symbol that is made for another drawing.
+- A definition's `drawn_for` is `single_line` or `panel`, and left out for a schematic. A `single_line` one stands on single-line pages alone.
 - `position_names` of a switch say how many positions it has, so `positions` is never beside them. `rest` is the one it rests in, from 0; left out, the
   lowest it stays in.
 - A definition's `states` (left out while empty) are `{"list": [{"key", "name", "when", "function"}], "only_in": [{"states", "graphic"}]}`. `when` is

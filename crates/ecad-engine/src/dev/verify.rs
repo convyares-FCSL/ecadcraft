@@ -183,6 +183,11 @@ pub fn verify_page_pending(
             *fan_expected.entry(computed_key(&crate::pages::frame::entity(&part, Handle(0)))).or_default() += 1;
         }
     }
+    // What is on a single-line page, derived the same way.
+    let single_line = crate::project::single_line_parts(doc, page);
+    for part in single_line.values().flatten() {
+        *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, part, Handle(0)))).or_default() += 1;
+    }
     // Level ticks, derived the same way.
     for part in ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled) {
         *fan_expected.entry(computed_key(&crate::project::device_reference_entity(&draw, &part, Handle(0)))).or_default() += 1;
@@ -265,6 +270,7 @@ pub fn verify_page_pending(
     // under a twist mark, whose further pieces are copies of its first.
     let mut shapes: BTreeMap<ItemId, EntityKind> =
         fans.values().flat_map(|f| &f.bent).map(|(i, path)| (*i, crate::project::piece_kind(path.clone()))).collect();
+    shapes.extend(ecad_electrical::single_line::lines_on(doc, page).map(|l| (l.item, crate::project::piece_kind(l.path))));
     for (item, pieces) in ecad_electrical::cables::cable_marks::breaks(doc, page) {
         let Some(line) = map.item(item).and_then(|h| entities.get(&h)) else { continue };
         let mut pieces = pieces.into_iter();
@@ -292,10 +298,11 @@ pub fn verify_page_pending(
             e.common.color = own.common.color;
         }
         // A location box outline drawn in its location style reads back as its item, and a slash in the cable line;
-        // A wire route drawn in its wire type's line type and weight likewise.
+        // A wire route drawn in its wire type's line type and weight likewise, and a single-line page's busbar in its weight.
         if let Some(Mapped::Item(id)) = map.get(e.handle)
             && doc.representation_of_item(id).is_some_and(|(_, r)| {
-                matches!(r.role, ecad_model::Role::LocationBox | ecad_model::Role::DeviceOutline | ecad_model::Role::Slash)
+                use ecad_model::Role;
+                matches!(r.role, Role::LocationBox | Role::DeviceOutline | Role::Slash | Role::SingleLine)
                     || matches!(r.subject, ecad_model::Subject::Route(_))
             })
             && let Some(own) = doc.items().get(&id).and_then(|item| crate::convert::entity_for(doc, Some(id), item, e.handle))
@@ -546,6 +553,15 @@ pub fn verify_page_pending(
         let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::OVERVIEW_GROUP, o.rep.0);
         if members.len() != parts + 1 || groups.get(name.as_str()).is_none_or(|g| *g != members) {
             problems.push(format!("the node's overview of representation {} is not grouped with exactly its parts", o.rep));
+        }
+    }
+    for (rep, parts) in &single_line {
+        wanted_groups += 1;
+        let item = doc.representations().get(rep).and_then(|r| r.items.first()).and_then(|i| map.item(*i));
+        let members: BTreeSet<Handle> = item.into_iter().chain(parts.iter().filter_map(|p| map.reference(*rep, p.index))).collect();
+        let name = format!("{ECAD_PREFIX}{}{:032x}", crate::project::SINGLE_LINE_GROUP, rep.0);
+        if members.len() != parts.len() + 1 || groups.get(name.as_str()).is_none_or(|g| *g != members) {
+            problems.push(format!("the single-line drawing of representation {rep} is not grouped with exactly its parts"));
         }
     }
     let labels = panel_seen.iter().filter(|(of, parts)| matches!(of, crate::panel::draw::PanelObject::Label(_)) && **parts > 1);

@@ -426,3 +426,65 @@ fn a_nodes_overview_is_shown_raw_and_readable() {
     let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
     assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
 }
+
+/// What is on a single-line page is an aid: a busbar with its name, and a feed from it that names its cable and its conductors. They read
+/// in the Raw and Readable views.
+#[test]
+fn a_single_line_is_shown_raw_and_readable() {
+    use ecad_model::geometry::units::{Amps, Watts};
+    use ecad_model::objects::single_line::Conductors;
+    use ecad_model::{Cable, CableId, Device, DeviceId, SingleLine, SingleLineBusbar, SingleLineEnd, SingleLineLine};
+    use ecad_model::{SingleLineSupply, SingleLineSymbol, SingleLineWay};
+    let dir = TempDir::new("single-line");
+    let mut l = history();
+    let mut ids = IdAllocator::seeded(0x4903);
+    let (bar, symbol, feed): (AidId, AidId, AidId) = (ids.fresh(), ids.fresh(), ids.fresh());
+    let (device, cable): (DeviceId, CableId) = (ids.fresh(), ids.fresh());
+    let line = SingleLineLine {
+        ends: [SingleLineEnd::Busbar { busbar: bar, along: 12.5 }, SingleLineEnd::Symbol { symbol, point: ecad_model::PointKey::def("1") }],
+        cable: Some(cable),
+        conductors: Some(Conductors { lines: 3, neutral: true, earth: true }),
+    };
+    let busbar = SingleLineBusbar { name: Some("Main".parse().unwrap()), rated_current: Some(Amps(250.0)), supply: None };
+    let grid = SingleLineSupply { name: Some("Grid".parse().unwrap()) };
+    let workshop = SingleLineWay { name: Some("Workshop".parse().unwrap()), power: Some(Watts(15_000.0)), current: None, spare: true };
+    let ops = vec![
+        Op::CreateDevice { id: device, device: Device::default() },
+        Op::CreateCable { id: cable, cable: Cable::default() },
+        Op::CreateAid { id: bar, aid: Aid::SingleLine(SingleLine::Busbar(busbar)) },
+        Op::CreateAid { id: ids.fresh(), aid: Aid::SingleLine(SingleLine::Supply(grid)) },
+        Op::CreateAid { id: ids.fresh(), aid: Aid::SingleLine(SingleLine::Way(workshop)) },
+        Op::CreateAid { id: symbol, aid: Aid::SingleLine(SingleLine::Symbol(SingleLineSymbol { device })) },
+        Op::CreateAid { id: feed, aid: Aid::SingleLine(SingleLine::Line(line)) },
+    ];
+    l.commit(Author::User, "single line", ops).unwrap();
+    let path = written(&dir, &l);
+    let f = FileSource::from_path(&path);
+    assert!(matches!(f.wait_verified(Duration::from_secs(60)), VerifyState::Done { .. }));
+    let s = Some(&f as &dyn Source);
+    let rows = ask(s, serde_json::json!({"op": "rows", "table": "transactions", "count": 1000}));
+    let key = rows["ok"]["rows"].as_array().and_then(|r| r.last()).and_then(|r| r["key"].as_str()).unwrap().to_string();
+    let readable = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "readable"}));
+    let text = readable["ok"]["decoded"].to_string();
+    for want in [
+        "CreateAid",
+        "single_line",
+        "busbar",
+        "Main",
+        "rated_current",
+        "supply",
+        "Grid",
+        "way",
+        "Workshop",
+        "spare",
+        "along",
+        "conductors",
+        "neutral",
+        &device.hex(),
+        &cable.hex(),
+    ] {
+        assert!(text.contains(want), "{want} in the readable record: {text}");
+    }
+    let raw = ask(s, serde_json::json!({"op": "row", "table": "transactions", "key": key, "form": "raw"}));
+    assert!(raw["ok"]["hex"].as_str().is_some_and(|h| !h.is_empty()), "the raw row");
+}

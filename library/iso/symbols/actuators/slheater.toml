@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slheater"
 number = 0x6d7
-version = 1
+version = 2
 name = "Heater, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "heater"]
 group = "actuators"
 letter = "E"
 joins = "part"
+device = { load = {} }
 may_stay_unwired = true
 drawn_for = "single_line"
 

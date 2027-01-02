@@ -2,9 +2,11 @@
 //! `CreateAid`, `ModifyAid` and `DeleteAid` change them, undo inverts them, a representation may
 //! draw one, and a stored aid in any other form is a read error.
 
-use ecad_model::geometry::units::Celsius;
+use ecad_model::geometry::units::{Amps, Celsius, Watts};
 use ecad_model::objects::aid::{Aid, Caption, ContinuationName, LocationBox};
+use ecad_model::objects::single_line::Conductors;
 use ecad_model::{AidId, Author, Form, IdAllocator, Ledger, Op, Page, PageId, Representation, RepresentationId, Role, Subject};
+use ecad_model::{SingleLine, SingleLineBusbar, SingleLineEnd, SingleLineLine, SingleLineSupply, SingleLineSymbol, SingleLineWay};
 
 fn arrow(name: &str) -> Aid {
     Aid::Continuation { name: Some(ContinuationName::new(name).unwrap()), caption: None, direction: None, link: None }
@@ -74,6 +76,24 @@ fn an_aid_is_well_formed_and_read_strictly() {
     assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: bad }]).is_err(), "a panel temperature must be a number");
     assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: Aid::Cloud(ecad_model::RevisionRow(0)) }]).is_err(), "rows count from 1");
 
+    let feed = |symbol| SingleLineLine {
+        ends: [SingleLineEnd::Busbar { busbar: AidId(0x2b), along: 12.5 }, SingleLineEnd::Symbol { symbol, point: ecad_model::PointKey::def("1") }],
+        cable: Some(ecad_model::CableId(0x2d)),
+        conductors: Some(Conductors { lines: 3, neutral: false, earth: true }),
+    };
+    let none = SingleLineLine { conductors: Some(Conductors { lines: 4, neutral: false, earth: false }), ..feed(AidId(0x2c)) };
+    let twice = SingleLineLine { ends: [feed(AidId(0x2c)).ends[1].clone(), feed(AidId(0x2c)).ends[1].clone()], ..feed(AidId(0x2c)) };
+    for bad in [none, twice] {
+        assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: Aid::SingleLine(SingleLine::Line(bad)) }]).is_err());
+    }
+    let (way, bar) = (SingleLineWay::default(), SingleLineBusbar::default());
+    for bad in [
+        SingleLine::Way(SingleLineWay { current: Some(Amps(0.0)), ..way.clone() }),
+        SingleLine::Way(SingleLineWay { power: Some(Watts(f64::NAN)), ..way }),
+        SingleLine::Busbar(SingleLineBusbar { rated_current: Some(Amps(-1.0)), ..bar }),
+    ] {
+        assert!(l.commit(Author::User, "bad", vec![Op::CreateAid { id: a, aid: Aid::SingleLine(bad) }]).is_err());
+    }
     let cases: &[(&str, Aid)] = &[
         (r#"{"continuation":{}}"#, Aid::Continuation { name: None, caption: None, direction: None, link: None }),
         (r#"{"continuation":{"name":"24V"}}"#, arrow("24V")),
@@ -81,6 +101,29 @@ fn an_aid_is_well_formed_and_read_strictly() {
         (r#"{"box":{"panel_temperature":40.0}}"#, Aid::Box(LocationBox { panel_temperature: Some(Celsius(40.0)), ..LocationBox::default() })),
         (r#"{"cloud":3}"#, Aid::Cloud(ecad_model::RevisionRow(3))),
         (r#"{"overview":{"node":"0000000000000000000000000000002a"}}"#, Aid::Overview(ecad_model::NodeOverview { node: ecad_model::DeviceId(0x2a) })),
+        (
+            r#"{"single_line":{"symbol":{"device":"0000000000000000000000000000002a"}}}"#,
+            Aid::SingleLine(SingleLine::Symbol(SingleLineSymbol { device: ecad_model::DeviceId(0x2a) })),
+        ),
+        (r#"{"single_line":{"busbar":{}}}"#, Aid::SingleLine(SingleLine::Busbar(SingleLineBusbar::default()))),
+        (
+            r#"{"single_line":{"supply":{"name":"Grid"}}}"#,
+            Aid::SingleLine(SingleLine::Supply(SingleLineSupply { name: Some("Grid".parse().unwrap()) })),
+        ),
+        (r#"{"single_line":{"way":{"spare":true}}}"#, Aid::SingleLine(SingleLine::Way(SingleLineWay { spare: true, ..SingleLineWay::default() }))),
+        (
+            r#"{"single_line":{"way":{"name":"Workshop","power":15000.0,"current":32.0}}}"#,
+            Aid::SingleLine(SingleLine::Way(SingleLineWay {
+                name: Some("Workshop".parse().unwrap()),
+                power: Some(Watts(15_000.0)),
+                current: Some(Amps(32.0)),
+                spare: false,
+            })),
+        ),
+        (
+            r#"{"single_line":{"line":{"ends":[{"busbar":{"busbar":"0000000000000000000000000000002b","along":12.5}},{"symbol":{"symbol":"0000000000000000000000000000002c","point":"1"}}],"cable":"0000000000000000000000000000002d","conductors":{"lines":3,"earth":true}}}}"#,
+            Aid::SingleLine(SingleLine::Line(feed(AidId(0x2c)))),
+        ),
     ];
     for (text, aid) in cases {
         assert_eq!(&serde_json::from_str::<Aid>(text).unwrap(), aid, "{text}");

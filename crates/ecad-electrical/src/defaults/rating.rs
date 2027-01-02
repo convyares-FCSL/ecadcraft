@@ -53,6 +53,13 @@ pub(crate) fn template_words(group: DeviceGroup, text: &str) -> Option<Vec<&'sta
     (!out.is_empty()).then_some(out)
 }
 
+/// The kind of a value that names rating fields of one group, in the order they are shown.
+macro_rules! rating_words {
+    ($group:ident) => {
+        Kind::Parsed { max_chars: 200, parse: |s| template_words(DeviceGroup::$group, s).is_some() }
+    };
+}
+
 /// Declares the rating-line template entry of each group with a rating line, once: its static,
 /// its key (`rating.template.<group word>`) and label, and the group it parses for; [`TEMPLATES`]
 /// and [`TEMPLATE_ENTRIES`] list them in this order.
@@ -62,7 +69,7 @@ macro_rules! templates {
             pub(crate) static $name: Entry = entry(
                 concat!("rating.template.", $word),
                 concat!("Rating line: ", $label),
-                Kind::Parsed { max_chars: 200, parse: |s| template_words(DeviceGroup::$group, s).is_some() },
+                rating_words!($group),
             );
         )+
         /// Each group's template entry.
@@ -84,6 +91,32 @@ templates! {
     TEMPLATE_LOAD: Load, "load", "load";
     TEMPLATE_INDICATOR: Indicator, "indicator", "indicator";
     TEMPLATE_BUSBAR: Busbar, "busbar", "busbar";
+}
+
+// What stands under a device's tag on a single-line page, one field to a line. A group that is not here shows its rating line.
+static SINGLE_LINE_POWER_SUPPLY: Entry = entry("rating.single_line.power_supply", "Single-line page: power supply", rating_words!(PowerSupply));
+static SINGLE_LINE_PROTECTION: Entry = entry("rating.single_line.protection", "Single-line page: protection", rating_words!(Protection));
+static SINGLE_LINE_SWITCHING: Entry = entry("rating.single_line.switching", "Single-line page: switching device", rating_words!(Switching));
+static SINGLE_LINE_MOTOR: Entry = entry("rating.single_line.motor", "Single-line page: motor", rating_words!(Motor));
+static SINGLE_LINE_LOAD: Entry = entry("rating.single_line.load", "Single-line page: load", rating_words!(Load));
+static SINGLE_LINE_BUSBAR: Entry = entry("rating.single_line.busbar", "Single-line page: busbar", rating_words!(Busbar));
+
+static SINGLE_LINE: &[(DeviceGroup, &Entry)] = &[
+    (DeviceGroup::PowerSupply, &SINGLE_LINE_POWER_SUPPLY),
+    (DeviceGroup::Protection, &SINGLE_LINE_PROTECTION),
+    (DeviceGroup::Switching, &SINGLE_LINE_SWITCHING),
+    (DeviceGroup::Motor, &SINGLE_LINE_MOTOR),
+    (DeviceGroup::Load, &SINGLE_LINE_LOAD),
+    (DeviceGroup::Busbar, &SINGLE_LINE_BUSBAR),
+];
+
+/// Those entries, in the order Standards ▸ Defaults lists them.
+pub(crate) static SINGLE_LINE_ENTRIES: &[&Entry] =
+    &[&SINGLE_LINE_POWER_SUPPLY, &SINGLE_LINE_PROTECTION, &SINGLE_LINE_SWITCHING, &SINGLE_LINE_MOTOR, &SINGLE_LINE_LOAD, &SINGLE_LINE_BUSBAR];
+
+/// The entry of `group` that says what stands under its devices' tags on a single-line page.
+pub(crate) fn single_line_entry(group: DeviceGroup) -> Option<&'static Entry> {
+    SINGLE_LINE.iter().find(|(g, _)| *g == group).map(|(_, e)| *e)
 }
 
 /// The template entry of `group`, when its devices have a rating line.

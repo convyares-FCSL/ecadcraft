@@ -329,6 +329,17 @@ pub(crate) fn base_drawing() -> Drawing {
 pub(crate) const TABLE_GROUP: &str = "table";
 /// The same of a PLC node's overview; its representation follows.
 pub(crate) const OVERVIEW_GROUP: &str = "overview";
+/// The same of a symbol, a line or a busbar of a single-line page; its representation follows.
+pub(crate) const SINGLE_LINE_GROUP: &str = "singleline";
+
+/// The derived parts of what is on single-line page `page`, by what they belong to.
+pub(crate) fn single_line_parts(doc: &Document, page: PageId) -> BTreeMap<RepresentationId, Vec<ecad_electrical::references::devices::table::Part>> {
+    let mut out: BTreeMap<RepresentationId, Vec<_>> = BTreeMap::new();
+    for part in ecad_electrical::single_line::draw::parts_on_page(doc, page, &crate::styles::draw::LOOK) {
+        out.entry(part.rep).or_default().push(part);
+    }
+    out
+}
 
 /// The most pages whose texts the Checks list looks at in one frame of the window.
 const TEXT_PAGES_AT_ONCE: usize = 4;
@@ -541,6 +552,10 @@ pub(crate) fn project_page_kept(
     hidden.extend(ecad_electrical::releases::clouds::hidden(doc, page, &frame.iter().filter_map(|p| p.cloud).collect()));
     // A twisted pair's lines, drawn bent across each other (their stored routes stay as they are).
     let bent: BTreeMap<ecad_model::ItemId, &Vec<ecad_model::Pt>> = fans.values().flat_map(|f| f.bent.iter().map(|(i, p)| (*i, p))).collect();
+    // A single-line page's lines, drawn to where the symbols and busbars they end on are now.
+    let followed: BTreeMap<ecad_model::ItemId, Vec<ecad_model::Pt>> =
+        ecad_electrical::single_line::lines_on(doc, page).map(|l| (l.item, l.path)).collect();
+    let busbars: BTreeSet<ecad_model::ItemId> = ecad_electrical::single_line::busbars_on(doc, page).map(|b| b.item).collect();
     let mut map = HandleMap::sized_as(prev);
     let mut ents: Vec<Entity> = Vec::new();
     // What lies under everything drafted on the page, in drawing order whatever the handles: a device's blank area hides
@@ -563,6 +578,10 @@ pub(crate) fn project_page_kept(
         let mut e = entity_for(doc, Some(id), item, h).ok_or_else(|| format!("item {id} cannot be drawn")).map_err(ProjectError::refused)?;
         if let Some(path) = bent.get(&id) {
             e.kind = piece_kind((*path).clone());
+        } else if let Some(path) = followed.get(&id) {
+            e.kind = piece_kind(path.clone());
+        } else if busbars.contains(&id) {
+            e.common.lineweight = Lineweight::Mm100(ecad_electrical::single_line::draw::BUSBAR_WEIGHT);
         }
         ents.push(e);
         map.insert_item(id, h);
@@ -692,6 +711,19 @@ pub(crate) fn project_page_kept(
             members.push(h);
         }
         groups.push(Group { name: format!("{ECAD_PREFIX}{OVERVIEW_GROUP}{:032x}", o.rep.0), description: String::new(), selectable: true, members });
+    }
+    // What is on a single-line page: the texts and marks of each symbol, line and busbar are derived the same way and are one
+    // object with it.
+    for (rid, parts) in &single_line_parts(doc, page) {
+        let item = doc.representations().get(rid).and_then(|r| r.items.first()).and_then(|i| map.item(*i));
+        let mut members: Vec<Handle> = item.into_iter().collect();
+        for part in parts {
+            let h = prev.reference(part.rep, part.index).unwrap_or_else(|| d.new_handle());
+            ents.push(device_reference_entity(&draw, part, h));
+            map.insert_device_reference(part.rep, part.index, h);
+            members.push(h);
+        }
+        groups.push(Group { name: format!("{ECAD_PREFIX}{SINGLE_LINE_GROUP}{:032x}", rid.0), description: String::new(), selectable: true, members });
     }
     // Level ticks of terminal block levels whose label is hidden: derived the same way.
     for part in ecad_electrical::terminal_strips::level_ticks::level_ticks(doc, page, &labelled) {

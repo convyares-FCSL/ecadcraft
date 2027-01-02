@@ -798,13 +798,21 @@ Stored as `LocationBox`.
 | Its look: a location style | `style` | typed (blank: the project's) | no |
 | Label: its corner or side, inside or outside, its turn, and whether it shows the tag, the description or both | `label`, `shows` | typed | no |
 
-## Continuation arrow, device outline, node overview and revision cloud
+## Continuation arrow, device outline, node overview, single line and revision cloud
 
 | Object | Stored as | Its fields |
 | --- | --- | --- |
 | Continuation arrow | `Aid::continuation` | `name`, `caption`, `direction`, `link` |
 | Device outline | `DeviceOutline` | `device`, `label` |
 | PLC node's overview | `NodeOverview` | `node` |
+| Single-line symbol | `SingleLineSymbol` | `device` |
+| Single-line feed | `SingleLineLine` | `ends`, `cable`, `conductors` |
+| Conductors picked for a feed | `Conductors` | `lines`, `neutral`, `earth` |
+| A feed's end on a symbol | `SingleLineEnd::symbol` | `symbol`, `point` |
+| A feed's end on a busbar | `SingleLineEnd::busbar` | `busbar`, `along` |
+| Single-line busbar | `SingleLineBusbar` | `name`, `supply`, `rated_current` |
+| Single-line supply | `SingleLineSupply` | `name` |
+| Single-line way | `SingleLineWay` | `name`, `power`, `current`, `spare` |
 
 A revision cloud has one field, the row of the revision table it marks.
 

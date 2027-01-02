@@ -252,6 +252,7 @@ fn sub_part_pages(doc: &Document, c: ecad_model::DeviceId, out: &mut PageSet) {
 fn before(doc: &Document, registry: &ecad_model::registry::data::Registry, effects: &Effects<'_>, effect: &Effect<'_>, scope: &mut PagesScope) {
     let out = &mut scope.pages;
     extend(out, crate::plc::drawn_overview::pages_touched(doc, effect, &mut scope.nets));
+    extend(out, crate::single_line::pages_touched(doc, effect));
     if let Effect::Wire { before, after, .. } = effect {
         run_pages(doc, *before, *after, out);
     }
@@ -444,6 +445,7 @@ fn report_pages(doc: &Document) -> impl Iterator<Item = PageId> {
 fn extension(doc: &Document, effect: &Effect<'_>, scope: &mut PagesScope) {
     let out = &mut scope.pages;
     extend(out, crate::plc::drawn_overview::pages_touched(doc, effect, &mut scope.nets_after));
+    extend(out, crate::single_line::pages_touched(doc, effect));
     if let Effect::Wire { before, after, .. } = effect {
         run_pages(doc, *before, *after, out);
     }

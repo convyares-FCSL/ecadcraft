@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slcontactor"
 number = 0x6cf
-version = 1
+version = 2
 name = "Contactor, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "contactor"]
 group = "contacts"
 letter = "K"
 joins = "part"
+device = { switching = { operator = { coil = {} } } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

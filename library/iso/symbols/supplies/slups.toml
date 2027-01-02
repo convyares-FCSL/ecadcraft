@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slups"
 number = 0x6da
-version = 1
+version = 2
 name = "UPS with battery, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "ups with battery"]
 group = "supplies"
 letter = "G"
 joins = "part"
+device = { power_supply = { psu = {} } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

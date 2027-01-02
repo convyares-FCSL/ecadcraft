@@ -58,6 +58,9 @@ pub fn refusal(doc: &Document, mapped: Option<crate::project::Mapped>) -> &'stat
         Some(crate::project::Mapped::DeviceReference(r)) if ecad_electrical::plc::draw::is_frame_rep(doc, r) => {
             ecad_electrical::plc::draw::FRAME_DERIVED
         }
+        Some(crate::project::Mapped::DeviceReference(r)) if ecad_electrical::single_line::of_rep(doc, r).is_some() => {
+            ecad_electrical::single_line::draw::DERIVED
+        }
         Some(crate::project::Mapped::DeviceReference(r)) if ecad_electrical::plc::drawn_overview::is_overview(doc, r) => {
             ecad_electrical::plc::drawn_overview::DERIVED
         }

@@ -55,6 +55,15 @@ impl Filter {
     }
 }
 
+/// The kind of something on a single-line page: a line is picked with the cables, which it stands for.
+fn single_line(s: &ecad_model::SingleLine) -> Class {
+    match s {
+        ecad_model::SingleLine::Symbol(_) | ecad_model::SingleLine::Supply(_) | ecad_model::SingleLine::Way(_) => Class::Symbols,
+        ecad_model::SingleLine::Line(_) => Class::Cables,
+        ecad_model::SingleLine::Busbar(_) => Class::Shapes,
+    }
+}
+
 /// The kind of `e` on a page mapped by `map`; `None` for the sheet's frame.
 fn class(doc: &Document, map: &HandleMap, e: &Entity) -> Option<Class> {
     let geometry = || if e.kind.text().is_some() { Class::Texts } else { Class::Shapes };
@@ -69,7 +78,10 @@ fn class(doc: &Document, map: &HandleMap, e: &Entity) -> Option<Class> {
                 Subject::Cable(_) => Class::Cables,
                 Subject::Aid(a) if ecad_electrical::continuations::continuation(doc, a).is_some() => Class::Symbols,
                 Subject::Aid(a) if ecad_electrical::plc::drawn_overview::node_shown(doc, a).is_some() => Class::Symbols,
-                Subject::Aid(_) => geometry(),
+                Subject::Aid(a) => match ecad_electrical::single_line::of_aid(doc, a) {
+                    Some(s) => single_line(s),
+                    None => geometry(),
+                },
             },
         },
         Some(Mapped::DeviceReference(r))
@@ -77,6 +89,7 @@ fn class(doc: &Document, map: &HandleMap, e: &Entity) -> Option<Class> {
         {
             Class::Symbols
         }
+        Some(Mapped::DeviceReference(r)) if let Some((_, s)) = ecad_electrical::single_line::of_rep(doc, r) => single_line(s),
         Some(Mapped::Marker(..) | Mapped::SymbolLink(..) | Mapped::Panel(PanelObject::Footprint(_))) => Class::Symbols,
         Some(Mapped::Tee(_) | Mapped::JumperBar(..)) => Class::Wires,
         Some(Mapped::Fan(_) | Mapped::RefText(_)) => Class::Cables,

@@ -368,6 +368,7 @@ pub const LINES: &[Line] = &[
     Line::new(Section::Panel, "settings.line.loads_start", "settings.line.loads_start.what").keys(&["power.starts"]).tab(POWER),
     Line::new(Section::Panel, "settings.line.load_groups", "settings.line.load_groups.what").own(Own::PowerGroups).tab(POWER),
     Line::new(Section::Panel, "settings.line.rating_line", "settings.line.rating_line.what").keys(&["rating.template.power_supply", "rating.template.protection", "rating.template.switching", "rating.template.sensor", "rating.template.motor", "rating.template.load", "rating.template.indicator", "rating.template.busbar"]).under(Fold::More).tab(POWER),
+    Line::new(Section::Panel, "single_line.lines", "single_line.lines.what").keys(&["rating.single_line.power_supply", "rating.single_line.protection", "rating.single_line.switching", "rating.single_line.motor", "rating.single_line.load", "rating.single_line.busbar"]).under(Fold::More).tab(POWER),
     Line::new(Section::Panel, "settings.line.wire_current", "settings.line.wire_current.what").keys(&["rating.wire_basis", "rating.cable_basis", "rating.table"]).tab(CURRENT),
     Line::new(Section::Panel, "settings.line.wire_conditions", "settings.line.wire_conditions.what").keys(&["rating.panel_temperature", "rating.ambient", "rating.bundling", "rating.method"]).tab(CURRENT),
     Line::new(Section::Panel, "wires.rating.volt_drop", "settings.line.volt_drop.what").keys(&["rating.vd_limit", "rating.load_vd_limit", "rating.supply_tolerance"]).tab(CURRENT),

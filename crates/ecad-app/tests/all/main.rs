@@ -22,6 +22,7 @@ mod reports;
 mod settings;
 mod shell;
 mod simulation;
+mod single_line;
 mod terminal_strips;
 mod title_blocks;
 mod wires;

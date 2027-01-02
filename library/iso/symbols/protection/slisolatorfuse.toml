@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slisolatorfuse"
 number = 0x6c8
-version = 1
+version = 2
 name = "Fused isolator, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "fused isolator"]
 group = "protection"
 letter = "Q"
 joins = "part"
+device = { switching = { operator = "manual" } }
 may_stay_unwired = true
 drawn_for = "single_line"
 

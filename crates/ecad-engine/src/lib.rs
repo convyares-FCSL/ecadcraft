@@ -68,6 +68,7 @@ pub mod releases;
 pub mod reports;
 pub mod samples;
 pub mod simulation;
+pub mod single_line;
 pub mod sketch;
 pub mod styles;
 pub mod symbols;

@@ -244,6 +244,8 @@ pub struct Defaults {
     pub connector: ConnectorChoice,
     /// What the PLC tool puts down next.
     pub plc: crate::plc::next::Choice,
+    /// What the single-line tools put down next.
+    pub single_line: crate::single_line::next::Choice,
     /// What Terminal places next.
     pub terminals: crate::terminal_strips::next::Choice,
     /// What Add Reference makes next, and its first end while the other is chosen.

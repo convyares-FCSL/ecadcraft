@@ -191,10 +191,11 @@ impl App {
         let (connector, wires, cable) = (paged && self.builder_shown(), paged && self.wire_set_running(), paged && self.slash_running());
         let (terminal, plc, boxed) = (paged && self.terminal_running(), paged && self.plc_running(), paged && self.box_asks());
         let reference = paged && self.reference_running();
+        let single_line = paged && self.single_line_running();
         let cable_drawn = paged && self.cable_asks();
         // While Wire asks for a typed answer, the card shows that question.
         let wire = paged && self.wire_running() && prompt.accept.point;
-        let own = wire || connector || wires || cable || terminal || plc || boxed || reference;
+        let own = wire || connector || wires || cable || terminal || plc || boxed || reference || single_line;
         // The symbol, and what is given with it, are chosen in the panels beside the page.
         let in_panels = paged && placing && prompt.accept.point;
         if in_panels || (!own && !self.asks(&prompt)) {
@@ -229,6 +230,8 @@ impl App {
                 t.box_lines(ui);
             } else if reference {
                 t.reference_lines(ui, &prompt);
+            } else if single_line {
+                t.single_line_lines(ui, &tool, &prompt);
             } else if cable_drawn {
                 // What is typed over the page is its name.
                 t.cable_lines(ui);

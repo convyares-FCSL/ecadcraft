@@ -26,9 +26,37 @@ pub struct Jump {
     pub message: String,
 }
 
+/// From one picture of a device or a cable to the other: from a single-line page to the schematic, and back where `target` is what
+/// stands for it on a single-line page. `None`: neither.
+fn other_picture(doc: &Document, source: RepresentationId, target: Option<RepresentationId>) -> Result<Option<Jump>, CmdError> {
+    use crate::single_line;
+    let from = single_line::of_rep(doc, source).is_some();
+    if !from && target.is_none_or(|t| single_line::of_rep(doc, t).is_none()) {
+        return Ok(None);
+    }
+    let to = match (from, target) {
+        (true, None) => single_line::other_picture(doc, source),
+        (true, Some(t)) => Some(t).filter(|t| single_line::stands_for(doc, source) == doc.representations().get(t).map(|r| r.subject)),
+        (false, t) => t.filter(|t| single_line::stands_for(doc, *t) == doc.representations().get(&source).map(|r| r.subject)),
+    };
+    let t = to.ok_or(CmdError::refused("It has no other picture: it is drawn on one of the two only."))?;
+    let (Some(r), Some(at)) = (doc.representations().get(&t), single_line::place_of(doc, t)) else {
+        return Err(CmdError::refused("the other picture cannot be located"));
+    };
+    let what = match (single_line::of_rep(doc, t), r.subject) {
+        (Some((_, s)), _) => single_line::called(doc, s),
+        (None, Subject::Device(c)) => format!("{}'s symbol", crate::devices::tags::tag_words(doc, c)),
+        (None, Subject::Cable(k)) => format!("cable {}", crate::cables::cable_title(doc, k)),
+        (None, Subject::Aid(_) | Subject::Wire(_) | Subject::Route(_)) => "the other picture".to_string(),
+    };
+    let message = format!("{}, {what}.", crate::references::cables::page_words(doc, r.page).replacen("page", "Page", 1));
+    Ok(Some(Jump { page: r.page, at, item: r.items.first().copied(), target: t, message }))
+}
+
 /// `refgoto {source, target?}`: the place reference `source` (a cable reference end, a contact, a
 /// coil or a continuation arrow) shows. An arrow goes to its first other end, then the next on
-/// repeat (after `ring`, the place the last go-to ringed), wrapping.
+/// repeat (after `ring`, the place the last go-to ringed), wrapping. What is on a single-line page goes to the same device or cable in
+/// the schematic, and back where `target` names it there.
 ///
 /// # Errors
 /// No such reference, one with no other end, or an other end that cannot be located.
@@ -36,6 +64,9 @@ pub fn goto(
     doc: &Document, idx: &RefIndex, source: RepresentationId, target: Option<RepresentationId>, ring: Option<(PageId, Pt)>,
 ) -> Result<Jump, CmdError> {
     let r = doc.representations().get(&source).ok_or(CmdError::NotFound(ecad_model::Noun::Reference))?;
+    if let Some(jump) = other_picture(doc, source, target)? {
+        return Ok(jump);
+    }
     let arrow = matches!(idx.member(source), Some((devices::classify::Group::Continuation(_), _)));
     let none = match r.subject {
         // A lonely continuation arrow.
@@ -45,9 +76,14 @@ pub fn goto(
         Subject::Wire(_) | Subject::Route(_) => "That is not a reference.",
         Subject::Aid(a) => match doc.aids().get(&a).map(ecad_model::Aid::kind) {
             Some(ecad_model::AidKind::Continuation) => "This reference has no other end.",
-            Some(ecad_model::AidKind::Box | ecad_model::AidKind::Outline | ecad_model::AidKind::Cloud | ecad_model::AidKind::Overview) | None => {
-                "That is not a reference."
-            }
+            Some(
+                ecad_model::AidKind::Box
+                | ecad_model::AidKind::Outline
+                | ecad_model::AidKind::Cloud
+                | ecad_model::AidKind::Overview
+                | ecad_model::AidKind::SingleLine,
+            )
+            | None => "That is not a reference.",
         },
     };
     // A hand switch's block goes to its first block, a main symbol to where else the device is drawn.
@@ -89,9 +125,14 @@ pub fn goto(
         Subject::Wire(_) | Subject::Route(_) => "the reference".into(),
         Subject::Aid(a) => match doc.aids().get(&a) {
             Some(ecad_model::Aid::Continuation { .. }) => format!("reference {}", crate::continuations::display_name(doc, a)).trim_end().to_string(),
-            Some(ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_) | ecad_model::Aid::Overview(_)) | None => {
-                "the reference".into()
-            }
+            Some(
+                ecad_model::Aid::Box(_)
+                | ecad_model::Aid::Outline(_)
+                | ecad_model::Aid::Cloud(_)
+                | ecad_model::Aid::Overview(_)
+                | ecad_model::Aid::SingleLine(_),
+            )
+            | None => "the reference".into(),
         },
     };
     let message = format!("{}, {what} ({place}).", crate::references::cables::page_words(doc, tr.page).replacen("page", "Page", 1));

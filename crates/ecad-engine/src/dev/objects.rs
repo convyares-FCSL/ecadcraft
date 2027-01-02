@@ -637,6 +637,7 @@ fn subject_label(doc: &Document, s: Subject) -> String {
             ecad_model::Aid::Outline(_) => "device outline".into(),
             ecad_model::Aid::Cloud(_) => "revision cloud".into(),
             ecad_model::Aid::Overview(_) => "node overview".into(),
+            ecad_model::Aid::SingleLine(_) => "single-line drawing".into(),
         }),
     };
     t.unwrap_or_else(|| format!("untagged {}", ObjectId::from(s).kind()))

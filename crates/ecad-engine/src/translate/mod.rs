@@ -15,6 +15,7 @@
 mod locked;
 pub(crate) mod oops;
 mod pieces;
+mod single_line;
 use crate::ProjectError;
 use ecad_electrical::pages::erase::{erase_routes, merge_route_edits, set_route};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -25,8 +26,8 @@ use ecad_canvas::ext::{Provenance, Source};
 use ecad_model::connectivity::derive::{connection_point_position, connection_point_positions};
 use ecad_model::objects::panel_labels::LabelKey;
 use ecad_model::{
-    ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind, Ledger,
-    Op, PageId, PlacedImage, PlacedImageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
+    AidId, ConnectionPoint, ConnectionPointId, Definition, DefinitionId, Device, DeviceId, Document, End, Form, IdAllocator, Item, ItemId, ItemKind,
+    Ledger, Op, PageId, PlacedImage, PlacedImageId, Primitive, Pt, Representation, RepresentationId, Route, RouteEnd, RouteId, Subject,
 };
 
 use crate::convert::{ECAD_PREFIX, MARKER_LAYER, item_from, marker_entity, marker_position};
@@ -988,6 +989,8 @@ pub(crate) struct ClipPage {
     definitions: BTreeMap<DefinitionId, Definition>,
     routes: BTreeMap<RouteId, Route>,
     images: BTreeMap<PlacedImageId, PlacedImage>,
+    /// What is on a single-line page.
+    single_lines: BTreeMap<AidId, ecad_model::SingleLine>,
     /// The items that are in front of the drawing or behind it ([`Item::order`]).
     orders: BTreeMap<ItemId, i32>,
 }
@@ -1018,7 +1021,20 @@ impl ClipPage {
                         c.routes.insert(route, x.clone());
                     }
                 }
-                Subject::Wire(_) | Subject::Cable(_) | Subject::Aid(_) => {}
+                Subject::Aid(a) => {
+                    if let Some(s) = ecad_electrical::single_line::of_aid(doc, a) {
+                        c.single_lines.insert(a, s.clone());
+                        if let Some((d, device)) = s.device().and_then(|d| Some((d, doc.devices().get(&d)?))) {
+                            c.devices.insert(d, device.clone());
+                        }
+                        let drawn = r.items.iter().filter_map(|i| match &doc.items().get(i)?.kind {
+                            ItemKind::Symbol(s) => Some(s),
+                            ItemKind::Primitive(_) => None,
+                        });
+                        c.definitions.extend(drawn.filter_map(|s| Some((s.definition, doc.definitions().get(&s.definition)?.clone()))));
+                    }
+                }
+                Subject::Wire(_) | Subject::Cable(_) => {}
             }
             c.representations.insert(id, doc.symbol_apart(r));
         }
@@ -1056,6 +1072,13 @@ impl<'a> CopyFrom<'a> {
         match self {
             CopyFrom::Live(d) => d.devices().get(&id),
             CopyFrom::Clip(c) => c.devices.get(&id),
+        }
+    }
+
+    fn single_line(self, id: AidId) -> Option<&'a ecad_model::SingleLine> {
+        match self {
+            CopyFrom::Live(d) => ecad_electrical::single_line::of_aid(d, id),
+            CopyFrom::Clip(c) => c.single_lines.get(&id),
         }
     }
 
@@ -1299,6 +1322,9 @@ fn copy_batch(
             },
         });
     }
+
+    let of = single_line::Copied { doc: sdoc, map: smap, page: src_page, by_source: &by_source, after };
+    consumed.extend(single_line::copy(cx.ledger.document(), cx.ids, cx.tags, cx.page, &of, t)?);
 
     // A copy of a revision cloud is one too.
     let clouds: BTreeSet<Handle> = sdoc

@@ -855,9 +855,22 @@ impl crate::shell::app::App {
                 let there = p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
                     let page = doc.representations_of(Subject::Device(c)).find(|(_, r)| Some(r.page) != here).map(|(_, r)| r.page);
+                    // With no symbol on another page of the schematic, its single-line symbol.
+                    let single_line = || ecad_electrical::single_line::drawn_symbols(doc, c).into_iter().find(|s| Some(s.page) != here);
                     page.map(|pg| doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == pg).map(|(id, _)| id).collect::<Vec<_>>())
+                        .or_else(|| single_line().map(|s| vec![s.rep]))
                 })?;
                 self.goto_symbols(&there.ok_or_else(|| AppError::refused(format!("{} has no symbol on another page.", t.name)))?)?;
+            }
+            App::OtherPicture => {
+                let t = target.ok_or_else(|| AppError::refused(tr!("single_line.pick_one")))?;
+                let other = self.read_doc(|doc| {
+                    use ecad_electrical::single_line as sl;
+                    let of_cable = || sl::line_of(doc, t.cable?);
+                    t.representation.and_then(|rep| sl::other_picture(doc, rep)).or_else(of_cable)
+                });
+                let rep = other.flatten().ok_or_else(|| AppError::refused(tr!("single_line.no_other_picture", name = t.name.to_string())))?;
+                self.goto_symbol(rep)?;
             }
             App::DeviceRow => match target.and_then(|t| t.component) {
                 Some(device) => self.show_device_row(device),

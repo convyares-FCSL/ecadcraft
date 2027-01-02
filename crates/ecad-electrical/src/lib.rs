@@ -29,6 +29,7 @@
 //! - [`references`]: device and cable references.
 //! - [`releases`]: revisions, issue, release and the pre-release check.
 //! - [`reports`]: the report models: BOM, wire report and cable report.
+//! - [`single_line`]: single-line diagrams, drawn on the project's own devices and cables.
 //! - [`styles`]: the wire, page, cable and rating table catalogues, and what spans every catalogue.
 //! - [`symbols`]: the starter symbols, the symbol builder and symbol offers.
 //! - [`template`]: what a project made from another one, or from a sample, holds of it.
@@ -73,6 +74,7 @@ pub mod references;
 pub mod releases;
 pub mod reports;
 pub mod required_fields;
+pub mod single_line;
 pub mod styles;
 pub mod symbols;
 pub mod template;

@@ -112,6 +112,6 @@ pub fn description_of(doc: &Document, rep: RepresentationId) -> Option<&str> {
 pub fn continuation(doc: &Document, a: AidId) -> Option<(Option<&str>, Option<&str>)> {
     match doc.aids().get(&a)? {
         Aid::Continuation { name, caption, .. } => Some((name.as_ref().map(|n| n.as_str()), caption.as_ref().map(|c| c.as_str()))),
-        Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+        Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
     }
 }

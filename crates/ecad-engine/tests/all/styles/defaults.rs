@@ -18,7 +18,7 @@ const SEED: u64 = 42;
 /// The device group whose rating-line template `key` is.
 fn template_group(key: &str) -> Option<ecad_model::objects::devices::DeviceGroup> {
     use ecad_model::Word;
-    let w = key.strip_prefix("rating.template.")?;
+    let w = ["rating.template.", "rating.single_line."].iter().find_map(|p| key.strip_prefix(p))?;
     <ecad_model::objects::devices::DeviceGroup as Word>::ALL.iter().copied().find(|g| g.word() == w)
 }
 
@@ -77,6 +77,8 @@ fn other_value(e: &Entry) -> Option<String> {
                 "device.user_1",
                 // A wire number.
                 "{page}-{n}",
+                // The cover's blocks in another order.
+                "symbol_legend; notes 1, wire_colours 1; revisions 2, structure_tags 1",
             ]
             .iter()
             .map(|s| s.to_string())

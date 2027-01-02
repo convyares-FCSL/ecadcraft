@@ -115,7 +115,8 @@ fn outline_keys(key: &str) -> CmdError {
 /// box's `function` or `location` (a tag, as [`crate::locations::commands::locations::plan_box_set`], without its
 /// proposals), `shows` (`tag`, `description` or `both`; `None` clears it: the project's), where its name goes
 /// ([`name_place`]), `panel_temperature` (−40 to 90 °C; `None` clears it) or `style` (a location style by
-/// name or ID; `None` or empty clears it: the project's); a device's outline's `device` (its tag).
+/// name or ID; `None` or empty clears it: the project's); a device's outline's `device` (its tag); a single-line
+/// feed's `cable` (ID or tag) and `conductors` (`3+N+PE`), a single-line busbar's `name` and `supply`.
 ///
 /// # Errors
 /// No aid named, an id that is no aid, a key the aid's kind does not have, or a value the rules
@@ -139,6 +140,10 @@ pub(crate) fn plan_aid_prop(
     let mut seen = BTreeSet::new();
     for a in aids.iter().filter(|a| seen.insert(**a)) {
         match doc.aids().get(a) {
+            Some(Aid::SingleLine(is)) => {
+                ops.extend(crate::single_line::commands::plan_prop(doc, *a, is, key, value)?);
+                continue;
+            }
             None | Some(Aid::Cloud(_) | Aid::Overview(_)) => return Err(CmdError::refused("That is not a reference arrow or a location box.")),
             Some(Aid::Box(_)) if key == crate::locations::BOX_SHOWS_KEY => {
                 let shows = value.map(str::trim).filter(|v| !v.is_empty());

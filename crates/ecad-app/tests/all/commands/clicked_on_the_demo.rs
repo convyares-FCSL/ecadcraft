@@ -164,8 +164,6 @@ const ON_ITS_OBJECT: &[&str] = &[
     "reference.row",
     "wire.row",
     "wire.net",
-    "reference.goto",
-    "reference.preview",
     "page.open",
     "page.preview",
     // Its own words.

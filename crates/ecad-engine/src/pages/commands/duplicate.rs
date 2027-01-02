@@ -95,7 +95,10 @@ fn pasted(p: &mut Project, of: PageId, page: PageId, add: Vec<Op>) -> Result<Vec
     let mut drawn: Vec<Entity> = Vec::new();
     let next = |drawn: &[Entity]| Handle(drawn.len() as u64 + 1);
     // The lines of a cable's slash, an arrow or a location box mean nothing without it.
-    let kept = |i| doc.representation_of_item(i).is_none_or(|(_, r)| matches!(r.subject, Subject::Device(_) | Subject::Route(_)));
+    let kept = |i| {
+        doc.representation_of_item(i)
+            .is_none_or(|(_, r)| matches!(r.subject, Subject::Device(_) | Subject::Route(_)) || r.role == ecad_model::Role::SingleLine)
+    };
     for (id, item) in doc.items_on(of).filter(|(id, _)| kept(*id)) {
         let h = next(&drawn);
         drawn.push(entity_for(doc, Some(id), item, h).ok_or(ProjectError::refused("an item of the page cannot be drawn"))?);

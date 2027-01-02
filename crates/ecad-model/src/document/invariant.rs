@@ -1019,8 +1019,12 @@ impl Document {
                 let Some(inst) = instance else {
                     return bad(format!("symbol representation {id} must hold exactly one symbol instance"));
                 };
-                if self.definitions.get(&inst.definition).is_some_and(|d| !d.drawn_for.is_schematic()) {
-                    return bad(format!("symbol representation {id} shows a symbol that is not made for a schematic"));
+                let (made_for, page) = match r.role {
+                    crate::Role::SingleLine => (crate::DrawnFor::SingleLine, "single-line page"),
+                    _ => (crate::DrawnFor::Schematic, "schematic"),
+                };
+                if self.definitions.get(&inst.definition).is_some_and(|d| d.drawn_for != made_for) {
+                    return bad(format!("symbol representation {id} shows a symbol that is not made for a {page}"));
                 }
                 if let Some(d) = self.definitions.get(&inst.definition)
                     && let Some(why) = r.draws.problem(d.smart.as_deref(), &d.behaviour.main)
@@ -1039,6 +1043,13 @@ impl Document {
                     }
                     // A continuation's arrow: an aid has no definition of its own.
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
+                    // A single-line symbol is a picture: its definition's points are where lines are drawn to, and
+                    // are never on a net.
+                    Subject::Aid(a) if self.aids.get(&a).and_then(|a| a.as_single_line()).is_some_and(crate::SingleLine::is_symbol) => {
+                        if !self.definitions.contains_key(&inst.definition) {
+                            return bad(format!("single-line symbol {id} shows a definition the project does not embed"));
+                        }
+                    }
                     // A cable mark (a twist, a screen): an embedded definition with no connection points, so it never
                     // touches a net.
                     Subject::Cable(_) if r.role == crate::Role::CableMark => match self.definitions.get(&inst.definition) {
@@ -1080,6 +1091,26 @@ impl Document {
         let overview = matches!(r.subject, Subject::Aid(a) if self.aids.get(&a).is_some_and(|a| a.as_overview().is_some()));
         if overview != (r.role == crate::Role::NodeOverview) {
             return bad(format!("representation {id} is a node's overview by its role or by its subject, not by both"));
+        }
+        let single = match r.subject {
+            Subject::Aid(a) => self.aids.get(&a).and_then(|a| a.as_single_line()),
+            Subject::Device(_) | Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => None,
+        };
+        if single.is_some() != (r.role == crate::Role::SingleLine) {
+            return bad(format!("representation {id} is of a single-line page by its role or by its subject, not by both"));
+        }
+        if let Some(s) = single {
+            let form = if s.is_symbol() { Form::Symbol } else { Form::Drawn };
+            if r.form != form || !r.connection_points.is_empty() {
+                return bad(format!("representation {id} of a single-line page has another form, or connection points"));
+            }
+            let is_open = |i: &ItemId| {
+                let Some(ItemKind::Primitive(p)) = self.items.get(i).map(|i| &i.kind) else { return false };
+                matches!(p, crate::Primitive::Line { .. }) || matches!(p, crate::Primitive::Polyline { closed: false, .. })
+            };
+            if form == Form::Drawn && !matches!(r.items.as_slice(), [only] if is_open(only)) {
+                return bad(format!("representation {id} of a single-line page is not one open line"));
+            }
         }
         let is_point = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Primitive(crate::Primitive::Point { .. })));
         if overview && !(r.form == Form::Drawn && r.connection_points.is_empty() && matches!(r.items.as_slice(), [only] if is_point(only))) {

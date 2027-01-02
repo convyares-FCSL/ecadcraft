@@ -455,6 +455,10 @@ pub(super) fn owner_obj(owner: crate::ConnectionPointOwner) -> Obj {
 /// The name of `obj` for texts, from whichever state holds it.
 pub fn name_of(docs: &[&Document], obj: Obj) -> String {
     let tag_of = |c: DeviceId| docs.iter().find_map(|d| d.devices.get(&c)).and_then(|c| c.tag().map(str::to_string)).unwrap_or_else(|| c.short());
+    let named = |what: &str, name: Option<&crate::objects::single_line::SingleLineName>| match name {
+        Some(n) => format!("{what} {n}"),
+        None => what.to_string(),
+    };
     let page_of = |p: PageId| {
         docs.iter()
             .find(|d| d.pages.contains_key(&p))
@@ -497,6 +501,13 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
                 format!("Outline of {}", tag_of(o.device))
             }
             Some(crate::objects::aid::Aid::Overview(o)) => format!("Overview of {}", tag_of(o.node)),
+            Some(crate::objects::aid::Aid::SingleLine(s)) => match s {
+                crate::SingleLine::Symbol(s) => format!("Single-line symbol of {}", tag_of(s.device)),
+                crate::SingleLine::Supply(s) => named("Single-line supply", s.name.as_ref()),
+                crate::SingleLine::Way(w) => named("Single-line way", w.name.as_ref()),
+                crate::SingleLine::Line(_) => "Single-line feed".to_string(),
+                crate::SingleLine::Busbar(b) => named("Single-line busbar", b.name.as_ref()),
+            },
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {

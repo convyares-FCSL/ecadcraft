@@ -34,6 +34,7 @@ pub static LISTS: &[&[&Entry]] = &[
     pages::ENTRIES,
     rating::ENTRIES,
     rating::TEMPLATE_ENTRIES,
+    rating::SINGLE_LINE_ENTRIES,
     power::ENTRIES,
     settings::ENTRIES,
     panel::ENTRIES,

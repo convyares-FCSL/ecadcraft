@@ -95,6 +95,8 @@ pub enum Role {
     /// A mark drawn on a cable's cores (`cable-mark`): one library symbol with no connection points, a twist or a
     /// screen, that never touches a net.
     CableMark,
+    /// A symbol, a line or a busbar of a single-line page (`single-line`).
+    SingleLine,
 }
 
 impl Default for Role {
@@ -119,7 +121,8 @@ impl Role {
             | Role::TerminalBlockFuse
             | Role::Drawn
             | Role::Footprint
-            | Role::CableMark => None,
+            | Role::CableMark
+            | Role::SingleLine => None,
         }
     }
 }
@@ -147,6 +150,7 @@ impl Word for Role {
         Role::Drawn,
         Role::Footprint,
         Role::CableMark,
+        Role::SingleLine,
     ];
     const WORDS: &'static [&'static str] = &[
         "head",
@@ -170,6 +174,7 @@ impl Word for Role {
         "drawn",
         "footprint",
         "cable-mark",
+        "single-line",
     ];
 
     fn word(self) -> &'static str {
@@ -187,6 +192,7 @@ impl Word for Role {
             Role::Drawn => "drawn",
             Role::Footprint => "footprint",
             Role::CableMark => "cable-mark",
+            Role::SingleLine => "single-line",
         }
     }
 

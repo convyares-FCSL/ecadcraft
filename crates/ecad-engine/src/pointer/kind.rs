@@ -124,7 +124,22 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         Some(Mapped::Panel(o)) => Some(o),
         _ => None,
     };
-    let is_one = || selection.first().and_then(panel_object).is_some_and(|o| selection.iter().all(|h| panel_object(h) == Some(o)));
+    // So are a symbol, a feed or a busbar of a single-line page and its texts, which a click takes together.
+    let single_line = |h: &Handle| {
+        let rep = match map.get(*h)? {
+            Mapped::Item(i) => doc.representation_of_item(i)?.0,
+            Mapped::DeviceReference(r) => r,
+            _ => return None,
+        };
+        ecad_electrical::single_line::of_rep(doc, rep).map(|_| rep)
+    };
+    let is_one = || {
+        selection.first().is_some_and(|first| match (panel_object(first), single_line(first)) {
+            (Some(o), _) => selection.iter().all(|h| panel_object(h) == Some(o)),
+            (None, Some(r)) => selection.iter().all(|h| single_line(h) == Some(r)),
+            (None, None) => false,
+        })
+    };
     if selection.len() > 1 && picked.is_some_and(|h| selection.contains(&h)) && !is_one() {
         t.kind = ObjectKind::Mixed;
         t.name = format!("{} objects", selection.len());
@@ -175,10 +190,13 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
         return connection_point(p, page, t, strip, Some(cap.connection_point));
     }
     let Some(h) = picked else { return t };
-    // A slot frame's part stands for the slot, through its symbol; a node overview's for the overview, through its point.
+    // A slot frame's part stands for the slot, through its symbol; a node overview's for the overview, through its point;
+    // a text of a single-line page for what it is beside.
     let h = match map.get(h) {
         Some(Mapped::DeviceReference(r))
-            if ecad_electrical::plc::draw::is_frame_rep(doc, r) || ecad_electrical::plc::drawn_overview::is_overview(doc, r) =>
+            if ecad_electrical::plc::draw::is_frame_rep(doc, r)
+                || ecad_electrical::plc::drawn_overview::is_overview(doc, r)
+                || ecad_electrical::single_line::of_rep(doc, r).is_some() =>
         {
             doc.representations().get(&r).and_then(|x| x.items.first()).and_then(|i| map.item(*i)).unwrap_or(h)
         }
@@ -258,7 +276,8 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
             t.handles = vec![h];
             if let Some(Subject::Device(c)) = doc.representations().get(&r).map(|x| x.subject) {
                 t.component = Some(c);
-                t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count();
+                let single_line = ecad_electrical::single_line::drawn_symbols(doc, c).iter().filter(|s| s.page != page).count();
+                t.others = doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page != page).count() + single_line;
                 t.name = format!("tag of {}", ecad_electrical::devices::tags::tag_words(doc, c));
             } else {
                 t.name = "tag".into();
@@ -332,6 +351,7 @@ pub fn classify(p: &Project, uid: u64, cursor: Vec2, aperture: f64, picked: Opti
                         None if let Some(node) = ecad_electrical::plc::drawn_overview::node_shown(doc, a) => {
                             format!("overview of {}", ecad_electrical::locations::outlines::device_words(doc, node))
                         }
+                        None if let Some(s) = ecad_electrical::single_line::of_aid(doc, a) => ecad_electrical::single_line::called(doc, s),
                         None => format!("reference {}", ecad_electrical::continuations::display_name(doc, a)),
                     };
                     let map = p.pages.get(&page).map(|v| &v.map);

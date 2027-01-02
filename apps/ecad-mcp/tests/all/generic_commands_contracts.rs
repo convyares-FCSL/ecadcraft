@@ -372,7 +372,13 @@ const DEVICES: &[(&str, Params)] = &[
     ("importlist", |_, _| json!({"kind": "cables", "text": "Cable,Cores,Size\nW71,4G,1.5\n"})),
 ];
 
-/// PLC slots and terminal strips.
+/// A single-line page, open.
+fn single_line_page(c: &mut Client) {
+    let page = s(&c.exec("newpage", json!({"title": "Single-line", "type": "singleline"})), "page");
+    c.exec("openpage", json!({"page": page}));
+}
+
+/// PLC slots, terminal strips and single lines.
 const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("accessory", |_, f| json!({"strip": f.strip, "at": "start", "items": ["end_stop"]})),
     ("jumperbar", |_, f| json!({"connection_points": [f.strip_points[0], f.strip_points[2]]})),
@@ -393,6 +399,16 @@ const PLC_AND_STRIPS: &[(&str, Params)] = &[
     ("plcslot", |_, f| json!({"slot": f.slot, "slot_number": 5})),
     ("plcflip", |_, f| json!({"slot": f.slot})),
     ("plcoverview", |_, f| json!({"node": f.node, "at": [30, 250]})),
+    ("singlelinebusbar", |c, _| {
+        single_line_page(c);
+        json!({"from": [40, 220], "to": [300, 220], "name": "Main busbar", "supply": "24 V DC"})
+    }),
+    ("singlelinefeed", |c, _| {
+        single_line_page(c);
+        c.exec("singlelinebusbar", json!({"from": [40, 220], "to": [300, 220]}));
+        c.exec("singlelinebusbar", json!({"from": [40, 120], "to": [300, 120]}));
+        json!({"from": [100, 220], "to": [100, 120], "new_cable": {"tag": "-W77"}, "conductors": "3+PE"})
+    }),
     ("plcterminals", |_, f| json!({"slot": f.slot, "rows": "X1.1"})),
     ("stripnew", |_, _| json!({"offer": "4"})),
     ("stripposition", |_, f| json!({"strip": f.strip, "edit": "insert", "at": "1"})),

@@ -1027,6 +1027,7 @@ impl App {
                 Some(ecad_model::PageKind::Generated(_) | ecad_model::PageKind::TerminalStrip { .. } | ecad_model::PageKind::Report { .. }) => {
                     PageType::Report
                 }
+                _ if ecad_electrical::single_line::is_page(doc, page) => PageType::SingleLine,
                 _ => match ecad_electrical::styles::page::type_of(doc, page) {
                     ecad_model::StyleRef::Builtin(w) if w == ecad_electrical::styles::page::REPORT => PageType::Report,
                     _ => PageType::Schematic,

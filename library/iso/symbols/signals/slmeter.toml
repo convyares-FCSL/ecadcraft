@@ -5,12 +5,13 @@ format = 1
 # What it is
 key = "slmeter"
 number = 0x6dd
-version = 1
+version = 2
 name = "Meter, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "meter"]
 group = "signals"
 letter = "P"
 joins = "part"
+device = { indicator = { signal = "meter" } }
 may_stay_unwired = true
 drawn_for = "single_line"
 
