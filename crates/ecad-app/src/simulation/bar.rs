@@ -94,6 +94,7 @@ impl Sort {
                 | What::PhaseMissing
                 | What::WindingsWrong
                 | What::Chatters
+                | What::BothCoils
                 | What::Mixed { .. }
                 | What::InputUnclear { .. }
                 | What::ChannelsJoined

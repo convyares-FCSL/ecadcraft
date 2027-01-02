@@ -134,12 +134,12 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
         // A channel's labels are pins (1…), not its definition's names.
         if ecad_electrical::plc::channels::cell_type(s).is_some() {
             assert_eq!(labels(&r), ["1"], "{key}: its first pin");
-        } else if s.definition().is_ok_and(|d| d.connection_points.iter().all(|p| p.key.edge().is_some())) {
+        } else if s.iso_definition().is_ok_and(|d| d.connection_points.iter().all(|p| p.key.edge().is_some())) {
             // A terminal offers a point on each side of its circle (north, east, south, west), each with its one name.
-            let names: Vec<String> = s.labels().into_iter().flat_map(|l| std::iter::repeat_n(l, 4)).collect();
+            let names: Vec<String> = s.iso_labels().into_iter().flat_map(|l| std::iter::repeat_n(l, 4)).collect();
             assert_eq!(labels(&r), names, "{key}: the definition's terminal names");
         } else {
-            assert_eq!(labels(&r), s.labels(), "{key}: the definition's terminal names");
+            assert_eq!(labels(&r), s.iso_labels(), "{key}: the definition's terminal names");
         }
     }
     // Each definition is embedded once, with its origin; a second coil reuses it.
@@ -158,7 +158,7 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
     for s in devices.iter().copied() {
         let d = symbols::catalogue::embedded(&doc, s).unwrap();
         let o = doc.definitions()[&d].origin.clone().unwrap();
-        let version = s.definition().unwrap().origin.as_ref().unwrap().library_seq;
+        let version = s.iso_definition().unwrap().origin.as_ref().unwrap().library_seq;
         assert_eq!((o.library, o.definition, o.library_seq), (symbols::STARTER_LIBRARY, s.id, version));
     }
     assert!(!last_ops(&mut h).iter().any(|o| matches!(o, Op::EmbedDefinition { .. })));
@@ -465,6 +465,20 @@ fn a_second_coil_for_a_tag_that_has_one_is_asked_about() {
     }
     assert_eq!(symbols(&mut h), 2);
     assert!(prompt(&h).contains("new device -K02"), "the next click makes a device of its own: {}", prompt(&h));
+}
+
+/// The reset coil beside the set coil is no second coil of the same: no such question, and the prompt names its points.
+#[test]
+fn the_reset_coil_joins_the_relay_with_the_set_coil_as_a_contact_does() {
+    let mut h = new_h();
+    place(&mut h, "coil_set", [0.0, 0.0]);
+    h.s.start("place").unwrap();
+    for w in ["coil_reset", "T", "k1"] {
+        typed(&mut h, w);
+    }
+    assert!(prompt(&h).ends_with("Add this Latching relay coil, reset to it? [Yes/Choose another] <Yes>:"), "{}", prompt(&h));
+    typed(&mut h, "");
+    assert!(prompt(&h).contains("joins -K01 as B1/B2"), "{}", prompt(&h));
 }
 
 #[test]

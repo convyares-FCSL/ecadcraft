@@ -316,6 +316,7 @@ const ECAD_COMMANDS: &[&str] = &[
     "addtest",
     "removetest",
     "givekind",
+    "terminaltype",
 ];
 
 fn ecad_ids() -> BTreeSet<String> {

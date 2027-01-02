@@ -40,7 +40,7 @@ pub(crate) fn place_channel(
         let device = params.device_id(doc)?;
         let (slot, new_tag) = ecad_electrical::devices::commands::place::slot_target(doc, device, tag.as_deref())?;
         let mut ops = Vec::new();
-        let def = ecad_electrical::symbols::catalogue::definition_for(doc, &mut p.ids, starter, &mut ops)?;
+        let def = ecad_electrical::symbols::drawn::definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let (slot, slot_tag, new) = match slot {
             Some(c) => {
                 let who = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -82,7 +82,7 @@ pub(crate) fn place_channel(
         };
         let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let (pl, landing) = cell_placement(doc, page, (!new).then_some(slot), starter, pl, params.rotation.is_none());
-        let cell = plan_cell(&mut p.ids, page, style, def, starter, slot, &j, pl, &mut ops)?;
+        let cell = plan_cell(doc, &mut p.ids, page, style, def, starter, slot, &j, pl, &mut ops)?;
         let mut wire = None;
         if let (Some(on), Some((_, t0, _, _))) = (landing, cell.connection_points.first()) {
             let land = ecad_electrical::connectors::plan_land(doc, &mut p.ids, on, *t0)?;

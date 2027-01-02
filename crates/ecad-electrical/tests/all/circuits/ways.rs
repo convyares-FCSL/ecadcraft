@@ -336,7 +336,7 @@ impl Circuit {
                 add(*a, strip, (i + 1).to_string(), Some(".1.1"), None);
                 add(*b, strip, (i + 1).to_string(), Some(".1.2"), None);
                 let (n, definition) = (1 + i as u128, DefinitionId(1 + u128::from(*kind == Kind::Fuse)));
-                d.definitions.insert(definition, starter(key).definition().unwrap().clone());
+                d.definitions.insert(definition, starter(key).iso_definition().unwrap().clone());
                 let kind = ItemKind::Symbol(SymbolInstance { definition, placement: Default::default() });
                 d.items.insert(ItemId(n), Item::new(page, style.clone(), kind));
                 let shows = [*a, *b].map(|t| (point(t), Default::default()));

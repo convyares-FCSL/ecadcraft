@@ -321,7 +321,7 @@ pub(crate) fn place_half(
         let (device, new_tag) = ecad_electrical::devices::commands::place::connector_target(doc, side, device.as_deref(), tag.as_deref())?;
         let style = plain_style(p);
         let mut ops = Vec::new();
-        let def = ecad_electrical::symbols::catalogue::definition_for(doc, &mut p.ids, starter, &mut ops)?;
+        let def = ecad_electrical::symbols::drawn::definition_for(doc, &mut p.ids, starter, &mut ops)?;
         let taken = BTreeSet::new();
         let pin_starter = cn::is_pin_starter(starter);
         let names: Vec<String> = match (device, pin_starter) {
@@ -355,7 +355,7 @@ pub(crate) fn place_half(
         let origin = landing.map_or(at, |on| on.at);
         let rotation = landing.map_or_else(|| Radians::from(degrees), |on| rules::turned_along_wire(doc, &on, degrees));
         let placement = Placement { origin, rotation, mirror, scale: 1.0 };
-        let (rep, _, shown) = cn::symbol_ops(&mut p.ids, page, style, def, starter, c, &names, placement, &mut ops)?;
+        let (rep, _, shown) = cn::symbol_ops(doc, &mut p.ids, page, style, def, starter, c, &names, placement, &mut ops)?;
         let land = match landing {
             Some(on) => Some(cn::land_pin(doc, &mut p.ids, on, &shown, placement)?),
             None => None,

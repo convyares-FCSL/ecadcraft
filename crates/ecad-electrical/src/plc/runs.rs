@@ -209,7 +209,7 @@ pub(super) fn piece(doc: &Document, c: DeviceId, rid: RepresentationId, r: &ecad
         (-w / 2.0, w / 2.0, CELL_TOP, Draws::Channel(i?, s.key))
     } else {
         SlotKind::of_symbol(s)?;
-        let def = s.definition().ok()?;
+        let (def, _) = crate::devices::tags::rep_definition(doc, r)?;
         // Its points' edge: the top one, else (a communication slot) the bottom one.
         let side = if def.connection_points.iter().any(|t| t.at.y > 0.0) { 1.0 } else { -1.0 };
         let on_edge = || def.connection_points.iter().filter(|t| t.at.y * side > 0.0);

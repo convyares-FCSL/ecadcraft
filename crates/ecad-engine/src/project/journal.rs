@@ -669,15 +669,27 @@ pub(crate) struct BroughtBack {
 /// Apply to `ledger`, just read from `file`, the work a journal has and the file does not: the journal beside the file
 /// or the one in the settings folder `settings`, whichever fits the file and goes further. Every change is checked as
 /// when it was committed. A file that cannot be written gets its work back too, in memory; its journal is then left
-/// as it is, and so is the lock of one another session writes.
-pub(crate) fn bring_back(file: &ecad_file::binding::Binding, settings: Option<&Path>, ledger: &mut Ledger, seed: u64) -> BroughtBack {
+/// as it is, and so is the lock of one another session writes. `updated`: the file was one of an older release, and bringing it up to date
+/// has brought its journal's work along.
+pub(crate) fn bring_back(
+    file: &ecad_file::binding::Binding, updated: Option<&ecad_file::disk::Updated>, settings: Option<&Path>, ledger: &mut Ledger, seed: u64,
+) -> BroughtBack {
     let mut out = BroughtBack::default();
+    let taken = updated.filter(|u| u.journal_read);
+    if let Some(u) = taken {
+        out.changes = u.recovered;
+        out.line = put_back(u.recovered, u.copy.is_some());
+        out.problems.extend(u.journal_cut.iter().map(|why| match u.copy_name() {
+            Some(copy) => format!("Only part of a recovery journal can be used ({why}); all of it was kept beside {copy}."),
+            None => format!("Only part of the recovery journal can be used ({why}); it was left as it is."),
+        }));
+    }
     let (Some(head), Some(beside)) = (file.journal_head(), file.journal_beside()) else { return out };
     let resume = file.journal_path().is_some();
     let mut found: Vec<Kept> = Vec::new();
     let away = settings.map(|dir| journal::untitled(dir, head.project));
     for (path, in_settings) in std::iter::once((beside, false)).chain(away.map(|p| (p, true))) {
-        if disk::len(&path).is_err() {
+        if disk::len(&path).is_err() || (taken.is_some() && !in_settings) {
             continue;
         }
         let lock = match (in_settings && resume).then(|| WriterLock::try_acquire(&path, &writer())) {
@@ -746,20 +758,24 @@ pub(crate) fn bring_back(file: &ecad_file::binding::Binding, settings: Option<&P
         out.problems.push(set_aside_copy(&best.path, &why, resume));
     }
     out.changes = best.kept;
-    if best.kept > 0 {
-        out.line = Some(match best.kept {
-            1 if !resume => "1 change is not in the file yet. It is shown here.".into(),
-            k if !resume => format!("{k} changes are not in the file yet. They are shown here."),
-            1 => "ECAD stopped before it had finished saving. Your last change was put back.".into(),
-            k => format!("ECAD stopped before it had finished saving. Your last {k} changes were put back."),
-        });
-    }
+    out.line = put_back(best.kept, resume).or(out.line);
     if resume {
         out.kept = Some(best);
     } else {
         release_settings_lock(best.lock.take());
     }
     out
+}
+
+/// What is said of `changes` that came back; `in_file`: the file may be written.
+fn put_back(changes: usize, in_file: bool) -> Option<String> {
+    Some(match changes {
+        0 => return None,
+        1 if !in_file => "1 change is not in the file yet. It is shown here.".into(),
+        k if !in_file => format!("{k} changes are not in the file yet. They are shown here."),
+        1 => "ECAD stopped before it had finished saving. Your last change was put back.".into(),
+        k => format!("ECAD stopped before it had finished saving. Your last {k} changes were put back."),
+    })
 }
 
 /// Rename the journal at `path` aside because of `why`, and say so.

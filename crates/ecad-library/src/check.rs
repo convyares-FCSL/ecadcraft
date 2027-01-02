@@ -384,11 +384,9 @@ fn never_count(library: &mut Opened, open: &Open) {
     }
 }
 
-/// The default values that a standard has to give, as what it stands on gives none. A house style stands on a standard, and gives what
-/// differs.
+/// The default values that a standard has to give, as what it stands on gives none: each that is missing, by its key. Nothing else answers
+/// for them, and ISO's are never taken in their place. A house style stands on a standard, and gives what differs.
 fn no_value(library: &mut Opened, open: &Open, layers: &[At], registry: Option<&'static Registry>) {
-    /// The most that are named.
-    const NAMED: usize = 8;
     let (Some(registry), [lower]) = (registry, layers) else { return };
     // One that is not open is named already.
     if open.below(*lower).is_some() {
@@ -399,12 +397,11 @@ fn no_value(library: &mut Opened, open: &Open, layers: &[At], registry: Option<&
         At::BuiltIn(i) => open.built_in.get(i).and_then(|b| b.value_keys().ok()).unwrap_or_default(),
     };
     let own: HashSet<&str> = library.contents.defaults.iter().map(|d| d.is.key.as_str()).collect();
-    let gone: Vec<String> = registry.keys().filter(|k| !below.contains(k) && !own.contains(k.as_str())).collect();
-    if !gone.is_empty() {
-        let named: Vec<String> = gone.iter().take(NAMED).map(|k| format!("`{k}`")).collect();
-        let more = if gone.len() > NAMED { format!(" and {} more", gone.len() - NAMED) } else { String::new() };
-        let what = format!("neither this library nor the one it stands on gives a value for {}{more}", named.join(", "));
-        says(&mut library.findings, Weight::Note, (&"defaults.toml".into(), Place::File), what, "Give one");
+    library.lacks = registry.keys().filter(|k| !below.contains(k) && !own.contains(k.as_str())).collect();
+    let file: Arc<str> = "defaults.toml".into();
+    for key in &library.lacks {
+        let what = format!("`{key}` has no value in this library or in the one it stands on");
+        says(&mut library.findings, Weight::NoStandard, (&file, Place::File), what, "Give one");
     }
 }
 

@@ -9,6 +9,10 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# What tests make an older file and its upgrades with (`dev`).
+fault-injection = ["ecad-store/fault-injection"]
+
 [dependencies]
 ecad-model = { workspace = true }
 ecad-store = { workspace = true }
@@ -27,6 +31,7 @@ zstd = { workspace = true }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+ecad-file = { path = ".", features = ["fault-injection"] }
 # The crash tests simulate power loss with the store's simulator.
 ecad-store = { workspace = true, features = ["fault-injection"] }
 # Every test run checks invariants in full as well (verify mode).

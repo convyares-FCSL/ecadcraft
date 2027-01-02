@@ -99,6 +99,7 @@ impl Project {
                 store: MemoryStore::default(),
                 file: ecad_file::binding::Binding::default(),
                 open_report: None,
+                updated: None,
                 persistence,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
@@ -225,6 +226,7 @@ impl Project {
                 store: MemoryStore { backend, project: Some(Box::new(file)) },
                 file: ecad_file::binding::Binding::default(),
                 open_report: Some(report),
+                updated: None,
                 persistence: Persistence::TestStore,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),
@@ -376,7 +378,7 @@ impl Project {
         // Words in values that stay text: read once on open, never per commit.
         o.binding.refuse_unknown_words(ecad_electrical::checks::words_check::check(ledger.document(), &ecad_drawing_style::REGISTRY));
         // Work the file did not get is put back from the journal before anything is shown.
-        let back = super::journal::bring_back(&o.binding, settings.dir(), &mut ledger, seed.rotate_left(32));
+        let back = super::journal::bring_back(&o.binding, o.updated.as_ref(), settings.dir(), &mut ledger, seed.rotate_left(32));
         let default_layer = ledger.document().drawing_layer().ok_or_else(|| E::Other("no layer 0".into()))?;
         let pages: Vec<PageId> = ledger.document().page_order().to_vec();
         // A fresh ID stream for this session, never reissuing the file's IDs.
@@ -389,6 +391,10 @@ impl Project {
         }
         // What a person has to know before going on; the rest is said in passing.
         let mut plain = summary.len() == 1 && damaged.is_none();
+        if let Some(updated) = &o.updated {
+            plain = false;
+            summary.push(updated.sentence());
+        }
         let file = o.binding.status();
         if let Some(said) = damaged {
             summary.push(said);
@@ -431,6 +437,7 @@ impl Project {
                 store: MemoryStore::default(),
                 file: o.binding,
                 open_report: Some(o.report),
+                updated: o.updated,
                 persistence: Persistence::File,
                 baseline,
                 unsaved_marker: Arc::new(Drawing::new_metric()),

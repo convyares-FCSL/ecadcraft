@@ -1,6 +1,7 @@
 //! The symbols a device has still to draw: what the Devices list and `place` with a device and no symbol place next.
 //!
-//! The main symbol comes first and alone (a contactor's coil before its contacts). After it come the contacts its part
+//! The main symbol comes first and alone (a contactor's coil before its contacts). After it come the other coil of a latching
+//! relay, the contacts its part
 //! offers and the page lacks, one entry for each kind, and a connector's missing half or pin. A terminal strip's are the
 //! terminals it offers and a PLC slot's its channels, one after another.
 //! Read only: `place` draws them.
@@ -12,6 +13,7 @@ use ecad_model::objects::devices::{Operator, PoleKind};
 use ecad_model::{DeviceId, DeviceType, Document, Representation, Subject};
 
 use crate::connectors;
+use crate::devices::latching;
 use crate::devices::placing::{join_labels, labels_of};
 use crate::devices::symbol_page::SymbolPage;
 use crate::devices::tags::tag_words;
@@ -130,7 +132,7 @@ pub fn labels_joining(doc: &Document, c: DeviceId, s: &Starter) -> Result<Vec<St
             connectors::check_whole_half(doc, c, side, &BTreeSet::new())?;
             Ok(connectors::commands::join_names(doc, c, n))
         }
-        None => Ok(vec![connectors::next_pin(doc, c, side, &BTreeSet::new())?; s.labels().len()]),
+        None => Ok(vec![connectors::next_pin(doc, c, side, &BTreeSet::new())?; s.points()]),
     }
 }
 
@@ -214,10 +216,14 @@ pub fn next(doc: &Document, c: DeviceId) -> Next {
     if matches!(device.device_type, DeviceType::PlcNode(_) | DeviceType::PlcSlot(_)) {
         return list(next_channel(doc, c).into_iter().collect());
     }
-    if main.is_some_and(|s| s.key.is_coil()) && parse::offer_of(doc, c).is_none() {
-        return Next::None(NoneLeft::NoContactsListed);
-    }
-    contacts(doc, c, solid_state(&device.device_type))
+    let coil = latching::lacks(doc, c).and_then(|key| joining(doc, c, key));
+    let contacts = if main.is_some_and(|s| s.key.is_coil()) && parse::offer_of(doc, c).is_none() {
+        Next::None(NoneLeft::NoContactsListed)
+    } else {
+        contacts(doc, c, solid_state(&device.device_type))
+    };
+    let Some(coil) = coil else { return contacts };
+    Next::Symbols(std::iter::once(coil).chain(contacts.symbols().iter().cloned()).collect())
 }
 
 /// Whether a device's main contacts are a solid state relay's outputs: no other device's are drawn as one.

@@ -115,7 +115,7 @@ fn file_kind(e: &ProjectFileError) -> ErrorKind {
         ProjectFileError::Path(_) => ErrorKind::NeedsValue,
         ProjectFileError::NotFound(_) | ProjectFileError::NoFileYet(_) => ErrorKind::not_found("file"),
         ProjectFileError::NoStandard(_) => ErrorKind::not_found("standard"),
-        ProjectFileError::NotAProject(_) | ProjectFileError::OtherVersion(_) | ProjectFileError::Refused(_) => ErrorKind::NotAllowed,
+        ProjectFileError::NotAProject(_) | ProjectFileError::OtherVersion { .. } | ProjectFileError::Refused(_) => ErrorKind::NotAllowed,
         ProjectFileError::Damaged(_) => ErrorKind::DamagedFile,
         ProjectFileError::Locked(_) => ErrorKind::Busy,
         ProjectFileError::ReadOnly(_) => ErrorKind::ReadOnly,

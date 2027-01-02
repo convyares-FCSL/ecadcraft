@@ -436,7 +436,7 @@ fn datasheet_rows(doc: &Document, id: DeviceId, d: &ecad_model::Device) -> Vec<R
     rows.extend([from_symbol(Row::rw("cut_out", "Cut-out (mm)", cut), own.cut_out.is_some(), s.cut_out.is_some())]);
     let through = || {
         let place = crate::panel::footprint_of(doc, id).map(|f| f.place);
-        let there = place.is_some_and(|p| crate::panel::depth::goes_through(s.mounting, p.face, p.rail.is_some()));
+        let there = place.is_some_and(|p| crate::panel::depth::goes_through(doc, id, p.face, p.rail.is_some()));
         there || matches!(s.mounting, Some(Mounting::Door | Mounting::Wall))
     };
     if s.behind.is_some() || through() {

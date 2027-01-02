@@ -38,11 +38,11 @@ struct Entry {
 }
 
 /// One thing with its texts as they were read.
-struct Found {
-    name: String,
-    licence: String,
-    from: String,
-    texts: Vec<String>,
+pub(crate) struct Found {
+    pub(crate) name: String,
+    pub(crate) licence: String,
+    pub(crate) from: String,
+    pub(crate) texts: Vec<String>,
 }
 
 /// The entries, and each text once.
@@ -86,23 +86,47 @@ impl Document {
              ECADCraft's own licence is in LICENSE-MIT and LICENSE-APACHE, and its notices are in NOTICE, beside this file.\n\n\
              Each line of the list: the name{PART}its licence{PART}the numbers of its texts, which follow the list{PART}where it is from.\n\n{LIST_HEAD}\n"
         );
+        let (lines, texts) = self.parts(0)?;
+        out.push_str(&lines.concat());
+        out.push_str(&texts);
+        Ok(out)
+    }
+
+    /// The lines of the list, and the texts under it, the first of them with the number after `before`.
+    fn parts(&self, before: usize) -> Result<(Vec<String>, String), String> {
+        let (mut lines, mut out) = (Vec::new(), String::new());
         for e in &self.entries {
-            let texts: Vec<String> = e.texts.iter().map(|n| (n + 1).to_string()).collect();
+            let texts: Vec<String> = e.texts.iter().map(|n| (before + n + 1).to_string()).collect();
             let parts = [&e.name, &e.licence, &texts.join(" "), &e.from];
             if parts.iter().any(|p| p.contains('|') || p.contains('\n')) {
                 return Err(format!("{FILE}: {} cannot be written: a part of its line holds \"|\" or a new line", e.name));
             }
-            out.push_str(&parts.map(String::as_str).join(PART));
-            out.push('\n');
+            lines.push(format!("{}\n", parts.map(String::as_str).join(PART)));
         }
         for (n, text) in self.texts.iter().enumerate() {
             if text.lines().any(|l| l.starts_with(TEXT_HEAD)) {
                 return Err(format!("{FILE}: text {} holds a line that starts with {TEXT_HEAD:?}", n + 1));
             }
-            out.push_str(&format!("\n{TEXT_HEAD}{} =====\n{text}\n", n + 1));
+            out.push_str(&format!("\n{TEXT_HEAD}{} =====\n{text}\n", before + n + 1));
         }
-        Ok(out)
+        Ok((lines, out))
     }
+}
+
+/// `file`, as [`Document::write`] made it, with `found` in its list and their texts after the others.
+///
+/// # Errors
+/// `file` is not such a file, or a name or a text holds what separates its parts.
+pub(crate) fn with_more(file: &str, found: Vec<Found>) -> Result<String, String> {
+    let wrong = || format!("{FILE}: it is not as it was written");
+    let head = format!("{LIST_HEAD}\n");
+    let at = file.find(&head).ok_or_else(wrong)? + head.len();
+    let (before, rest) = file.split_at(at);
+    let (list, texts) = rest.split_at(rest.find(&format!("\n{TEXT_HEAD}")).ok_or_else(wrong)?);
+    let (more, after) = Document::of(found).parts(texts.lines().filter(|l| l.starts_with(TEXT_HEAD)).count())?;
+    let mut lines: Vec<String> = list.lines().map(|l| format!("{l}\n")).chain(more).collect();
+    lines.sort_by_key(|l| l.to_lowercase());
+    Ok(format!("{before}{}{texts}{after}", lines.concat()))
 }
 
 /// What [`gather`] found.
@@ -326,7 +350,7 @@ fn is_notice_name(name: &str) -> bool {
 
 /// The text in `path`, without the differences that show nowhere. A file that only holds the name of another is a link, as
 /// Windows gets it from git.
-fn read_text(path: &Path) -> Result<String, String> {
+pub(crate) fn read_text(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     // An older text has one byte to a letter.
     let text = String::from_utf8(bytes).unwrap_or_else(|e| e.as_bytes().iter().map(|b| char::from(*b)).collect());
@@ -484,6 +508,16 @@ mod tests {
         assert_eq!(read_text(&place.0.path().join("packages/linked/LICENSE")).unwrap(), "of the repository");
         place.file("packages/empty/LICENSE", " \n");
         assert!(read_text(&place.0.path().join("packages/empty/LICENSE")).is_err());
+    }
+
+    #[test]
+    fn what_is_added_to_the_file_keeps_the_numbers_of_its_texts() {
+        let found = |name: &str, text: &str| Found { name: name.into(), licence: "MIT".into(), from: "x".into(), texts: vec![text.into()] };
+        let file = Document::of(vec![found("a", "of a"), found("c", "of c")]).write("1", "x").unwrap();
+        let more = with_more(&file, vec![found("B", "of b")]).unwrap();
+        assert!(more.contains("\na | MIT | 1 | x\nB | MIT | 3 | x\nc | MIT | 2 | x\n"), "{more}");
+        assert!(more.ends_with("\n===== TEXT 2 =====\nof c\n\n===== TEXT 3 =====\nof b\n"), "{more}");
+        assert!(with_more("no list", vec![]).is_err());
     }
 
     #[test]

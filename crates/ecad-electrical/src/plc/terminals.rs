@@ -192,7 +192,7 @@ pub(crate) fn beside_channel(doc: &Document, c: DeviceId, i: u32) -> usize {
 /// terminals that serve it alone, a point's pitch each.
 pub(crate) fn channel_width(doc: &Document, c: DeviceId, i: u32, s: &crate::symbols::Starter) -> f64 {
     let points = crate::plc::channels::roles_of(s).len().saturating_add(beside_channel(doc, c, i));
-    s.size().0.max(points as f64 * crate::plc::points::POINT_PITCH)
+    crate::symbols::drawn::width(doc, s).max(points as f64 * crate::plc::points::POINT_PITCH)
 }
 
 /// How many terminals several channels share stand after each of `channels` of slot `c`, about to be drawn: those not drawn
@@ -217,9 +217,9 @@ pub(crate) struct Drawn {
 }
 
 impl Drawn {
-    /// Channel `index` drawn by cell `s` at `pl`.
-    pub(crate) fn of(index: u32, s: &crate::symbols::Starter, pl: &Placement) -> Option<Drawn> {
-        let points = || s.definition().ok().into_iter().flat_map(|d| d.connection_points.iter().map(|td| pl.apply(td.at)));
+    /// Channel `index` drawn by the cell `d` at `pl`.
+    pub(crate) fn of(index: u32, d: &ecad_model::Definition, pl: &Placement) -> Option<Drawn> {
+        let points = || d.connection_points.iter().map(|td| pl.apply(td.at));
         let across = |a: &Pt, b: &Pt| a.x.total_cmp(&b.x);
         Some(Drawn { index, first: points().min_by(across)?, last: points().max_by(across)?, stand: Stand::of(pl) })
     }
@@ -241,7 +241,7 @@ pub(crate) fn place_with(
         return Ok(Vec::new());
     }
     let def = definition(doc, ids, ops)?;
-    at.into_iter().map(|(x, q, stand)| Ok((plan(ids, page, style, def, c, x, q, stand, ops)?, q))).collect()
+    at.into_iter().map(|(x, q, stand)| Ok((plan(doc, ids, page, style, def, c, x, q, stand, ops)?, q))).collect()
 }
 
 /// A terminal with the place of its point and how it stands.
@@ -311,7 +311,8 @@ pub(crate) fn cells_on(doc: &Document, c: DeviceId, page: PageId) -> Vec<Drawn> 
     let cell = |r: &ecad_model::Representation| {
         let (i, _) = r.connection_points.keys().find_map(|t| crate::plc::channels::point_of(doc, *t))?;
         let (d, pl) = crate::devices::tags::rep_definition(doc, r)?;
-        Drawn::of(i, crate::symbols::catalogue::of_definition(d)?, &pl)
+        crate::symbols::catalogue::of_definition(d)?;
+        Drawn::of(i, d, &pl)
     };
     doc.representations_of(Subject::Device(c)).filter(|(_, r)| r.page == page).filter_map(|(_, r)| cell(r)).collect()
 }
@@ -319,26 +320,18 @@ pub(crate) fn cells_on(doc: &Document, c: DeviceId, page: PageId) -> Vec<Drawn> 
 /// The slot terminal's symbol in the project, embedded by `ops` where it is not there yet.
 pub(crate) fn definition(doc: &Document, ids: &mut IdAllocator, ops: &mut Vec<Op>) -> Result<ecad_model::DefinitionId, CmdError> {
     let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
-    let own = s.definition()?;
-    let embedded = ops.iter().find_map(|op| match op {
-        Op::EmbedDefinition { id, definition } if definition == own => Some(*id),
-        _ => None,
-    });
-    if let Some(d) = embedded {
-        return Ok(d);
-    }
-    crate::symbols::catalogue::definition_for(doc, ids, s, ops)
+    crate::symbols::drawn::definition_for(doc, ids, s, ops)
 }
 
 /// Draw terminal `x` of slot `c` with its point at `at`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn plan(
-    ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt, stand: Stand,
-    ops: &mut Vec<Op>,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: &Style, definition: ecad_model::DefinitionId, c: DeviceId, x: &SlotTerminal, at: Pt,
+    stand: Stand, ops: &mut Vec<Op>,
 ) -> Result<ConnectionPointId, CmdError> {
     use ecad_model::{Form, Item, ItemId, ItemKind, Representation, RepresentationId, SymbolInstance};
     let s = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Chterm);
-    let local = s.definition()?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
+    let local = crate::symbols::drawn::drawn(doc, s)?.connection_points.first().map(|td| td.at).unwrap_or(Pt::new(0.0, 0.0));
     let placement = stand.place(local, at);
     let (id, item, rep): (ConnectionPointId, ItemId, RepresentationId) = (ids.fresh(), ids.fresh(), ids.fresh());
     ops.push(Op::AddConnectionPoint {

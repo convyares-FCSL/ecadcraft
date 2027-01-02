@@ -113,7 +113,7 @@ pub(super) fn of_run(doc: &Document, run: &Run) -> Vec<Shape> {
                 out.push(line((stub, LYING), (common, LYING)));
                 out.push(line((common, LYING), (common, 0.0)));
             }
-            (Relay::No, _) => out.extend(mark(run, c)),
+            (Relay::No, _) => out.extend(mark(doc, run, c)),
             (r, _) => {
                 let [hinge, far, foot] = STANDING;
                 out.push(line((own, 0.0), (own, hinge)));
@@ -171,9 +171,10 @@ fn roles(doc: &Document, run: &Run, c: &Channel, out: &mut Vec<Shape>) {
 }
 
 /// The mark of channel `c`'s cell, in the middle of its terminals.
-fn mark(run: &Run, c: &Channel) -> Vec<Shape> {
+fn mark(doc: &Document, run: &Run, c: &Channel) -> Vec<Shape> {
+    let Some((drawn, _)) = doc.representations().get(&c.rep).and_then(|r| crate::devices::tags::rep_definition(doc, r)) else { return Vec::new() };
     let to = |p: Pt| Pt::new(c.middle() + p.x, run.top - run.dir * (p.y - CELL_TOP));
-    lines_of(&crate::symbols::cells::mark(c.cell), to)
+    lines_of(&crate::symbols::cells::mark(c.cell, drawn), to)
 }
 
 /// The lines of `graphics`, each point where `to` puts it.

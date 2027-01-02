@@ -199,7 +199,7 @@ fn without(doc: &Document, registry: &Registry, what: &What) -> Option<String> {
         What::Value(key) => Some(Resolved { value: default_of(doc, registry.known(key)?), from: Source::Builtin }.text()),
         What::Field(c, key) => of_style(*c, &StyleRef::Builtin(String::new()), key),
         What::Style(c, id, key) => of_style(*c, id, key),
-        What::Row(list, key) => Some(cells_of(program_row(*list, key)?)),
+        What::Row(list, key) => Some(cells_of(program_row(doc, *list, key)?)),
         What::Check(_) | What::Rule(_) | What::StandIn(_) => None,
     }
 }

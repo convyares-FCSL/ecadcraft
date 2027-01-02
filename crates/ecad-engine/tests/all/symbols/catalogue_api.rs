@@ -47,7 +47,7 @@ fn groups() {
     }
     for e in symbols::catalogue::STARTERS.iter() {
         assert_ne!(e.group, SymbolFamily::Other, "{} says what it is", e.key);
-        assert_eq!(family_of(e.definition().unwrap()), e.group, "{}: a placed copy is in the same group", e.key);
+        assert_eq!(family_of(e.iso_definition().unwrap()), e.group, "{}: a placed copy is in the same group", e.key);
     }
     for k in ["co", "swco", "power1", "power2", "power4", "ssrin", "ssrout"] {
         assert!(matches!(s(k).group, SymbolFamily::Contacts), "{k}");
@@ -152,7 +152,7 @@ fn quiet_lists() {
         if crate::symbols::library::PLC_SLOT_STARTERS.contains(&st.key.word()) {
             continue;
         }
-        let Ok(d) = st.definition() else { panic!("{}", st.key) };
+        let Ok(d) = st.iso_definition() else { panic!("{}", st.key) };
         let mut got: Vec<String> =
             d.connection_points.iter().filter(|t| symbols::rules::is_quiet(st, &t.key.to_string())).map(|t| t.key.to_string()).collect();
         got.sort();
@@ -234,7 +234,7 @@ fn changeover_rule() {
 #[test]
 fn anchors() {
     for st in STARTERS.iter() {
-        let v = symbols::anchors::anchors(st);
+        let v = symbols::anchors::anchors(st, st.iso_definition().unwrap());
         // The continuations and the cable marks carry no text.
         if st.key.word().starts_with("continuation")
             || matches!(st.key.word(), "twist" | "screen" | "screenstart" | "screenmiddle" | "screenend" | "screenearth")
@@ -249,7 +249,7 @@ fn anchors() {
         {
             continue;
         }
-        let Ok(d) = st.definition() else { panic!("{}", st.key) };
+        let Ok(d) = st.iso_definition() else { panic!("{}", st.key) };
         let (lo, hi) = symbols::graphics::bounds(d);
         let mid = (lo.y + hi.y) / 2.0;
         let tag = one(&v, |r| matches!(r, TextRole::Tag), "Tag", st.key.word());

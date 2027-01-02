@@ -15,7 +15,8 @@
 //!   rules is a module: [`mod@layers`], [`electrical_layers`], [`ui_style`], [`drawn_text`], [`errors`], [`readme`] and the
 //!   `*_guards` modules; this file holds the shared source helpers and the commands.
 //! - `licences`: the licence of every package ECAD is built from, and the notices of what is copied into it
-//!   (see [`mod@licences`]), with every licence text of what is in the programs (see [`mod@licence_texts`]).
+//!   (see [`mod@licences`]), with every licence text of what is in the programs (see [`mod@licence_texts`]) and of what the
+//!   loader of an AppImage holds (see [`mod@appimage`]).
 //! - `lint`: every check of `ci` except the tests. `doc`: the API docs with every rustdoc warning an error, run by
 //!   hand (before a docs change lands, and at the end gate), not part of `lint` or `ci`.
 //! - `ci`: fmt, clippy `-D warnings`, tests (the slow set included), layers, licences. ECAD is
@@ -32,6 +33,7 @@
 //!   folding the pending files (see [`mod@i18n`]).
 //! - `release`: the programs as they are given to other people, without the user's folder in them; `release-plugin`: the
 //!   SolidCraft plugin's package, likewise (see [`mod@release`]).
+//! - `package`: the files people download, made from that build (see [`mod@package`]).
 //! - `clean-builds`: delete the build folders of every checkout under a folder, skipping those in
 //!   use, and remove worktrees whose branch is merged into `origin/dev` (see [`clean`]).
 
@@ -42,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use drawn_text::*;
 use errors::*;
@@ -50,6 +53,7 @@ use readme::*;
 use readme_shots::{exe, release_dir};
 use ui_style::*;
 
+mod appimage;
 mod bench_gate;
 mod clean;
 mod defaults_guards;
@@ -64,6 +68,8 @@ mod i18n;
 mod layers;
 mod licence_texts;
 mod licences;
+mod package;
+mod packed_libraries;
 mod pin_guards;
 mod readme;
 mod readme_shots;
@@ -98,6 +104,12 @@ fn checkout_around(folder: &Path) -> Option<&Path> {
         p.join("Cargo.toml").is_file() && package.is_ok_and(|t| t.lines().any(|l| l.trim() == "name = \"ecad-xtask\""))
     };
     folder.ancestors().find(is_ours)
+}
+
+/// The SHA-256 of `file`, in small letters.
+fn sha256(file: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn run(cmd: &mut Command) -> Result<(), String> {
@@ -288,7 +300,7 @@ fn ci() -> Result<(), String> {
     run(Command::new(env!("CARGO")).args(["test", "--workspace", "--all-features", "--", "--include-ignored"]).current_dir(ecad_root()?))
 }
 
-const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|release|release-plugin|test-changed|clean-builds|i18n>
+const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench-gate|demo|readme-shots|guide-pictures|package|release|release-plugin|test-changed|clean-builds|i18n>
   i18n report [--lang fr|de] [--all] | export --lang fr|de [--out PATH] [--csv] | import --lang fr|de PATH [--dry-run] | fold-pending [--dry-run] | rekey [--dry-run]
         the interface catalogs: what each lacks (never fails), the review sheet out, the checked
         sheet back in (docs/developer/localization.md)
@@ -323,6 +335,10 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   guide-pictures [--out <folder>]
         retake the pictures of the user guides, each cut to what its words are about, from the demo and from
         a new project; opens no window; default folder docs/images/guides
+  package [--built] [--out <folder>] [--libraries <folder>] [--no-pages] [--appimage <appimagetool> <runtime>]
+        the files people download, for this system, from what release builds (--built: from what is
+        there): in Windows an installer (needs WiX 5.0.2) and a zip, on Linux a .tar.gz, a .deb and,
+        with its tool and runtime, an AppImage; default folder packages in the release folder
   release
         build ecad-desktop and ecad-mcp as they are given to other people: the paths of this machine
         (the user's folder, cargo's, the checkout's) get neutral names, and the build fails when a
@@ -595,6 +611,7 @@ fn work(args: &[String]) -> Result<(), String> {
         "demo" => demo(rest),
         "guide-pictures" => guide_pictures::guide_pictures(rest),
         "readme-shots" => readme_shots::readme_shots(rest),
+        "package" => package::package(rest),
         "release" => release::release(rest),
         "release-plugin" => release::release_plugin(rest),
         "test-changed" => test_changed(rest),

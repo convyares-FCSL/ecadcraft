@@ -36,6 +36,8 @@ schemars = "1.2"
 # Words of the strict enums: `word()`, `parse()` and the word
 # list derived from one attribute per variant. Derive only.
 strum = { version = "0.28", features = ["derive"] }
+# The icon and the version in a program file in Windows, for the programs' build scripts.
+winresource = { version = "0.1.34", default-features = false }
 # The container (docs/reference/file-format.md): the redb version is pinned exactly; changing it is a
 # deliberate change with its own review and tests, never a routine update.
 redb = "=4.5.0"

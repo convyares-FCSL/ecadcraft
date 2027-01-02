@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The installer for Windows, made by `cargo xtask package` with WiX 5.0.2. No extension of WiX is used, so nothing of WiX is in the
+  file people get. The pages are our own, in Windows Installer's own tables (ecadcraft-pages.wxi): what to install beside the program, a bar,
+  and the end. Without them (Pages=no) Windows shows its own small window with a bar, and every library is installed and none offered
+  until a person turns it on in the program.
+
+  It installs for the person who starts it, with no administrator, in %LocalAppData%\Programs\ECADCraft. From a terminal of an
+  administrator it installs for everybody: msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""
+
+  Silently: msiexec /i <file> /qn, which installs the program alone. ADDLOCAL names the libraries wanted, by the names of their files:
+  ADDLOCAL=us,example.
+
+  BinDir is the folder of what is installed, Icon the icon file, Version three numbers, Choices the folder with the lines of the libraries,
+  which `cargo xtask package` writes from packaging/libraries/libraries.json, Pages is yes or no, and
+  Libraries is yes when BinDir has a folder of libraries.
+-->
+<?ifndef Libraries?><?define Libraries = "no"?><?endif?>
+<?ifndef Pages?><?define Pages = "yes"?><?endif?>
+<?if $(var.Pages) = "yes"?><?define Ticked = "2"?><?else?><?define Ticked = "1"?><?endif?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Never change UpgradeCode: by it a newer ECADCraft finds and replaces an older one. -->
+  <Package Name="ECADCraft" Manufacturer="ECADCraft contributors" Version="$(var.Version)"
+      UpgradeCode="4780B7AF-F4BC-4E8D-8E11-8B2173AEF854" Scope="perUserOrMachine" Language="1033">
+    <SummaryInformation Description="ECADCraft, electrical CAD" Manufacturer="ECADCraft contributors" />
+    <!-- Two test builds can have the same version: the one installed last wins. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of ECADCraft is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows never restarts the computer by itself for this. -->
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <Icon Id="ECADCraft.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="ECADCraft.ico" />
+
+    <!-- For one person, Windows Installer itself puts this under %LocalAppData%\Programs. -->
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="ECADCraft">
+        <Directory Id="LIBRARIES" Name="libraries" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- A library is a part of its own under the program, so that naming one brings the program too. Windows keeps which there are when a newer
+         ECADCraft goes over an older one. -->
+    <Feature Id="Main" Title="ECADCraft" Level="1" AllowAbsent="no" AllowAdvertise="no" InstallDefault="local">
+      <ComponentGroupRef Id="Installed" />
+      <?include $(var.Choices)\parts.wxi?>
+    </Feature>
+
+    <?if $(var.Pages) = "yes"?>
+    <?include ecadcraft-pages.wxi?>
+    <?endif?>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <ComponentGroup Id="Installed" Directory="INSTALLFOLDER">
+      <Component Id="Desktop" Guid="7D9761A6-2F77-4B30-81BA-4074B00498D2">
+        <File Id="DesktopExe" Source="$(var.BinDir)\ecad-desktop.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="ECADCraft" Description="Electrical CAD" WorkingDirectory="INSTALLFOLDER" />
+        </File>
+        <!-- A project opens by a double-click. HKMU is this person's part of the registry, or everybody's. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ecadproj" Value="ECADCraft.Project" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ecadproj\OpenWithProgids" Name="ECADCraft.Project" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project" Value="ECADCraft project" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project\DefaultIcon" Value="&quot;[#DesktopExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\ECADCraft.Project\shell\open\command" Value="&quot;[#DesktopExe]&quot; &quot;%1&quot;" Type="string" />
+      </Component>
+      <Files Include="$(var.BinDir)\**">
+        <Exclude Files="$(var.BinDir)\ecad-desktop.exe" />
+        <!-- Only where the folder is there: WiX takes in no file at all when it can't find what to leave out. -->
+        <?if $(var.Libraries) = "yes"?>
+        <Exclude Files="$(var.BinDir)\libraries\**" />
+        <?endif?>
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

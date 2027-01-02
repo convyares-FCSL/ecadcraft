@@ -80,7 +80,7 @@ fn a_fuse_says_what_it_supplies_typed_or_marked_as_worked_out() {
 /// Where terminal `label` of starter symbol `key` placed at `at` (no rotation) sits on the page.
 fn pin(key: &str, label: &str, at: [f64; 2]) -> [f64; 2] {
     let s = ecad_electrical::symbols::catalogue::by_key(key).unwrap();
-    let t = s.definition().unwrap().connection_points.iter().find(|t| t.key == label).unwrap_or_else(|| panic!("{key} {label}"));
+    let t = s.iso_definition().unwrap().connection_points.iter().find(|t| t.key == label).unwrap_or_else(|| panic!("{key} {label}"));
     [at[0] + t.at.x, at[1] + t.at.y]
 }
 

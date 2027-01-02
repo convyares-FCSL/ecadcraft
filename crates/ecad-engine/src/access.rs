@@ -97,7 +97,9 @@ impl ProjectHandle {
     /// [`ProjectError::Busy`] or [`ProjectError::NotAttached`], as for [`ProjectHandle::read`].
     pub fn configure<R>(&self, s: &mut Session, f: impl FnOnce(&mut Project) -> R) -> Result<R, ProjectError> {
         let mut p = self.lock(s)?;
-        Ok(f(&mut p))
+        let done = f(&mut p);
+        p.ask_for_symbols();
+        Ok(done)
     }
 
     /// Draw the page in the window again when the report models it is drawn from were brought up to date since. With

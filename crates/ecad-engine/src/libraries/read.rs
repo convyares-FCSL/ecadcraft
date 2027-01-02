@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use ecad_drawing_style::REGISTRY;
-use ecad_electrical::symbols::{panel_side, taken};
+use ecad_electrical::symbols::{StarterKey, panel_side, taken};
 use ecad_library::contents::{About, Contents, Header};
 use ecad_library::file::{ENDING, LibraryFile};
 use ecad_library::findings::{Finding, Weight};
@@ -112,9 +112,17 @@ pub struct LibrarySymbol {
     pub id: DefinitionId,
     pub about: About,
     pub definition: Arc<Definition>,
+    /// As the standard of a project draws it ([`taken::standing`]), made once it is asked for.
+    standing: OnceLock<Option<Arc<Definition>>>,
 }
 
 impl LibrarySymbol {
+    /// As a project whose standard has it draws it; `None` where what it says of itself can't be used.
+    #[must_use]
+    pub(super) fn standing(&self) -> Option<Arc<Definition>> {
+        self.standing.get_or_init(|| taken::standing(self.library, &self.about, &self.definition).ok().map(Arc::new)).clone()
+    }
+
     /// What it is placed by: the ID of its library and its key there.
     #[must_use]
     pub fn place_key(&self) -> String {
@@ -132,6 +140,13 @@ impl LibrarySymbol {
     pub fn placed(&self) -> bool {
         taken::not_placed(self.about.joins).or_else(|| panel_side::not_on_a_page(&self.definition)).is_none()
     }
+
+    /// Whether a project that draws the keys of `of_standard` with a symbol of its standard can pick it: one that any project can place, or
+    /// what its standard draws.
+    #[must_use]
+    pub fn is_for(&self, of_standard: &BTreeMap<StarterKey, DefinitionId>) -> bool {
+        self.placed() || of_standard.values().any(|id| *id == self.id)
+    }
 }
 
 /// A library as a layer of a project's standard.
@@ -142,6 +157,8 @@ pub struct Layer {
     pub library: Library,
     /// What it holds by itself.
     pub groups: Vec<(Group, Vec<(Holds, usize)>)>,
+    /// The keys of the default values that neither it nor what it stands on gives. With any, no project can have it below it.
+    pub lacks: Vec<String>,
 }
 
 /// What was read of a library.
@@ -167,7 +184,7 @@ pub struct Read {
     pub parts: Vec<Arc<super::parts::PartRow>>,
     /// How many of its symbols can't be placed from a library yet.
     pub not_placed: usize,
-    /// What of it is not used, and why; the first of them.
+    /// What of it is not used, and why, and each value that it lacks as a standard; the first of them.
     pub left_out: Vec<Finding>,
     /// How many things are not used, kept in `left_out` or not.
     pub left_out_count: usize,
@@ -221,7 +238,7 @@ fn read_iso() -> Result<Read, Why> {
     let read: Vec<Opened> = own.iter().map(LibraryFile::read).collect();
     let all: Vec<&Contents> = read.iter().map(|o| &o.contents).collect();
     let taken = ecad_electrical::libraries::of_program(&REGISTRY).map_err(|e| Why::Said(e.to_string()))?;
-    let layers = taken.into_iter().zip(&all).map(|((id, library), c)| Layer { id, library, groups: groups(&[*c]) }).collect();
+    let layers = taken.into_iter().zip(&all).map(|((id, library), c)| Layer { id, library, groups: groups(&[*c]), lacks: Vec::new() }).collect();
     Ok(Read {
         layers,
         at: PathBuf::new(),
@@ -246,15 +263,15 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
     // One that went away meanwhile is not there to be checked with, as one that was never opened.
     all.extend(below.iter().filter_map(|b| LibraryFile::open(&b.at).ok()).map(|f| f.read()));
     check(&mut all, &With { registry: Some(&REGISTRY), built_in, missing: false });
-    let Some(Opened { contents, findings, .. }) = all.into_iter().next() else { return Err(Why::Gone) };
+    let Some(Opened { contents, findings, lacks, .. }) = all.into_iter().next() else { return Err(Why::Gone) };
     if findings.refused() {
         let why = findings.kept().iter().find(|f| f.weight == Weight::Refused).map(ToString::to_string);
         return Err(Why::Said(why.unwrap_or_default()));
     }
     let header = contents.header.clone().ok_or_else(|| Why::Said("it has no header".into()))?;
     let groups = groups(&[&contents]);
-    let mut left_out: Vec<Finding> = findings.kept().iter().filter(|f| f.weight == Weight::LeftOut).cloned().collect();
-    let mut left_out_count = findings.count(Weight::LeftOut);
+    let mut left_out: Vec<Finding> = findings.kept().iter().filter(|f| matches!(f.weight, Weight::LeftOut | Weight::NoStandard)).cloned().collect();
+    let mut left_out_count = findings.count(Weight::LeftOut) + findings.count(Weight::NoStandard);
     let from: Arc<str> = header.name.as_str().into();
     let parts = super::parts::rows(&header, &contents);
     let (mut symbols, mut by_id, mut not_placed) = (Vec::with_capacity(contents.symbols.len()), BTreeMap::new(), 0);
@@ -271,6 +288,7 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
                     id,
                     about: about.clone(),
                     definition: definition.into(),
+                    standing: OnceLock::new(),
                 }));
             }
             Err(e) => {
@@ -281,7 +299,7 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
     }
     // What can't be kept in a project is no layer: things are still picked from it.
     let layer = ecad_electrical::libraries::layer(&REGISTRY, &contents).ok();
-    let layers = layer.into_iter().map(|(id, library)| Layer { id, library, groups: groups.clone() }).collect();
+    let layers = layer.into_iter().map(|(id, library)| Layer { id, library, groups: groups.clone(), lacks: lacks.clone() }).collect();
     let (at, checked_with) = (at.to_path_buf(), below.iter().map(|b| b.hash.clone()).collect());
     Ok(Read { header, layers, with: None, hash, at, checked_with, groups, symbols, by_id, parts, not_placed, left_out, left_out_count })
 }

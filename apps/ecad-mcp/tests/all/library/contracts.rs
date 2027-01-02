@@ -61,7 +61,7 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         // No description is stored (each connector half's BOM description is its own); a pin's label is
         // its pin name.
         if !matches!(s.key, StarterKey::Pinpair | StarterKey::Pins | StarterKey::Pinp) {
-            assert_eq!(labels(&r), s.labels(), "{}", s.key);
+            assert_eq!(labels(&r), s.iso_labels(), "{}", s.key);
         }
         let cid: ecad_model::DeviceId = u128::from_str_radix(r["device"].as_str().unwrap(), 16).unwrap().into();
         let doc = c.doc();

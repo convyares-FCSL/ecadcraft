@@ -33,7 +33,7 @@ use super::edit::{Change, Held, Numbers, Plan, from_the_last, number, numbered_o
 use crate::commands::run::{Cx, Generic, Outcome, Reply, Request};
 use crate::error::CmdError;
 use crate::symbols::StarterKey as K;
-use crate::symbols::catalogue::definition_for;
+use crate::symbols::drawn::definition_for;
 use crate::terminal_strips::items;
 use crate::terminal_strips::terminal_blocks::{self as tt, BlockType, Position};
 use crate::wires::routes::RouteEdits;
@@ -163,7 +163,7 @@ impl<'a> Redrawn<'a> {
     ) -> Result<(), CmdError> {
         let doc = self.doc;
         let starter = crate::symbols::catalogue::starter(ty.starter_key(Some(level)));
-        let drawn = starter.definition()?;
+        let drawn = crate::symbols::drawn::drawn(doc, starter)?;
         let edge = |t: &ConnectionPointId| doc.connection_points().get(t).and_then(|x| x.key.as_ref()).and_then(PointKey::edge);
         let wired = |t: &ConnectionPointId| doc.routes_at(*t).next().is_some();
         let has_edges = drawn.connection_points.iter().any(|d| d.key.edge().is_some());
@@ -213,7 +213,7 @@ impl<'a> Redrawn<'a> {
             let Some(key) = keys.get(t) else { continue };
             let at = drawn.connection_points.iter().find(|d| d.key == *key).ok_or(CmdError::refused("The symbol has no such clamp."))?.at;
             after.connection_points.insert(*t, at);
-            let protective_earth = crate::symbols::seeds_pe(drawn, key);
+            let protective_earth = crate::symbols::seeds_pe(&drawn, key);
             let x = ConnectionPoint { label: Some(label.clone()), key: Some(key.clone()), protective_earth, ..x.clone() };
             self.ops.push(Op::AddConnectionPoint { id: *t, connection_point: x });
         }
@@ -226,7 +226,7 @@ impl<'a> Redrawn<'a> {
                 key: Some(d.key.clone()),
                 accepts: d.accepts,
                 polarity: d.polarity,
-                protective_earth: crate::symbols::seeds_pe(drawn, &d.key),
+                protective_earth: crate::symbols::seeds_pe(&drawn, &d.key),
                 not_used: false,
                 heading: None,
                 seat: None,
@@ -594,7 +594,7 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
         )));
     }
     let starter = crate::symbols::catalogue::starter(K::FuseTerminalBlock);
-    let drawn = starter.definition()?;
+    let drawn = crate::symbols::drawn::drawn(doc, starter)?;
     let (device, name, mut ops) = crate::devices::placing::plan_unplaced(cx.ledger, cx.ids, cx.tag_high, starter)?;
     let by_type = crate::terminal_strips::parts::resolved(doc, c, &crate::terminal_strips::parts::Slot::Type(ty));
     let part = block.and_then(|(_, b)| b.part.as_deref()).map_or_else(|| by_type.clone(), |p| p.over(&by_type));
@@ -622,7 +622,7 @@ fn plan_todevice(cx: &mut Cx<'_>, c: DeviceId, at: &str) -> Result<(DeviceId, St
         let d = d.ok_or_else(|| CmdError::refused(format!("{tag}:{at} has a clamp {clamp}, and a fuse terminal has two.")))?;
         ops.push(Op::RemoveConnectionPoint { id: *t, connection_point: x.clone() });
         let label = d.label.clone().map_or_else(|| crate::devices::point_label(&clamp.to_string()), Ok)?;
-        let role = crate::symbols::starts_on(device_type.as_ref(), drawn, d, &label);
+        let role = crate::symbols::starts_on(device_type.as_ref(), &drawn, d, &label);
         let x = ConnectionPoint { owner: device.into(), label: Some(label), key: Some(d.key.clone()), role, ..x.clone() };
         ops.push(Op::AddConnectionPoint { id: *t, connection_point: x });
         places.insert(*t, d.at);

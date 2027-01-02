@@ -451,7 +451,8 @@ impl App {
     }
 
     /// Where nothing feeds the lines of the drawing and no supply was given: begins again with the supply used last, else with the first
-    /// usual one that suits the lines. Where none does a row over the page asks.
+    /// usual one that suits the lines. Where none does a row over the page asks. The usual ones are ISO's, so they are for a project that
+    /// stands on it.
     fn feed_at_once(&mut self, is_running: bool, setup: Setup) {
         let is_fed = setup.supply.is_some() || self.simulation.bar.said.unfed.is_empty();
         if is_fed || !self.simulation.is_on {
@@ -459,7 +460,10 @@ impl App {
         }
         let Some(unfed) = self.trial(|_, t| t.read().unfed.clone()) else { return };
         let last = self.shell.state.simulated_supply.clone();
-        for typed in std::iter::once(last.as_str()).chain(ecad_electrical::wires::incoming::for_a_trial().iter().map(String::as_str)) {
+        let usual = ecad_electrical::wires::incoming::for_a_trial();
+        let on_iso = self.read_doc(ecad_model::Document::stands_on_iso).unwrap_or(true);
+        let tried = std::iter::once(last.as_str()).filter(|last| on_iso || usual.first().is_none_or(|first| first != last));
+        for typed in tried.chain(usual.iter().filter(|_| on_iso).map(String::as_str)) {
             let Ok(supply) = ecad_electrical::devices::supply::read(typed) else { continue };
             let with = Setup { supply: Some(supply), ..setup.clone() };
             self.start_simulation_with(is_running, &with);

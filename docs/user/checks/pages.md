@@ -226,7 +226,8 @@ is used in its place.
 
 **The rule.** The values kept for the project, its standard, its pages, devices, wires and cables are read as their field reads them. One it cannot
 take is a row: a separator that is too long, a list of revision columns that does not read, a sheet past its limits. So is a wire or a line
-whose potential is no longer in the list, and a wire of a busbar that is no longer in the project.
+whose potential is no longer in the list, and a wire of a busbar that is no longer in the project. So is a potential whose supply or **Protected at** is no
+voltage or current there can be, such as 0 V: circuits are worked out from it.
 
 **What it leaves out.** A blank field is never a row. ECAD refuses such a value when it is typed, so these come from a merge of
 branches or from another program.

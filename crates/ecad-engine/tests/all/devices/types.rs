@@ -45,12 +45,13 @@ fn types_match_the_old_predicates() {
     let mut placed = Vec::new();
     for (n, s) in STARTERS.iter().enumerate() {
         let at = [20.0 + 30.0 * (n % 12) as f64, 30.0 + 40.0 * (n / 12) as f64];
-        if let Ok(v) = h.run("place", json!({"symbol": s.key.word(), "at": at}))
+        if let Ok(v) = h.run_in_a_row("place", json!({"symbol": s.key.word(), "at": at}))
             && v.get("device").is_some()
         {
             placed.push((s.key, id::<DeviceId>(&v, "device")));
         }
     }
+    h.check();
     assert!(placed.len() >= 80, "most starters place on their own: {}", placed.len());
     let doc = h.doc();
     let mut spoke = 0;
@@ -81,7 +82,7 @@ fn the_symbol_declares_the_type_and_joining_keeps_it() {
     assert_eq!(h.doc().devices()[&k].device_type.group(), DeviceGroup::Switching);
     // The starter's definition declares it.
     let lamp = STARTERS.iter().find(|s| s.key == StarterKey::Lamp).unwrap();
-    assert_eq!(lamp.definition().unwrap().device_type.group(), DeviceGroup::Indicator);
+    assert_eq!(lamp.iso_definition().unwrap().device_type.group(), DeviceGroup::Indicator);
 }
 
 /// A project symbol's tag prefix and description override are keyed by the symbol's identity (its

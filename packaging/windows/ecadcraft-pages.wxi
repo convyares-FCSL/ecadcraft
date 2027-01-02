@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The pages of the installer, in Windows Installer's own tables: none of WiX's pages are used. Sizes are in the units of Windows' dialogs.
+
+  Choices: what to install beside the program. Working: the bar. Done: the end, with Start ECADCraft. Stopped and Failed: the two other ends.
+  SureToStop, FilesInUse and Problem are asked for by Windows Installer or by a button. Installing silently, or from a terminal with /qb,
+  shows none of them.
+-->
+<Include xmlns="http://wixtoolset.org/schemas/v4/wxs">
+    <UI Id="Pages">
+      <TextStyle Id="Plain" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="Title" FaceName="Segoe UI" Size="14" />
+      <TextStyle Id="Strong" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="Plain" />
+      <Property Id="ErrorDialog" Value="Problem" />
+
+      <Dialog Id="Choices" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}[DoWord] ECADCraft [ProductVersion]" />
+        <Control Id="About" Type="Text" X="20" Y="42" Width="330" Height="26" Text="Pick what to install beside the program. Each is a library of symbols and parts to draw with, and ISO is in the program itself." />
+        <Control Id="Later" Type="Text" X="20" Y="70" Width="330" Height="20" Text="To add or remove one later, open ECADCraft in the list of installed apps in Windows, and press Modify." />
+        <Control Id="Iso" Type="CheckBox" X="20" Y="112" Width="150" Height="12" Property="PICK_ISO" CheckBoxValue="1" Disabled="yes" Text="ISO (always there)" />
+        <?include $(var.Choices)\ticks.wxi?>
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Do" Type="PushButton" X="220" Y="243" Width="66" Height="17" Default="yes" Text="[DoWord]">
+          <?include $(var.Choices)\picks.wxi?>
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Cancel" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="Working" Width="370" Height="270" Title="[ProductName]" Modeless="yes">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft [ProductVersion]" />
+        <Control Id="Wait" Type="Text" X="20" Y="70" Width="330" Height="14" Text="Please wait." />
+        <Control Id="Bar" Type="ProgressBar" X="20" Y="95" Width="330" Height="12" ProgressBlocks="yes" Text="Progress">
+          <Subscribe Event="SetProgress" Attribute="Progress" />
+        </Control>
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Cancel" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Cancel" Cancel="yes">
+          <Publish Event="SpawnDialog" Value="SureToStop" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="Done" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft is ready" HideCondition="REMOVE~=&quot;ALL&quot;" />
+        <Control Id="Gone" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft is removed" Hidden="yes" ShowCondition="REMOVE~=&quot;ALL&quot;" />
+        <Control Id="Menu" Type="Text" X="20" Y="50" Width="330" Height="26" Text="It is in the Start menu. What you picked is in the program under Library, Libraries." HideCondition="REMOVE~=&quot;ALL&quot;" />
+        <Control Id="Kept" Type="Text" X="20" Y="50" Width="330" Height="26" Text="Your projects and settings are still there." Hidden="yes" ShowCondition="REMOVE~=&quot;ALL&quot;" />
+        <Control Id="Start" Type="CheckBox" X="20" Y="90" Width="330" Height="14" Property="START" CheckBoxValue="1" Text="Start ECADCraft" HideCondition="REMOVE~=&quot;ALL&quot;" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Finish" Default="yes" Cancel="yes">
+          <Publish Event="DoAction" Value="StartNow" Condition="START AND NOT REMOVE~=&quot;ALL&quot;" />
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="Stopped" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft was not changed" />
+        <Control Id="Why" Type="Text" X="20" Y="50" Width="330" Height="40" Text="You stopped it. Start the installer again when you want to." />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Finish" Default="yes" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="Failed" Width="370" Height="270" Title="[ProductName]">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft was not installed" />
+        <Control Id="Why" Type="Text" X="20" Y="50" Width="330" Height="40" Text="Something went wrong, and everything is as it was before. To see what, start it from a terminal with a log: msiexec /i, the file, /l*v log.txt" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Finish" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Finish" Default="yes" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="SureToStop" Width="260" Height="85" Title="ECADCraft">
+        <Control Id="Ask" Type="Text" X="20" Y="15" Width="220" Height="30" Text="Stop, and leave everything as it was before?" />
+        <Control Id="Yes" Type="PushButton" X="60" Y="57" Width="66" Height="17" Text="Stop">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+        <Control Id="No" Type="PushButton" X="134" Y="57" Width="66" Height="17" Default="yes" Cancel="yes" Text="Go on">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="FilesInUse" Width="370" Height="270" Title="[ProductName]" KeepModeless="yes">
+        <Control Id="Title" Type="Text" X="20" Y="15" Width="330" Height="20" Text="{\Title}ECADCraft is open" />
+        <Control Id="Why" Type="Text" X="20" Y="42" Width="330" Height="26" Text="Close these, and press Try again. Ignore goes on, and the new files count once the computer was started again." />
+        <Control Id="Open" Type="ListBox" X="20" Y="75" Width="330" Height="130" Property="FileInUseProcess" Sunken="yes" TabSkip="yes" />
+        <Control Id="Line" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Again" Type="PushButton" X="148" Y="243" Width="66" Height="17" Text="Try again" Default="yes">
+          <Publish Event="EndDialog" Value="Retry" />
+        </Control>
+        <Control Id="Ignore" Type="PushButton" X="220" Y="243" Width="66" Height="17" Text="Ignore">
+          <Publish Event="EndDialog" Value="Ignore" />
+        </Control>
+        <Control Id="Exit" Type="PushButton" X="292" Y="243" Width="66" Height="17" Text="Cancel" Cancel="yes">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+
+      <!-- Windows Installer shows of these buttons those that fit its question, and moves them side by side. -->
+      <Dialog Id="Problem" Width="270" Height="105" Title="[ProductName]" ErrorDialog="yes">
+        <Control Id="ErrorText" Type="Text" X="20" Y="15" Width="230" Height="55" TabSkip="no" Text="A problem" />
+        <Control Id="Y" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Yes">
+          <Publish Event="EndDialog" Value="ErrorYes" />
+        </Control>
+        <Control Id="N" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="No">
+          <Publish Event="EndDialog" Value="ErrorNo" />
+        </Control>
+        <Control Id="A" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Stop">
+          <Publish Event="EndDialog" Value="ErrorAbort" />
+        </Control>
+        <Control Id="C" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="ErrorCancel" />
+        </Control>
+        <Control Id="I" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Ignore">
+          <Publish Event="EndDialog" Value="ErrorIgnore" />
+        </Control>
+        <Control Id="O" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="OK">
+          <Publish Event="EndDialog" Value="ErrorOk" />
+        </Control>
+        <Control Id="R" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Try again">
+          <Publish Event="EndDialog" Value="ErrorRetry" />
+        </Control>
+      </Dialog>
+
+      <InstallUISequence>
+        <Show Dialog="Failed" OnExit="error" />
+        <Show Dialog="Stopped" OnExit="cancel" />
+        <Show Dialog="Done" OnExit="success" />
+        <Show Dialog="Choices" Before="Working" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+        <Show Dialog="Working" Before="ExecuteAction" />
+      </InstallUISequence>
+      <!-- msiexec /a, which unpacks the files to a folder, ends with the same pages. -->
+      <AdminUISequence>
+        <Show Dialog="Failed" OnExit="error" />
+        <Show Dialog="Stopped" OnExit="cancel" />
+        <Show Dialog="Done" OnExit="success" />
+      </AdminUISequence>
+    </UI>
+
+    <Property Id="PICK_ISO" Value="1" />
+    <Property Id="START" Value="1" />
+    <Property Id="DoWord" Value="Install" />
+    <SetProperty Id="DoWord" Value="Change" After="CostFinalize" Sequence="ui" Condition="Installed" />
+    <!-- What is installed already is ticked, and so is what an older ECADCraft had. -->
+    <?include $(var.Choices)\installed.wxi?>
+    <CustomAction Id="StartNow" FileRef="DesktopExe" ExeCommand="" Return="asyncNoWait" />
+</Include>

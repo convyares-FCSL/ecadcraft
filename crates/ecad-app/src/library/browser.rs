@@ -237,7 +237,8 @@ impl Listing {
             });
         }
         // What the project has a copy of is listed as the project's.
-        for s in shelf.find("").iter().filter(|s| !held.contains(&s.id)) {
+        let of_standard = doc.map(symbols::drawn::of_standard).unwrap_or_default();
+        for s in shelf.find("").iter().filter(|s| s.is_for(&of_standard) && !held.contains(&s.id)) {
             entries.push(Entry {
                 tile: Tile::Library(s.symbol()),
                 name: s.about.name.clone(),
@@ -252,15 +253,15 @@ impl Listing {
             });
         }
         let found = if query.trim().is_empty() { BTreeSet::new() } else { shelf.find(query).iter().map(|s| s.id).collect() };
-        let iso = shelf.offers_iso_symbols();
-        for s in symbols::catalogue::STARTERS.iter().filter(|s| iso && !s.is_size()) {
+        let iso = shelf.offers_iso_symbols(by.stands_on_iso());
+        for s in symbols::catalogue::STARTERS.iter().filter(|s| iso && !s.is_size() && !of_standard.contains_key(&s.key)) {
             let placed = doc.and_then(|d| symbols::catalogue::embedded(d, s).map(|id| d.items_using(id).len())).unwrap_or(0);
             entries.push(Entry {
                 tile: Tile::Builtin(s.key),
                 name: crate::text::label(s.name).to_string(),
                 key: s.key.to_string(),
                 source: tr!("library.browser.iso_built_in").into(),
-                def: s.definition().ok().map(|d| Arc::new(d.clone())),
+                def: s.iso_definition().ok().map(|d| Arc::new(d.clone())),
                 group: Some(s.group),
                 placed,
                 versions: None,

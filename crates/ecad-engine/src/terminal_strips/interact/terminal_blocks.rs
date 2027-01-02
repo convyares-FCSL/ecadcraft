@@ -330,7 +330,7 @@ impl PlaceTerminalBlocks {
         read(s, |p, page| {
             let (doc, c) = (p.ledger.document(), &p.defaults.terminals);
             let spot = Spot::of(s, p, page, pt(cursor));
-            let Some(symbol) = tt::symbol(doc, c.block_type(doc), c.level) else { return Ok(None) };
+            let Ok(symbol) = tt::symbol(doc, c.block_type(doc), c.level) else { return Ok(None) };
             let upright = Placement { origin: spot.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
             let placement = spot.on.map_or(upright, |on| on_the_wire(doc, c.starter(), &on, upright).0);
             let shapes = symbol.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &placement));

@@ -73,8 +73,9 @@ fn of_header(h: &Header, copy: LayerCopy) -> Result<(LibraryId, Library), CmdErr
 }
 
 /// The library that `contents` has, checked, as a layer of a project's standard: what acts without being picked, and which of its symbols
-/// take the place of one below: those that are a device or part of one. A contact of a library has the numbers it is drawn with, so it takes
-/// no place of one that is numbered on, and a terminal can't be placed from a library yet.
+/// take the place of one below: each that has the key of a built-in symbol and is the same thing, and a device or part of one that says which
+/// symbol it replaces. The letter of a symbol that has the key of a
+/// built-in one is the standard's letter for it.
 ///
 /// # Errors
 /// It has no header, or one that a project can't keep.
@@ -83,11 +84,17 @@ pub fn layer(registry: &Registry, contents: &Contents) -> Result<(LibraryId, Lib
     let h = contents.header.as_ref().ok_or_else(|| bad("it has no header".into()))?;
     let mut copy = registry.copy_of("defaults.toml", &contents.defaults_text()).map_err(|e| bad(e.to_string()))?;
     copy.lists = contents.copied_lists();
-    for s in contents.symbols.iter().filter(|s| matches!(s.is.about.joins, Joins::Device | Joins::Part)) {
+    for about in contents.symbols.iter().map(|s| &s.is.about).filter(|a| !a.letter.is_empty()) {
+        let entry = crate::symbols::catalogue::by_key(&about.key).and_then(|s| crate::defaults::symbols::prefix_entry(s.key));
+        if let Some(e) = entry {
+            copy.values.entry(e.key.to_string()).or_insert_with(|| about.letter.clone());
+        }
+    }
+    for s in &contents.symbols {
         let about = &s.is.about;
+        let named = about.replaces.as_ref().filter(|_| matches!(about.joins, Joins::Device | Joins::Part));
         // One with the key of a built-in symbol is that symbol of this standard, where it stands on no other that has one.
-        let built_in = || crate::symbols::catalogue::by_key(&about.key).map(|_| &about.key);
-        let Some(below) = about.replaces.as_ref().or_else(built_in) else { continue };
+        let Some(below) = named.or_else(|| taken::stands_as(about).map(|_| &about.key)) else { continue };
         let key = |text: &str| Text::new(text).map_err(|e| bad(e.to_string()));
         copy.replaces.insert(key(below)?, StandIn { key: key(&about.key)?, symbol: taken::identity(h.id, about.number) });
     }

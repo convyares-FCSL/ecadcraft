@@ -13,7 +13,7 @@
 use ecad_canvas::{CommandSpec, Session};
 use ecad_electrical::CmdError;
 use ecad_electrical::commands::run::{Reply, Request};
-use ecad_electrical::symbols::catalogue::definition_for;
+use ecad_electrical::symbols::drawn::definition_for;
 use ecad_electrical::terminal_strips::commands::terminal_strips::{self as rules, Bridge};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{Fence, land_level, level_symbol, on_the_wire, plan_fence};
 use ecad_model::geometry::units::{Degrees, Radians};
@@ -95,7 +95,7 @@ pub(crate) fn place_level(
         let origin = landing.map_or(at, |on| on.at);
         let placement = Placement { origin, rotation: Radians::from(degrees), mirror, scale: 1.0 };
         let (placement, texts) = landing.map_or_else(|| (placement, Default::default()), |on| on_the_wire(doc, starter, &on, placement));
-        let shown = level_symbol(&mut p.ids, page, style, def, starter, c, &position, placement, texts, &mut ops)?;
+        let shown = level_symbol(doc, &mut p.ids, page, style, def, starter, c, &position, placement, texts, &mut ops)?;
         let land = match landing {
             Some(on) => Some(land_level(doc, &mut p.ids, on, &shown, placement)?),
             None => None,

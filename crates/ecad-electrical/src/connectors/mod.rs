@@ -72,7 +72,7 @@ pub fn size_of(s: &Starter) -> Option<usize> {
     if is_pin_starter(s) || !matches!(s.kind, Kind::ConnectorHalf { .. }) {
         return None;
     }
-    s.definition().ok().map(|d| d.connection_points.len())
+    Some(s.points())
 }
 
 // ---------------------------------------------------------------- what is a connector
@@ -491,10 +491,10 @@ pub struct Shown {
 /// Fewer names than points; the definition could not be built.
 #[allow(clippy::too_many_arguments)]
 pub fn symbol_ops(
-    ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, starter: &Starter, c: DeviceId, names: &[String], placement: Placement,
-    ops: &mut Vec<Op>,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, def: DefinitionId, starter: &Starter, c: DeviceId, names: &[String],
+    placement: Placement, ops: &mut Vec<Op>,
 ) -> Result<(RepresentationId, ItemId, Vec<Shown>), CmdError> {
-    let d = starter.definition()?;
+    let d = symbols::drawn::drawn(doc, starter)?;
     let (item, rep): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let mut cps = BTreeMap::new();
     let mut shown = Vec::new();
@@ -567,7 +567,7 @@ pub fn create_ops(
     let doc = ledger.document();
     let tag = high.given(ledger, tag, &crate::devices::prefix_for(doc, starter))?;
     let c: DeviceId = ids.fresh();
-    let mut device_type = starter.device_type();
+    let mut device_type = symbols::drawn::device_type(doc, starter);
     if let DeviceType::Connector(x) = &mut device_type {
         x.pins = new.pins.and_then(|n| u8::try_from(n).ok()).and_then(ecad_model::objects::devices::PinCount::new);
         x.pin_names = typed_names(new.names.unwrap_or_default())?;

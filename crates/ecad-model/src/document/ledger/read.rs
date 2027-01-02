@@ -53,6 +53,13 @@ impl Ledger {
         self.health.nets_compared
     }
 
+    /// Its document asks `here` for the symbols it has no copy of ([`Document::ask_for_symbols`]). No step: nothing stored changes.
+    pub fn ask_for_symbols(&mut self, here: Arc<dyn crate::SymbolsHere>) {
+        if !self.doc.asks(&here) {
+            Arc::make_mut(&mut self.doc).ask_for_symbols(here);
+        }
+    }
+
     /// The current document.
     pub fn document(&self) -> &Document {
         &self.doc

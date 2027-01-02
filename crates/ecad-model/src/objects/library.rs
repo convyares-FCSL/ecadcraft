@@ -30,6 +30,12 @@ use crate::{ContentHash, Document, Op, Properties};
 /// The libraries of a project.
 pub type Libraries = BTreeMap<LibraryId, Library>;
 
+/// The ID of the ISO library, its own for good: a project finds the symbols it has from there by it.
+pub const ISO: LibraryId = LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0001);
+
+/// The ID of the base library, which every standard stands on.
+pub const BASE: LibraryId = LibraryId(0x0000_ecad_0018_5ea1_0000_0000_0000_0002);
+
 /// The most libraries a standard may stand on, one on the other. Guard: it ends the walk down a chain that a file has made a ring of.
 pub const MAX_LAYERS: usize = 8;
 
@@ -329,7 +335,7 @@ impl Document {
 ///
 /// For test fixtures: a project takes its layers whole, from the libraries.
 pub fn fixture(id: LibraryId, name: StyleName) -> Vec<Op> {
-    let [base, standard] = [1, 2].map(LibraryId);
+    let (base, standard) = (BASE, ISO);
     let add = |id, library: Library| Op::SetLibrary { id, before: None, after: Some(Box::new(library)) };
     vec![
         add(base, Library { stands_on: None, ..Library::company(crate::text!(StyleName, "Base"), base) }),

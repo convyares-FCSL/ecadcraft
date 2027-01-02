@@ -125,15 +125,16 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
         }
     }
     let held: BTreeSet<DefinitionId> = doc.map(|d| symbols::project::project_symbols(d).iter().map(|v| v.lineage).collect()).unwrap_or_default();
-    for s in shelf.find(&q).iter().filter(|s| !held.contains(&s.id) && s.definition.drawn_for.is_schematic()) {
+    let of_standard = doc.map(symbols::drawn::of_standard).unwrap_or_default();
+    for s in shelf.find(&q).iter().filter(|s| s.is_for(&of_standard) && !held.contains(&s.id) && s.definition.drawn_for.is_schematic()) {
         let text = format!("{:<6} {:<26} {}  {}", clip(&s.about.key, 12), clip(&s.about.name, 26), s.from, tr!("libraries.a_symbol"));
         out.push(Row { text, pick: Pick::Project(s.place_key()) });
     }
-    let iso = shelf.offers_iso_symbols();
     let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
-    for s in symbols::project::search(by, &q).into_iter().filter(|_| iso) {
+    let iso = shelf.offers_iso_symbols(by.stands_on_iso());
+    for s in symbols::project::search(by, &q).into_iter().filter(|s| iso && !of_standard.contains_key(&s.key)) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
-        out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
+        out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.iso_labels().join("/")), pick: Pick::Symbol(s.key) });
     }
     let more = out.len().saturating_sub(MAX_ROWS);
     out.truncate(MAX_ROWS);
@@ -184,8 +185,9 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                 .into_iter()
                 // Only a device that can have the symbol; any other is reached by its tag.
                 .filter(|c| ecad_electrical::devices::placing::belongs(doc, *c, s))
-                // A head is drawn again on a device by its tag (an additional main symbol), not offered here.
-                .filter(|c| !ecad_electrical::devices::placing::joins_as_additional(doc, *c, s))
+                // A head is drawn again on a device by its tag (an additional main symbol), not offered here. The other coil of a
+                // latching relay is.
+                .filter(|c| !ecad_electrical::devices::placing::draws_again(doc, *c, s))
                 .filter_map(|c| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let tag = ecad_electrical::devices::tags::tag_words(doc, c);
@@ -240,20 +242,21 @@ pub fn choices(p: &ecad_engine::Project, pick: &Pick) -> Vec<Choice> {
                 return Vec::new();
             };
             let own = ecad_model::naming::tag::parse(tag).map(|(px, _)| px).unwrap_or_default();
-            let mut found: Vec<(u8, Choice)> = symbols::catalogue::STARTERS
+            let lacks = ecad_electrical::devices::latching::lacks(doc, c);
+            let mut found: Vec<(bool, u8, Choice)> = symbols::catalogue::STARTERS
                 .iter()
                 .filter(|s| s.is_offered())
                 // A head is drawn again by placing it with the device's tag (an additional main symbol), not offered here.
-                .filter(|s| !ecad_electrical::devices::placing::joins_as_additional(doc, c, s))
+                .filter(|s| !ecad_electrical::devices::placing::draws_again(doc, c, s))
                 .filter_map(|s| {
                     let labels = ecad_electrical::devices::placing::join_labels(doc, c, s, &none).ok()?;
                     let text = format!("{:<28} {}", s.name, labels.join("/"));
                     let rank = u8::from(ecad_electrical::devices::prefix_for(doc, s) != own);
-                    Some((rank, Choice { text, symbol: s.key, device: Some(tag.clone()), next: None, contact: None }))
+                    Some((lacks != Some(s.key), rank, Choice { text, symbol: s.key, device: Some(tag.clone()), next: None, contact: None }))
                 })
                 .collect();
-            found.sort_by_key(|(rank, _)| *rank);
-            found.into_iter().take(MAX_CHOICES).map(|(_, c)| c).collect()
+            found.sort_by_key(|(other, rank, _)| (*other, *rank));
+            found.into_iter().take(MAX_CHOICES).map(|(_, _, c)| c).collect()
         }
         Pick::Page(_) | Pick::Action(_) | Pick::Project(_) => Vec::new(),
     }

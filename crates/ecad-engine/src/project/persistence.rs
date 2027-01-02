@@ -188,6 +188,11 @@ impl Project {
         self.storage.file.project_mut()
     }
 
+    /// The document asks the libraries of this computer for the symbols of its standard that it has no copy of yet.
+    pub(crate) fn ask_for_symbols(&mut self) {
+        self.ledger.ask_for_symbols(self.display.libraries.clone());
+    }
+
     /// Show `ledger` in place of the project's: every view rebuilds once as on open, the active
     /// page stays if it still exists (else the first page in book order), and a read-only point
     /// view closes. Not a step.
@@ -205,6 +210,7 @@ impl Project {
         let cables: BTreeSet<CableId> = doc.cables().keys().copied().collect();
         let shown = std::mem::replace(&mut self.ledger, ledger);
         ecad_electrical::views::free_apart(Some(shown));
+        self.ask_for_symbols();
         self.derived.rebuild(self.ledger.document());
         self.indexes.tag_high = ecad_electrical::devices::tags::TagHigh::starting_at(tag_high);
         self.catch_up_tags();

@@ -107,6 +107,34 @@ fn a_folder_is_made_a_file_of_and_written_out_again() {
     }
 }
 
+/// As "A standard that stands on the base" has it: each value that is missing is a fault, by its key, and no file is made.
+#[test]
+fn a_standard_on_the_base_says_every_value_that_the_base_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let header = std::fs::read_to_string(repository().join("library").join("iso").join("library.toml")).unwrap();
+    let header = header.replace("0000ecad00185ea10000000000000001", &"d".repeat(32)).replace("\"iso\"", "\"north\"").replace("\"ISO\"", "\"North\"");
+    std::fs::write(dir.path().join("library.toml"), header).unwrap();
+    let values = std::fs::read_to_string(repository().join("library").join("iso").join("defaults.toml")).unwrap();
+    let write = |text: &str| std::fs::write(dir.path().join("defaults.toml"), text).unwrap();
+    write(&values);
+    let folder = dir.path().to_str().unwrap();
+    let (code, out, _) = run(&[folder]);
+    assert_eq!(code, Some(0), "{out}");
+    let gone = ["\"page.sheet\"", "max_temperature", "size = \"M12\""];
+    write(&values.lines().filter(|l| !gone.iter().any(|g| l.starts_with(g))).map(|l| format!("{l}\n")).collect::<String>());
+    let (code, out, _) = run(&[folder]);
+    assert_eq!(code, Some(3), "{out}");
+    assert!(out.contains("  It can't be a standard: 3\n"), "{out}");
+    let made = tempfile::tempdir().unwrap();
+    let file = made.path().join("north.ecadlib");
+    let (code, built, _) = with("--build-library", &[folder, file.to_str().unwrap()]);
+    assert_eq!((code, file.exists()), (Some(3), false), "{built}");
+    for key in ["page.sheet", "fields.cable.max_temperature", "styles.gland.m12.size"] {
+        let line = format!("`{key}` has no value in this library or in the one it stands on. Give one.");
+        assert!(out.contains(&line) && built.contains(&line), "{key}: {out}");
+    }
+}
+
 /// Links are made without special rights on Linux only; the rule itself is tested on every system in `ecad-library`.
 #[cfg(unix)]
 #[test]

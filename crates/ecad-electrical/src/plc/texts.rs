@@ -21,7 +21,9 @@ pub fn caption_text(
         return None;
     }
     let (value, shown) = caption(doc, c)?;
-    let anchor = crate::symbols::anchors::anchors(s).into_iter().find(|a| a.role == crate::symbols::anchors::TextRole::Caption)?;
+    let anchor = crate::symbols::anchors::anchors(s, crate::devices::tags::rep_definition(doc, r)?.0)
+        .into_iter()
+        .find(|a| a.role == crate::symbols::anchors::TextRole::Caption)?;
     let at = pl.apply(anchor.at);
     if !at.is_finite() {
         return None;
@@ -83,7 +85,8 @@ pub(crate) fn channel_texts(
     };
     let rotated =
         ecad_model::registry::resolve(doc, &crate::defaults::plc::ROTATION, at).choice() == Some(crate::defaults::plc::SlotRotation::Quarter);
-    let anchors = crate::symbols::anchors::anchors(s);
+    let Some((drawn, _)) = crate::devices::tags::rep_definition(doc, r) else { return Vec::new() };
+    let anchors = crate::symbols::anchors::anchors(s, drawn);
     let number_h = m.text_style(doc, ecad_model::look::TextKind::ChannelNumber).height;
     // The two text styles of their own.
     let addr_h = m.text_style(doc, ecad_model::look::TextKind::Address).height;

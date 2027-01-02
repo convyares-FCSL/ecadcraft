@@ -246,7 +246,8 @@ impl<'a> Journal<'a> {
         self.doc.conn.take_back();
         let failed = failed?;
         let repaired = match self.history.map(restore) {
-            Some(Some(doc)) => {
+            Some(Some(mut doc)) => {
+                doc.here = std::mem::take(&mut self.doc.here);
                 *self.doc = doc;
                 format!("{failed}; the document was rebuilt from the log")
             }

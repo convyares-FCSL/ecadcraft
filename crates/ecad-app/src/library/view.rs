@@ -254,7 +254,7 @@ impl App {
             let device_type = version
                 .map(|(_, d)| d.device_type.clone())
                 .or_else(|| doc.definitions().get(&from?).map(|d| d.device_type.clone()))
-                .or_else(|| symbols::catalogue::STARTERS.iter().find(|s| Some(s.id) == from)?.definition().ok().map(|d| d.device_type.clone()));
+                .or_else(|| symbols::catalogue::STARTERS.iter().find(|s| Some(s.id) == from)?.iso_definition().ok().map(|d| d.device_type.clone()));
             let poles = device_type.and_then(|ty| symbols::poles::asked(&ty, &draft.shape.points));
             let mut accepted = draft.clone();
             let missing_after_offers = match accepted.accept_all() {

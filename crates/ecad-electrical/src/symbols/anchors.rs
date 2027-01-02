@@ -50,14 +50,12 @@ pub struct Anchor {
 pub(crate) const ANCHOR_GAP: f64 = 2.0;
 const ANCHOR_LINE: f64 = 4.0;
 
-/// Where a symbol drawn from `s` shows its device's texts: text slots at the anchors of its tag, description and ratings, as a
+/// Where a symbol drawn from `s`, whose drawing is `d`, shows its device's texts: text slots at the anchors of its tag, description and ratings, as a
 /// project's symbol shows only the texts it has slots for.
-pub fn slots(s: &Starter) -> Vec<ecad_model::TextSlot> {
+pub fn slots(s: &Starter, d: &ecad_model::Definition) -> Vec<ecad_model::TextSlot> {
     use ecad_model::{SlotText, TextHAlign, TextVAlign};
-    let point = |label: &str| {
-        let points = &s.definition().ok()?.connection_points;
-        points.iter().find(|p| p.label.as_deref() == Some(label)).map(|p| SlotText::PointRating(p.key.to_string()))
-    };
+    let point =
+        |label: &str| d.connection_points.iter().find(|p| p.label.as_deref() == Some(label)).map(|p| SlotText::PointRating(p.key.to_string()));
     let slot = |a: Anchor| {
         let text = match &a.role {
             TextRole::Tag => SlotText::Tag,
@@ -78,20 +76,19 @@ pub fn slots(s: &Starter) -> Vec<ecad_model::TextSlot> {
         };
         Some(ecad_model::TextSlot { text, at: a.at, h, v, rotation: ecad_model::geometry::units::Degrees(a.rotation).into() })
     };
-    anchors(s).into_iter().filter_map(slot).collect()
+    anchors(s, d).into_iter().filter_map(slot).collect()
 }
 
-/// The text anchors of `s`: the default rule from its box, with the overrides of
+/// The text anchors of `s` drawn as `d`: the default rule from its box, with the overrides of
 /// fuse banks, RCBO and RCDs, slot bodies and connectors. A tagless symbol has none.
 ///
 /// # Semantics
 /// Default rule, box (lo, hi), mid = (lo.y + hi.y)/2: Tag at (lo.x − 2, mid), right, middle;
 /// Description at (lo.x − 2, mid − 4), right, top; Rating at (hi.x + 2, mid), left, middle.
-pub fn anchors(s: &Starter) -> Vec<Anchor> {
+pub fn anchors(s: &Starter, d: &ecad_model::Definition) -> Vec<Anchor> {
     if s.kind == Kind::Tagless {
         return Vec::new();
     }
-    let Ok(d) = s.definition() else { return Vec::new() };
     let (lo, hi) = bounds(d);
     let mid = (lo.y + hi.y) / 2.0;
     let a = |role: TextRole, x: f64, y: f64, h: HAlign, v: VAlign| Anchor { role, at: p(x, y), h, v, rotation: 0.0 };
@@ -264,6 +261,8 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::CoilPulse
         | K::CoilLatching
         | K::CoilAc
+        | K::CoilSet
+        | K::CoilReset
         | K::TerminalBlock2L1
         | K::TerminalBlock2L2
         | K::TerminalBlock2

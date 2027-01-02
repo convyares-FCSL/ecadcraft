@@ -132,8 +132,8 @@ impl<'s> Drawn<'s, '_> {
     }
 
     /// The kind that its symbol says, with what the device and its main part say over it. `None`: none of them says one that the
-    /// drawing does not say already.
-    pub(super) fn stored(&self) -> Option<Result<Joined, Vec<Wrong>>> {
+    /// drawing does not say already. What it lacks, when it cannot be made.
+    pub(super) fn stored(&self) -> Option<Result<Joined, Unknown>> {
         let says = |s: &Symbol<'s>| s.says.map(|x| x.behaviour);
         let kind = |s: &&Symbol<'s>| says(s).is_some_and(|b| b.main.kind.is_some());
         // How a built-in switch is worked goes with the contacts of all its blocks. Any other kind that a built-in one says is what it is.
@@ -171,7 +171,10 @@ impl<'s> Drawn<'s, '_> {
         for label in form.functions().flat_map(GivenKind::groups).flatten().filter(|label| !at.contains_key(*label)) {
             wrong.push(Wrong::NoPoint { device: self.name(), point: label.clone() });
         }
-        Some(if wrong.is_empty() { self.made_of(&form, &at, true) } else { Err(wrong) })
+        if form.is == FunctionKind::LatchingRelay && form.role(PointUse::Set).is_empty() != form.role(PointUse::Reset).is_empty() {
+            return Some(Err(Unknown::OneCoil));
+        }
+        Some(if wrong.is_empty() { self.made_of(&form, &at, true).map_err(|_| Unknown::Misfit) } else { Err(Unknown::Misfit) })
     }
 
     /// What the device, its part or its symbol says of how it goes back.

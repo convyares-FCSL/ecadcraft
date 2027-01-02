@@ -8,6 +8,7 @@
 //!   tried on a copy in memory first. It opens read-only at the newest state that can be proved
 //!   ([`Project::open_sound`]). A file that another session saved while it was read is opened again before it is
 //!   called damaged.
+//! - **A file of an older release** is brought up to date, with the old one kept beside it ([`older`]).
 //! - **Save** checks that the file at the path is still the one opened (its identity), then
 //!   writes one redb transaction ([`Project::save`]).
 //! - **Save As** (and the first save) writes a temporary file beside the target (a copy of the
@@ -17,6 +18,8 @@
 //!   since. Every save asks the lock first. After a save that failed the file is opened again ([`DiskAgain`]): the lock
 //!   first, then a new handle, and nothing is written until the file is seen to be as this session left it. If it is
 //!   not, it is never written to again, and Save As keeps the work ([`DiskProject::taken`]).
+
+mod older;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +34,8 @@ use super::journal::{self, FileHead, JournalError};
 use super::project::{OpenError, Opened, Prepared, Project, Report, SaveError, Saved, Written};
 use super::schema::{BranchId, DEFAULT_SNAPSHOT_EVERY};
 use super::store::{Store, StoreError};
+
+pub use older::Updated;
 
 /// Why a project cannot be saved to its own file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +61,8 @@ pub enum ReadOnly {
     /// or `meta` names it does not read: each names the word, the setting or name, and where
     /// it is. The file is kept as it is.
     UnknownWords(Vec<ecad_model::document::strict::UnknownWord>),
+    /// It is from an older release, and the file brought up to date could not be written: why. The file is as it was.
+    NotUpdated(String),
 }
 
 /// Most unknown words a read-only message names; the rest are counted.
@@ -71,6 +78,9 @@ impl std::fmt::Display for ReadOnly {
             ReadOnly::Locked { .. } => f.write_str("another window has this project open"),
             ReadOnly::NoLock(e) => write!(f, "no writer lock could be taken ({e}), so it cannot be saved safely"),
             ReadOnly::NotWritable(e) => write!(f, "the file cannot be written ({e})"),
+            ReadOnly::NotUpdated(e) => {
+                write!(f, "it is from an older ECADCraft and could not be brought up to date in its folder ({e}), so nothing was written there")
+            }
             ReadOnly::UnknownWords(words) => {
                 f.write_str("it holds words this version does not know, and is kept exactly as it is: ")?;
                 let shown: Vec<String> = words.iter().take(MAX_WORDS_SHOWN).map(ToString::to_string).collect();
@@ -199,6 +209,8 @@ pub struct OpenedDisk {
     pub report: Report,
     /// A lock file left by a session that ended without releasing it, reclaimed on open.
     pub reclaimed_lock: Option<String>,
+    /// It was a file of an older release.
+    pub updated: Option<Updated>,
 }
 
 /// A project file on disk, with its writer lock. A clone shares both, for a copy of the file made on another thread.
@@ -557,8 +569,17 @@ impl DiskProject {
 
     fn open_as(path: &Path, seed: u64, writer: &str, reading: bool) -> Result<OpenedDisk, DiskError> {
         let whole = |o: &Result<OpenedDisk, DiskError>| o.as_ref().is_ok_and(|o| o.report.damage.is_none());
-        at_one_moment(|| disk::read_head(path, HEAD).ok(), || Self::open_once(path, seed, writer, reading), whole)
-            .unwrap_or_else(|| Err(DiskError::Open { path: show(path), error: StoreError::Busy.into() }))
+        let opened = at_one_moment(|| disk::read_head(path, HEAD).ok(), || Self::open_once(path, seed, writer, reading), whole)
+            .unwrap_or_else(|| Err(DiskError::Open { path: show(path), error: StoreError::Busy.into() }));
+        match opened {
+            Err(DiskError::Open { path: shown, error: OpenFailure::Project(OpenError::OtherVersion(from)) }) => {
+                match crate::dev::upgrades_for(path).after(from.file) {
+                    Some(upgrades) => older::open(path, seed, writer, reading, from, upgrades),
+                    None => Err(DiskError::Open { path: shown, error: OpenFailure::Project(from.into()) }),
+                }
+            }
+            opened => opened,
+        }
     }
 
     fn open_once(path: &Path, seed: u64, writer: &str, reading: bool) -> Result<OpenedDisk, DiskError> {
@@ -602,7 +623,7 @@ impl DiskProject {
                         }
                         Store::open(path, true).map_err(|e| open_err(e.into()))?
                     }
-                    Err(e @ (OpenError::Unsupported(_) | OpenError::OtherVersion { .. })) => return Err(open_err(e.into())),
+                    Err(e @ (OpenError::Unsupported(_) | OpenError::OtherVersion(_))) => return Err(open_err(e.into())),
                     _ => match Store::from_bytes(bytes.clone()) {
                         Ok(s) => {
                             copy = Some(bytes);
@@ -657,7 +678,7 @@ impl DiskProject {
             sent: None,
             taken: false,
         };
-        Ok(OpenedDisk { project: me, ledger, report, reclaimed_lock: reclaimed })
+        Ok(OpenedDisk { project: me, ledger, report, reclaimed_lock: reclaimed, updated: None })
     }
 
     /// Write a project to `path` as a new file (the first save, or Save As): take the target's

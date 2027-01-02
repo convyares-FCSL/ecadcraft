@@ -197,25 +197,33 @@ impl Command for Makesymbol {
 
 // ---------------------------------------------------------------- placing
 
-/// The symbol that `key` names: one the project has, with its ID, or the copy to make of one of a library.
+/// The key that a symbol typed as `text` has in the project: `library:key` is the built-in key where the project's standard draws that with it.
+pub(crate) fn key_of(p: &crate::Project, text: &str) -> String {
+    let named = p.display.libraries.named(text).and_then(Result::ok);
+    let own = named.and_then(|of| symbols::taken::in_the_standard(p.ledger.document(), of.id, &of.about));
+    own.map_or_else(|| text.to_string(), |s| s.key.to_string())
+}
+
+/// The symbol that `key` names and that is none of the built-in ones to the code: one the project has, with its ID, or the copy to make of one of a library.
 ///
 /// # Errors
 /// The library or the symbol it names is not there, or can't be placed from a library.
 pub(crate) fn project_symbol(p: &crate::Project, key: &str) -> Result<Option<(Option<ecad_model::DefinitionId>, ecad_model::Definition)>, CmdError> {
+    use symbols::drawn::Drawn;
     let doc = p.ledger.document();
+    // What the standard draws under a key of the program is placed as that symbol, unless it is another thing.
+    if let Some(s) = symbols::catalogue::by_key(key) {
+        if !symbols::drawn::is_another(doc, s) {
+            return Ok(None);
+        }
+        return Ok(match symbols::drawn::drawn(doc, s)? {
+            Drawn::Held(id, d) => Some((Some(id), d.clone())),
+            Drawn::Here(d) => Some((None, (*d).clone())),
+            Drawn::Iso(_) => None,
+        });
+    }
     if let Some(v) = symbols::project::project_by_key(doc, key) {
         return Ok(Some((Some(v.id), v.def.clone())));
-    }
-    if let Some((_, by)) = symbols::taken::stands_in(doc, key) {
-        return match symbols::taken::held(doc, by.symbol) {
-            Some(v) => Ok(Some((Some(v.id), v.def.clone()))),
-            None => p
-                .display
-                .libraries
-                .symbol(by.symbol)
-                .map(|of| Ok((None, symbols::taken::copy(doc, of.library, &of.about, &of.definition)?)))
-                .transpose(),
-        };
     }
     let Some(named) = p.display.libraries.named(key) else { return Ok(None) };
     let of = named.map_err(|e| CmdError::refused(e.to_string()))?;

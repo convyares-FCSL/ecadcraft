@@ -109,6 +109,8 @@ pub struct Opened {
     pub project: ProjectId,
     /// A lock file left by a session that ended without releasing it, reclaimed: its record.
     pub reclaimed_lock: Option<String>,
+    /// It was a file of an older release.
+    pub updated: Option<crate::disk::Updated>,
     /// The tag high-water mark at the snapshot the ledger starts from.
     pub tag_high: ecad_model::naming::tag::HighWater,
 }
@@ -265,6 +267,7 @@ impl Binding {
             report: o.report,
             project,
             reclaimed_lock: o.reclaimed_lock,
+            updated: o.updated,
             tag_high,
         })
     }
@@ -284,6 +287,7 @@ impl Binding {
             report: o.report,
             project,
             reclaimed_lock: o.reclaimed_lock,
+            updated: o.updated,
             tag_high,
         })
     }

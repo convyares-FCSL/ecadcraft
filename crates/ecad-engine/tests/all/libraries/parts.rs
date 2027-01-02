@@ -215,6 +215,6 @@ fn a_search_finds_the_number_first_and_a_part_shows_what_it_says() {
     let shown = h.run("partshow", json!({"part": "EX-K09"})).unwrap();
     assert_eq!((&shown["symbol"], &shown["comes_with"][0]["description"]), (&json!("coil"), &json!("Suppressor for EX-K09")));
     let shelf = h.p(|p| p.display.libraries.clone());
-    shelf.offer(shelf.listed()[1].file.as_deref(), ecad_engine::libraries::Group::Parts, false).unwrap();
+    shelf.offer(shelf.listed()[1].file.as_deref(), ecad_engine::libraries::Group::Parts, false, true).unwrap();
     assert!(shelf.find_parts(&PartQuery::default()).is_empty());
 }

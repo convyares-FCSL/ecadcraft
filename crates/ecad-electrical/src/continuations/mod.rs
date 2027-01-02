@@ -194,9 +194,9 @@ struct Stand {
     across: bool,
 }
 
-/// Where symbol `def` puts an arrow's three texts. One it has no slot for stands where the built-in open arrow has it.
+/// Where symbol `def` puts an arrow's three texts. One it has no slot for stands where ISO's open arrow has it: a place only, nothing that is drawn.
 fn stands(def: &ecad_model::Definition, scale: f64) -> [Stand; 3] {
-    let built_in = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Continuation).definition().map_or(&[][..], |d| &d.texts);
+    let built_in = crate::symbols::catalogue::starter(crate::symbols::StarterKey::Continuation).iso_definition().map_or(&[][..], |d| &d.texts);
     ecad_model::SlotText::ARROW.map(|t| {
         let slot = def.texts.iter().chain(built_in).find(|s| s.text == t);
         slot.map_or(Stand { along: 0.0, over: 0.0, halign: TextHAlign::Left, valign: TextVAlign::Middle, across: false }, |s| Stand {
@@ -1126,7 +1126,7 @@ fn picked_by(def: &ecad_model::Definition) -> Option<String> {
 pub fn symbol_or_projects(doc: &Document, asked: Option<&str>) -> String {
     let symbol = asked.and_then(|k| arrow_symbol(doc, k).ok()).or_else(|| arrow_symbol(doc, PROJECT_CHOICE).ok());
     let def = symbol.and_then(|s| arrow_definition(doc, s).ok());
-    def.and_then(picked_by).unwrap_or_else(|| OPEN_HEAD.to_string())
+    def.and_then(|d| picked_by(&d)).unwrap_or_else(|| OPEN_HEAD.to_string())
 }
 
 /// The word or key of the symbol arrow `aid` is drawn with.
@@ -1142,17 +1142,20 @@ pub fn built_in_arrows() -> impl Iterator<Item = (&'static str, crate::symbols::
     arrows.map(|k| (if k == crate::symbols::StarterKey::Continuation { OPEN_HEAD } else { ecad_model::Word::word(k) }, k))
 }
 
-/// Every symbol an arrow of this project can be drawn with, each one's name and key: the built-in ones, then the project's own.
+/// Every symbol an arrow of this project can be drawn with, each one's name and key: those of its standard, then the project's own.
 pub fn arrow_symbols(doc: &Document) -> Vec<(String, String)> {
-    let built_in = built_in_arrows().map(|(word, k)| (crate::symbols::catalogue::starter(k).name.to_string(), word.to_string()));
-    built_in.chain(project_arrow_symbols(doc)).collect()
+    let named = |(word, k): (&str, _)| {
+        let s = crate::symbols::catalogue::starter(k);
+        crate::symbols::drawn::is_drawn(doc, s).then(|| (s.name.to_string(), word.to_string()))
+    };
+    built_in_arrows().filter_map(named).chain(project_arrow_symbols(doc)).collect()
 }
 
 /// The project's own symbols an arrow can be drawn with: each one's name and key, by name.
 fn project_arrow_symbols(doc: &Document) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = crate::symbols::project::project_symbols(doc)
         .into_iter()
-        .filter(|v| check_arrow_definition(v.def).is_ok())
+        .filter(|v| crate::symbols::catalogue::of_definition(v.def).is_none() && check_arrow_definition(v.def).is_ok())
         .filter_map(|v| Some((v.def.name.to_string(), v.key()?.to_string())))
         .collect();
     out.sort();
@@ -1170,11 +1173,18 @@ pub fn names_an_arrow_symbol(doc: &Document, key: &str) -> bool {
 /// What arrow symbol `symbol` draws.
 ///
 /// # Errors
-/// It is in the project no more, or the starter cannot be built (never expected).
-pub fn arrow_definition(doc: &Document, symbol: ArrowSymbol) -> Result<&ecad_model::Definition, CmdError> {
+/// It is in the project no more, or the project's standard has none ([`crate::symbols::drawn::drawn`]), or one that is no arrow.
+pub fn arrow_definition(doc: &Document, symbol: ArrowSymbol) -> Result<crate::symbols::drawn::Drawn<'_>, CmdError> {
+    use crate::symbols::drawn::{Drawn, drawn};
     match symbol {
-        ArrowSymbol::Project(id) => doc.definitions().get(&id).ok_or(CmdError::refused(NO_SUCH_ARROW)),
-        ArrowSymbol::Starter(s) => Ok(s.definition()?),
+        ArrowSymbol::Project(id) => doc.definitions().get(&id).map(|d| Drawn::Held(id, d)).ok_or(CmdError::refused(NO_SUCH_ARROW)),
+        ArrowSymbol::Starter(s) => {
+            let d = drawn(doc, s)?;
+            if !matches!(d, Drawn::Iso(_)) {
+                check_arrow_points(&d.connection_points)?;
+            }
+            Ok(d)
+        }
     }
 }
 
@@ -1215,20 +1225,13 @@ pub fn switch_ops(doc: &Document, ids: &mut ecad_model::IdAllocator, aid: AidId,
     let mut ops = Vec::new();
     let def = match symbol {
         ArrowSymbol::Project(id) => id,
-        ArrowSymbol::Starter(s) => match crate::symbols::catalogue::embedded(doc, s) {
-            Some(d) => d,
-            None => {
-                let d: ecad_model::DefinitionId = ids.fresh();
-                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-                d
-            }
-        },
+        ArrowSymbol::Starter(s) => crate::symbols::drawn::definition_for(doc, ids, s, &mut ops)?,
     };
     let drawn = arrow_definition(doc, symbol)?;
     let mut changed = false;
     for (rid, r) in doc.representations_of(Subject::Aid(aid)).filter(|(_, r)| r.form == Form::Symbol) {
         let Some(&item_id) = r.items.first() else { continue };
-        if let Some(op) = redrawn(doc, aid, rid, item_id, def, drawn) {
+        if let Some(op) = redrawn(doc, aid, rid, item_id, def, &drawn) {
             ops.push(op);
             changed = true;
         }

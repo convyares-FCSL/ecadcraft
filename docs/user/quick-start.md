@@ -1,7 +1,7 @@
 # Quick start
 
 Make a project, place a coil and a push button, and wire them. ECAD keeps the devices, wires, cables, terminal strips and reports in step
-with what you draw. No ECAD yet? See [Install and run](#install-and-run).
+with what you draw. No ECAD yet? See [Install from a file](#install-from-a-file) or [Install and run](#install-and-run).
 
 ## Open a project
 
@@ -82,9 +82,24 @@ A click on a panel's header opens or closes it. `]` folds the panels on the righ
 - The folder keeps the files of the last report only. The project is there as `project.zip`.
 - A security weakness goes to **Report a vulnerability**, which is private ([SECURITY.md](../../SECURITY.md)).
 
+## Install from a file
+
+Somebody gave you a file of ECAD. No file? [Build it from source](#install-and-run).
+
+| File | What to do |
+| --- | --- |
+| `.msi`, Windows | Double-click it, tick the [libraries](library.md#libraries-installed-with-ecadcraft) you want beside ISO, and press **Install**. **ECADCraft** is then in the Start menu. It installs for you alone and asks for no administrator. A newer file goes over an older one. To take it away: Windows' **Settings ▸ Apps ▸ Installed apps** |
+| `-portable.zip`, Windows | Unpack it where you like and start `ecad-desktop.exe` |
+| `.deb`, Debian and Ubuntu | `sudo apt install ./<file>.deb`; to take it away, `sudo apt remove ecadcraft` |
+| `.AppImage`, any Linux, one file | `chmod +x <file>.AppImage`, then start it. `./<file>.AppImage --install` adds it to your launcher, and `--uninstall` takes that away |
+| `.tar.gz`, other Linux | Unpack it and start `ecadcraft` in it. `./ecadcraft --install` adds it to your launcher and opens projects with it, and `./ecadcraft --uninstall` takes that away |
+
+With the `.msi` and the `.deb`, and after `--install`, a double-click on a project opens it. Your projects and settings stay when ECAD is taken away.
+The files are not signed yet, so Windows may say **Windows protected your PC**: press **More info**, then **Run anyway**.
+
 ## Install and run
 
-ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source.
+ECAD runs on Windows 11 and on Linux (including WSL with WSLg). You build it from source, or [install it from a file](#install-from-a-file).
 
 1. Install Git, Rust 1.95 or later from <https://rustup.rs>, and a C toolchain. On Windows that is the Visual Studio Build Tools with the
    "Desktop development with C++" workload; open a new PowerShell window afterwards. On Linux it is `build-essential`, `pkg-config` and

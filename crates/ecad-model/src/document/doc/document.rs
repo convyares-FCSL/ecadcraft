@@ -121,6 +121,9 @@ pub struct Document {
     /// The book order as last read, let go of by [`crate::Op::apply`]; never serialised.
     #[serde(skip)]
     pub(crate) book: crate::document::book::KeptBook,
+    /// The libraries of this computer that it asks for symbols; never serialised.
+    #[serde(skip)]
+    pub(crate) here: crate::document::symbols_here::Here,
 }
 
 /// The serialised form of [`Document`]: its stored fields, without the derived index.
@@ -265,6 +268,7 @@ impl From<DocumentData> for Document {
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
             book: Default::default(),
+            here: Default::default(),
         };
         doc.rebuild_index();
         doc
@@ -313,6 +317,7 @@ impl PartialEq for Document {
             index: _,
             conn: _,
             book: _,
+            here: _,
         } = self;
         *pages == other.pages
             && *page_order == other.page_order
@@ -521,6 +526,7 @@ impl Document {
             index: Index::default(),
             conn: crate::connectivity::Connectivity::default(),
             book: Default::default(),
+            here: Default::default(),
         }
     }
 
@@ -566,6 +572,7 @@ impl Document {
             index: _,
             conn: _,
             book: _,
+            here: _,
         } = self;
         DocumentParts {
             pages,

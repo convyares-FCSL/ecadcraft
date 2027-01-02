@@ -25,7 +25,7 @@ fn every_symbol_is_what_the_record_says() {
     let now: Vec<String> = STARTERS
         .iter()
         .map(|s| {
-            let o = s.definition().unwrap().origin.clone().unwrap();
+            let o = s.iso_definition().unwrap().origin.clone().unwrap();
             let poles: Vec<String> = s.poles.iter().map(|(p, power)| format!("{}{}", p.word(), if *power { " power" } else { "" })).collect();
             let said = [
                 s.name,
@@ -34,7 +34,7 @@ fn every_symbol_is_what_the_record_says() {
                 &format!("{:?}", s.kind),
                 &poles.join(", "),
                 &format!("{:?}", s.quiet),
-                &s.labels().join(" "),
+                &s.iso_labels().join(" "),
                 &s.aliases.join(", "),
             ];
             let (number, hash) = (o.definition.0 & 0xffff, o.content_hash.hex());

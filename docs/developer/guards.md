@@ -286,7 +286,9 @@ and deny an `unsafe` block without its reason.
 - hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`;
 - a user field with its number written out (`User3`, `user_3`, `UserFieldNo::Three`): all of them come from the one table,
   `ecad-model/src/objects/user_table.rs`, through `UserFieldNo::ALL` and the `User` variant of an enum that starts with
-  `#[user_fields(…)]`. Tests may write them out.
+  `#[user_fields(…)]`. Tests may write them out;
+- ISO's own symbol taken where a project may have another for the key: ask `symbols::drawn`. Where ISO's own is meant, such as bringing its copies up
+  to date, the file is in `ISOS_OWN` with the reason.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 
@@ -300,6 +302,9 @@ The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
   one allowed licence, `A AND B` both, and `A WITH B` stands on the list under that whole name. A package that
   declares no licence, or one that is not on the list, fails, with the shortest way it is brought in.
 - **GPL, LGPL or AGPL.** Never accepted, also not by a line in the list; `MIT OR GPL-3.0-only` is fine, as MIT is the choice.
+- **Another loader in an AppImage.** The loader (type2-runtime) is a separate program in front of ours and holds libfuse, which is under the LGPL: the
+  one thing of that family that is given out. `licenses/appimage-runtime-20251108/holds.json` says what it holds, with the texts and the owner's yes.
+  Only libfuse may be under the LGPL there, and `cargo xtask package` refuses a loader with another SHA-256, so a newer one has its texts read again.
 - **An exception nobody decided.** An exception is for one package and its named licences, with the reason and
   whether the owner agreed: `waiting` or `yes`. One that waits does not fail the check; each run prints it.
 - **A package without its licence text.** Each package in the programs brings its text in its own folder or, when it comes from git, in its

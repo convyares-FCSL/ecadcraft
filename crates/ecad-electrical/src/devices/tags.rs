@@ -265,8 +265,10 @@ pub fn symbol_name(doc: &Document, c: DeviceId) -> Option<String> {
 
 /// [`symbol_name`] as words: a built-in symbol's name is ECAD's, any other is as a person typed it.
 pub(crate) fn symbol_words(doc: &Document, c: DeviceId) -> Option<Sentence> {
-    let named =
-        |d: &Definition| symbols::catalogue::of_definition(d).map_or_else(|| Sentence::subject(d.name.to_string()), |s| Sentence::new(s.name));
+    // A symbol of another library has the name it has there.
+    let ours =
+        |d: &Definition| symbols::catalogue::built_in(d).or_else(|| symbols::catalogue::of_definition(d).filter(|s| s.name == d.name.as_str()));
+    let named = |d: &Definition| ours(d).map_or_else(|| Sentence::subject(d.name.to_string()), |s| Sentence::new(s.name));
     let own = doc.devices().get(&c).and_then(|x| x.definition).and_then(|d| doc.definitions().get(&d));
     own.map(named).or_else(|| doc.representations_of(Subject::Device(c)).find_map(|(_, r)| rep_definition(doc, r).map(|(d, _)| named(d))))
 }

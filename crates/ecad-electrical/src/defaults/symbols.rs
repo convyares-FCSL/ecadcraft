@@ -281,6 +281,8 @@ prefixes! {
     SLLOAD = Slload "slload", "Any other load, single-line";
     SLCT = Slct "slct", "Current transformer, single-line";
     SLMETER = Slmeter "slmeter", "Meter, single-line";
+    COIL_SET = CoilSet "coil_set", "Latching relay coil, set";
+    COIL_RESET = CoilReset "coil_reset", "Latching relay coil, reset";
 }
 
 // ---------------------------------------------------------------- the builder

@@ -135,9 +135,9 @@ pub(crate) fn bank_labels(doc: &Document, c: ecad_model::DeviceId) -> Vec<String
 fn head_bank_labels(doc: &Document, c: ecad_model::DeviceId) -> Vec<String> {
     doc.representations_of(Subject::Device(c))
         .filter(|(_, r)| reps::rep_type(doc, r) == ecad_model::PartRole::Head)
-        .filter_map(|(_, r)| crate::devices::tags::rep_starter(doc, r))
-        .find(|s| is_fuse_bank(s))
-        .map(|s| s.labels().into_iter().filter(|l| ecad_model::naming::words::is_digits(l)).collect())
+        .filter_map(|(_, r)| crate::devices::tags::rep_definition(doc, r))
+        .find(|(d, _)| of_definition(d).is_some_and(is_fuse_bank))
+        .map(|(d, _)| labels_of_definition(d).into_iter().filter(|l| ecad_model::naming::words::is_digits(l)).collect())
         .unwrap_or_default()
 }
 

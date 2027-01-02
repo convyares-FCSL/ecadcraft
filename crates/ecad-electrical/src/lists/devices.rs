@@ -99,13 +99,12 @@ impl<'a> Devices<'a> {
 
     /// The definition of starter `s`, embedded when it is not yet.
     fn starter(&mut self, s: &Starter) -> Result<DefinitionId, CmdError> {
-        if let Some(d) = crate::symbols::catalogue::embedded(&self.work, s) {
-            return Ok(d);
+        let mut ops = Vec::new();
+        let id = crate::symbols::drawn::definition_for(&self.work, self.ids, s, &mut ops)?;
+        for op in ops {
+            self.put(&op)?;
+            self.first.push(op);
         }
-        let id: DefinitionId = self.ids.fresh();
-        let op = Op::EmbedDefinition { id, definition: s.definition()?.clone() };
-        self.put(&op)?;
-        self.first.push(op);
         Ok(id)
     }
 
@@ -419,7 +418,11 @@ impl<'a> Devices<'a> {
         let named = match self.symbols.get(&text.trim().to_lowercase()) {
             Some(Some(n)) => *n,
             Some(None) => return Err(CmdError::refused("Several symbols have this name: choose one when it is placed.")),
-            None => return Err(CmdError::refused("No symbol has this name: choose one when it is placed.")),
+            None => {
+                // One of ISO's that the project's standard lacks is said by name.
+                let gone = crate::symbols::catalogue::by_key(text).and_then(|s| crate::symbols::drawn::drawn(&self.work, s).err());
+                return Err(gone.unwrap_or_else(|| CmdError::refused("No symbol has this name: choose one when it is placed.")));
+            }
         };
         let has = device.definition.and_then(|d| self.work.definitions().get(&d));
         if let Some(has) = has {
@@ -477,18 +480,26 @@ fn listed(t: &DeviceType) -> bool {
     !matches!(t, DeviceType::PlcNode(_) | DeviceType::PlcSlot(_) | DeviceType::TerminalStrip(_) | DeviceType::Connector(_) | DeviceType::Busbar(_))
 }
 
-/// Every symbol by its key and by its name in each language, lower case; none for a name several have.
+/// Every symbol the project draws by its key and by its name in each language, lower case; none for a name several have.
 fn symbols(doc: &Document) -> HashMap<String, Option<Named>> {
     let mut out: HashMap<String, Option<Named>> = HashMap::new();
     let mut names: Vec<(String, Named)> = Vec::new();
-    for s in crate::symbols::catalogue::STARTERS.iter().filter(|s| s.goes_on_a_page() && s.definition().is_ok_and(|d| listed(&d.device_type))) {
+    for s in crate::symbols::catalogue::STARTERS.iter().filter(|s| s.goes_on_a_page()) {
+        let Ok(d) = crate::symbols::drawn::drawn(doc, s) else { continue };
+        if !listed(&d.device_type) {
+            continue;
+        }
         let mut of: Vec<String> = [Language::English, Language::German, Language::French].map(|l| l.say(s.name).to_lowercase()).to_vec();
+        of.push(d.name.to_lowercase());
         of.push(s.key.to_string().to_lowercase());
         of.sort();
         of.dedup();
         names.extend(of.into_iter().map(|n| (n, Named::Starter(s))));
     }
-    for v in crate::symbols::project::project_symbols(doc).into_iter().filter(|v| listed(&v.def.device_type)) {
+    for v in crate::symbols::project::project_symbols(doc)
+        .into_iter()
+        .filter(|v| crate::symbols::catalogue::of_definition(v.def).is_none() && listed(&v.def.device_type))
+    {
         let mut of = vec![v.def.name.to_string().to_lowercase()];
         of.extend(v.key().map(str::to_lowercase));
         of.sort();

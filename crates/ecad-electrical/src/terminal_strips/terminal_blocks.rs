@@ -397,12 +397,11 @@ pub fn feedthrough() -> &'static BlockType {
 }
 
 /// The symbol of type `t` as `doc` draws it: level `n`, or the whole terminal.
-pub fn symbol<'a>(doc: &'a Document, t: &BlockType, n: Option<u32>) -> Option<&'a ecad_model::Definition> {
-    let starter = crate::symbols::catalogue::starter(t.starter_key(n));
-    match crate::symbols::catalogue::embedded(doc, starter) {
-        Some(d) => doc.definitions().get(&d),
-        None => starter.definition().ok(),
-    }
+///
+/// # Errors
+/// The project's standard has none ([`crate::symbols::drawn::drawn`]).
+pub fn symbol<'a>(doc: &'a Document, t: &BlockType, n: Option<u32>) -> Result<crate::symbols::drawn::Drawn<'a>, CmdError> {
+    crate::symbols::drawn::drawn(doc, crate::symbols::catalogue::starter(t.starter_key(n)))
 }
 
 /// The PE type.
