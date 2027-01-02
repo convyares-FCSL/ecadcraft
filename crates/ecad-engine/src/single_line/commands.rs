@@ -73,7 +73,7 @@ fn place_end(
 
 impl Command for Singlelinesupply {
     fn run(p: SinglelinesupplyParams, s: &mut Session) -> Result<SingleLineEndReply, CmdError> {
-        let is = supply(p.name.as_deref())?;
+        let is = supply(p.name.as_deref(), p.fault_level.as_deref())?;
         place_end(s, Self::ID, "Place single-line supply", is, (p.symbol.as_deref(), SUPPLY_SYMBOL), (p.at, p.page))
     }
 }

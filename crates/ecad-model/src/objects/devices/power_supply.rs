@@ -7,11 +7,12 @@
 //! - A power supply has an input and an output [`RatedVoltage`] (each AC or DC), an output current
 //!   and an output power. A transformer has an input and an output voltage (always AC), a rated
 //!   apparent power in [`VoltAmps`], its phases and, when its nameplate gives one, a rated secondary current. Its ratio is
-//!   worked out from its two voltages ([`Transformer::ratio`]), never stored.
+//!   worked out from its two voltages ([`Transformer::ratio`]), never stored. Its voltages go as high as a supply's, as one that
+//!   feeds a site from `11 kV` does; a power supply is for control circuits and stays at low voltage.
 //! - Each has the rated frequency of its input (`50 Hz`: a transformer made for 50 Hz is wrong on 60 Hz, and the reverse;
 //!   `50/60 Hz` is made for both, `47–63 Hz` for all between).
 //! - A transformer's nameplate also gives its impedance voltage `uk` in percent (`uk 4 %`: what
-//!   sets the prospective fault current on its secondary).
+//!   sets the prospective fault current on its secondary) and its vector group (`Dyn11`).
 //! - From a power supply's datasheet: its input current (what sizes the protection and cable
 //!   upstream; the output side alone does not give it) and its efficiency (`eff 90 %`: the heat it
 //!   leaves in the cabinet and the power it draws). The rating line shows them only when the
@@ -19,7 +20,7 @@
 //! - Every field may be empty (not typed yet); [`PowerSupply::is_unrated`] says when all are.
 //!   [`fmt::Display`] writes what the rating reader reads back: both voltages as `in / out`
 //!   (`230 V AC / 24 V DC, 5 A, 120 W`), one alone with `in` or `out` before it, except a power
-//!   supply's DC output, which is its output alone (`24 V DC`).
+//!   supply's DC output, which is its output alone (`24 V DC`). Above 1000 V a voltage is written in kV (`11 kV AC`).
 //!
 //! This module excludes reading a typed rating text ([`super::reading`]) and the
 //! supply and demand calculations.
@@ -31,12 +32,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
-use crate::objects::devices::{FieldSource, Phases, RatedFrequency, RatingField};
+use crate::objects::devices::{FieldSource, Phases, RatedFrequency, RatingField, VectorGroup};
 
-use crate::geometry::units::{Amps, Current, Percent, RatedVoltage, VoltAmps, Volts, Watts};
+use crate::geometry::units::{Amps, Current, Percent, RatedVoltage, VoltAmps, Volts, Watts, decimal_text};
 
-/// The largest input or output voltage, in volts (low voltage).
+/// The largest input or output voltage of a power supply, in volts (low voltage).
 pub const MAX_VOLTS: f64 = 1000.0;
+/// The largest input or output voltage of a transformer, in volts: that of the supply it is fed by or feeds.
+pub const MAX_TRANSFORMER_VOLTS: f64 = crate::connectivity::supply::MAX_VOLTS;
 /// The largest output current of a power supply, in amps.
 pub const MAX_AMPS: f64 = 1000.0;
 /// The largest output power of a power supply, in watts.
@@ -130,6 +133,9 @@ pub struct Transformer {
     /// Its impedance voltage (uk), in percent of its rated voltage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impedance_voltage: Option<Percent>,
+    /// Its vector group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector_group: Option<VectorGroup>,
 }
 
 impl Transformer {
@@ -187,11 +193,11 @@ impl PowerSupply {
     /// transformer with a DC voltage.
     pub fn problem(&self) -> Option<String> {
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
-        let volts_bad = |v: Option<RatedVoltage>| v.is_some_and(|v| !within(v.volts.0, MAX_VOLTS));
+        let volts_bad = |v: Option<RatedVoltage>, max: f64| v.is_some_and(|v| !within(v.volts.0, max));
         match self {
             PowerSupply::Psu(p) => {
-                let bad = volts_bad(p.input)
-                    || volts_bad(p.output)
+                let bad = volts_bad(p.input, MAX_VOLTS)
+                    || volts_bad(p.output, MAX_VOLTS)
                     || p.output_current.is_some_and(|a| !within(a.0, MAX_AMPS))
                     || p.output_power.is_some_and(|w| !within(w.0, MAX_POWER_WATTS))
                     || p.rated_frequency.is_some_and(|f| !f.is_valid())
@@ -203,8 +209,8 @@ impl PowerSupply {
                 if [t.input, t.output].iter().flatten().any(|v| v.current == Current::Dc) {
                     return Some("a transformer's voltages are AC".to_string());
                 }
-                let bad = volts_bad(t.input)
-                    || volts_bad(t.output)
+                let bad = volts_bad(t.input, MAX_TRANSFORMER_VOLTS)
+                    || volts_bad(t.output, MAX_TRANSFORMER_VOLTS)
                     || t.rated_power.is_some_and(|va| !within(va.0, MAX_VOLT_AMPS))
                     || t.output_current.is_some_and(|a| !within(a.0, MAX_SECONDARY_AMPS))
                     || t.rated_frequency.is_some_and(|f| !f.is_valid())
@@ -275,14 +281,19 @@ fn side_voltage(s: &str, transformer: bool) -> Result<RatedVoltage, FieldError> 
     }
 }
 
+/// One side's voltage as written: in kV above 1000 V.
+fn side_words(v: RatedVoltage) -> String {
+    if v.volts.0 > 1000.0 { format!("{} kV {}", decimal_text(v.volts.0 / 1000.0, 6), v.current.label()) } else { v.to_string() }
+}
+
 /// The voltages as the reader reads them back: `in / out`, `in X`, `out X`, or a power supply's DC
 /// output alone.
 fn voltages(input: Option<RatedVoltage>, output: Option<RatedVoltage>, dc_output_alone: bool) -> Option<String> {
     match (input, output) {
-        (Some(i), Some(o)) => Some(format!("{i} / {o}")),
-        (Some(i), None) => Some(format!("in {i}")),
-        (None, Some(o)) if dc_output_alone && o.current == Current::Dc => Some(o.to_string()),
-        (None, Some(o)) => Some(format!("out {o}")),
+        (Some(i), Some(o)) => Some(format!("{} / {}", side_words(i), side_words(o))),
+        (Some(i), None) => Some(format!("in {}", side_words(i))),
+        (None, Some(o)) if dc_output_alone && o.current == Current::Dc => Some(side_words(o)),
+        (None, Some(o)) => Some(format!("out {}", side_words(o))),
         (None, None) => None,
     }
 }
@@ -296,7 +307,7 @@ impl fmt::Display for PowerSupply {
 /// A power supply's or transformer's rating fields, in the rating line's order. `voltages` is the
 /// input and output in one part ([`FieldType::SupplyVoltages`]); a power supply's power is in
 /// watts, a transformer's in volt-amperes (`apparent_power`). `current` is the output's, a transformer's secondary.
-/// `frequency` is the input's. A transformer's phases and impedance voltage are on its nameplate; a power supply's input
+/// `frequency` is the input's. A transformer's phases, impedance voltage and vector group are on its nameplate; a power supply's input
 /// current and efficiency come from its datasheet.
 pub(super) static FIELDS: &[RatingField] = &[
     RatingField {
@@ -355,6 +366,7 @@ pub(super) static FIELDS: &[RatingField] = &[
         after super::marks::IMPEDANCE_VOLTAGE,
         DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.impedance_voltage
     ),
+    rating_field!("vector_group", "Vector group", Plate, VectorGroup, DeviceType::PowerSupply(PowerSupply::Transformer(x)) => x.vector_group),
     rating_field!("input_current", "Input current", Datasheet, Amps, DeviceType::PowerSupply(PowerSupply::Psu(p)) => p.input_current),
     rating_field!(
         "efficiency",

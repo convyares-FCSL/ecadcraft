@@ -226,9 +226,9 @@ their own.
 | Fuse bank | `FuseBank` | `ways`, `outputs` (each output's fuse), `serves`, `marks` (each output's own designation) |
 | Electronic protector | `ElectronicProtector` | `channels`, `settings` (each channel's current), `current_range`, `poles`, `rated_voltage`, `contacts` |
 | Power supply | `Psu` | `input`, `output`, `output_current`, `output_power`, `rated_frequency`, `input_current`, `efficiency` |
-| Transformer | `Transformer` | `input`, `output`, `rated_power`, `output_current`, `phases`, `impedance_voltage`, `rated_frequency` |
-| Sensor | `Sensor` | `sensing`, `output`, `signal`, `range`, `safety`, `supply`, `contacts`, `output_current`, `no_load_current`, `ip_rating` |
-| Indicator | `Indicator` | `signal`, `colour`, `rated_voltage`, `power`, `rated_current`, `ip_rating` |
+| Transformer | `Transformer` | `input`, `output`, `rated_power`, `output_current`, `phases`, `impedance_voltage`, `vector_group`, `rated_frequency` |
+| Sensor | `Sensor` | `sensing`, `output`, `signal`, `range`, `safety`, `supply`, `contacts`, `output_current`, `no_load_current`, `ratio` (a current transformer's), `ip_rating` |
+| Indicator | `Indicator` | `signal`, `colour`, `rated_voltage`, `power`, `rated_current`, `ratio` (of the current transformer a meter reads through), `ip_rating` |
 | Busbar | `Busbar` | `poles`, `rated_current` |
 
 ### Device connection point
@@ -811,7 +811,7 @@ Stored as `LocationBox`.
 | A feed's end on a symbol | `SingleLineEnd::symbol` | `symbol`, `point` |
 | A feed's end on a busbar | `SingleLineEnd::busbar` | `busbar`, `along` |
 | Single-line busbar | `SingleLineBusbar` | `name`, `supply`, `rated_current` |
-| Single-line supply | `SingleLineSupply` | `name` |
+| Single-line supply | `SingleLineSupply` | `name`, `fault_level` (a current or a power) |
 | Single-line way | `SingleLineWay` | `name`, `power`, `current`, `spare` |
 
 A revision cloud has one field, the row of the revision table it marks.
@@ -1178,6 +1178,7 @@ What a field above holds, where that is more than one word or number.
 | Where a contact table was moved to | `ContactTable::at` | `dx`, `dy` |
 | A rated voltage | `RatedVoltage` | `volts`, `current` (AC or DC) |
 | A range of current | `CurrentRange` | `low`, `high` |
+| The ratio of a current transformer | `CurrentRatio` | `primary`, `secondary` |
 | A range of frequency | `FrequencyRange` | `low`, `high` |
 | What a signal's two ends stand for | `SignalRange` | `min`, `max`, `unit` |
 | A potential's supply | `Supply` | `system`, `line_to_line`, `line_to_neutral`, `frequency`, `nominal` |

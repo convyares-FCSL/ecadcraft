@@ -29,7 +29,7 @@ use crate::objects::devices::fields::{FieldError, put, shown};
 use crate::objects::devices::{FieldSource, RatingField};
 
 use crate::geometry::units::{MilliAmps, RatedVoltage, Watts};
-use crate::objects::devices::IpCode;
+use crate::objects::devices::{CurrentRatio, IpCode};
 
 /// The largest power of an indicator, in watts.
 pub const MAX_POWER_WATTS: f64 = 10_000.0;
@@ -68,6 +68,9 @@ pub struct Indicator {
     /// Its rated current, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rated_current: Option<MilliAmps>,
+    /// The ratio of the current transformer a meter reads through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio: Option<CurrentRatio>,
     /// Its degree of protection, from its datasheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip_rating: Option<IpCode>,
@@ -141,7 +144,7 @@ impl SignalType {
 impl Indicator {
     /// An indicator that signals as `signal`, with nothing rated.
     pub fn empty(signal: SignalType) -> Indicator {
-        Indicator { signal, colour: None, rated_voltage: None, power: None, rated_current: None, ip_rating: None }
+        Indicator { signal, colour: None, rated_voltage: None, power: None, rated_current: None, ratio: None, ip_rating: None }
     }
 
     /// The same indicator with nothing rated.
@@ -159,7 +162,8 @@ impl Indicator {
         let within = |x: f64, max: f64| x.is_finite() && x > 0.0 && x <= max;
         let bad = self.power.is_some_and(|w| !within(w.0, MAX_POWER_WATTS))
             || self.rated_voltage.is_some_and(|v| !within(v.volts.0, MAX_VOLTS))
-            || self.rated_current.is_some_and(|a| !within(a.0, MAX_CURRENT_MILLIAMPS));
+            || self.rated_current.is_some_and(|a| !within(a.0, MAX_CURRENT_MILLIAMPS))
+            || self.ratio.is_some_and(|r| !r.is_valid());
         bad.then(|| format!("a rating value of a {} is out of range", self.signal.label()))
     }
 }
@@ -192,6 +196,20 @@ pub(super) static FIELDS: &[RatingField] = &[
     },
     rating_field!("voltage", "Rated voltage", Plate, RatedVoltage, DeviceType::Indicator(i) => i.rated_voltage),
     rating_field!("power", "Power", Plate, Watts, DeviceType::Indicator(i) => i.power),
+    // A meter's; another keeps one it has until it is cleared.
+    RatingField {
+        word: "ratio",
+        label: "Ratio",
+        source: FieldSource::Plate,
+        ty: <CurrentRatio as crate::objects::devices::fields::FieldValue>::TYPE,
+        marker: crate::objects::devices::Marker::None,
+        reads: |v| put::<CurrentRatio>(&mut None, Some(v)).is_ok(),
+        get: |t| if let DeviceType::Indicator(i) = t { shown(i.ratio) } else { None },
+        set: |t, v| match t {
+            DeviceType::Indicator(i) if i.signal == SignalType::Meter || i.ratio.is_some() => put(&mut i.ratio, v),
+            _ => Err(FieldError::NotHere),
+        },
+    },
     rating_field!("current", "Rated current", Datasheet, MilliAmps, DeviceType::Indicator(i) => i.rated_current),
     rating_field!("ip_rating", "IP rating", Datasheet, IpCode, DeviceType::Indicator(i) => i.ip_rating),
 ];

@@ -39,6 +39,9 @@ const MAX_SPAN: usize = 8;
 /// Most pieces a value is looked at for a question when no field reads it.
 const MAX_ASKED: usize = 4;
 
+/// The largest rated current of a miniature circuit breaker, in amperes (IEC 60898-1).
+const MCB_AMPS: f64 = 125.0;
+
 /// What a rating text reads as.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reading {
@@ -435,7 +438,12 @@ fn missing(t: &DeviceType) -> Option<&'static str> {
     const RANGE: &str = "the current setting range, for example 2.5–4 A";
     match t {
         DeviceType::Protection(Protection::Fuse(f) | Protection::FuseTerminalBlock(f)) => f.rating.rated_current.is_none().then_some(AMPS),
-        DeviceType::Protection(Protection::Mcb(b)) if b.curve.is_none() => Some(CURVE),
+        // A moulded-case breaker has no curve: its text gives its breaking capacity, or a current no MCB has.
+        DeviceType::Protection(Protection::Mcb(b))
+            if b.curve.is_none() && b.breaking.is_none() && b.rated_current.is_none_or(|a| a.0 <= MCB_AMPS) =>
+        {
+            Some(CURVE)
+        }
         DeviceType::Protection(Protection::Mcb(b)) => b.rated_current.is_none().then_some(AMPS),
         DeviceType::Protection(Protection::Rcbo(b)) if b.curve.is_none() => Some(CURVE),
         DeviceType::Protection(Protection::Rcbo(b)) => b.rated_current.is_none().then_some(AMPS),
@@ -515,6 +523,8 @@ mod tests {
             "manual" => DeviceType::Switching(OperatorKind::Manual.empty()),
             "load" => DeviceType::Load(Load::default()),
             "lamp" => DeviceType::Indicator(Indicator::empty(SignalType::Steady)),
+            "meter" => DeviceType::Indicator(Indicator::empty(SignalType::Meter)),
+            "ct" => DeviceType::Sensor(Box::new(Sensor::empty(Sensing::CurrentTransformer, Output::Signal))),
             "pnp" => DeviceType::Sensor(Box::new(Sensor::empty(Sensing::Proximity, Output::Pnp))),
             other => panic!("no kind {other}"),
         }
@@ -559,6 +569,9 @@ mod tests {
             ("mcb", "16A C", "curve C, 16 A"),
             ("mcb", "C16 6kA 2P", "curve C, 16 A, 6 kA, 2P"),
             ("mcb", "curve B, 16 A", "curve B, 16 A"),
+            ("mcb", "250 A 36 kA", "250 A, 36 kA"),
+            ("mcb", "36kA 250A 3P", "250 A, 36 kA, 3P"),
+            ("mcb", "160 A", "160 A"),
             ("mcb", "C16 6kA 1P+N 230V AC", "curve C, 16 A, 6 kA, 1P+N, 230 V AC"),
             ("rcbo", "13A C 30mA", "curve C, 13 A, 30 mA"),
             ("rcbo", "C13 30mA type AC 6kA", "curve C, 13 A, 30 mA, type AC, 6 kA"),
@@ -576,6 +589,9 @@ mod tests {
             ("psu", "in 230 V AC", "in 230 V AC"),
             ("psu", "1,2 kW 24 V DC", "24 V DC, 1.2 kW"),
             ("transformer", "400/24 V 250 VA 50 Hz uk 4 %", "400 V AC / 24 V AC, 250 VA, 50 Hz, uk 4 %"),
+            ("transformer", "11 kV / 400 V 1000 kVA Dyn11 uk 6 %", "11 kV AC / 400 V AC, 1000 kVA, uk 6 %, Dyn11"),
+            ("transformer", "11/0.4 kV 1.6 MVA dyn11", "11 kV AC / 400 V AC, 1600 kVA, Dyn11"),
+            ("transformer", "in 6,6 kV", "in 6.6 kV AC"),
             ("transformer", "400/230 V 10 kVA 3~", "400 V AC / 230 V AC, 10 kVA, 3~"),
             ("transformer", "400/24 V 250 VA 10,4 A", "400 V AC / 24 V AC, 10.4 A, 250 VA"),
             ("transformer", "in 400 V out 230 V", "400 V AC / 230 V AC"),
@@ -592,6 +608,9 @@ mod tests {
             ("load", "0,5 kW", "500 W"),
             ("lamp", "RD, rotating, 24 V DC, 2 W", "red, rotating, 24 V DC, 2 W"),
             ("lamp", "yel", "yellow"),
+            ("meter", "400/5 A", "meter, 400/5 A"),
+            ("ct", "400/5A", "400/5 A"),
+            ("ct", "1000 A / 1 A", "1000/1 A"),
             ("pnp", "supply 24 V DC", "24 V DC"),
             ("pnp", "12,5 V DC", "12.5 V DC"),
         ] {
@@ -617,6 +636,10 @@ mod tests {
             ("motor", "class", "ask: the insulation class"),
             ("mcb", "16 A", "ask: the curve"),
             ("mcb", "C", "ask: the rated current"),
+            ("mcb", "36 kA", "ask: the rated current"),
+            ("psu", "11 kV AC / 24 V DC", "refused: Voltages: a rating value of a power supply is out of range"),
+            ("psu", "Dyn11", "refused: vector group is not a rating of a power supply"),
+            ("lamp", "400/5 A", "refused: ratio is not a rating of an indicator"),
             ("ecp", "9: 4 A", "ask: the set currents as currents by channel, such as 1: 4 A; 2: 6 A (the channels are 1 to 4)"),
             ("ecp", "4 A", "refused: rated current is not a rating of an electronic circuit protector"),
             ("mcb", "C16 B", "refused: 'C16 B' does not read: it gives the trip curve twice"),
@@ -662,7 +685,24 @@ mod tests {
             _ => &[][..],
         };
         let mut compared = 0;
-        for k in ["motor", "mcb", "rcd", "rcbo", "fuse", "fuse terminal", "psu", "transformer", "coil", "ssr", "manual", "load", "lamp", "pnp"] {
+        for k in [
+            "motor",
+            "mcb",
+            "rcd",
+            "rcbo",
+            "fuse",
+            "fuse terminal",
+            "psu",
+            "transformer",
+            "coil",
+            "ssr",
+            "manual",
+            "load",
+            "lamp",
+            "meter",
+            "ct",
+            "pnp",
+        ] {
             let t = kind(k);
             for f in t.group().rating_fields().iter().filter(|f| in_the_text(f)) {
                 let example = f.ty.example();

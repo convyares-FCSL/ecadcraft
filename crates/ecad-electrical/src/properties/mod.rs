@@ -315,7 +315,11 @@ pub fn single_line_section(doc: &Document, a: ecad_model::AidId) -> Option<Secti
             let name = s.name.as_ref().map(ToString::to_string).unwrap_or_default();
             let supply = sl::incoming_words(doc).unwrap_or_default();
             // The project's incoming supply is set in Settings, for the whole project.
-            let rows = vec![Row::rw(keys::NAME_KEY, "Name", name.clone()), Row::ro(keys::SUPPLY_KEY, "Incoming supply", supply)];
+            let rows = vec![
+                Row::rw(keys::NAME_KEY, "Name", name.clone()),
+                Row::ro(keys::SUPPLY_KEY, "Incoming supply", supply),
+                Row::rw(keys::FAULT_LEVEL_KEY, "Fault level", s.fault_level.map(|l| l.to_string()).unwrap_or_default()),
+            ];
             (format!("ECAD · SINGLE-LINE SUPPLY {name}"), rows)
         }
         ecad_model::SingleLine::Way(w) => {

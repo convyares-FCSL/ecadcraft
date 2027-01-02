@@ -25,12 +25,8 @@ fn a_symbol_says_its_devices_ratings_a_field_to_a_line() {
     let page = page(&mut h);
     let motor = rated(&mut h, "slmotor", (100., 100.), "7.5 kW 400 V 15.2 A 50 Hz DOL");
     h.run("setprop", json!({"device": motor["device"], "key": "description", "value": "Feed pump"})).unwrap();
-    let incomer = super::symbol(&mut h, "slmccb", (100., 180.), None);
+    let incomer = rated(&mut h, "slmccb", (100., 180.), "250 A 36 kA");
     assert!(incomer["tag"].as_str().unwrap().starts_with("-Q"), "the letter of its kind: {incomer}");
-    // A breaker with no trip curve has its values one by one.
-    for (key, value) in [("rating.current", "250"), ("rating.breaking", "36")] {
-        h.run("setprop", json!({"device": incomer["device"], "key": key, "value": value})).unwrap();
-    }
     rated(&mut h, "slfuse", (150., 180.), "63 A gG 80 kA");
     rated(&mut h, "slmpcb", (200., 180.), "9-14 A 50 kA");
     rated(&mut h, "sltrafo", (250., 180.), "690/400 V 250 kVA uk 4%");
@@ -61,6 +57,29 @@ fn a_rating_kept_as_a_note_is_shown_as_it_was_typed() {
 }
 
 #[test]
+fn a_transformer_of_a_site_a_meter_and_a_current_transformer_say_what_they_are() {
+    let mut h = H::new(0x2426);
+    let page = page(&mut h);
+    let t = rated(&mut h, "sltrafo", (100., 180.), "11 kV / 400 V 1000 kVA uk 6 %");
+    h.run("setprop", json!({"device": t["device"], "key": "rating.vector_group", "value": "dyn11"})).unwrap();
+    has(&texts(&mut h, page), &["11 kV AC / 400 V AC", "1000 kVA", "uk 6 %", "Dyn11"]);
+    for (key, at) in [("slct", (150., 180.)), ("slmeter", (200., 180.))] {
+        let v = super::symbol(&mut h, key, at, None);
+        let mut set = |value: &str| h.run("setprop", json!({"device": v["device"], "key": "rating.ratio", "value": value}));
+        assert!(set("much").unwrap_err().contains("400/5 A"), "{key}");
+        set("400/5").unwrap();
+        assert!(texts(&mut h, page).iter().any(|t| t.contains("400/5 A")), "{key}");
+        h.run("setprop", json!({"device": v["device"], "key": "rating.ratio", "value": ""})).unwrap();
+        assert!(!texts(&mut h, page).iter().any(|t| t.contains("400/5 A")), "{key}: blank prints nothing");
+    }
+    // A supply of a control circuit is no site's, and a lamp reads through no current transformer.
+    let psu = super::symbol(&mut h, "slpsu", (250., 180.), None);
+    let said = h.run("setprop", json!({"device": psu["device"], "key": "rating.voltages", "value": "11 kV AC / 24 V DC"})).unwrap_err();
+    assert!(said.contains("out of range"), "{said}");
+    h.check();
+}
+
+#[test]
 fn the_supply_is_the_projects_and_no_device() {
     let mut h = H::new(0x2423);
     let page = page(&mut h);
@@ -74,6 +93,15 @@ fn the_supply_is_the_projects_and_no_device() {
     assert!(said.contains("the project's Incoming supply"), "{said}");
     h.run("setprop", json!({"aids": [v["aid"]], "key": "name", "value": "Grid"})).unwrap();
     has(&texts(&mut h, page), &["Grid", "400/230 V 3~ 50 Hz"]);
+    for (typed, shown) in [("25kA", "25 kA"), ("500 mva", "500 MVA")] {
+        h.run("setprop", json!({"aids": [v["aid"]], "key": "fault_level", "value": typed})).unwrap();
+        has(&texts(&mut h, page), &["Grid", "400/230 V 3~ 50 Hz", shown]);
+    }
+    assert!(h.run("setprop", json!({"aids": [v["aid"]], "key": "fault_level", "value": "25"})).is_err(), "a current or a power: it says which");
+    h.run("setprop", json!({"aids": [v["aid"]], "key": "fault_level", "value": ""})).unwrap();
+    assert!(!texts(&mut h, page).iter().any(|t| t.contains("MVA")));
+    h.run("singlelinesupply", json!({"at": [200, 250], "name": "Generator", "fault_level": "6 kA"})).unwrap();
+    has(&texts(&mut h, page), &["Generator", "400/230 V 3~ 50 Hz", "6 kA"]);
     assert_eq!(h.doc().devices().len(), devices);
     h.check();
 }

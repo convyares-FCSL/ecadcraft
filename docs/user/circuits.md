@@ -195,7 +195,7 @@ terminal of a strip, a power supply (`-G01`) once its **Output current** is type
 always wins. It stays with the terminal when that is numbered again or moved to another strip.
 
 **The rating of a device** is read from what you type: `B16` on an MCB is **curve B, 16 A**. Ambiguous text is asked about, never guessed (a bare `16`
-on an MCB asks for the curve). Text that is no rating (`see datasheet`) is kept as a note, and Checks warns **Device with no rating**.
+on an MCB asks for the curve). A breaker above 125 A, or one typed with its breaking capacity (`250 A 36 kA`), needs no curve. Text that is no rating (`see datasheet`) is kept as a note, and Checks warns **Device with no rating**.
 
 ## Volt drop
 

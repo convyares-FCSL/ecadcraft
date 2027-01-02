@@ -738,7 +738,7 @@ fn a_comparison_lists_each_value_of_a_motor_a_load_and_what_feeds_them() {
     each_is_listed(
         unset::<Transformer>(),
         json!({"input": volts(), "output": {"volts": 230.0, "current": "ac"}, "rated_power": 250.0, "output_current": 1.1, "phases": "single",
-            "rated_frequency": 50.0, "impedance_voltage": 4.0}),
+            "rated_frequency": 50.0, "impedance_voltage": 4.0, "vector_group": "Dyn11"}),
         |t| DeviceType::PowerSupply(PowerSupply::Transformer(t)),
     );
     each_is_listed(unset::<Busbar>(), json!({"poles": "3p", "rated_current": 63.0}), DeviceType::Busbar);
@@ -762,12 +762,14 @@ fn a_comparison_lists_each_value_of_a_switch_a_sensor_a_lamp_and_a_connector() {
         unset::<Sensor>(),
         json!({"sensing": "pressure", "output": "npn", "signal": {"analog_in": "current_4_to_20"}, "range": {"min": 0.0, "max": 10.0, "unit": "bar"},
             "safety": "safety", "supply": {"volts": 24.0, "current": "dc"}, "contacts": contacts(), "output_current": 0.2, "no_load_current": 15.0,
+            "ratio": {"primary": 400.0, "secondary": 5.0},
             "ip_rating": "IP67"}),
         |s| DeviceType::Sensor(Box::new(s)),
     );
     each_is_listed(
         unset::<Indicator>(),
-        json!({"signal": "flashing", "colour": "red", "rated_voltage": volts(), "power": 2.0, "rated_current": 20.0, "ip_rating": "IP65"}),
+        json!({"signal": "flashing", "colour": "red", "rated_voltage": volts(), "power": 2.0, "rated_current": 20.0,
+            "ratio": {"primary": 400.0, "secondary": 5.0}, "ip_rating": "IP65"}),
         DeviceType::Indicator,
     );
     each_is_listed(

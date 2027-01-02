@@ -104,7 +104,8 @@ fn every_device_type_can_be_written() {
     let known = "rated_current (A),rated_voltage (V),rated_power (W),rated_frequency (Hz),rated_speed (rpm),output_current (A),output_power (W),\
                  input_current (A),efficiency (%),impedance_voltage (%),residual (mA),breaking (kA),ac3_current (A),ac3_power (kW),\
                  thermal_current (A),insulation_voltage (V),operational_voltage (V),no_load_current (mA),power (W),supply (V),poles,curve,\
-                 trip_class,class,size,residual_type,phases,ip_rating,colour,starting,duty,connection,power_factor,efficiency_class";
+                 trip_class,class,size,residual_type,phases,ip_rating,colour,starting,duty,connection,power_factor,efficiency_class,\
+                 ratio,vector_group";
     assert_eq!(parts(&format!("manufacturer_part_no,{known}\nEX-1\n")).1, Vec::<String>::new());
 }
 

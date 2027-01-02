@@ -466,6 +466,7 @@ macro_rules! rating_field {
 
 pub mod busbar;
 pub mod contacts;
+pub(crate) mod current_ratio;
 pub mod fields;
 pub(crate) mod frequency;
 pub mod indicator;
@@ -479,9 +480,14 @@ pub mod reading;
 pub mod sensor;
 pub mod switching;
 pub(crate) mod terminal_strip;
+pub(crate) mod vector_group;
 pub use contacts::{ContactEntry, ContactLabel, ContactPoles, ContactSet, ContactTable, PoleKind, TableDescriptions, TableRows};
 
 pub use power_supply::{PowerSupply, Psu, Transformer};
+
+pub use vector_group::VectorGroup;
+
+pub use current_ratio::CurrentRatio;
 
 pub use protection::{
     Breaker, CurrentRange, ElectronicProtector, Fuse, FuseBank, FuseClass, FuseSize, MotorBreaker, Overload, Poles, Protection, ProtectionKind, Rcbo,

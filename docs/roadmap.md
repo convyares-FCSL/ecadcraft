@@ -758,7 +758,7 @@ Needed for the first public release, and before the file is fixed, as they store
 
 | # | What you get | Today | From |
 | --- | --- | --- | --- |
-| DRW-24 W | Single-line drawings: a page where a device stands as its single-line symbol, one device with two pictures, and one line stands for a cable. It holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | Built ([how](user/single-line.md)): **Symbol**, **Supply**, **Feed**, **Busbar** and **Way** on a Single-line page, each device's ratings beside its symbol, **Other picture** both ways, and nothing on it is a wire. A transformer's vector group and a supply's fault level have no field yet | Owner |
+| DRW-24 W | Single-line drawings: a page where a device stands as its single-line symbol, one device with two pictures, and one line stands for a cable. It holds no data of its own: its devices, cables and locations are those of the project, so a change in one place shows in both. Stores | Built ([how](user/single-line.md)): **Symbol**, **Supply**, **Feed**, **Busbar** and **Way** on a Single-line page, each device's ratings beside its symbol, **Other picture** both ways, and nothing on it is a wire. A transformer has a vector group and voltages above 1000 V, a current transformer and a meter a ratio, and the supply a fault level | Owner |
 
 **Files and format**
 

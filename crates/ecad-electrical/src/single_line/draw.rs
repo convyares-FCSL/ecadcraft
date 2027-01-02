@@ -5,7 +5,7 @@
 //! - The places are fixed: where a symbol has its place for the tag; right of a line that runs upright and above one that runs level, at the middle of its
 //!   longest piece, beside the mark for its conductors; under a way's arrow; above the start of a busbar. They never move to make room.
 //! - A device's ratings are its own fields, one to a line; the project says which. A blank one leaves no gap. The incoming supply is
-//!   the project's.
+//!   the project's, its fault level under it.
 //! - Where a line joins a busbar there is a dot.
 //! - The mark is one stroke across the line for each line conductor, one ending in a dot for the neutral and one ending in a bar
 //!   for the protective earth. A line that nobody and no cable type says the conductors of has none.
@@ -60,7 +60,7 @@ fn symbol_words(doc: &Document, s: &SingleLine) -> Vec<(TextKind, String)> {
     let name = |n: &Option<ecad_model::objects::single_line::SingleLineName>| n.as_ref().map(ToString::to_string).unwrap_or_default();
     match s {
         SingleLine::Symbol(s) => device_words(doc, s.device),
-        SingleLine::Supply(s) => under(name(&s.name), super::incoming_words(doc)),
+        SingleLine::Supply(s) => under(name(&s.name), super::incoming_words(doc).into_iter().chain(s.fault_level.map(|l| l.to_string()))),
         SingleLine::Way(w) => {
             let spare = || ecad_model::registry::resolve(doc, &crate::defaults::plc::SPARE_TEXT, Scope::project()).text();
             let load = w.power.map(FieldValue::show).into_iter().chain(w.current.map(FieldValue::show));

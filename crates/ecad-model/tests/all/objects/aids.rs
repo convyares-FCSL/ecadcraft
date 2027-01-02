@@ -4,7 +4,7 @@
 
 use ecad_model::geometry::units::{Amps, Celsius, Watts};
 use ecad_model::objects::aid::{Aid, Caption, ContinuationName, LocationBox};
-use ecad_model::objects::single_line::Conductors;
+use ecad_model::objects::single_line::{Conductors, FaultLevel};
 use ecad_model::{AidId, Author, Form, IdAllocator, Ledger, Op, Page, PageId, Representation, RepresentationId, Role, Subject};
 use ecad_model::{SingleLine, SingleLineBusbar, SingleLineEnd, SingleLineLine, SingleLineSupply, SingleLineSymbol, SingleLineWay};
 
@@ -107,8 +107,8 @@ fn an_aid_is_well_formed_and_read_strictly() {
         ),
         (r#"{"single_line":{"busbar":{}}}"#, Aid::SingleLine(SingleLine::Busbar(SingleLineBusbar::default()))),
         (
-            r#"{"single_line":{"supply":{"name":"Grid"}}}"#,
-            Aid::SingleLine(SingleLine::Supply(SingleLineSupply { name: Some("Grid".parse().unwrap()) })),
+            r#"{"single_line":{"supply":{"name":"Grid","fault_level":{"current":25.0}}}}"#,
+            Aid::SingleLine(SingleLine::Supply(SingleLineSupply { name: Some("Grid".parse().unwrap()), fault_level: FaultLevel::parse("25 kA") })),
         ),
         (r#"{"single_line":{"way":{"spare":true}}}"#, Aid::SingleLine(SingleLine::Way(SingleLineWay { spare: true, ..SingleLineWay::default() }))),
         (
