@@ -8,3 +8,4 @@ pub(crate) mod smart_symbols;
 pub(crate) mod starter_update;
 pub(crate) mod symbol_builder;
 pub(crate) mod symbols_page;
+pub(crate) mod words;

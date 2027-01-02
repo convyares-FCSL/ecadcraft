@@ -28,18 +28,18 @@ fn shot(h: &mut H, name: &str) {
     let _ = DELTAS.with(|d| crate::canvas::mouse::shot(h, d, &out.join(format!("{name}.png"))));
 }
 
-fn new_symbol() -> H {
+pub(crate) fn new_symbol() -> H {
     let mut h = shell(crate::pages::project_panel::shots().map(|_| DELTAS.with(Clone::clone)));
     h.state_mut().new_symbol();
     h.run_steps(4);
     h
 }
 
-fn draft(h: &mut H) -> &mut Draft {
+pub(crate) fn draft(h: &mut H) -> &mut Draft {
     &mut h.state_mut().library.builder.as_mut().expect("the builder").draft
 }
 
-fn press(h: &mut H, id: &str) {
+pub(crate) fn press(h: &mut H, id: &str) {
     h.get_by_id(id).scroll_to_me();
     h.run_steps(4);
     h.get_by_id(id).click();
@@ -47,7 +47,7 @@ fn press(h: &mut H, id: &str) {
 }
 
 /// The tab of a side, by its words.
-fn side(h: &mut H, side: Side) {
+pub(crate) fn side(h: &mut H, side: Side) {
     let main = h.state().shell.slots.unwrap().main;
     let tabs = h.query_all_by_label(side.words()).filter_map(|t| t.accesskit_node().bounding_box().map(|_| t.rect().center()));
     let to = tabs.filter(|c| main.contains(*c)).min_by(|a, b| a.y.total_cmp(&b.y)).expect("its tab");

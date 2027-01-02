@@ -640,6 +640,7 @@ can be put right in the builder on the spot, and its schematic side, panel side 
 | UI-84 | **The command that is running is named in the top bar,** whichever it is, with a cross to end it | Only the prompt says it | Owner |
 | UI-86 W | **The active place is marked, and Undo asks first** when the last change was made on another screen: it says what it was and where, and the next press undoes it ([the rule](design/keys.md#undo-and-redo)) | Undo works from every screen without a word | Owner |
 | UI-87 W | A list to pick from scrolls with the mouse wheel when it is longer than it is high | Built: the list goes to its row when it opens and when the keys move it, and then stays where it is scrolled. The colour picker does the same after a key | Found with the sizes in kcmil |
+| UI-88 | **What the check of a library says, in French and German:** each line of **Left out** on Library ▸ Libraries, with what to do about it | They show in English, as the check has each as a finished text. So do a few of the symbol builder's rules, on its panel side, its parts that repeat and its text slots | Found while the builder's other rules were put into French and German |
 
 ## Release 0.5.1: parts and their data
 

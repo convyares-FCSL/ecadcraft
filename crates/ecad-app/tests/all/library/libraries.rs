@@ -28,14 +28,14 @@ use crate::common::{self, ById, H, Opts, doc, press_id, running, save_both, shot
 const LONG: Duration = Duration::from_secs(120);
 
 /// A computer with a library folder of its own, and the app on it with the demo project open.
-struct Desk {
-    h: H,
-    dir: TempDir,
+pub(crate) struct Desk {
+    pub(crate) h: H,
+    pub(crate) dir: TempDir,
     deltas: Deltas,
 }
 
 impl Desk {
-    fn new(w: f32, high: f32) -> Desk {
+    pub(crate) fn new(w: f32, high: f32) -> Desk {
         Desk::with_installed(w, high, None)
     }
 
@@ -65,14 +65,14 @@ impl Desk {
     }
 
     /// Opens the made-up library in the file `name`, and waits until it is read.
-    fn open(&mut self, name: &str, made_up: &MadeUp) -> PathBuf {
+    pub(crate) fn open(&mut self, name: &str, made_up: &MadeUp) -> PathBuf {
         let file = self.dir.path().join(name);
         made_up.write(&file).unwrap();
         self.open_file(&file);
         file
     }
 
-    fn open_file(&mut self, file: &std::path::Path) {
+    pub(crate) fn open_file(&mut self, file: &std::path::Path) {
         self.h.state_mut().open_library(file.to_str().unwrap());
         self.read();
     }
@@ -82,7 +82,7 @@ impl Desk {
         self.h.run_steps(4);
     }
 
-    fn tab(&mut self, tab: Tab) {
+    pub(crate) fn tab(&mut self, tab: Tab) {
         self.h.state_mut().set_workspace(Workspace::Library);
         self.h.run_steps(3);
         press_tab(&mut self.h, tab);
