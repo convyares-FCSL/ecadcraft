@@ -90,7 +90,7 @@ pub(crate) fn of_device(doc: &Document, row: &DeviceRow) -> Blank {
     add(&mut c, FieldId::DeviceDatasheet, doc.sheet_of(row.component).is_none_or(|s| s.is_empty()));
     use FieldId as F;
     // A strip is counted by its terminals: nobody types how many there are of it.
-    let typed = |f: FieldId| Some(f).filter(|_| crate::terminal_strips::strip_of(doc, row.component).is_none());
+    let typed = |f: FieldId| crate::terminal_strips::strip_of(doc, row.component).is_none().then_some(f);
     let part = [
         Some(F::PartMaker),
         Some(F::ManufacturerPartNo),
