@@ -25,6 +25,35 @@ pub struct MadeUp {
     pub files: Vec<(&'static str, String)>,
 }
 
+/// Values of a made-up standard beside ISO: every one that the base does not have, and each that can be is another than ISO's.
+const NORTHERN: &str = "[values]
+\"busbar.prefix\" = \"BB\"
+\"cable.prefix\" = \"CB\"
+\"line.thicknesses\" = \"0.2, 0.4, 0.6\"
+\"page.sheet\" = \"A4\"
+\"page.title_block.text_sizes\" = \"2, 3, 4\"
+\"panel.enclosure.size\" = \"500x700x200\"
+\"panel.placeholder\" = \"50x80\"
+\"panel.trunking.sizes\" = \"30x30, 30x60\"
+\"print.date_format\" = \"dmy\"
+\"print.reference_style\" = \"page-column\"
+\"rating.load_vd_limit\" = 3
+\"rating.method\" = \"C\"
+\"rating.vd_limit\" = 2
+\"tags.dash\" = \"no\"
+\"underlay.scales\" = \"1, 0.5, 0.2\"
+\"wiring.colour_style\" = \"name\"
+\"wiring.usual_colours\" = \"RD,BK\"
+\"wiring.digits\" = 4
+
+[fields.cable]
+conductor_class = \"2\"
+max_temperature = 90
+
+[styles.text.tag]
+height = 3
+";
+
 /// The ID of ISO.
 pub const ON_ISO: &str = "0000ecad00185ea10000000000000001";
 /// The ID of the base, which ISO stands on too.
@@ -69,11 +98,16 @@ fn coil(key: &str, name: &str, number: usize, letter: &str, more: &str) -> Strin
 }
 
 impl MadeUp {
-    /// A made-up standard beside ISO: it stands on the base, and has a coil, sheets and sizes of its own.
+    /// A made-up standard beside ISO: it stands on the base, and has a coil, sheets and sizes of its own, and every value that the base does
+    /// not have.
     #[must_use]
     pub fn second_standard() -> MadeUp {
-        let values = "[values]\n\"page.sheet\" = \"A4\"\n\"print.reference_style\" = \"page-column\"\n\"cable.prefix\" = \"CB\"\n\"tags.dash\" = \"no\"\n\"wiring.digits\" = 4\n\
-                      \n[styles.text.tag]\nheight = 3\n";
+        let size = |of: &str, key: &str, field: &str, is: &str| format!("\n[styles.{of}.{key}]\n{field} = \"{is}\"\n");
+        let sheets = [("sheet_a2", "A2"), ("sheet_a3", "A3"), ("sheet_a4", "A4")].map(|(key, is)| size("frame", key, "sheet", is));
+        let metric = ["12", "16", "20", "25", "32", "40", "50", "63"].map(|n| size("gland", &format!("m{n}"), "size", &format!("M{n}")));
+        let pg = ["7", "9", "11", "13.5", "16", "21", "29", "36", "42", "48"];
+        let pg = pg.map(|n| size("gland", &format!("pg{}", n.replace('.', "_")), "size", &format!("PG{n}")));
+        let values = format!("{NORTHERN}{}{}{}", sheets.concat(), metric.concat(), pg.concat());
         let coil = coil("coil", "Northern coil", 101, "CR", "");
         MadeUp {
             id: 'd',
@@ -82,9 +116,19 @@ impl MadeUp {
             version: "1.0",
             symbols: 2,
             stands_on: ON_BASE,
-            files: vec![("defaults.toml", values.into()), ("symbols/actuators/coil.toml", coil)],
+            files: vec![("defaults.toml", values), ("symbols/actuators/coil.toml", coil)],
             ..MadeUp::default()
         }
+    }
+
+    /// It without the values of `keys`, each a key of `[values]`.
+    #[must_use]
+    pub fn without(mut self, keys: &[&str]) -> MadeUp {
+        for (_, text) in self.files.iter_mut().filter(|(at, _)| *at == "defaults.toml") {
+            let stays = |line: &&str| !keys.iter().any(|k| line.starts_with(&format!("\"{k}\"")));
+            *text = text.lines().filter(stays).map(|line| format!("{line}\n")).collect();
+        }
+        self
     }
 
     /// A made-up company's library on the library `stands_on`: a coil in the place of the one below, and values that it says otherwise.

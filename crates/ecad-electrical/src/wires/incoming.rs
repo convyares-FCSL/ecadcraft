@@ -132,7 +132,7 @@ pub struct IncomingSetting {
     /// Whether that is the standard's rather than the project's own.
     #[serde(default)]
     pub protected_at_from_standard: bool,
-    /// The usual ones to pick from; any other can be typed.
+    /// The usual ones to pick from, none where the project does not stand on ISO; any other can be typed.
     pub usual: Vec<UsualSupply>,
 }
 
@@ -147,6 +147,7 @@ pub(crate) fn setting(doc: &Document) -> IncomingSetting {
         followed_by: rows.filter(|p| supply.is_some() && p.follows_incoming).map(|p| p.name.clone()).collect(),
         protected_at: amps,
         protected_at_from_standard: amps.is_some() && amps_from == Source::Standard,
-        usual: usual().to_vec(),
+        // They are ISO's list.
+        usual: if doc.stands_on_iso() { usual().to_vec() } else { Vec::new() },
     }
 }

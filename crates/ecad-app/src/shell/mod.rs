@@ -40,6 +40,7 @@ pub mod copies;
 pub(crate) mod dialogs;
 pub(crate) mod drawer;
 pub(crate) mod empty;
+pub(crate) mod file_versions;
 pub(crate) mod files;
 pub mod filter;
 pub(crate) mod glyphs;

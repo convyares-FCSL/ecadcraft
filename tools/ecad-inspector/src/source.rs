@@ -208,7 +208,7 @@ fn classify_meta(store: &Store) -> Option<Problem> {
     if file != ecad_file::SCHEMA_VERSION {
         return Some(Problem::new(
             "schema-version",
-            format!("Not opened: {}.", ecad_file::OpenError::OtherVersion { file }),
+            format!("Not opened: {}.", ecad_file::project::OtherVersion::new(file, Some(&writer))),
             format!("The Tables tab shows its stored rows. Run the `ecadinspect` from the ECAD version that wrote it (writer: `{writer}`)."),
         ));
     }

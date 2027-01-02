@@ -102,6 +102,26 @@ fn a_setting_past_its_limits_is_a_row_and_the_limit_is_used() {
     }
 }
 
+/// A voltage or a rating that no command takes, and that every calculation would go by.
+#[test]
+fn a_potential_with_a_supply_that_cannot_be_is_a_row() {
+    use ecad_model::connectivity::supply::Supply;
+    use ecad_model::geometry::units::{Amps, Volts};
+    let (mut h, ..) = small_project(408);
+    let mut doc = h.doc();
+    doc.edit_parts(|p| {
+        let all = &mut p.settings.wiring.potentials;
+        all[0].supply = Some(Supply::Dc { nominal: Volts(0.0) });
+        all[1].supply = Some(Supply::Dc { nominal: Volts(24.0) });
+        all[1].protected_at = Some(Amps(-16.0));
+    });
+    let names = [0, 1].map(|i| doc.settings().wiring.potentials[i].name.to_string());
+    let said: Vec<String> = unread_in(&doc).iter().map(Check::which).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().any(|s| s.contains(&names[0]) && s.contains("0 V DC")), "{said:?}");
+    assert!(said.iter().any(|s| s.contains(&names[1]) && s.contains("-16 A")), "{said:?}");
+}
+
 #[test]
 fn a_potential_or_a_busbar_that_is_gone_is_a_row_on_the_wire() {
     let (mut h, _, _, w) = small_project(406);

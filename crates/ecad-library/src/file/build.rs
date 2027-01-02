@@ -159,13 +159,16 @@ fn fill(path: &Path, from: &dyn Folder, c: &Contents, writer: &str) -> Result<()
 /// A library file that is there already is replaced when it has the same ID.
 ///
 /// # Errors
-/// The library is refused; `path` is something else; somebody else is writing it; or it can't be written.
+/// The library is refused, or is a standard that lacks a value; `path` is something else; somebody else is writing it; or it can't be written.
 pub fn build(from: &dyn Folder, library: &Opened, path: &Path, writer: &str) -> Result<(), LibraryError> {
     let refused = |e: std::io::Error| LibraryError::Refused(e.to_string());
     let c = &library.contents;
     let Some(header) = c.header.as_ref().filter(|_| !library.findings.refused()) else {
         return Err(LibraryError::Refused("the library is refused, so no file is made of it".into()));
     };
+    if !library.lacks.is_empty() {
+        return Err(LibraryError::Refused(format!("as a standard it has to give a value for {}", library.lacks.join(", "))));
+    }
     let _lock = match WriterLock::try_acquire(path, &disk::holder_record(writer, disk::now_secs())).map_err(refused)? {
         LockAttempt::Acquired { lock, .. } => lock,
         LockAttempt::HeldByOther { .. } => return Err(LibraryError::Store(StoreError::Busy)),

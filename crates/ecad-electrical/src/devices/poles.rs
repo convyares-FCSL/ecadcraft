@@ -200,7 +200,8 @@ fn at_key(d: &Definition, shown: &[(ConnectionPointId, Pt)], key: &PointKey) -> 
     shown.iter().filter(|(_, x)| x.near(place, 1e-9)).map(|(t, _)| *t).min()
 }
 
-/// The contacts and poles that symbol `r` of device `c` states it draws.
+/// The contacts and poles that symbol `r` of device `c` states it draws. A symbol that repeats states those of the most there may be: one with
+/// none of its points drawn is not there.
 pub(crate) fn stated(doc: &Document, c: DeviceId, r: &Representation) -> Vec<Stated> {
     let Some((d, _)) = super::tags::rep_definition(doc, r).filter(|_| r.form == Form::Symbol && r.subject == Subject::Device(c)) else {
         return Vec::new();
@@ -220,7 +221,7 @@ pub(crate) fn stated(doc: &Document, c: DeviceId, r: &Representation) -> Vec<Sta
             moves: w.moves,
             is_electronic: w.points.first().is_some_and(is_fed_at),
         };
-        f.ways.iter().map(way).collect::<Vec<_>>()
+        f.ways.iter().map(way).filter(|w| w.points.iter().any(Option::is_some)).collect::<Vec<_>>()
     };
     d.behaviour.all().flat_map(|(_, f)| of(f)).collect()
 }

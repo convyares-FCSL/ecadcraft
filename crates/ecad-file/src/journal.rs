@@ -391,7 +391,7 @@ pub fn read_untitled(path: &Path, project: ProjectId) -> Result<Option<Recoverab
 }
 
 /// The bytes of the journal at `path`; `None` when there is none, or an empty one.
-fn whole(path: &Path) -> Result<Option<Vec<u8>>, JournalError> {
+pub(crate) fn whole(path: &Path) -> Result<Option<Vec<u8>>, JournalError> {
     let len = match disk::len(path) {
         Ok(0) => return Ok(None),
         Ok(n) => n,
@@ -445,15 +445,15 @@ pub fn list(
     let (mut chain, mut seq) = (header.base_chain, header.base_seq);
     let mut out = Vec::new();
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
-        match frame(rest, &chain, seq, &mut names) {
+        match frame(rest, &chain, seq, &mut names, &decoded) {
             Frame::Torn => break,
             Frame::Bad(_) if ends_in_zeros(rest) => break,
             Frame::Bad(why) => return Ok(Some((out, Some(format!("transaction {}: {why}", seq.saturating_add(1)))))),
-            Frame::Good { tx, chain: own, used } => {
+            Frame::Good { seq: own_seq, chain: own, used, .. } => {
                 let stored = rest.get(..used).unwrap_or_default();
                 let record = stored.get(4..used.saturating_sub(FRAME_OVERHEAD - 4)).unwrap_or_default();
                 let record = record::value(record, &names).map_err(|e| JournalError::Io(e.to_string()))?;
-                (chain, seq) = (own, tx.seq);
+                (chain, seq) = (own, own_seq);
                 out.push(Listed { seq, frame: stored.to_vec(), chain, record });
                 at = at.saturating_add(used);
             }
@@ -474,11 +474,37 @@ pub fn read_header(path: &Path) -> Result<Header, JournalError> {
     Header::parse(line).ok_or(JournalError::Header)
 }
 
+/// What of a journal comes after the file's head, each transaction as `T`.
+struct Followed<T> {
+    header: Header,
+    txs: Vec<T>,
+    cut: Option<String>,
+    start: Mark,
+    marks: Vec<Mark>,
+    names: Names,
+    at_base: (usize, usize),
+}
+
 /// [`read`] on a journal's bytes.
 ///
 /// # Errors
 /// As [`read`].
 pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError> {
+    let Followed { header, txs, cut, start, marks, names, at_base } = follow(bytes, file, decoded)?;
+    Ok(Recoverable { header, txs, cut, start, marks, names, at_base })
+}
+
+/// The records after the file's head in a journal's bytes, each with its `seq`, as they were written and whatever they say; and why
+/// reading stopped before the journal's end, if it did. `file` is the head of a file whose records are written as the journal's are.
+///
+/// # Errors
+/// As [`read`].
+pub(crate) fn pending(bytes: &[u8], file: &FileHead) -> Result<(Vec<(u64, serde_json::Value)>, Option<String>), JournalError> {
+    let found = follow(bytes, file, Ok)?;
+    Ok((found.marks.iter().map(|m| m.seq).zip(found.txs).collect(), found.cut))
+}
+
+fn follow<T>(bytes: &[u8], file: &FileHead, take: impl Fn(serde_json::Value) -> Result<T, crate::FileError>) -> Result<Followed<T>, JournalError> {
     let (header, mut at) = header_of(bytes)?;
     if header.project != file.project {
         return Err(JournalError::OtherProject);
@@ -500,25 +526,25 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
     let mut marks = Vec::new();
     let mut cut = None;
     while let Some(rest) = bytes.get(at..).filter(|r| !r.is_empty()) {
-        match frame(rest, &mark.chain, mark.seq, &mut names) {
+        match frame(rest, &mark.chain, mark.seq, &mut names, &take) {
             Frame::Torn => break,
             Frame::Bad(_) if ends_in_zeros(rest) => break,
             Frame::Bad(why) => {
                 cut = Some(format!("the journal is damaged at transaction {}: {why}", mark.seq.saturating_add(1)));
                 break;
             }
-            Frame::Good { tx, chain: hash, used } => {
+            Frame::Good { seq, tx, chain: hash, used } => {
                 if mark.frames >= MAX_FRAMES {
                     cut = Some(format!("the journal holds more than {MAX_FRAMES} transactions"));
                     break;
                 }
                 at = at.saturating_add(used);
-                mark = Mark { end: at as u64, seq: tx.seq, chain: hash, frames: mark.frames + 1, names: names.len() };
+                mark = Mark { end: at as u64, seq, chain: hash, frames: mark.frames + 1, names: names.len() };
                 if mark.seq == file.seq && hash != file.chain {
                     return Err(JournalError::Diverged(mark.seq));
                 }
                 if mark.seq > file.seq {
-                    txs.push(*tx);
+                    txs.push(tx);
                     marks.push(mark);
                 } else {
                     start = mark;
@@ -531,7 +557,7 @@ pub fn check(bytes: &[u8], file: &FileHead) -> Result<Recoverable, JournalError>
         txs.clear();
         marks.clear();
     }
-    Ok(Recoverable { header, txs, cut, start, marks, names, at_base })
+    Ok(Followed { header, txs, cut, start, marks, names, at_base })
 }
 
 impl Recoverable {
@@ -585,9 +611,10 @@ fn whole_frame_follows(rest: &[u8]) -> bool {
     compact::first_value(body).is_ok_and(|n| n.saturating_add(FRAME_OVERHEAD) < body.len())
 }
 
-enum Frame {
+enum Frame<T> {
     Good {
-        tx: Box<RecordedTx>,
+        seq: u64,
+        tx: T,
         chain: Hash,
         used: usize,
     },
@@ -601,8 +628,14 @@ fn le32(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b))
 }
 
-/// The frame at the start of `rest`, after step `seq` with chain value `prev`. `names` gets those its record brings.
-fn frame(rest: &[u8], prev: &Hash, seq: u64, names: &mut Names) -> Frame {
+/// The transaction a record holds.
+fn decoded(v: serde_json::Value) -> Result<RecordedTx, crate::FileError> {
+    record::decode_tx(&v).map_err(crate::FileError::Decode)
+}
+
+/// The frame at the start of `rest`, after step `seq` with chain value `prev`, its record read by `take`. `names` gets those its record
+/// brings.
+fn frame<T>(rest: &[u8], prev: &Hash, seq: u64, names: &mut Names, take: &impl Fn(serde_json::Value) -> Result<T, crate::FileError>) -> Frame<T> {
     let Some(len) = le32(rest, 0) else { return Frame::Torn };
     if len > MAX_RECORD {
         return Frame::Bad(format!("a record is longer than {MAX_RECORD} bytes"));
@@ -627,18 +660,18 @@ fn frame(rest: &[u8], prev: &Hash, seq: u64, names: &mut Names) -> Frame {
     if let Err(e) = record::check_limits(&value) {
         return Frame::Bad(e.to_string());
     }
-    if record::seq_of(&value).is_none_or(|own| Some(own) != seq.checked_add(1)) {
+    let Some(own) = record::seq_of(&value).filter(|own| Some(*own) == seq.checked_add(1)) else {
         return Frame::Bad("it does not follow the transaction before".into());
-    }
+    };
     if chain::tx_hash(prev, rec) != stored {
         return Frame::Bad("its chain value does not match its record and the transaction before".into());
     }
     if let Err(e) = compact::carried(rec).and_then(|c| names.take_in(c, seq.saturating_add(1))) {
         return Frame::Bad(e.to_string());
     }
-    match record::decode_tx(&value) {
-        Ok(tx) => Frame::Good { tx: Box::new(tx), chain: stored, used },
-        Err(e) => Frame::Bad(crate::FileError::Decode(e).to_string()),
+    match take(value) {
+        Ok(tx) => Frame::Good { seq: own, tx, chain: stored, used },
+        Err(why) => Frame::Bad(why.to_string()),
     }
 }
 

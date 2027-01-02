@@ -602,6 +602,7 @@ impl ProjectProps {
             | Own::TextTable
             | Own::RevScheme
             | Own::PageTypes
+            | Own::Cover
             | Own::StripParts
             | Own::StripSizes
             | Own::PowerGroups

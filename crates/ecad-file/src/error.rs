@@ -312,6 +312,21 @@ pub enum FileError {
     /// A new file written from a ledger that does not start at the project root.
     #[error("a new file needs the whole history in memory")]
     WholeHistory,
+    /// A branch whose recorded head is not its last stored transaction.
+    #[error("the recorded head {head} is not the last stored transaction")]
+    HeadRow { head: u64 },
+
+    // Bringing an older file up to date (`update`).
+    /// A row of file version `from` that its upgrade cannot turn into the next one's.
+    #[error("a row of file version {from} could not be brought up to date: {why}")]
+    Upgrade { from: u64, why: String },
+    /// A container or codec that is not this build's.
+    #[error("its container is of another form")]
+    OtherForm,
+    /// The file made from an older one is not sound: what is wrong with it.
+    #[error("what was made of it is not sound: {0}")]
+    NotSound(String),
+
     /// A ledger that does not continue the file's head.
     #[error("the project's history (base {base}, head {head}) does not continue the file's head {file}")]
     NotContinuing { base: u64, head: u64, file: u64 },

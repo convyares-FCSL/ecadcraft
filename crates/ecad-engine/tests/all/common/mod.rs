@@ -188,7 +188,23 @@ impl H {
         self.after(before);
     }
 
+    /// As [`H::run`], for a long row of commands that only makes the drawing of a test: the consistency checks run once, by
+    /// [`H::check`] after the last one. They replay the whole history, so after each command the time grows with the square of the row.
+    pub(crate) fn run_in_a_row(&mut self, cmd: &str, params: Value) -> Result<Value, String> {
+        let before = self.head();
+        let r = self.s.execute(cmd, &params).map_err(|e| e.to_string());
+        self.keep_trail(before);
+        r
+    }
+
     fn after(&mut self, before: u64) {
+        if self.keep_trail(before) {
+            self.check();
+        }
+    }
+
+    /// Puts what a command did on the trail. `false` while the command is still running.
+    fn keep_trail(&mut self, before: u64) -> bool {
         let head = self.head();
         // One command, one transaction. The one exception is the move follow-up: a move, then
         // `Set location …` (or function) as its own transaction, so `u` undoes the location first. The
@@ -198,7 +214,7 @@ impl H {
         assert!(head <= before + 1 || follow_up, "one command appends at most one transaction");
         if self.s.running.is_some() {
             // Mid-command the drawing holds uncommitted work; it is checked at the commit.
-            return;
+            return false;
         }
         if follow_up {
             let mut mid = self.doc();
@@ -218,7 +234,7 @@ impl H {
                 _ => self.trail.push(d),
             }
         }
-        self.check();
+        true
     }
 
     pub(crate) fn page_index(&mut self, page: PageId) -> Option<usize> {

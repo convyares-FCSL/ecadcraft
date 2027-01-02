@@ -384,8 +384,7 @@ fn shape_to_take(
     doc: &Document, d: DeviceId, in_3d: DeviceSize, front: Mm, (face, is_on_rail): (Face, bool), own: Option<DeviceSize>,
 ) -> (DeviceSize, Option<Mm>) {
     let size = size_to_take(doc, d, in_3d, own);
-    let mounting = doc.sheet_of(d).and_then(|x| x.mounting);
-    let Some(whole) = size.depth.filter(|_| goes_through(mounting, face, is_on_rail)) else { return (size, None) };
+    let Some(whole) = size.depth.filter(|_| goes_through(doc, d, face, is_on_rail)) else { return (size, None) };
     let before = front.0.max(LEAST_DEPTH).min(whole.0);
     let behind = ((whole.0 - before) * 1000.0).round() / 1000.0;
     (DeviceSize { depth: Some(Mm(before)), ..size }, Some(Mm(behind)))

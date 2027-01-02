@@ -79,10 +79,13 @@ needs the library to open it, and a newer file changes no drawing.
 | **Up to date** | The file is read as it stands. When it changes, it is read again |
 | **Drive not there, last copy used** | The file can't be reached. ECAD uses the copy it kept, and looks again by itself |
 | **Can't be opened** | Nothing of it is used. What is wrong stands beside it, with **Try again** |
+| **Can't be a standard** | It lacks values that a standard has to give. **Left out** names each. Its symbols can still be picked |
 | **3 things left out** | These can't be used; the rest is. **Left out** says where each is and what to write, and **Copy this list** is for whoever makes the library |
 
 - **Offered** decides whether a group is there to pick from, for every project on this computer. Turned off, what a project took stays, and no
   drawing changes. Groups with only values have no such switch.
+- **ISO beside another standard.** In a project whose standard does not stand on ISO, the symbols of ISO are not offered. Turn on **Offered** for
+  them here to pick from them as from any other library. Projects that stand on ISO keep a switch of their own.
 - **Used in this project** lists what the project has taken, its version, and whether the copy was edited here.
 - **Remove** takes a library off the list. Its file stays, and so does what projects took. ISO can't be removed.
 - **Show in folder**, in Properties, opens the folder the file is in.
@@ -105,7 +108,11 @@ then ISO, then the base. **Library ▸ Libraries ▸ In this project** shows the
 
 **A symbol that replaces another** is the one you place. A company's own coil is placed wherever you pick **Contactor / relay coil**, and the first one
 makes this project's copy. Contacts, terminals and PLC channels are always the built-in ones. If the library is not open on this computer and the project has no copy
-yet, the built-in symbol is placed and the command line says so.
+yet, the built-in symbol is placed and the command line says so; where the standard does not stand on ISO, nothing is placed and ECAD asks you to open the library.
+
+**A standard that does not stand on ISO** takes nothing from it: no value, no list of supplies to pick from, no symbol. A symbol that it does not have is named when
+you ask for it, and is not drawn from ISO unless you [turned that on](#libraries). Terminals, connectors, PLC slots and channels, arrows to other pages, cable
+marks and contacts are still drawn with the built-in symbols.
 
 ## Built-in symbols
 

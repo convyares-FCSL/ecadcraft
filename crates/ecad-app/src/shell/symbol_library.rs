@@ -210,6 +210,8 @@ pub struct ProjectSymbols {
     /// The project and its change count they were read at.
     at: Option<crate::library::search::At>,
     list: Rc<Vec<ProjectSymbol>>,
+    /// Whether the project stands on ISO ([`Document::stands_on_iso`]).
+    on_iso: bool,
     /// How many built-in symbols the project embeds in an older version than the library's.
     pub stale: usize,
 }
@@ -749,13 +751,13 @@ impl App {
             let read = self.project.clone().and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
-                    (project_symbols(doc), symbols::starter_update::stale(doc).len(), symbols::project::Letters::of(doc))
+                    (project_symbols(doc), symbols::starter_update::stale(doc).len(), symbols::project::Letters::of(doc), doc.stands_on_iso())
                 })
                 .ok()
             });
-            let (list, stale, letters) = read.unwrap_or_default();
+            let (list, stale, letters, on_iso) = read.unwrap_or_else(|| (Vec::new(), 0, Default::default(), true));
             self.shell.tools.symbol_library.letters = letters;
-            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale };
+            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale, on_iso };
         }
         self.shell.tools.symbols.list.clone()
     }
@@ -764,13 +766,21 @@ impl App {
     fn symbols_shown(&mut self) -> Symbols {
         let project = self.listed_symbols();
         let shelf = &self.library.libraries.shelf;
-        Symbols { project, libraries: shelf.find(&self.shell.tools.symbol_library.query), iso: shelf.offers_iso_symbols() }
+        Symbols {
+            project,
+            libraries: shelf.find(&self.shell.tools.symbol_library.query),
+            iso: shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso),
+        }
     }
 
     /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
     pub(crate) fn symbols_offered(&self) -> usize {
         let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
-        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count() } else { 0 };
+        let iso = if shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso) {
+            symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count()
+        } else {
+            0
+        };
         iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
     }
 

@@ -449,7 +449,7 @@ pub fn parent_dir(path: &Path) -> PathBuf {
 pub fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     limit::write(path)?;
     let mut f = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let r = f.write_all(bytes).and_then(|()| f.sync_all());
+    let r = f.write_all(bytes).and_then(|()| fault::file_flush(path)).and_then(|()| f.sync_all());
     if r.is_err() {
         drop(f);
         let _ = remove_file(path);
@@ -915,6 +915,21 @@ pub fn names_in(dir: &Path) -> io::Result<Vec<(String, Named)>> {
 pub fn without_links(path: &Path) -> io::Result<PathBuf> {
     limit::read(path)?;
     std::fs::canonicalize(path)
+}
+
+/// Whether `path` is a link to a file or a folder.
+pub fn is_link(path: &Path) -> bool {
+    limit::read(path).is_ok() && path.is_symlink()
+}
+
+/// Let the same people read and write `to` as `of`, as far as the system says so for a file alone.
+///
+/// # Errors
+/// One of them cannot be reached, or `to` is somebody else's.
+pub fn same_permissions(of: &Path, to: &Path) -> io::Result<()> {
+    limit::read(of)?;
+    limit::write(to)?;
+    std::fs::set_permissions(to, std::fs::metadata(of)?.permissions())
 }
 
 /// Whether nothing is in the folder `dir`.

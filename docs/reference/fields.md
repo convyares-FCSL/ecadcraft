@@ -944,6 +944,16 @@ Stored as `LayerCopy`.
 | Required fields and display names, checks turned on or off | `fields`, `checks` | taken; typed in a company's | no |
 | Conductor colours, core schemes, points of a channel, potentials | `lists` | taken | no |
 | The company's logo, and the one for a print in Black | `logo`, `logo_black` | typed (one of the project's images) | no |
+| Its symbols that take the place of one of the library below, by that one's key | `replaces` | taken | no |
+
+A symbol of a layer that takes the place of one below it.
+
+Stored as `StandIn`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its key in its library | `key` | taken | identity |
+| What the project knows it by | `symbol` | taken | identity |
 
 A style or a type on one of the project's or the standard's lists.
 
@@ -1195,7 +1205,8 @@ What a field above holds, where that is more than one word or number.
 | A tag prefix of one symbol | `PrefixRow` | `library`, `definition`, `prefix` |
 | Where a symbol came from | `Origin` | `library`, `definition`, `library_seq`, `content_hash` |
 | A library the project uses | `Library` | `name`, `short`, `version`, `stands_on`, `off`, `copy` |
-| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black` |
+| What a layer of the standard says, as the project keeps it | `LayerCopy` | `values`, `field_values`, `styles`, `fields`, `checks`, `lists`, `logo`, `logo_black`, `replaces` |
+| A symbol of a layer that takes the place of one below it | `StandIn` | `key`, `symbol` |
 | A CPU | `Cpu` | `family` |
 | A drive | `Drive` | `kind`, `axes` |
 | A slot's attributes | `SlotAttributes` | `safety_rated`, `intrinsically_safe`, `calibration_certificate` |

@@ -953,6 +953,8 @@ The columns of each:
 | `print.date_format` | Dates print as | `iso`, `dmy`, `mdy` |
 | `revisions.page.order` | Revisions page lists first | `newest`, `oldest` |
 | `front.cover.structure_tags` | The cover shows: structure tags | `yes`, `no` |
+| `front.cover.logo_side` | The logo on the cover | `left`, `right` |
+| `front.cover.blocks` | The order of the cover's blocks: lines apart by `;`, blocks of one line by `,`, each with its share (1 to 9). Every block stands in it once, also one that is off | `notes 1, wire_colours 1; symbol_legend; revisions 2, structure_tags 1` |
 | `print.draft`, `print.draft_text`, `print.date` | Watermark, its words, Print date | `yes`, `no`; a text |
 | `print.sheets_per_file` | Sheets in one PDF | a number |
 | `print.current_clouds` | Only this revision's clouds | `yes`, `no` |

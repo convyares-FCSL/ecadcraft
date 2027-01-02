@@ -352,6 +352,9 @@ fn state_cell(l: &Listed) -> Cell {
         State::Reading => Cell::read(tr!("libraries.state.reading")),
         State::Away => Cell::Badge(tr!("libraries.state.away").to_string(), Tone::Warning),
         State::Unreadable(_) => Cell::Badge(tr!("libraries.state.unreadable").to_string(), Tone::Error),
+        State::UpToDate if l.read.as_ref().is_some_and(|r| r.layers.iter().any(|x| !x.lacks.is_empty())) => {
+            Cell::Badge(tr!("libraries.state.no_standard").to_string(), Tone::Warning)
+        }
         State::UpToDate if left_out > 0 => Cell::Badge(tr!("libraries.n_left_out", n = left_out as u64), Tone::Warning),
         State::UpToDate => Cell::read(tr!("libraries.state.up_to_date")),
     }
@@ -647,7 +650,8 @@ impl App {
         if self.library.libraries.seen == Some(seen) {
             return;
         }
-        let listed = self.library.libraries.shelf.listed();
+        let on_iso = self.read_doc(Document::stands_on_iso).unwrap_or(true);
+        let listed = self.library.libraries.shelf.listed_for(on_iso);
         let rows = |doc: Option<&Document>| {
             let layers: Vec<LibraryId> = doc.map(|d| d.standard_layers().map(|(id, _)| id).collect()).unwrap_or_default();
             let row = |l: &Listed| Row {
@@ -705,6 +709,7 @@ impl App {
     }
 
     fn libraries_do(&mut self, did: Did) {
+        let on_iso = self.read_doc(Document::stands_on_iso).unwrap_or(true);
         let v = &mut self.library.libraries;
         let file = v.picked.clone();
         let r = match did {
@@ -713,7 +718,7 @@ impl App {
                 self.open_inspector();
                 Ok(())
             }
-            Did::Offer(group, on) => v.shelf.offer(file.as_deref(), group, on),
+            Did::Offer(group, on) => v.shelf.offer(file.as_deref(), group, on, on_iso),
             Did::Standard => {
                 self.open_settings(crate::settings::Section::Standard);
                 Ok(())

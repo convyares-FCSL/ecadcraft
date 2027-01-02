@@ -9,6 +9,7 @@ use ecad_model::{DefinitionId, Document, Primitive, Pt};
 use crate::convert::kind_for_primitive;
 use crate::pages::frame::{FrameInput, Part};
 use ecad_electrical::checks::Sentence;
+use ecad_electrical::defaults::cover::Block;
 use ecad_electrical::defaults::pages as look;
 use ecad_electrical::language::{Language, Prints};
 use ecad_electrical::pages::frames::LABEL_ACI;
@@ -160,9 +161,22 @@ fn mark(d: &mut Draw, cell: &Cell, r: R) {
     }
 }
 
-/// The cover's content inside the frame `input` (paper millimetres, sheet origin at `x0`), and how
-/// the legend fitted.
-pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, LegendFit) {
+/// The cover as it is drawn.
+pub(crate) struct Cover {
+    pub(crate) parts: Vec<Part>,
+    /// Where each block that is on is, in paper millimetres: left, bottom, right, top.
+    pub(crate) blocks: Vec<(Block, [f64; 4])>,
+}
+
+impl Cover {
+    /// Its parts that print: all but the dashed lines on the screen and their words.
+    pub(crate) fn printed(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().filter(|p| p.layer != OVERLAY)
+    }
+}
+
+/// The cover's content inside the frame `input` (paper millimetres, sheet origin at `x0`).
+pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> Cover {
     let k = ecad_model::document::sheet::unit_scale(input.unit);
     let mut d = Draw::new(doc, k, x0);
     // Sizes and fonts only: the parts take their colours from the frame.
@@ -172,28 +186,25 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
     let Layout {
         area: (l, _, r, _),
         logo,
+        logo_at_right,
         s,
         heading_y,
         customer_y,
         blocks_y,
         gap,
         bl,
-        br,
-        half,
+        lines,
         line_h,
         notes: notes_list,
         wires,
-        row1,
         revs,
         tags,
-        row3,
         legend,
         cells,
         columns,
-        legend_h,
         cell: (cw, ch, row_h),
         take,
-        fit,
+        fit: _,
     } = layout(doc, input, cover_draw.mm);
     let cover = draw(TextKind::Cover);
     // Block titles, body text, column heads and the customer line, as multiples of the cover's text.
@@ -221,10 +232,11 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
     if let Some(image) = ecad_electrical::pages::frames::project_logo(doc) {
         let (ll, lb, lr, lt) = logo;
         let [w, h] = ecad_electrical::images::fitted(image, lr - ll, lt - lb);
-        let at = d.p(ll + w / 2.0, (lb + lt) / 2.0);
+        let middle = if logo_at_right { lr - w / 2.0 } else { ll + w / 2.0 };
+        let at = d.p(middle, (lb + lt) / 2.0);
         let picture = crate::images::draw::picture(image, None, at, [w * k, h * k], ecad_model::objects::panel::QuarterTurn::R0);
         d.out.push(Part::new(EntityKind::Picture(picture), None, None, LAYER));
-        heading_room -= 2.0 * (ll + w + gap - l);
+        heading_room -= 2.0 * (bl + w + gap - l);
     }
     d.text((mid, heading_y), cover_draw, &line, HAlign::Center, None, Some(heading_room));
     if on(Block::CustomerSite) {
@@ -234,127 +246,119 @@ pub(crate) fn cover(doc: &Document, input: &FrameInput, x0: f64) -> (Vec<Part>, 
             d.text((mid, customer_y), sized(&look::COVER_CUSTOMER), &cs.join(" · "), HAlign::Center, Some(LABEL_ACI), Some(heading_room));
         }
     }
+    let mut places = Vec::new();
     let mut y = blocks_y;
-
-    if row1 > 0.0 {
-        let top = y;
-        let bottom = top - row1;
-        let mut x = bl;
-        if on(Block::Notes) {
-            let rect = (x, bottom, x + half, top);
-            let mut yy = title(&mut d, rect, lang.say("Notes"), heading_draw, s);
-            for (i, n) in notes_list.iter().enumerate() {
-                if yy < bottom + 2.0 * s {
-                    break;
+    for line in &lines {
+        let (top, bottom) = (y, y - line.height);
+        for (block, x0, x1) in &line.blocks {
+            let rect = (*x0, bottom, *x1, top);
+            let (left, room) = (x0 + 4.0 * s, x1 - x0 - 8.0 * s);
+            let mut said = |what: &str| title(&mut d, rect, lang.say(what), heading_draw, s);
+            match block {
+                Block::Notes => {
+                    let mut yy = said("Notes");
+                    for (i, n) in notes_list.iter().enumerate() {
+                        if yy < bottom + 2.0 * s {
+                            break;
+                        }
+                        d.text((left, yy), small, &format!("{}. {n}", i + 1), HAlign::Left, None, Some(room));
+                        yy -= line_h;
+                    }
+                    outline(&mut d, rect, TYPED_ACI, "", caption);
                 }
-                d.text((x + 4.0 * s, yy), small, &format!("{}. {n}", i + 1), HAlign::Left, None, Some(half - 8.0 * s));
-                yy -= line_h;
-            }
-            outline(&mut d, rect, TYPED_ACI, "", caption);
-            x += half + gap;
-        }
-        if on(Block::WireColours) {
-            let rect = (x, bottom, x + half, top);
-            let mut yy = title(&mut d, rect, lang.say("Wire colours"), heading_draw, s);
-            if wires.is_empty() {
-                d.text((x + 4.0 * s, yy), small, lang.say("No wires yet."), HAlign::Left, Some(LABEL_ACI), Some(half - 8.0 * s));
-            }
-            for w in &wires {
-                if yy < bottom + 2.0 * s {
-                    break;
+                Block::WireColours => {
+                    let mut yy = said("Wire colours");
+                    if wires.is_empty() {
+                        d.text((left, yy), small, lang.say("No wires yet."), HAlign::Left, Some(LABEL_ACI), Some(room));
+                    }
+                    for w in &wires {
+                        if yy < bottom + 2.0 * s {
+                            break;
+                        }
+                        swatch(&mut d, doc.colours(), (left, yy), 9.0 * s, 3.0 * s, w.colour.as_ref());
+                        d.text((left + 13.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(room - 13.0 * s));
+                        yy -= line_h;
+                    }
+                    outline(&mut d, rect, DERIVED_ACI, lang.say("from wire types"), caption);
                 }
-                swatch(&mut d, doc.colours(), (x + 4.0 * s, yy), 9.0 * s, 3.0 * s, w.colour.as_ref());
-                d.text((x + 17.0 * s, yy), small, &w.text(lang), HAlign::Left, None, Some(half - 21.0 * s));
-                yy -= line_h;
+                Block::SymbolLegend => {
+                    let used = cells.iter().filter(|c| matches!(c, Cell::Symbol(..))).count();
+                    let yy = said("Symbol legend");
+                    if cells.is_empty() {
+                        d.text((left, yy), small, lang.say("No symbols yet."), HAlign::Left, Some(LABEL_ACI), Some(x1 - x0));
+                    }
+                    let col_w = room / columns as f64;
+                    let place = |i: usize| (left + col_w * (i % columns) as f64, yy + line_h / 2.0 - row_h * (i / columns) as f64 - row_h / 2.0);
+                    for (i, c) in cells.iter().take(take).enumerate() {
+                        let (cx, cy) = place(i);
+                        let cell = (cx, cy - ch / 2.0, cx + cw, cy + ch / 2.0);
+                        match c {
+                            Cell::Symbol(id, _) => symbol(&mut d, doc, *id, cell),
+                            m => mark(&mut d, m, cell),
+                        }
+                        let name = legend.get(i).map_or_else(|| c.name(lang), |(_, r)| r.label.clone());
+                        d.text((cx + cw + 4.0 * s, cy), small, &name, HAlign::Left, None, Some(col_w - cw - 6.0 * s));
+                    }
+                    if take < cells.len() {
+                        let more = lang.said(&Sentence::new("and {n} more").with("n", cells.len() - take));
+                        d.text(place(take), small, &more, HAlign::Left, Some(LABEL_ACI), Some(col_w));
+                    }
+                    outline(&mut d, rect, DERIVED_ACI, &lang.said(&Sentence::new("symbols used in this project · {n}").with("n", used)), caption);
+                }
+                Block::Revisions => {
+                    let mut yy = said("Revisions");
+                    let right = left + room;
+                    // Rev 15, Description 120, By 40, Date 40 on A3, the description taking what is left. In a narrow block all four share it.
+                    let fixed = [15.0 * s, 0.0, 40.0 * s, 40.0 * s];
+                    let taken = fixed.iter().sum::<f64>();
+                    let widths = if room - taken >= 40.0 * s {
+                        [fixed[0], room - taken, fixed[2], fixed[3]]
+                    } else {
+                        [0.12, 0.4, 0.2, 0.28].map(|part| part * room)
+                    };
+                    let heads = ["Rev", "Description", "By", "Date"];
+                    let mut x = left;
+                    for (h, w) in heads.iter().zip(widths) {
+                        d.text((x + 1.0 * s, yy), caption, lang.say(h), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0 * s));
+                        x += w;
+                    }
+                    yy -= 3.0 * s;
+                    d.line((left, yy), (right, yy));
+                    yy -= line_h / 2.0;
+                    if revs.is_empty() {
+                        d.text((left + 1.0 * s, yy), small, lang.say("No revisions issued yet."), HAlign::Left, Some(LABEL_ACI), Some(room));
+                    }
+                    // Oldest first, ending at the newest.
+                    for rv in revs.iter().rev() {
+                        let cells =
+                            [rv.rev().to_string(), rv.get("description").to_string(), rv.get("drawn").to_string(), rv.get("date").to_string()];
+                        let mut x = left;
+                        for (c, w) in cells.iter().zip(widths) {
+                            d.text((x + 1.0 * s, yy), small, c, HAlign::Left, None, Some(w - 2.0 * s));
+                            x += w;
+                        }
+                        d.line((left, yy - line_h / 2.0), (right, yy - line_h / 2.0));
+                        yy -= line_h;
+                    }
+                    outline(&mut d, rect, DERIVED_ACI, lang.say("from History"), caption);
+                }
+                Block::StructureTags => {
+                    let yy = said("Structure tags");
+                    let cw = room / 2.0;
+                    for (j, list) in [&tags.0, &tags.1].into_iter().enumerate() {
+                        let x = left + cw * j as f64;
+                        for (i, c) in list.iter().take(8).enumerate() {
+                            d.text((x, yy - line_h * i as f64), small, c, HAlign::Left, None, Some(cw - 2.0 * s));
+                        }
+                    }
+                    outline(&mut d, rect, DERIVED_ACI, lang.say("from functions and locations"), caption);
+                }
+                // Under the heading.
+                Block::CustomerSite => {}
             }
-            outline(&mut d, rect, DERIVED_ACI, lang.say("from wire types"), caption);
+            places.push((*block, [rect.0, rect.1, rect.2, rect.3]));
         }
         y = bottom - gap;
     }
-    if on(Block::SymbolLegend) {
-        let rect = (bl, y - legend_h, br, y);
-        let used = cells.iter().filter(|c| matches!(c, Cell::Symbol(..))).count();
-        let yy = title(&mut d, rect, lang.say("Symbol legend"), heading_draw, s);
-        if cells.is_empty() {
-            d.text((bl + 4.0 * s, yy), small, lang.say("No symbols yet."), HAlign::Left, Some(LABEL_ACI), Some(br - bl));
-        }
-        let col_w = (br - bl - 8.0 * s) / columns as f64;
-        for (i, c) in cells.iter().take(take).enumerate() {
-            let cx = bl + 4.0 * s + col_w * (i % columns) as f64;
-            let cy = yy + line_h / 2.0 - row_h * (i / columns) as f64 - row_h / 2.0;
-            let cell = (cx, cy - ch / 2.0, cx + cw, cy + ch / 2.0);
-            match c {
-                Cell::Symbol(id, _) => symbol(&mut d, doc, *id, cell),
-                m => mark(&mut d, m, cell),
-            }
-            let name = legend.get(i).map_or_else(|| c.name(lang), |(_, r)| r.label.clone());
-            d.text((cx + cw + 4.0 * s, cy), small, &name, HAlign::Left, None, Some(col_w - cw - 6.0 * s));
-        }
-        if take < cells.len() {
-            let i = take;
-            let cx = bl + 4.0 * s + col_w * (i % columns) as f64;
-            let cy = yy + line_h / 2.0 - row_h * (i / columns) as f64 - row_h / 2.0;
-            d.text(
-                (cx, cy),
-                small,
-                &lang.said(&Sentence::new("and {n} more").with("n", cells.len() - take)),
-                HAlign::Left,
-                Some(LABEL_ACI),
-                Some(col_w),
-            );
-        }
-        outline(&mut d, rect, DERIVED_ACI, &lang.said(&Sentence::new("symbols used in this project · {n}").with("n", used)), caption);
-        y -= legend_h + gap;
-    }
-    if row3 > 0.0 {
-        let top = y;
-        let bottom = top - row3;
-        let third = (br - bl - gap) / 3.0;
-        if on(Block::Revisions) {
-            let rect = (bl, bottom, bl + 2.0 * third + gap / 2.0, top);
-            let mut yy = title(&mut d, rect, lang.say("Revisions"), heading_draw, s);
-            let (x0, x1) = (rect.0 + 4.0 * s, rect.2 - 4.0 * s);
-            // Rev 15, Description 120, By 40, Date 40 on A3, the description taking what is left.
-            let fixed = [15.0 * s, 0.0, 40.0 * s, 40.0 * s];
-            let desc = (x1 - x0 - fixed.iter().sum::<f64>()).max(10.0 * s);
-            let widths = [fixed[0], desc, fixed[2], fixed[3]];
-            let heads = ["Rev", "Description", "By", "Date"];
-            let mut x = x0;
-            for (h, w) in heads.iter().zip(widths) {
-                d.text((x + 1.0 * s, yy), caption, lang.say(h), HAlign::Left, Some(LABEL_ACI), Some(w - 2.0 * s));
-                x += w;
-            }
-            yy -= 3.0 * s;
-            d.line((x0, yy), (x1, yy));
-            yy -= line_h / 2.0;
-            if revs.is_empty() {
-                d.text((x0 + 1.0 * s, yy), small, lang.say("No revisions issued yet."), HAlign::Left, Some(LABEL_ACI), Some(x1 - x0));
-            }
-            // Oldest first, ending at the newest.
-            for rv in revs.iter().rev() {
-                let cells = [rv.rev().to_string(), rv.get("description").to_string(), rv.get("drawn").to_string(), rv.get("date").to_string()];
-                let mut x = x0;
-                for (c, w) in cells.iter().zip(widths) {
-                    d.text((x + 1.0 * s, yy), small, c, HAlign::Left, None, Some(w - 2.0 * s));
-                    x += w;
-                }
-                d.line((x0, yy - line_h / 2.0), (x1, yy - line_h / 2.0));
-                yy -= line_h;
-            }
-            outline(&mut d, rect, DERIVED_ACI, lang.say("from History"), caption);
-        }
-        if on(Block::StructureTags) {
-            let rect = (bl + 2.0 * third + gap * 1.5, bottom, br, top);
-            let yy = title(&mut d, rect, lang.say("Structure tags"), heading_draw, s);
-            let cw = (rect.2 - rect.0 - 8.0 * s) / 2.0;
-            for (j, list) in [&tags.0, &tags.1].into_iter().enumerate() {
-                let x = rect.0 + 4.0 * s + cw * j as f64;
-                for (i, c) in list.iter().take(8).enumerate() {
-                    d.text((x, yy - line_h * i as f64), small, c, HAlign::Left, None, Some(cw - 2.0 * s));
-                }
-            }
-            outline(&mut d, rect, DERIVED_ACI, lang.say("from functions and locations"), caption);
-        }
-    }
-    (d.out, fit)
+    Cover { parts: d.out, blocks: places }
 }

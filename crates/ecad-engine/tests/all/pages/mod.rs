@@ -1,4 +1,5 @@
 pub(crate) mod active_page_reproject;
+mod cover;
 pub(crate) mod duplicate;
 pub(crate) mod frame_picture;
 pub(crate) mod page_type_answer;

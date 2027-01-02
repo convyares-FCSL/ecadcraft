@@ -491,6 +491,11 @@ impl Project {
         Self::open_store(store, 0, writer)
     }
 
+    /// [`Project::open_shared`], with a `seed` for the IDs allocated after opening.
+    pub(crate) fn open_seeded(store: &Arc<Store>, seed: u64, writer: &str) -> Result<Opened, OpenError> {
+        Self::open_store(store, seed, writer)
+    }
+
     /// [`Project::open`], and when the project does not open whole, what can be proved of it ([`super::salvage`]):
     /// read-only, with [`Report::shown`] saying which state it is. `again` opens the same file once more, for reading
     /// only; the file is let go of before this returns the project, which then lives in a copy in memory. `unwritable` is

@@ -114,7 +114,8 @@ ecad-electrical/src/
   views/           the view pipeline: Views, Changes, Lazy, what every view reads (inputs)
   fields.rs        typed input: the grammars of what a person types into a field, with named refusals
   phrases.rs       small pieces of a sentence: a text cut to a length, a list of names
-  defaults/        the entries of the default values, one file per feature, the line weights of computed pages (lines.rs), and their data set (data.rs)
+  defaults/        the entries of the default values, one file per feature, the line weights of computed pages (lines.rs), the cover's blocks and their
+                   order (cover.rs), and their data set (data.rs)
 
   devices/         devices, their connection points, which of them make a pole or a contact (poles), kinds, traits, place rules,
                    device links, the device list and its view,
@@ -135,7 +136,7 @@ ecad-electrical/src/
   single_line/     single-line pages: what is on them (mod), their texts and marks (draw), what an edit takes along (edit), commands
   lists/           device and I/O lists from a spreadsheet: file (.csv, .xlsx), columns, devices, io, commands
   numbering/       renumber, fixed and provisional tags
-  pages/           page types, page numbers, folders, frames, generated pages, the cover, their views
+  pages/           page types, page numbers, folders, frames, generated pages, the cover (front), their views
   title_blocks/    what a block's fields show (bind), what a change reaches through the frames (reach), the checks
   releases/        revisions, issue, release, the pre-release check, Compare, revision clouds
   reports/         report models and the BOM and their view: mod (rows and tables' types), owner, quantity, widths, kept/, bom, view,

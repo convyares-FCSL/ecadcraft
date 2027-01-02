@@ -10,6 +10,8 @@
 //! - **A library that can't be used says why** ([`State::Unreadable`]) and offers nothing. It never stops another one, nor a project, which
 //!   has copies of its own.
 //! - **ISO and its base come with the program.** They have one place on the shelf, and can't be taken off.
+//! - **ISO is offered where it is the standard, or below it.** In a project that does not stand on it ([`ecad_model::Document::stands_on_iso`]) it
+//!   is a library as any other, and is offered once a person turned it on for such projects.
 //! - What a group is turned off for is the lists to pick from alone: no drawing changes.
 //!
 //! Excluded: what a symbol becomes in a project (`ecad_electrical::symbols::taken`), and the library's file (`ecad-library`).
@@ -50,16 +52,19 @@ const SEARCHES: usize = 4;
 #[serde(deny_unknown_fields)]
 struct Kept {
     format: String,
-    /// The groups of ISO that are not offered.
+    /// The groups of ISO that are not offered in a project that stands on it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     iso_off: BTreeSet<Group>,
+    /// The groups of ISO that are offered in a project that does not stand on it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    iso_beside: BTreeSet<Group>,
     #[serde(default)]
     libraries: Vec<KeptFile>,
 }
 
 impl Default for Kept {
     fn default() -> Self {
-        Kept { format: FORMAT.into(), iso_off: BTreeSet::new(), libraries: Vec::new() }
+        Kept { format: FORMAT.into(), iso_off: BTreeSet::new(), iso_beside: BTreeSet::new(), libraries: Vec::new() }
     }
 }
 
@@ -167,6 +172,8 @@ type Stamp = (u64, Option<std::time::SystemTime>);
 struct Inner {
     /// ISO first, then the others in the order they were opened.
     listed: Arc<Vec<Listed>>,
+    /// The groups of ISO that are offered in a project that does not stand on it.
+    iso_beside: BTreeSet<Group>,
     /// The stamp each file had when it was last read, by its path.
     stamps: std::collections::BTreeMap<PathBuf, Stamp>,
     /// Moves with every change of `listed`.
@@ -220,7 +227,8 @@ impl Shelf {
             let listed = self.listed();
             let of = |l: &Listed| Some(KeptFile { file: l.file.clone()?, copy: None, id: l.id(), off: l.off.clone() });
             let iso_off = listed.iter().find(|l| l.file.is_none()).map(|l| l.off.clone()).unwrap_or_default();
-            return Ok(Kept { iso_off, libraries: listed.iter().filter_map(of).collect(), ..Kept::default() });
+            let iso_beside = self.lock().iso_beside.clone();
+            return Ok(Kept { iso_off, iso_beside, libraries: listed.iter().filter_map(of).collect(), ..Kept::default() });
         }
         let Some(text) = self.settings.read_text(FILE_NAME, MAX_FILE)? else { return Ok(Kept::default()) };
         let kept: Kept = serde_json::from_str(&text).map_err(|e| ProjectError::refused(format!("{FILE_NAME} can't be read: {e}")))?;
@@ -267,6 +275,7 @@ impl Shelf {
             }
         });
         inner.listed = Arc::new(std::iter::once(iso).chain(others).collect());
+        inner.iso_beside.clone_from(&kept.iso_beside);
         inner.serial += 1;
     }
 
@@ -274,6 +283,17 @@ impl Shelf {
     #[must_use]
     pub fn listed(&self) -> Arc<Vec<Listed>> {
         self.lock().listed.clone()
+    }
+
+    /// Every library as a project has them that stands on ISO, or does not (`on_iso`): what is offered of ISO differs.
+    #[must_use]
+    pub fn listed_for(&self, on_iso: bool) -> Arc<Vec<Listed>> {
+        let inner = self.lock();
+        let mut listed = inner.listed.clone();
+        if !on_iso && let Some(iso) = Arc::make_mut(&mut listed).iter_mut().find(|l| l.file.is_none()) {
+            iso.off = <Group as ecad_model::Word>::ALL.iter().copied().filter(|g| g.offered() && !inner.iso_beside.contains(g)).collect();
+        }
+        listed
     }
 
     /// Moves when a library, what it holds or what is offered of it did.
@@ -517,16 +537,25 @@ impl Shelf {
         Ok(())
     }
 
-    /// Offers `group` of the library of `file` to pick from, or not; `None` is ISO.
+    /// Offers `group` of the library of `file` to pick from, or not; `None` is ISO, which is offered apart in projects that stand on it
+    /// (`on_iso`) and in those that do not.
     ///
     /// # Errors
     /// The library is not there, the group is not one that is offered, or it can't be kept.
-    pub fn offer(&self, file: Option<&Path>, group: Group, on: bool) -> Result<(), ProjectError> {
+    pub fn offer(&self, file: Option<&Path>, group: Group, on: bool, on_iso: bool) -> Result<(), ProjectError> {
         if !group.offered() {
             return Err(ProjectError::refused("Nothing of that group is picked from a library yet."));
         }
         self.change(|k| {
             let off = match file {
+                None if !on_iso => {
+                    if on {
+                        k.iso_beside.insert(group)
+                    } else {
+                        k.iso_beside.remove(&group)
+                    };
+                    return Ok(());
+                }
                 None => &mut k.iso_off,
                 Some(file) => {
                     let l = k.libraries.iter_mut().find(|l| l.file == file);
@@ -542,10 +571,21 @@ impl Shelf {
         })
     }
 
-    /// Whether the built-in symbols are offered.
+    /// Whether the built-in symbols, which are ISO's, are offered in a project that stands on ISO, or does not (`on_iso`).
     #[must_use]
-    pub fn offers_iso_symbols(&self) -> bool {
-        self.lock().listed.iter().find(|l| l.file.is_none()).is_none_or(|l| !l.off.contains(&Group::Symbols))
+    pub fn offers_iso_symbols(&self, on_iso: bool) -> bool {
+        let inner = self.lock();
+        if !on_iso {
+            return inner.iso_beside.contains(&Group::Symbols);
+        }
+        inner.listed.iter().find(|l| l.file.is_none()).is_none_or(|l| !l.off.contains(&Group::Symbols))
+    }
+
+    /// Whether the built-in symbols, which are ISO's, can be picked in `doc`: always where it stands on ISO, as they are its standard's, and
+    /// else once a person turned them on.
+    #[must_use]
+    pub fn has_iso_symbols(&self, doc: &ecad_model::Document) -> bool {
+        doc.stands_on_iso() || self.offers_iso_symbols(false)
     }
 
     /// The symbols offered, of the opened libraries, that `query` finds; all of them for an empty one. A ready size of another symbol is not among them. The symbols are gone through once for
