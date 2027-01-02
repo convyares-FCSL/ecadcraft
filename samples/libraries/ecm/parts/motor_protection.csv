@@ -1,0 +1,2 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,current_range (A),breaking (kA),contacts,width (mm),height (mm),depth (mm),mounting,accessories
+ECM,ECM-MP4,"Motor protection 3-pole, 2.5 to 4 A",protection.motor_breaker,standard:mpcb3,2.5-4,50,3P,45,95,90,rail,ECM-MP-A11

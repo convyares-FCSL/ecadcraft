@@ -1,0 +1,10 @@
+manufacturer,manufacturer_part_no,terminal,point,front
+ECM,ECM-M15-4P,U1,U1,top 1 1
+ECM,ECM-M15-4P,V1,V1,top 1 2
+ECM,ECM-M15-4P,W1,W1,top 1 3
+ECM,ECM-M15-4P,PE,PE,top 1 4
+ECM,ECM-PS24-5,L,L,bottom 1 1
+ECM,ECM-PS24-5,N,N,bottom 1 2
+ECM,ECM-PS24-5,PE,PE,bottom 1 3
+ECM,ECM-PS24-5,+,+,top 1 1
+ECM,ECM-PS24-5,-,-,top 1 2

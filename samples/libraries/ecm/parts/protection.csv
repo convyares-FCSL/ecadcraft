@@ -1,0 +1,3 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,curve,rated_current (A),breaking (kA),poles,contacts,width (mm),height (mm),depth (mm),mounting,accessories
+ECM,ECM-MCB1-B2,"Circuit breaker 1-pole, B2, 6 kA",protection.mcb,standard:mcb1,B,2,6,1p,,18,90,70,rail,
+ECM,ECM-MCB2-C6,"Circuit breaker 2-pole, C6, 6 kA",protection.mcb,standard:mcb2,C,6,6,2p,,36,90,70,rail,

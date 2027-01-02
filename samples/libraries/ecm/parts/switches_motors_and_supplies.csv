@@ -1,0 +1,4 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,rated_power (kW),rated_voltage (V),rated_current (A),rated_frequency (Hz),rated_speed (rpm),connection,thermal_current (A),operational_voltage (V),voltages,output_current (A),output_power (W),width (mm),height (mm),depth (mm),mounting,heat_loss (W),comes_with
+ECM,ECM-M15-4P,"Motor 1.5 kW, 400 V star, 3.4 A, 1430 rpm",motor.three_phase,standard:motor3,1.5,400,3.4,50,1430,star,,,,,,180,190,290,elsewhere,,
+ECM,ECM-MS25-3P,"Main switch 3-pole, 25 A, for a door handle",switching.manual,standard:isolator3,,,,,,,25,400,,,,54,75,65,rail,,ECM-MS25-H
+ECM,ECM-PS24-5,"Power supply 230 V AC to 24 V DC, 5 A",power_supply.psu,standard:psu,,,,,,,,,230 V AC / 24 V DC,5,120,40,110,115,rail,13,

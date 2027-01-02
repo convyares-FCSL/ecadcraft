@@ -1,0 +1,9 @@
+manufacturer,manufacturer_part_no,terminal,point,front
+ECM,ECM-PL-GN,X1,X1,bottom 1 1
+ECM,ECM-PL-GN,X2,X2,bottom 1 2
+ECM,ECM-PL-RD,X1,X1,bottom 1 1
+ECM,ECM-PL-RD,X2,X2,bottom 1 2
+ECM,ECM-PL-WH,X1,X1,bottom 1 1
+ECM,ECM-PL-WH,X2,X2,bottom 1 2
+ECM,ECM-HN-DC24,X1,X1,bottom 1 1
+ECM,ECM-HN-DC24,X2,X2,bottom 1 2

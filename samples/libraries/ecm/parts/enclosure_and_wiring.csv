@@ -1,0 +1,13 @@
+manufacturer,manufacturer_part_no,description,unit,stock_length (m),on_bom,width (mm),height (mm),depth (mm)
+ECM,ECM-EN-6060-21,Steel enclosure 600 x 600 x 210 with mounting plate,,,,600,600,210
+ECM,ECM-ES-M6,Earth stud M6 with washers and nut,,,,,,
+ECM,ECM-FL-2X0.75,Control cable 2x0.75,m,,,,,
+ECM,ECM-FL-4G1.5,Motor cable 4G1.5,m,,,,,
+ECM,ECM-GL-M16,Cable gland M16 with nut,,,,,,
+ECM,ECM-GL-M20,Cable gland M20 with nut,,,,,,
+ECM,ECM-GL-M25,Cable gland M25 with nut,,,,,,
+ECM,ECM-R35,DIN rail TS35 x 7.5,m,2,,,35,7.5
+ECM,ECM-TR-4060,"Trunking 40 x 60, slotted, with lid",m,2,,40,,60
+ECM,ECM-W-0.75-BU,"Wire 0.75 mm², blue",m,,consumables,,,
+ECM,ECM-W-1.5-BK,"Wire 1.5 mm², black",m,,consumables,,,
+ECM,ECM-W-1.5-GNYE,"Wire 1.5 mm², green-yellow",m,,consumables,,,
