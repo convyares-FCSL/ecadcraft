@@ -153,8 +153,6 @@ const CHECKS: &[&str] = &[
     "required-blank 2 terminal strips' terminals have no Manufacturer Part No",
     "required-blank 25 devices have no Function",
     "required-blank 4 locations and functions have no Description",
-    "required-blank 4 wires have no Colours",
-    "required-blank 4 wires have no Size",
     "voltdrop-missing Cables with no volt drop, no length: 1",
 ];
 

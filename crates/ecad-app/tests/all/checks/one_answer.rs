@@ -41,6 +41,7 @@ fn bare_wire(h: &mut H, page: serde_json::Value) -> WireId {
 #[test]
 fn a_wire_with_no_colour_and_no_size_has_no_tick() {
     let (_tmp, mut h, deltas) = demo("bare");
+    bare_wire(&mut h, json!({"title": "Bare too"}));
     let w = bare_wire(&mut h, json!({"title": "Bare"}));
     show(&mut h, ListsView::Wires);
     let k = wires(h.state()).source.ids.iter().position(|i| *i == w).expect("its row");

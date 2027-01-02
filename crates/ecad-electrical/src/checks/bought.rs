@@ -625,7 +625,10 @@ impl Scope {
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Wire, .. } => self.all_wires = true,
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Cable, id, .. } => {
                 self.cable_types = true;
-                self.cables.extend(crate::styles::cable::users(doc, id));
+                let users = crate::styles::cable::users(doc, id);
+                // A core has its size and colour from it.
+                self.wires.extend(users.iter().filter_map(|k| doc.cables().get(k)).flat_map(|c| c.cores.iter()).filter_map(|m| m.wire()));
+                self.cables.extend(users);
             }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
@@ -961,15 +964,17 @@ fn read_wires(doc: &Document, state: &mut State, s: &Scope, nets: &BTreeSet<NetK
     }
     let draws = crate::styles::wire::WireDraws::new(doc);
     let mut read = 0;
-    for net in nets.iter().filter_map(|id| conn.net(*id)) {
+    for (id, net) in nets.iter().filter_map(|id| Some((*id, conn.net(*id)?))) {
+        let sides = ecad_model::connectivity::earthing::Sides::on(doc, id);
         let numbers: BTreeMap<WireId, String> = ecad_model::connectivity::wiring::shown_on(doc, net).into_iter().collect();
         let of = blanks::OfNet::of(doc, net);
         for w in &net.wires {
-            let same = !s.all_wires && !s.wires.contains(w) && read_at.get(w) == Some(&of.potential);
+            let potential = sides.as_ref().and_then(|sides| sides.of_wire(*w)).or(of.potential);
+            let same = !s.all_wires && !s.wires.contains(w) && read_at.get(w) == Some(&potential);
             let own = same.then(|| out.kept(Key::Wire(*w)));
             if own.is_none() {
                 read += 1;
-                read_at.insert(*w, of.potential);
+                read_at.insert(*w, potential);
             }
             out.set(Key::Wire(*w), blanks::of_wire(doc, &draws, *w, numbers.get(w).map(String::as_str), of, own.as_ref()));
         }

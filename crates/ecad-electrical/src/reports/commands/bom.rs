@@ -503,7 +503,7 @@ impl Edit<'_> {
             if !b.metres && !line.count().whole() {
                 return Err(CmdError::refused(format!("The quantity is {}: a count of pieces is whole. Set a whole quantity first.", line.count())));
             }
-            line.unit = b.metres.then_some(ItemUnit::Metres);
+            line.unit = Some(if b.metres { ItemUnit::Metres } else { ItemUnit::Each });
             if !b.metres {
                 line.stock_length = None;
             }
@@ -601,7 +601,10 @@ fn write_places(keyed: &crate::reports::accessories::Keyed<'_>, edits: &[(&[Part
                         if unit.is_some_and(|u| u == crate::reports::bom::METRES) != b.from_metres {
                             continue;
                         }
-                        let unit = (Field::Unit, b.metres.then(|| crate::reports::bom::METRES.to_string()));
+                        let is = unit.cloned();
+                        let counted = if b.metres { crate::reports::bom::METRES } else { crate::reports::bom::EACH };
+                        // One that says no unit keeps saying none while it stays in pieces.
+                        let unit = (Field::Unit, if b.metres == b.from_metres { is } else { Some(counted.to_string()) });
                         let stock = (!b.metres).then_some((Field::StockLength, None));
                         [unit, (Field::PackSize, b.packs.map(str::to_string))].into_iter().chain(stock).collect()
                     }
