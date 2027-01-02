@@ -832,6 +832,12 @@ Each field is left out while empty.
   left out when none is said. Terminal and group names are up to 16 characters and each given once.
 - The catalogue `plcpart` keeps the same for a part: a record's name is the Manufacturer Part No, its body
   `{"manufacturer", "terminals"}`. A slot with no `terminals` of its own has those of its part.
+- The catalogue `part` keeps what a library says of a part that a device has: a record's name is the Manufacturer Part No, its `origin` the
+  library it came from, its key and hash there. Its key is made from the manufacturer and the number in lower case, so it is the same on every
+  branch. Its body is `{"line", "device_type", "symbol", "datasheet", "comes_with", "points"}`, each left out when the library says nothing:
+  `line`, `device_type` and `datasheet` are as a device's own, with no part number in `line`; `comes_with` lists the numbers of the parts
+  bought with it; a point is `{"label", "point", "seat"}` (at most 1,000), `point` the key of its symbol's point, left out for a contact.
+  The device holds the same values itself: the record says what the part has, so that a typed value can be told from it.
 - A channel's `plc_variable` (left out when none) is its name in the PLC program.
 - A channel has its own `signal` when it is not its group's, `not_used` when it is stated so, a `range`
   (`{"min", "max", "unit"}`, each part and the whole left out when not said; a `unit` is a word, `"bar"`, or

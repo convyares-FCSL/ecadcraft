@@ -102,6 +102,12 @@ pub(crate) const PROGRAMMATIC_ONLY: &[(&str, &str)] = &[
     ("libraryremove", "Library ▸ Libraries: Remove"),
     ("librarystandard", "Settings ▸ Standard: the list of standards"),
     ("librarygroup", "Library ▸ Libraries ▸ In this project: a group's switch"),
+    // The types a project uses, which no window edits yet.
+    ("terminaltype", "a script or an agent edits a terminal type; the window has no editor of one yet"),
+    // Library ▸ Parts and the Manufacturer Part No of Device properties.
+    ("partfind", "a read; Library ▸ Parts lists them"),
+    ("partshow", "a read; Library ▸ Parts shows the picked one in Properties"),
+    ("partpick", "Device properties: Manufacturer Part No, and Library ▸ Parts: Take for a device"),
     // Library ▸ Title blocks reads and writes them (the list, the editor's Save, Import DXF).
     ("titleblocks", "a read; Library ▸ Title blocks lists them"),
     ("titleblock", "Library ▸ Title blocks: + Title block and the editor's Save"),

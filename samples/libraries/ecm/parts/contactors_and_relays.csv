@@ -1,0 +1,6 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,control,ac3_current (A),ac3_power (kW),contacts,width (mm),height (mm),depth (mm),mounting,heat_loss (W),comes_with,accessories
+ECM,ECM-C09-DC24,"Contactor 3-pole, 9 A, coil 24 V DC with diode, 1 NO + 1 NC",switching.coil,standard:coil,"24 V DC, 3 W",9,4,3P+13/14 NO+21/22 NC,45,75,85,rail,3,,"ECM-C09-A11,ECM-C09-MI"
+ECM,ECM-CR31-DC24,"Contactor relay, coil 24 V DC with diode, 3 NO + 1 NC",switching.coil,standard:coil,"24 V DC, 3 W",,,"13/14 NO, 21/22 NC, 33/34 NO, 43/44 NO",45,75,85,rail,3,,ECM-C09-A11
+ECM,ECM-R2-DC24,"Relay with 2 change-over contacts, 24 V DC",switching.coil,standard:coil,"24 V DC, 0.5 W",,,"11/12/14 CO, 21/22/24 CO",15.8,78,75,rail,0.5,ECM-R2-SO,
+ECM,ECM-SR2-DC24,"Safety relay, two channels, manual reset, 3 NO + 1 NC",switching.coil,standard:safetyrelay,"24 V DC, 3 W",,,"13/14 NO, 23/24 NO, 33/34 NO, 41/42 NC",22.5,100,100,rail,3,,
+ECM,ECM-TD10-DC24,"On-delay relay 0.1 to 10 s, 24 V DC, 1 NO + 1 NC",switching.coil,standard:coil_on_delay,"24 V DC, 1 W",,,"27/28 NO delayed, 15/16 NC delayed",22.5,100,100,rail,1,,

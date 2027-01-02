@@ -1,0 +1,9 @@
+manufacturer,manufacturer_part_no,description,device_type,symbol,contacts,rated_voltage (V DC),rated_current (mA),colour,width (mm),height (mm),depth (mm),mounting,cut_out,behind (mm),on_bom
+ECM,ECM-ES-02,"Emergency stop 22 mm, red on yellow, turn to let go, 2 NC",switching.manual,standard:estop,"11/12 NC, 21/22 NC",,,,40,40,75,door,22.5,50,
+ECM,ECM-HN-DC24,"Horn 24 V DC, 150 mA, 95 dB",indicator.audible,standard:horn,,24,150,,70,70,60,elsewhere,,,
+ECM,ECM-PB-BK-01,"Push button 22 mm, black, 1 NC",switching.manual,standard:pbnc,21/22 NC,,,,30,30,60,door,22.5,50,
+ECM,ECM-PB-BU-10,"Push button 22 mm, blue, 1 NO",switching.manual,standard:pbno,13/14 NO,,,,30,30,60,door,22.5,50,
+ECM,ECM-PB-WH-11,"Push button 22 mm, white, 1 NO + 1 NC",switching.manual,standard:pbno,"13/14 NO, 21/22 NC",,,,30,30,60,door,22.5,50,
+ECM,ECM-PL-GN,"Lamp 22 mm, green LED, 24 V DC",indicator.steady,standard:lamp,,24,20,green,30,30,60,door,22.5,50,
+ECM,ECM-PL-RD,"Lamp 22 mm, red LED, 24 V DC",indicator.steady,standard:lamp,,24,20,red,30,30,60,door,22.5,50,
+ECM,ECM-PL-WH,"Lamp 22 mm, white LED, 24 V DC",indicator.steady,standard:lamp,,24,20,white,30,30,60,door,22.5,50,

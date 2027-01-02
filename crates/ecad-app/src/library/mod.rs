@@ -18,6 +18,7 @@ pub mod panel_side;
 pub mod parts;
 pub mod review;
 pub mod search;
+pub mod shelf_parts;
 pub mod sides;
 pub mod smart;
 pub mod standard_change;

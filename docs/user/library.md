@@ -59,8 +59,7 @@ Some built-in symbols cannot be copied: most terminals, a channel's terminal, th
 - **The ribbon** has **Symbol** (a new one), **Edit**, **Place**, **Symbol from drawing** and **Find symbol**. A right-click has the menu
   [above](#the-symbol-library-panel).
 
-**Parts** lists the parts this project uses: manufacturer, part number, description, how many use it, its size and which tags. It is not a catalogue,
-and nothing is changed here: a part is typed on its device. The head counts the devices with no Manufacturer Part No.
+**Parts** lists the parts of your libraries and, under them, those this project uses ([Parts](#parts)).
 
 ## Libraries
 
@@ -91,7 +90,7 @@ needs the library to open it, and a newer file changes no drawing.
 - **Remove** takes a library off the list. Its file stays, and so does what projects took. ISO can't be removed.
 - **Show in folder**, in Properties, opens the folder the file is in.
 
-**Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
+**Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks or reports.
 The tab shows how many it holds and says so. **New from this**, **Send out**, **Look at update** and **Save to
 library** are grey, and say why when you rest on them.
 
@@ -128,6 +127,37 @@ yet, the built-in symbol is placed and the command line says so; where the stand
 you ask for it, and is not drawn from ISO unless you [turned that on](#libraries): a strip, a PLC page or a connector that needs it is then not drawn, and ECAD says
 which symbol is missing. The symbols you pick from are the standard's too, in the list beside the page and in the library. Still the same with any standard: the
 types of terminals, the signs in the contact table under a relay, and the mark over a cable with more than two cores.
+
+## Parts
+
+A library can hold parts: a manufacturer's number with what it is, its ratings, its size, its terminals and the symbol it is drawn by.
+
+**On a device:** type in **Manufacturer Part No** in Device properties. The parts that fit what you typed are listed under the field, and under the
+list is what the one you look at would bring. Click it, or type its number in full and press Enter. The chevron lists, with nothing typed, the parts
+this device can have: of its kind, and with no rating against one it has. A number that no library has is kept as you typed it.
+
+What a part brings:
+
+| | |
+|---|---|
+| Its fields | Manufacturer, description, supplier, data sheet, ratings, contacts, size and how it is fixed. A field that you typed stays as you typed it |
+| Its symbols | The contacts it has are under **Symbols**, each to place with a click |
+| What is in its box | In the parts list, as accessories of the device |
+| What fits it | Under the field, each with a **+**: a click adds it as an accessory |
+
+- **Blank is as the part says.** Clear a field and the part's value is there again.
+- **Another number** takes back what the first part gave, and leaves what you typed.
+- **A value of yours that differs** from the part's is a row in [Checks](checks/parts.md). Nothing is changed for you.
+- The project keeps the part it took, so it opens the same where the library is not.
+- All of it is one step for **Undo**.
+
+**In Library ▸ Parts** the first list is the parts of your libraries. Search by number, manufacturer or words of the description, and choose a kind or a
+manufacturer. With a device selected, **Fits -K1** leaves only what that device can have, and **Take for -K1** gives it the one you picked.
+**Place** (or a double-click) goes to the page with the symbol of the part: each click there makes a device that has it. Properties shows what the picked
+part brings. The second list only reads: manufacturer, part number, description, how many use it, its size and which tags. Its head counts the devices
+with no Manufacturer Part No.
+
+In a script: `partfind` finds, `partshow` shows one whole, `partpick` gives one to devices, and `place` takes a `part`.
 
 ## Built-in symbols
 
@@ -328,5 +358,6 @@ drawing no longer has a point that a copy uses is refused, and the copy is named
 ## Limits
 
 - A symbol you draw lives in its project: there are no shared library files yet.
-- There is no parts catalogue: **Parts** only lists what the project uses.
+- No maker's parts come with the program: parts are in the libraries that you open.
+- A cable has no part from a library yet. A part of your own is made in the source folder of a library, not in the program.
 - What can be typed is in [Commands and scripts](scripts.md#library).

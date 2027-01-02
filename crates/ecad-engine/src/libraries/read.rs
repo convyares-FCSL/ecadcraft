@@ -47,7 +47,7 @@ impl Group {
     /// Whether the program has a list that things of this group are picked from, out of a library.
     #[must_use]
     pub fn offered(self) -> bool {
-        self == Group::Symbols
+        matches!(self, Group::Symbols | Group::Parts)
     }
 
     /// The group of `key` of a file of values: the same as the project's copy of it counts in.
@@ -172,7 +172,7 @@ pub struct Read {
     /// The hash of its file; empty for ISO.
     pub(super) hash: String,
     /// Where it was read from: its copy, or its file.
-    at: PathBuf,
+    pub(super) at: PathBuf,
     /// The hashes of the opened libraries it stands on that it was checked with, the nearest first.
     pub(super) checked_with: Vec<String>,
     /// Its groups with what each holds, those with nothing left out.
@@ -180,6 +180,8 @@ pub struct Read {
     /// Its symbols, by key. None for ISO, whose symbols are built in.
     pub symbols: Vec<Arc<LibrarySymbol>>,
     pub(super) by_id: BTreeMap<DefinitionId, usize>,
+    /// A short row of each of its parts, by number.
+    pub parts: Vec<Arc<super::parts::PartRow>>,
     /// How many of its symbols can't be placed from a library yet.
     pub not_placed: usize,
     /// What of it is not used, and why, and each value that it lacks as a standard; the first of them.
@@ -247,6 +249,7 @@ fn read_iso() -> Result<Read, Why> {
         groups: groups(&all),
         symbols: Vec::new(),
         by_id: BTreeMap::new(),
+        parts: Vec::new(),
         not_placed: 0,
         left_out: Vec::new(),
         left_out_count: 0,
@@ -270,6 +273,7 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
     let mut left_out: Vec<Finding> = findings.kept().iter().filter(|f| matches!(f.weight, Weight::LeftOut | Weight::NoStandard)).cloned().collect();
     let mut left_out_count = findings.count(Weight::LeftOut) + findings.count(Weight::NoStandard);
     let from: Arc<str> = header.name.as_str().into();
+    let parts = super::parts::rows(&header, &contents);
     let (mut symbols, mut by_id, mut not_placed) = (Vec::with_capacity(contents.symbols.len()), BTreeMap::new(), 0);
     for s in &contents.symbols {
         let about = &s.is.about;
@@ -297,7 +301,7 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
     let layer = ecad_electrical::libraries::layer(&REGISTRY, &contents).ok();
     let layers = layer.into_iter().map(|(id, library)| Layer { id, library, groups: groups.clone(), lacks: lacks.clone() }).collect();
     let (at, checked_with) = (at.to_path_buf(), below.iter().map(|b| b.hash.clone()).collect());
-    Ok(Read { header, layers, with: None, hash, at, checked_with, groups, symbols, by_id, not_placed, left_out, left_out_count })
+    Ok(Read { header, layers, with: None, hash, at, checked_with, groups, symbols, by_id, parts, not_placed, left_out, left_out_count })
 }
 
 /// How large `file` is and when it was changed.

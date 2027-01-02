@@ -177,6 +177,9 @@ manufacturer,manufacturer_part_no,terminal,point
 Example Works,EX-R24,A1,A1
 ```
 
+`front` is where a terminal is on the front of its part: the edge, the row inwards from it and the place along it, `top 1 3`. `comes_with` is what is bought
+with a part each time and `accessories` what fits it, each by its number and, when there is more than one, `2 x EX-L1`. What a project keeps of a part is its own copy.
+
 `levels` are the names of one deck, and `decks` says how many times they stand. Level 2 of `terminal_block2` alone is drawn by the symbol `terminal_block2.2`.
 `code` is what a count of terminals names the type by (`2x2`), blank for the one that a bare number means. `order` is its place in a list.
 

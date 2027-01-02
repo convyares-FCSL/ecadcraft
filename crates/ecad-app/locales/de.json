@@ -3273,7 +3273,6 @@
   "library.images.used_nowhere": "Nichts verwendet es.",
   "library.parts.device_size": "Gerätegröße",
   "library.parts.devices_with_no_part_number": "Betriebsmittel ohne Herstellerteilenummer",
-  "library.parts.lists_the_parts_the_project_names": "Die Artikel, die die Betriebsmittel und Gehäuse des Projekts nennen. Ein Artikel wird an seinem Betriebsmittel eingegeben, in den Eigenschaften unter Artikel (Stückliste); hier wird nichts erstellt oder geändert.",
   "library.parts.no_device_of_this_project_has": "Noch kein Betriebsmittel dieses Projekts hat eine Herstellerteilenummer. Geben Sie eine in seinen Eigenschaften unter Artikel (Stückliste) ein.",
   "library.parts.parts": "Artikel",
   "library.parts.parts_used_in_this_project": "In diesem Projekt verwendete Artikel",

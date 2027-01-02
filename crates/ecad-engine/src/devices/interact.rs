@@ -38,6 +38,9 @@ pub const ONE_SYMBOL: &str = "One symbol";
 pub const GIVE_TAG: &str = "Tag";
 /// The keyword that asks for a new device's contacts.
 pub const CONTACTS: &str = "Contacts";
+/// The keyword before the part that new devices have: a Manufacturer Part No of a library, with ` by ` and who makes it where more than one
+/// has that number.
+pub const PART: &str = "Part";
 /// What the prompt says before the contacts a new device is given (`new device -K02 with contacts 1NO+1NC`).
 pub const WITH_CONTACTS: &str = " with contacts ";
 /// The refusal of a click or Enter while no symbol is offered.
@@ -91,6 +94,7 @@ pub(crate) fn place(s: &Session) -> R<Box<dyn Interactive>> {
         contact: None,
         tag: None,
         contacts: None,
+        part: None,
         last: None,
         slot: SlotPlace::default(),
         project: None,
@@ -111,6 +115,8 @@ enum Stage {
     Tag,
     /// The contacts the next new device offers, or those of the device it joins.
     Contacts,
+    /// The part that new devices have.
+    Part,
     /// The typed tag exists: add the symbol to that device?
     ConfirmJoin(DeviceId, String),
     /// The typed device does not exist: make it a new device with that tag?
@@ -140,6 +146,8 @@ struct Place {
     tag: Option<String>,
     /// The contacts the next new device offers (Contacts), as `setprop contacts` takes them.
     contacts: Option<String>,
+    /// The part that each new device of this command gets ([`PART`]).
+    part: Option<String>,
     /// The device of the most recent placement in this command.
     last: Option<DeviceId>,
     /// A new slot's node and slot number ([`crate::plc::interact`]).
@@ -511,6 +519,7 @@ impl Place {
             device: self.join.map(|c| c.hex()),
             tag: if self.join.is_none() { self.tag.clone() } else { None },
             contacts: if self.join.is_none() { self.contacts.clone() } else { None },
+            part: if self.join.is_none() { self.part.clone() } else { None },
             pin: self.picked().map(str::to_string),
             node,
             slot_number,
@@ -727,6 +736,10 @@ impl Place {
                     self.stage = Stage::Contacts;
                     Ok(Step::Continue)
                 }
+                Input::Keyword(k) if k == PART => {
+                    self.stage = Stage::Part;
+                    Ok(Step::Continue)
+                }
                 Input::Point(p) => self.place_at(s, p),
                 Input::Enter => Ok(Step::Done),
                 Input::Text(t) => Err(crate::properties::forms::not_a_point(&t)),
@@ -808,6 +821,13 @@ impl Place {
                 }
                 _ => Ok(Step::Continue),
             },
+            Stage::Part => {
+                if let Input::Text(t) = i {
+                    self.part = Some(t.trim().to_string()).filter(|t| !t.is_empty());
+                }
+                self.go_to_point(s);
+                Ok(Step::Continue)
+            }
             Stage::Contacts => match i {
                 Input::Enter => {
                     self.go_to_point(s);
@@ -927,6 +947,7 @@ impl Interactive for Place {
                 let auto = self.outcome(s).map(|(_, t, _)| t).filter(|_| self.join.is_none());
                 prompt("Enter tag for the new device", Accept::TEXT, &[], auto)
             }
+            Stage::Part => prompt("Enter the part the new device has (its Manufacturer Part No)", Accept::TEXT, &[], self.part.clone()),
             Stage::Contacts if self.join.is_some() => {
                 let own = self.joined_contacts(s).filter(|t| !t.is_empty());
                 prompt("Enter contacts the device offers (3P+1NO, 13/14 NO, 1/2 NC)", Accept::TEXT, &[], own)

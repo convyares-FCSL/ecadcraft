@@ -274,6 +274,8 @@ check_kinds! {
     RequiredBlank = "required-blank", Parts, Note, "Required fields left blank", count;
     /// A value of a user field that is not of the field's kind: not a number, or not one of its list.
     FieldMisfit = "field-misfit", Parts, Note, "Value does not fit its field";
+    /// A value typed on a device that is not what its part says in the library it came from.
+    PartDiffers = "part-differs", Parts, Note, "Typed value differs from the part";
     /// A device with more contacts of a kind drawn than its part offers.
     TooManyContacts = "too-many-contacts", Devices, Warning, "More contacts than the part offers";
     /// A device whose group has typed rating fields, none

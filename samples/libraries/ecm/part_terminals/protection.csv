@@ -1,0 +1,19 @@
+manufacturer,manufacturer_part_no,terminal,point,front
+ECM,ECM-MCB1-B2,1,1,top 1 1
+ECM,ECM-MCB1-B2,2,2,bottom 1 1
+ECM,ECM-MCB2-C6,1,1,top 1 1
+ECM,ECM-MCB2-C6,3,3,top 1 2
+ECM,ECM-MCB2-C6,2,2,bottom 1 1
+ECM,ECM-MCB2-C6,4,4,bottom 1 2
+ECM,ECM-MP4,1,1,top 1 1
+ECM,ECM-MP4,3,3,top 1 2
+ECM,ECM-MP4,5,5,top 1 3
+ECM,ECM-MP4,2,2,bottom 1 1
+ECM,ECM-MP4,4,4,bottom 1 2
+ECM,ECM-MP4,6,6,bottom 1 3
+ECM,ECM-MS25-3P,1,1,top 1 1
+ECM,ECM-MS25-3P,3,3,top 1 2
+ECM,ECM-MS25-3P,5,5,top 1 3
+ECM,ECM-MS25-3P,2,2,bottom 1 1
+ECM,ECM-MS25-3P,4,4,bottom 1 2
+ECM,ECM-MS25-3P,6,6,bottom 1 3

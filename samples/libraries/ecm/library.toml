@@ -1,0 +1,13 @@
+# ECM does not exist. Every part, number and figure of this library is made up, for the samples, the lessons and the tests of the program.
+format = 1
+id = "4a001d11dc4fcb79582115cdedbef777"
+short = "ecm"
+name = "ECM"
+version = "1.0"
+made_by = "Electric CAD Monkey"
+language = "english"
+licence = "CC0-1.0"
+
+[source]
+from = "Made up: no manufacturer's data is in it"
+may_be_shared = "yes"

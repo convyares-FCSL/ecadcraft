@@ -112,6 +112,11 @@ pub struct PlaceParams {
     /// device this symbol makes, and a first contact takes its numbers from them. Refused with a device that exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contacts: Option<String>,
+    /// A part of a library of this computer, by its Manufacturer Part No, for the device to have (see `partfind` and `partpick`): `EX-K09`,
+    /// or `EX-K09 by Example Works` where more than one manufacturer has that number. Without
+    /// `symbol`, `device` and `tag`, the symbol that the part is drawn by is placed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     /// A new PLC slot made by its first channel cell: its channel count, 1–256 (absent: the project's
     /// `plc.<type>.channels`), so its pins are numbered for that count from the first channel. Refused with a slot that
     /// exists.
@@ -147,6 +152,7 @@ impl PlaceParams {
             function: None,
             location: None,
             contacts: None,
+            part: None,
             channels: None,
             join_in_line: None,
         }
@@ -183,18 +189,25 @@ impl Command for Place {
             return Err(CmdError::refused("`join_in_line` is a distance from 5 to 500 mm."));
         }
         // A starter symbol, as a new device or another symbol of one.
-        if params.symbol.is_some() || params.device.is_some() || params.tag.is_some() {
+        if params.symbol.is_some() || params.device.is_some() || params.tag.is_some() || params.part.is_some() {
             return place_symbol(s, params);
         }
         place_definition(s, params)
     }
 }
 
+/// The refusal of `part` with a symbol that makes no device of its own.
+const PART_WITH_DEVICE_SYMBOL: &str =
+    "`part` goes with a symbol of a device (a coil, a breaker, a lamp); give another its part with partpick once it is placed.";
+
 /// `place {at, rotation?, mirror?, symbol, device?, tag?}`.
 /// The refusal of `contacts` with a symbol that is not a built-in device symbol.
 const CONTACTS_WITH_DEVICE_SYMBOL: &str = "`contacts` goes with a built-in device symbol (a coil, a contact, a switch); set a project symbol's device offer with setprop contacts once it is placed.";
 
 fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, CmdError> {
+    if let Some(part) = params.part.as_deref().filter(|_| params.symbol.is_none() && params.device.is_none() && params.tag.is_none()) {
+        params.symbol = Some(crate::commands::in_any_page(s, |p, _| crate::libraries::parts::symbol_of(p, part))?);
+    }
     if params.definition.is_some() && params.symbol.is_some() {
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
     }
@@ -274,6 +287,9 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         || matches!(starter.kind, ecad_electrical::symbols::Kind::ConnectorHalf { .. });
     if own_path && params.contacts.is_some() {
         return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
+    }
+    if own_path && params.part.is_some() {
+        return Err(CmdError::refused(PART_WITH_DEVICE_SYMBOL));
     }
     if params.channels.is_some() && ecad_electrical::plc::channels::cell_type(starter).is_none() {
         return Err(CmdError::refused("`channels` goes with a new slot's first channel cell; plcadd takes it for a slot."));
@@ -444,6 +460,8 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         };
         let cut = ecad_electrical::wires::cut_words::cut_wires(p.ledger.document(), &on_wires);
         let on_wires_said = ecad_electrical::wires::cut_words::said(p.ledger.document(), &on_wires);
+        // With the device's own values there, the part's own find their place.
+        let part = params.part.as_deref().map(|n| crate::libraries::parts::with_placing(p, n, &mut plan.ops, plan.component)).transpose()?;
         let label = if land.is_some() { "Place terminal block".to_string() } else { plan.label.clone() };
         p.apply_edit(pg, "place", &label, plan.ops.clone())?;
         p.defaults.last_placed = Some(ecad_electrical::commands::run::LastPlaced { starter: Some(starter.key), device: plan.component });
@@ -503,7 +521,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         {
             placed.message = Some(format!("Placed {}. {}", placed.tag, ecad_electrical::plc::sheets::ADD_NODES_PAGE));
         }
-        on_wires_said.into_iter().for_each(|m| pg.echo(m));
+        on_wires_said.into_iter().chain(part.into_iter().flatten()).for_each(|m| pg.echo(m));
         if let Some((t, l)) = land {
             placed.split = Some(Split { route: l.route, new: l.new });
             placed.message = Some(ecad_electrical::connectors::land_words(doc, t, &l));

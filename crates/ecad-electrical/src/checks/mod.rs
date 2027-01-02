@@ -854,6 +854,11 @@ impl Scope {
                 let slot = |d: &ecad_model::Device| matches!(d.device_type, ecad_model::DeviceType::PlcSlot(_));
                 self.devices.extend(doc.devices().iter().filter(|(_, d)| slot(d)).map(|(c, _)| *c));
             }
+            // What a part says is compared with what its devices have.
+            Effect::Style { catalogue: ecad_model::StyleCatalogue::Part, before, after, .. } => {
+                let numbers = before.iter().chain(after.iter()).map(|r| r.name_str());
+                self.devices.extend(numbers.flat_map(|n| doc.devices_with_part(n)));
+            }
             // A gland type may be chosen for any cable.
             Effect::Style { catalogue: ecad_model::StyleCatalogue::Gland, .. } => self.cables.extend(doc.cables().keys().copied()),
             // The size among a wire's own values.

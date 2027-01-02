@@ -25,7 +25,7 @@ Select a symbol of it, or pick it in **Devices ▸ Devices**. What you see is tr
 | Section | What it has |
 | --- | --- |
 | At the top | **Tag**, **Description**, **Location** and **Function**. **Fixed** keeps the tag through a renumbering |
-| **Parts** | Manufacturer, Manufacturer Part No, the part's own Description, and Supplier. **More** has Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), Stock length, and the ticks **Include in BOM** and **Consumable** ([Consumables](reports.md#consumables)) |
+| **Parts** | Manufacturer, Manufacturer Part No ([picked from a library](library.md#parts), or typed), the part's own Description, and Supplier. **More** has Supplier Part No, [Datasheet and Link](devices.md#datasheet-and-link), Stock length, and the ticks **Include in BOM** and **Consumable** ([Consumables](reports.md#consumables)) |
 | **Rating** | What it is rated for and what it takes: voltage, current, power and the rest ([Power](power.md)) |
 | **On the panel** | Size, [shape](panel-layout.md#shape), [the terminals along each edge](panel-layout.md#terminals-as-printed), mounting, cut-out, a strip's pitch, and its heat |
 | **Symbols** | Every symbol of it and its place (`2-A-5`); click one to go there. Then the contacts it offers, and the symbol type |

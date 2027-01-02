@@ -1,8 +1,12 @@
 //! A source folder: its header, its files and what must not be followed.
 
 use ecad_library::With;
+use ecad_library::contents::GoesWith;
 use ecad_library::source::{MAX_ALL, MAX_CSV};
+use ecad_model::objects::device_front::{DeviceEdge, Seat};
 use ecad_model::objects::devices::{DeviceGroup, OperatorKind};
+use ecad_model::objects::panel::Mounting;
+use ecad_model::objects::parts::PartType;
 use ecad_model::{DeviceType, Language};
 
 use crate::common::{Memory, PARTS, checked, empty, example, found, header, symbol};
@@ -14,7 +18,7 @@ fn the_made_up_library_reads_whole() {
     let c = &read.contents;
     let h = c.header.as_ref().unwrap();
     assert_eq!((h.short.as_str(), h.language, h.may_be_shared), ("example", Language::English, Some(true)));
-    assert_eq!((c.symbols.len(), c.terminal_types.len(), c.parts.len(), c.part_terminals.len()), (1, 3, 5, 4));
+    assert_eq!((c.symbols.len(), c.terminal_types.len(), c.parts.len(), c.part_terminals.len()), (1, 3, 6, 4));
     let part = |no: &str| &c.parts.iter().find(|p| p.is.line.manufacturer_part_no() == Some(no)).unwrap().is;
     let breaker = part("EX-B106");
     assert_eq!(breaker.device_type.as_ref().unwrap().rating().unwrap(), "curve B, 6 A, 6 kA, 1P, 230 V AC");
@@ -32,6 +36,12 @@ fn the_made_up_library_reads_whole() {
     assert!(matches!(relay, DeviceType::Switching(s) if s.operator_kind() == OperatorKind::Coil));
     assert_eq!(relay.group(), DeviceGroup::Switching);
     assert_eq!(part("EX-S2").device_type, None);
+    let goes = |of: &[GoesWith]| of.iter().map(|g| (g.count, g.number.to_string())).collect::<Vec<_>>();
+    let relay = part("EX-R24");
+    assert_eq!((goes(&relay.comes_with), goes(&relay.accessories)), (vec![(1, "EX-S2".into())], vec![(2, "EX-D1".into())]));
+    assert_eq!((relay.datasheet.mounting, part("EX-D1").part_type.clone()), (Some(Mounting::Rail), Some(PartType::Suppressor)));
+    let a2 = c.part_terminals.iter().find(|t| t.is.terminal == "A2").unwrap();
+    assert_eq!(a2.is.seat, Seat::new(DeviceEdge::Bottom, 1, 1));
     assert_eq!((c.terminal_types[2].is.levels.len(), &c.terminal_types[2].is.bridged), (2, &vec![vec![1, 2]]));
     assert_eq!(c.symbols[0].is.about.names[&Language::French], "Servomoteur de volet");
 }

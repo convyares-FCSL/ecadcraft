@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ecad_engine::cables::views::Settings;
 use ecad_engine::dev::test_library::MadeUp;
+use ecad_engine::libraries::parts::PartQuery;
 use ecad_engine::libraries::{COPIES, FILE_NAME, Group, Holds, Shelf, State, Why};
 use tempfile::TempDir;
 
@@ -175,9 +176,11 @@ fn a_group_that_is_not_offered_stays_so_after_a_restart() {
     open(&shelf, &file);
     shelf.offer(Some(&file), Group::Symbols, false, true).unwrap();
     shelf.offer(None, Group::Symbols, false, true).unwrap();
-    assert!(shelf.offer(Some(&file), Group::Parts, false, true).is_err(), "nothing is picked from it yet");
+    shelf.offer(Some(&file), Group::Parts, false, true).unwrap();
+    assert!(shelf.offer(Some(&file), Group::Terminals, false, true).is_err(), "nothing is picked from it yet");
     for shelf in [&shelf, &c.started()] {
         assert!(shelf.find("").is_empty() && !shelf.offers_iso_symbols(true));
+        assert!(shelf.find_parts(&PartQuery::default()).is_empty());
     }
     shelf.offer(Some(&file), Group::Symbols, true, true).unwrap();
     assert_eq!(shelf.find("").len(), 3);

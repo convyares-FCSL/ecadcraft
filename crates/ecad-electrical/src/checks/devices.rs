@@ -95,6 +95,7 @@ pub(crate) fn component_checks_in(places: &mut Places<'_>, c: DeviceId, m: &dyn 
         out.push(Check { kind: Kind::BusbarNotDrawn, page: None, at: None, object: Object::Device(c), said, fix: None });
     }
     out.extend(kinds_differ(places, c));
+    part_differs(places, c, &mut out);
     delays_differ(places, c, &mut out);
     // Data stored from the symbol at placement, against the symbol drawn now.
     if let Some((stored, drawn)) = crate::symbols::rules::bank_ways_mismatch(doc, c) {
@@ -330,6 +331,26 @@ fn kinds_differ(places: &mut Places<'_>, c: DeviceId) -> Option<Check> {
         .with("symbol", Fill::Word(symbol.name()));
     let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
     Some(Check { kind: Kind::KindsDiffer, page, at, object: Object::Device(c), said, fix: None })
+}
+
+/// A row for each value typed on device `c` that is not what its part says, where the project keeps what a library says of it.
+fn part_differs(places: &mut Places<'_>, c: DeviceId, out: &mut Vec<Check>) {
+    let doc = places.doc();
+    let differs = crate::libraries::parts::differs(doc, c);
+    if differs.is_empty() {
+        return;
+    }
+    let (page, at) = crate::symbols::reps::goto_place_in(places, c).map_or((None, None), |(p, a)| (Some(p), a));
+    let number = doc.devices().get(&c).and_then(ecad_model::Device::manufacturer_part_no).unwrap_or_default();
+    out.extend(differs.into_iter().map(|d| {
+        let said = Sentence::new("{tag}: {field} is {typed}, and its part {part} says {says}")
+            .with("tag", Fill::own(crate::devices::tags::tag_words(doc, c)))
+            .with("field", Fill::Word(d.label))
+            .with("typed", Fill::own(d.typed))
+            .with("part", Fill::own(number.to_string()))
+            .with("says", Fill::own(d.part));
+        Check { kind: Kind::PartDiffers, page, at, object: Object::Device(c), said, fix: None }
+    }));
 }
 
 /// The rows of device `c` whose delayed contacts are drawn for another timer than it has; and one when its list has a delayed contact that is not

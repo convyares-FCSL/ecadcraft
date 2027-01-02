@@ -234,6 +234,7 @@ impl Check {
             Kind::JoinsPotentials | Kind::PotentialsToCheck if !self.said.is_subject() => Some(&self.said),
             Kind::ConnectorPinTwice
             | Kind::NothingWorksIt
+            | Kind::PartDiffers
             | Kind::SecondCoil
             | Kind::CoilOpen
             | Kind::SignalNoReturn

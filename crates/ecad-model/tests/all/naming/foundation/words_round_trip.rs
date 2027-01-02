@@ -58,6 +58,7 @@ fn words_are_the_stored_ones() {
             "heattransfer",
             "location",
             "page",
+            "part",
             "parttype",
             "plcpart",
             "ratingtable",

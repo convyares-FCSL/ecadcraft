@@ -121,12 +121,11 @@ fn what_is_blank_is_said_only_when_asked_for() {
     assert_eq!(
         missing,
         [
-            "note: parts/other.csv, row 2: 1 part has no device_type.",
-            "note: parts/other.csv, row 2: 1 part has no height.",
-            "note: parts/other.csv, row 2: 1 part has no symbol.",
-            "note: parts/other.csv, row 2: 1 part has no width.",
+            "note: parts/other.csv, row 2: 2 parts, this one the first, have no device_type.",
+            "note: parts/other.csv, row 2: 2 parts, this one the first, have no height.",
+            "note: parts/other.csv, row 2: 2 parts, this one the first, have no symbol.",
+            "note: parts/other.csv, row 2: 2 parts, this one the first, have no width.",
             "note: parts/protection_mcb.csv, row 2: 2 parts, this one the first, have no height.",
-            "note: parts/switching_coil.csv, row 2: 1 part has no height.",
         ]
     );
 }

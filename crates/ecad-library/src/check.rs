@@ -496,6 +496,15 @@ fn links(library: &mut Opened, open: &Open, own: usize, layers: &[At]) {
         });
     }
     let parts: HashMap<Number, &[Link]> = c.parts.iter().map(|p| (p.is.number(), p.is.symbols.as_slice())).collect();
+    for p in &c.parts {
+        for with in p.is.comes_with.iter().chain(&p.is.accessories) {
+            let of = Number::new(p.is.line.manufacturer().unwrap_or_default(), with.number.as_str());
+            if !parts.contains_key(&of) {
+                let what = format!("{} goes with it and is not in this library", with.number);
+                says(findings, Weight::Note, p.at(), what, "Correct the number, or add the part");
+            }
+        }
+    }
     let mut told = HashSet::new();
     for t in &c.part_terminals {
         let number = t.is.number();

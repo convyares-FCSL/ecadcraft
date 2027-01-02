@@ -22,6 +22,7 @@
 //! Excluded: what a symbol becomes in a project (`ecad_electrical::symbols::taken`), and the library's file (`ecad-library`).
 
 pub mod commands;
+pub mod parts;
 mod read;
 pub mod standard;
 
@@ -233,6 +234,8 @@ struct Inner {
     said: Option<String>,
     /// What the last searches found, at the serial they were made at.
     found: Vec<(String, u64, Found)>,
+    /// The same for parts.
+    found_parts: Vec<(parts::PartQuery, u64, parts::FoundParts)>,
     searches: u64,
     /// Files taken apart since the program started.
     taken_apart: u64,

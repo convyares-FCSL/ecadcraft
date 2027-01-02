@@ -1,2 +1,3 @@
-manufacturer,manufacturer_part_no,description,note
-Example Works,EX-S2,Socket for EX-R24,A part with nothing but its number is a good part
+manufacturer,manufacturer_part_no,description,part_type,note
+Example Works,EX-D1,Diode for EX-R24,suppressor,
+Example Works,EX-S2,Socket for EX-R24,,A part with nothing but its number is a good part

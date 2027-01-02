@@ -1,6 +1,5 @@
-//! Library ▸ Parts: the parts this project uses, read from its devices and enclosures, as one table. There is
-//! no part catalogue yet, so nothing is made or changed here: a part is typed on its device (Properties ▸
-//! Parts (BOM)) and shows here once it has a part number. A banner says so.
+//! Library ▸ Parts: the parts of the libraries that are on ([`super::shelf_parts`]), and under them those this project uses, read from
+//! its devices and enclosures. The second list only reads: a part is typed or picked on its device.
 //!
 //! **Update map:** none. The copy is read again when the project's change count moves.
 
@@ -8,7 +7,7 @@ use ecad_model::objects::fields::FieldId;
 use std::collections::BTreeMap;
 
 use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEvent, TableSource, Width};
-use ecad_widgets::tokens::{space, ui_type};
+use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect};
 
 use crate::reports::report::{DASH, Names, field_name, named_columns};
@@ -75,6 +74,8 @@ pub struct PartsView {
     seen: Option<u64>,
     /// Devices with no part number, which cannot be listed.
     without: usize,
+    /// The parts of the libraries.
+    pub(crate) shelf: Box<super::shelf_parts::ShelfParts>,
 }
 
 /// The columns, each part field headed by the name the project shows it by.
@@ -96,7 +97,14 @@ impl Default for PartsView {
         let mut table = Table::new("ecad.library.parts", "parts");
         table.toolbar = false;
         table.empty = ecad_text_macros::tr!("library.parts.no_device_of_this_project_has");
-        Self { source: Parts { cols: columns(&Names::new()), ..Parts::default() }, table, stack: Stack::new(1), seen: None, without: 0 }
+        Self {
+            source: Parts { cols: columns(&Names::new()), ..Parts::default() },
+            table,
+            stack: Stack::new(2),
+            seen: None,
+            without: 0,
+            shelf: Box::default(),
+        }
     }
 }
 
@@ -129,7 +137,8 @@ impl PartsView {
         for (id, d) in doc.devices() {
             let tag = ecad_electrical::devices::tags::tag_of(doc, *id).unwrap_or_default().to_string();
             let size = doc.sheet_of(*id).and_then(|s| s.size).map(|s| s.words()).unwrap_or_default();
-            let description = d.description.as_ref().map(ToString::to_string);
+            let of_part = d.main.as_ref().and_then(|m| m.description.as_ref()).map(ToString::to_string);
+            let description = of_part.or_else(|| d.description.as_ref().map(ToString::to_string));
             if !add(d.manufacturer().map(str::to_string), d.manufacturer_part_no().map(str::to_string), description, &tag, size) {
                 without += 1;
             }
@@ -175,57 +184,82 @@ impl App {
             view.seen = Some(at);
             self.shell.lib_parts = view;
         }
+        let (shelf, writable) = (self.library.libraries.shelf.clone(), self.project_open() && self.writable());
+        // The device that was picked last, while the project has it.
+        let device = self.settings.inspector.part_store.pick.device().map(|(c, t)| (c, t.clone()));
+        let device = device.and_then(|(c, t)| {
+            let tag = self.read_doc(|doc| ecad_electrical::devices::tags::tag_of(doc, c).map(|t| t.to_string()))??;
+            Some((c, t, tag))
+        });
+        let mut ask = None;
         crate::shell::in_rect(ui, main, "ecad.library.parts.view", |ui| {
             let v = &mut self.shell.lib_parts;
             let inside = Stack::inside(ui);
+            let parts = ecad_text_macros::tr!("library.parts.parts");
+            // The libraries' parts have the larger half: there is where one is looked for.
+            let high = ui.available_height();
+            Stack::frame().show(ui, |ui| {
+                ui.set_width(inside);
+                let summary = format!("{} {parts}", v.shelf.count());
+                if v.stack.head(ui, 0, ecad_text_macros::tr!("library.parts.parts_of_the_libraries"), "", &summary) {
+                    let of = device.as_ref().map(|(c, t, tag)| (*c, t, tag.as_str()));
+                    ask = v.shelf.show(ui, high * 0.55 - size::CONTROL, &shelf, of, writable);
+                }
+            });
+            ui.add_space(space::M);
             let room = (ui.available_height() - 2.0 * (space::M + ecad_widgets::tokens::line::HAIRLINE_PX)).max(0.0);
             Stack::frame().show(ui, |ui| {
                 ui.set_width(inside);
                 ui.set_min_height(room);
                 let n = v.source.rows.len();
                 let summary = if v.without > 0 {
-                    format!(
-                        "{n} {} \u{b7} {} {}",
-                        ecad_text_macros::tr!("library.parts.parts"),
-                        v.without,
-                        ecad_text_macros::tr!("library.parts.devices_with_no_part_number")
-                    )
+                    format!("{n} {parts} \u{b7} {} {}", v.without, ecad_text_macros::tr!("library.parts.devices_with_no_part_number"))
                 } else {
-                    format!("{n} {}", ecad_text_macros::tr!("library.parts.parts"))
+                    format!("{n} {parts}")
                 };
-                if !v.stack.head(ui, 0, ecad_text_macros::tr!("library.parts.parts_used_in_this_project"), "", &summary) {
+                if !v.stack.head(ui, 1, ecad_text_macros::tr!("library.parts.parts_used_in_this_project"), "", &summary) {
                     return;
                 }
-                // Where a part is typed, as nothing is made or changed here.
-                egui::Frame::new().fill(ecad_widgets::color(s.raised)).inner_margin(space::M).corner_radius(ecad_widgets::tokens::radius::CARD).show(
-                    ui,
-                    |ui| {
-                        ui.set_width(inside - 2.0 * space::M);
-                        ui.label(
-                            egui::RichText::new(ecad_text_macros::tr!("library.parts.lists_the_parts_the_project_names"))
-                                .font(crate::shell::bar::font(ui, ui_type::SMALL))
-                                .color(ecad_widgets::color(s.text_2)),
-                        );
-                    },
-                );
-                ui.add_space(space::M);
-                let h = ui.available_height().max(4.0 * ecad_widgets::tokens::size::ROW_TABLE);
+                let h = ui.available_height().max(4.0 * size::ROW_TABLE);
                 ui.allocate_ui(egui::vec2(inside, h), |ui| {
                     ui.set_min_height(h);
                     for e in v.table.show(ui, &v.source) {
-                        if let TableEvent::Export(what) = e {
-                            crate::workspace::export(ui, what);
+                        match e {
+                            TableEvent::Export(what) => crate::workspace::export(ui, what),
+                            // One part at a time is in Properties.
+                            TableEvent::Selected(_) => v.shelf.clear(),
+                            _ => {}
                         }
                     }
                 });
             });
         });
+        if let Some(ask) = ask {
+            self.shelf_part_asked(&ask);
+        }
     }
 
     /// Library ▸ Parts' Properties: the picked part and what uses it.
     pub(crate) fn library_parts_right(&mut self, ui: &mut egui::Ui) {
         use crate::workspace::detail::{kind_line, prop_row, read, section_head};
         let s = ecad_widgets::SHELL;
+        let shelf = self.library.libraries.shelf.clone();
+        if let Some(b) = self.shell.lib_parts.shelf.brings(&shelf).cloned() {
+            ui.label(egui::RichText::new(&b.title).font(crate::shell::bar::font(ui, ui_type::TITLE)).color(ecad_widgets::color(s.text)));
+            ui.add_space(space::M);
+            let fits: Vec<String> = b.fits.iter().map(|(n, what)| if what.is_empty() { n.clone() } else { format!("{n} \u{b7} {what}") }).collect();
+            for (name, value) in &b.lines {
+                prop_row(ui, &read(name.clone(), value.clone()));
+            }
+            if !fits.is_empty()
+                && section_head(ui, egui::Id::unique("library.parts.fits"), ecad_text_macros::tr!("library.parts.fits"), &fits.len().to_string())
+            {
+                for f in &fits {
+                    ui.label(egui::RichText::new(f).color(ecad_widgets::color(s.text)));
+                }
+            }
+            return;
+        }
         let Some(p) = self.shell.lib_parts.picked().cloned() else {
             ui.add_space(space::L);
             ui.label(egui::RichText::new(crate::text::label(crate::workspace::detail::NOTHING)).small().color(ecad_widgets::color(s.text_3)));

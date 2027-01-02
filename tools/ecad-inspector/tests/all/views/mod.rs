@@ -11,6 +11,7 @@ mod draws;
 mod every_op;
 mod glands;
 mod image;
+mod kept_part;
 mod libraries;
 mod panel;
 mod part_types;

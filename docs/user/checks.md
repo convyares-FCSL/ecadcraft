@@ -216,6 +216,7 @@ right**: each topic says what it does not see.
 | --- | --- | --- |
 | [Required fields left blank](checks/parts.md#required-fields-left-blank) | `required-blank` | Note, count |
 | [Value does not fit its field](checks/parts.md#value-does-not-fit-its-field) | `field-misfit` | Note (one row per value) |
+| [Typed value differs from the part](checks/parts.md#typed-value-differs-from-the-part) | `part-differs` | Note (one row per value) |
 | [Fuses without an insert](checks/parts.md#fuses-without-an-insert) | `fuse-no-insert` | Note, count |
 | [One part, two Supplier Part Nos](checks/parts.md#one-part-two-supplier-part-nos) | `article-conflict` | Warning |
 | [Part line names a fuse or position the device lacks](checks/parts.md#part-line-names-a-fuse-or-position-the-device-lacks) | `part-for-missing` | Warning |

@@ -305,9 +305,9 @@ fn a_picture_of_a_heading_over_points() {
     run(
         &mut h,
         "symbolnew",
-        json!({"name": "Drive", "key": "drive1", "defaults": {"prefix": "U"}, "slots": [{"text": "tag", "at": [-27, 12], "h": "right", "v": "middle"}], "graphics": graphics, "points": points}),
+        json!({"name": "Drive", "key": "drive_box", "defaults": {"prefix": "U"}, "slots": [{"text": "tag", "at": [-27, 12], "h": "right", "v": "middle"}], "graphics": graphics, "points": points}),
     );
-    let c = run(&mut h, "place", json!({"symbol": "drive1", "at": [100, 100]}))["device"].clone();
+    let c = run(&mut h, "place", json!({"symbol": "drive_box", "at": [100, 100]}))["device"].clone();
     for (over, heading) in [(vec!["1", "2", "3", "4", "5"], "Encoder"), (vec!["6", "7", "8", "9"], "Motor"), (vec!["L", "N"], "Supply")] {
         run(&mut h, "pointheading", json!({"device": c, "points": over, "heading": heading}));
     }

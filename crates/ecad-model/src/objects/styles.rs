@@ -29,6 +29,7 @@ pub mod text;
 pub mod wire;
 pub mod wire_sizes;
 
+pub use crate::objects::kept_part::KeptPart;
 pub use crate::objects::slot_terminals::PlcPart;
 pub use cable::CableType;
 pub use connector::{ConnectorLayout, SavedConnector};
@@ -102,6 +103,7 @@ crate::word_enum! {
         HeatTransfer,
         Location,
         Page,
+        Part,
         #[strum(serialize = "parttype")]
         PartType,
         #[strum(serialize = "plcpart")]
@@ -293,6 +295,7 @@ impl StyleRecord {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
@@ -317,6 +320,8 @@ pub enum StyleBody {
     HeatTransfer(HeatTransferEntry),
     Location(LocationStyle),
     Page(PageType),
+    /// A part taken from a library, by its Manufacturer Part No.
+    Part(Box<KeptPart>),
     #[serde(rename = "parttype")]
     PartType(ListedPartType),
     /// A PLC part, by its Manufacturer Part No, with its terminals.
@@ -340,6 +345,7 @@ impl StyleBody {
             StyleCatalogue::Gland => StyleBody::Gland(GlandType::default()),
             StyleCatalogue::Location => StyleBody::Location(LocationStyle::default()),
             StyleCatalogue::Page => StyleBody::Page(PageType::default()),
+            StyleCatalogue::Part => StyleBody::Part(Box::default()),
             StyleCatalogue::PartType => StyleBody::PartType(ListedPartType::default()),
             StyleCatalogue::PlcPart => StyleBody::PlcPart(PlcPart::default()),
             StyleCatalogue::RatingTable => StyleBody::RatingTable(RatingTable::default()),
@@ -359,6 +365,7 @@ impl StyleBody {
             StyleBody::Gland(_) => StyleCatalogue::Gland,
             StyleBody::Location(_) => StyleCatalogue::Location,
             StyleBody::Page(_) => StyleCatalogue::Page,
+            StyleBody::Part(_) => StyleCatalogue::Part,
             StyleBody::PartType(_) => StyleCatalogue::PartType,
             StyleBody::PlcPart(_) => StyleCatalogue::PlcPart,
             StyleBody::RatingTable(_) => StyleCatalogue::RatingTable,
@@ -376,6 +383,7 @@ impl StyleBody {
             StyleBody::Connector(c) => c.entries(),
             StyleBody::Gland(g) => g.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::Page(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            StyleBody::Part(p) => p.entries(),
             StyleBody::PartType(ListedPartType {}) => Vec::new(),
             StyleBody::PlcPart(p) => p.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             StyleBody::RatingTable(r) => r.entries().into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
@@ -395,6 +403,7 @@ impl StyleBody {
             StyleBody::Connector(c) => **c == SavedConnector::default(),
             StyleBody::Gland(g) => *g == GlandType::default(),
             StyleBody::Page(p) => *p == PageType::default(),
+            StyleBody::Part(p) => **p == KeptPart::default(),
             StyleBody::PartType(ListedPartType {}) => true,
             StyleBody::PlcPart(p) => *p == PlcPart::default(),
             StyleBody::RatingTable(r) => *r == RatingTable::default(),
@@ -422,6 +431,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
@@ -441,6 +451,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
@@ -460,6 +471,7 @@ impl StyleBody {
             | StyleBody::Location(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
@@ -480,6 +492,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)
@@ -491,6 +504,11 @@ impl StyleBody {
     /// Its PLC part, if it is one.
     pub fn plc_part(&self) -> Option<&PlcPart> {
         if let StyleBody::PlcPart(p) = self { Some(p) } else { None }
+    }
+
+    /// What the project keeps of a library's part, if it is one.
+    pub fn part(&self) -> Option<&KeptPart> {
+        if let StyleBody::Part(p) = self { Some(p) } else { None }
     }
 
     /// Its terminal type, if it is one.
@@ -514,6 +532,7 @@ impl StyleBody {
             | StyleBody::Page(_)
             | StyleBody::Gland(_)
             | StyleBody::HeatTransfer(_)
+            | StyleBody::Part(_)
             | StyleBody::PartType(_)
             | StyleBody::PlcPart(_)
             | StyleBody::RatingTable(_)

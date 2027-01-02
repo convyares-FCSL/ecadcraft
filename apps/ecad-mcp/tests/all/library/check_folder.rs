@@ -38,13 +38,13 @@ fn libraries_with_nothing_wrong_are_checked_together() {
     let (code, out, err) = run(&[iso.to_str().unwrap(), example.to_str().unwrap()]);
     assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
     assert!(
-        out.contains("Example Works 1.2 (") && out.contains("It has: symbols 1, terminal types 3, parts 5, terminals of parts 4, default values 2."),
+        out.contains("Example Works 1.2 (") && out.contains("It has: symbols 1, terminal types 3, parts 6, terminals of parts 4, default values 2."),
         "{out}"
     );
     assert!(!out.contains("Left out") && !out.contains("Notes"), "{out}");
     let (code, out, _) = run(&[example.to_str().unwrap(), "--missing"]);
     assert_eq!(code, Some(0));
-    assert!(out.contains("Notes: 6\n") && out.contains("parts/other.csv, row 2: 1 part has no symbol."), "{out}");
+    assert!(out.contains("Notes: 5\n") && out.contains("parts/other.csv, row 2: 2 parts, this one the first, have no symbol."), "{out}");
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn a_folder_is_made_a_file_of_and_written_out_again() {
     // The check says of the file what it says of the folder.
     let (code, out, _) = run(&[&file]);
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("It has: symbols 1, terminal types 3, parts 5, terminals of parts 4, default values 2."), "{out}");
+    assert!(out.contains("It has: symbols 1, terminal types 3, parts 6, terminals of parts 4, default values 2."), "{out}");
     let (code, out, err) = with("--write-library", &[&file, &text]);
     assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
     assert!(out.starts_with("Example Works 1.2 is text in "), "{out}");

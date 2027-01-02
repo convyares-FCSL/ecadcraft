@@ -547,6 +547,31 @@ Stored as `Channel`.
 | Channel: range of its signal, safety | `range`, `safety` | typed | no |
 | Channel: test pulse: gives or expects, its name, the device it comes from | `test_pulse` | typed (blank: nothing said) | no |
 
+## Part taken from a library
+
+What the library says of a part that a device has, kept in the project by its Manufacturer Part No. The device has the same values in its own
+fields, where a typed one stands over the part's.
+
+Stored as `KeptPart`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Manufacturer Part No | — | identity | identity |
+| Manufacturer, and the rest of its line on the BOM, with its contacts | `line` | from the library | no |
+| What it is, and its ratings | `device_type` | from the library | no |
+| The symbol it is drawn by | `symbol` | from the library | no |
+| Size, mounting, hole, heat and currents | `datasheet` | from the library | no |
+| Parts bought with it each time | `comes_with` | from the library | no |
+| Terminals, each with its point on the symbol and its place on the front | `points` | from the library | no |
+
+Stored as `PartPoint`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| What is printed at it | `label` | from the library | yes |
+| The point of the symbol that it is | `point` | from the library | no: a contact has none |
+| Where it is on the front | `seat` | from the library | no |
+
 ## PLC part
 
 The terminals of a slot's part, by its Manufacturer Part No, for every slot that has it.

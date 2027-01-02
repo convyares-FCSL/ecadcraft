@@ -1,0 +1,44 @@
+{
+  "en": {
+    "library.parts.parts_of_the_libraries": "Parts of the libraries",
+    "library.parts.no_part_found": "No part found. Parts come from the libraries that are on, in Library ▸ Libraries.",
+    "library.parts.none_fits": "No part of the libraries fits this device",
+    "library.parts.search": "Search library parts",
+    "library.parts.all_manufacturers": "All manufacturers",
+    "library.parts.fits_device": "Fits {tag}",
+    "library.parts.take_for": "Take for {tag}",
+    "library.parts.names_no_symbol": "This part names no symbol that is there to draw it by",
+    "library.parts.comes_with": "Comes with",
+    "library.parts.fits": "Fits it",
+    "checks.kind.part_differs": "Typed value differs from the part",
+    "checks.which.tag_field_is_typed_and_its_part": "{tag}: {field} is {typed}, and its part {part} says {says}"
+  },
+  "de": {
+    "library.parts.parts_of_the_libraries": "Artikel der Bibliotheken",
+    "library.parts.no_part_found": "Kein Artikel gefunden. Artikel kommen aus den eingeschalteten Bibliotheken unter Bibliothek ▸ Bibliotheken.",
+    "library.parts.none_fits": "Kein Artikel der Bibliotheken passt zu diesem Betriebsmittel",
+    "library.parts.search": "Artikel der Bibliotheken suchen",
+    "library.parts.all_manufacturers": "Alle Hersteller",
+    "library.parts.fits_device": "Passt zu {tag}",
+    "library.parts.take_for": "Für {tag} übernehmen",
+    "library.parts.names_no_symbol": "Dieser Artikel nennt kein vorhandenes Symbol, mit dem er gezeichnet wird",
+    "library.parts.comes_with": "Im Lieferumfang",
+    "library.parts.fits": "Passt dazu",
+    "checks.kind.part_differs": "Eingetragener Wert weicht vom Artikel ab",
+    "checks.which.tag_field_is_typed_and_its_part": "{tag}: {field} ist {typed}, sein Artikel {part} sagt {says}"
+  },
+  "fr": {
+    "library.parts.parts_of_the_libraries": "Articles des bibliothèques",
+    "library.parts.no_part_found": "Aucun article trouvé. Les articles viennent des bibliothèques activées, dans Bibliothèque ▸ Bibliothèques.",
+    "library.parts.none_fits": "Aucun article des bibliothèques ne convient à cet appareil",
+    "library.parts.search": "Rechercher un article des bibliothèques",
+    "library.parts.all_manufacturers": "Tous les fabricants",
+    "library.parts.fits_device": "Convient à {tag}",
+    "library.parts.take_for": "Prendre pour {tag}",
+    "library.parts.names_no_symbol": "Cet article n'indique aucun symbole disponible pour le dessiner",
+    "library.parts.comes_with": "Livré avec",
+    "library.parts.fits": "Compatible",
+    "checks.kind.part_differs": "La valeur saisie diffère de l'article",
+    "checks.which.tag_field_is_typed_and_its_part": "{tag} : {field} vaut {typed}, et son article {part} indique {says}"
+  }
+}

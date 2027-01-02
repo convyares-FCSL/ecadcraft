@@ -1,0 +1,9 @@
+manufacturer,manufacturer_part_no,description,part_type,contacts
+ECM,ECM-C09-A11,Auxiliary contact block 1 NO + 1 NC,contact_block,53/54 NO+61/62 NC
+ECM,ECM-C09-MI,Mechanical interlock for two contactors,custom:Mechanical interlock,
+ECM,ECM-MP-A11,Auxiliary contact block 1 NO + 1 NC,contact_block,13/14 NO+21/22 NC
+ECM,ECM-MS25-H,"Door handle with shaft, padlockable",operator,
+ECM,ECM-R2-SO,"Socket for a relay with 2 change-over contacts, with clip",mounting,
+ECM,ECM-T-EP,End plate,custom:End plate,
+ECM,ECM-T-ES,End stop,custom:End stop,
+ECM,ECM-T25-JB10,"Jumper bar for 2.5 mm² terminals, 10-pole",custom:Jumper bar,

@@ -1,0 +1,6 @@
+manufacturer,manufacturer_part_no,description,device_type,pitch (mm),width (mm),height (mm),depth (mm),mounting,wire_sizes
+ECM,ECM-T25,Terminal 2.5 mm²,terminal_strip,5.2,5.2,45,45,rail,0.14-4
+ECM,ECM-T25-D,Disconnect terminal 2.5 mm²,terminal_strip,5.2,5.2,60,45,rail,0.14-4
+ECM,ECM-T25-F,Fuse terminal 2.5 mm² for a 5 x 20 mm fuse,terminal_strip,6.2,6.2,60,55,rail,0.14-4
+ECM,ECM-T4,Terminal 4 mm²,terminal_strip,6.2,6.2,45,45,rail,0.2-6
+ECM,ECM-T4-PE,"Terminal 4 mm², earth",terminal_strip,6.2,6.2,45,45,rail,0.2-6
