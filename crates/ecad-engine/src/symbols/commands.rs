@@ -258,7 +258,7 @@ pub(crate) fn place_project_key(
         // A typed tag a device already holds is that device (a tag is an identity), as `place`
         // does for built-in symbols; devices and cables share one namespace.
         let (device, tag) = ecad_electrical::devices::commands::place::project_target(doc, device, tag.as_deref())?;
-        let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: 1.0 };
+        let pl = Placement { origin: at, rotation: Radians::from(degrees), mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         let style = plain_style(p);
         let mut plan = rules::plan_place(&p.ledger, &mut p.ids, &mut p.indexes.tag_high, page, style, id, &def, pl, device, tag)?;
         if held.is_none() {

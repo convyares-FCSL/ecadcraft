@@ -255,7 +255,8 @@ impl Asks for FunctionKind {
                 true,
             ),
             FunctionKind::PowerSupply => {
-                table(&[P(PointUse::Input), P(PointUse::Output)], &[T(Told::Gives), T(Told::RatedAmps), T(Told::Voltage), WAYS], false)
+                // A battery is not fed.
+                table(&[P(PointUse::Output)], &[P(PointUse::Input), T(Told::Gives), T(Told::RatedAmps), T(Told::Voltage), WAYS], false)
             }
             FunctionKind::Lamp | FunctionKind::Motor | FunctionKind::Load => table(&[P(PointUse::Points)], LOAD, false),
             FunctionKind::Drive => table(

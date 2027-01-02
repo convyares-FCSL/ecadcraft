@@ -1,0 +1,28 @@
+# Connection to the frame
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "frame"
+number = 0x6ed
+version = 1
+name = "Connection to the frame"
+search = ["frame", "chassis", "chassis ground", "enclosure", "mass", "bonding"]
+group = "terminals"
+letter = "XE"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", label = "", at = [0, 0] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 0, 0, -3] },
+  { line = [-2.4, -3, 2.4, -3] },
+  { line = [-2.4, -3, -3.4, -4.6] },
+  { line = [0, -3, -1, -4.6] },
+  { line = [2.4, -3, 1.4, -4.6] },
+]

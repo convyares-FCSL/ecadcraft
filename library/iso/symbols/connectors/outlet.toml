@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "outlet"
 number = 0x69a
-version = 1
+version = 2
 name = "Socket outlet"
 search = ["socket", "outlet", "receptacle", "mains socket", "panel socket", "service socket", "power outlet"]
 group = "connectors"
@@ -30,3 +30,7 @@ drawing = [
   { path = [[3.4, 0], [3.435, 0.333], [3.538, 0.651], [3.706, 0.94], [3.929, 1.189], [4.2, 1.386], [4.506, 1.522], [4.833, 1.591], [5.167, 1.591], [5.494, 1.522], [5.8, 1.386], [6.071, 1.189], [6.294, 0.94], [6.462, 0.651], [6.565, 0.333], [6.6, 0]] },
   { line = [-7, 5, 7, 5] },
 ]
+
+[works]
+kind = "load"
+points = { points = ["L", "N"] }

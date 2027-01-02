@@ -293,8 +293,25 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("slload", 0x0000_ecad_0018_5ea1_0000_0000_0001_06db),
     ("slct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dc),
     ("slmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dd),
+    ("sldevice", 0x0000_ecad_0018_5ea1_0000_0000_0001_06de),
     ("coil_set", 0x0000_ecad_0018_5ea1_0000_0000_0001_061f),
     ("coil_reset", 0x0000_ecad_0018_5ea1_0000_0000_0001_0620),
+    ("capacitor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e0),
+    ("capacitorpol", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e1),
+    ("potentiometer", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e2),
+    ("inductor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e3),
+    ("bridge", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e4),
+    ("rc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e5),
+    ("surge", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e6),
+    ("led", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e7),
+    ("ammeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e8),
+    ("voltmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06e9),
+    ("hourmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ea),
+    ("ct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06eb),
+    ("earthfe", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ec),
+    ("frame", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ed),
+    ("usbcone", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ee),
+    ("usbc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ef),
 ];
 
 #[test]
@@ -357,8 +374,8 @@ fn every_starter_is_valid_and_on_the_grid() {
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
     // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), timers (8),
-    // coils of their own sort (5), the rest of the ISO set (55), and single-line symbols (29).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 5 + 55 + 29);
+    // coils of their own sort (5), the rest of the ISO set (55), single-line symbols (30), and the everyday parts (16).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 5 + 55 + 30 + 16);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -597,8 +614,25 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("slload", 2.4, 14.0, "SL-P"),
     ("slct", 6.8, 20.0, "SL-IN/SL-OUT/SL-S"),
     ("slmeter", 6.0, 13.0, "SL-P"),
+    ("sldevice", 10.0, 20.0, "SL-IN/SL-OUT"),
     ("coil_set", 5.0, 10.0, "A1/A2"),
     ("coil_reset", 5.0, 10.0, "B1/B2"),
+    ("capacitor", 4.0, 10.0, "1/2"),
+    ("capacitorpol", 4.0, 10.0, "+/-"),
+    ("potentiometer", 6.0, 10.0, "1/3/2"),
+    ("inductor", 0.6, 10.0, "1/2"),
+    ("bridge", 10.0, 10.0, "AC1/AC2/+/-"),
+    ("rc", 5.0, 10.0, "1/2"),
+    ("surge", 3.6, 10.0, "L/PE"),
+    ("led", 4.7, 10.0, "A/K"),
+    ("ammeter", 6.0, 10.0, "1/2"),
+    ("voltmeter", 6.0, 10.0, "1/2"),
+    ("hourmeter", 6.0, 10.0, "1/2"),
+    ("ct", 6.8, 10.0, "P1/P2/S1/S2"),
+    ("earthfe", 5.2, 5.7, "FE"),
+    ("frame", 5.8, 4.6, "1"),
+    ("usbcone", 12.0, 12.5, "1"),
+    ("usbc", 131.0, 11.0, "A1/A2/A3/A4/A5/A6/A7/A8/A9/A10/A11/A12/B1/B2/B3/B4/B5/B6/B7/B8/B9/B10/B11/B12/SH"),
 ];
 
 #[test]
@@ -628,9 +662,9 @@ fn the_basic_starters_keep_their_content_hashes() {
         ("nc", "c489f5378abab93c3d380009936e7e226ee9d8dbe0fda88af5e2a94773bb84b6"),
         ("power3", "470942847bc5177090e8f0bb743b3d9d2e5c0470efc9b1916fd5e13a80d34b33"),
         ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
-        ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
+        ("mcb2", "4bfaa1c278f8afc4a86308ee319ea89e179c374fd1825fbcd9f2ed9e4c8f61d6"),
         ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
-        ("psu", "a4892822abe7dc48af87d8dbeb1d6ba36f2de753a6165532d85d25d35ffcc817"),
+        ("psu", "0f11586dd297a1f8d24c5ef8fb52bdb614cdccd9bbdd120e602400eaf898d979"),
         ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),
         ("pbnc", "3f2612439e6bcb99dce1d6e3eb1eb2143f8bada897ed8b8411ef38f1f682a4da"),
         ("sel", "3a7f9c6348e0d01c569a8eb2c3e7250de17ecaf0a48569e8fbb0bc0e03895145"),
@@ -850,7 +884,10 @@ fn search_table() {
             "isolatorfuse",
             "rcd",
             "diode",
-            "varistor"
+            "varistor",
+            "bridge",
+            "rc",
+            "surge"
         ]
     );
     assert!(keys("xyz").is_empty());

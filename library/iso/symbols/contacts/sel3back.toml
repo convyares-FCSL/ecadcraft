@@ -1,12 +1,12 @@
-# Selector switch, 3-position, springs back
+# Selector switch, 3-position, spring return
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "sel3back"
 number = 0x688
-version = 1
-name = "Selector switch, 3-position, springs back"
+version = 2
+name = "Selector switch, 3-position, spring return"
 search = ["selector", "switch", "1-0-2", "hand-off-auto", "spring return", "momentary selector", "jog", "three position"]
 group = "contacts"
 letter = "S"

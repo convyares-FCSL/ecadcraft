@@ -302,6 +302,6 @@ impl Drawn<'_, '_> {
     /// The power supply of a PLC: fed at its two unmarked points.
     fn own_supply(&self, m: &PlcSlot, edge: &Edge<'_, '_>) -> (Device, Option<String>) {
         let outputs = edge.one(&edge.supplies).into_iter().chain(edge.one(&edge.minus)).collect();
-        self.makes(&edge.other, outputs, Volts::rated(m.supply).size, Volts::rated(None), None)
+        self.makes(Some(&edge.other), outputs, Volts::rated(m.supply).size, Volts::rated(None), None)
     }
 }

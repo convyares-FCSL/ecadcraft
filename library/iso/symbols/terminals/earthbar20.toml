@@ -1,12 +1,12 @@
-# Earth bar, 20 screws
+# Earth bar, 20 termination points
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "earthbar20"
 number = 0x60e
-version = 1
-name = "Earth bar, 20 screws"
+version = 2
+name = "Earth bar, 20 termination points"
 search = ["earth rail", "ground bar", "pe bar", "busbar", "earth terminal"]
 group = "terminals"
 letter = "XE"

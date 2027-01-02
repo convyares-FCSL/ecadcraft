@@ -138,7 +138,7 @@ impl App {
             let d = doc.definitions().get(&def)?;
             let newer = symbols::project::Version::of(def, d)
                 .and_then(|v| symbols::project::newest(doc, v.lineage).filter(|n| n.seq > v.seq).map(|n| (n.id, v.seq, n.seq)));
-            Some((Content::of(d), d.origin.as_ref().map_or(0, |o| o.library_seq), symbols::project::is_project_symbol(d), newer))
+            Some((Content::of(d).saying_earth(d), d.origin.as_ref().map_or(0, |o| o.library_seq), symbols::project::is_project_symbol(d), newer))
         })?;
         let (content, seq, project, newer) = found.ok_or(AppError::refused("No such symbol."))?;
         let source = Source::Edit { definition: def, version: seq, builtin: !project, rep };
@@ -205,28 +205,31 @@ impl App {
                         prims.push(pr.clone());
                     }
                 }
-                let o = ecad_electrical::symbols::commands::grid_origin(&prims);
+                let o = ecad_electrical::symbols::commands::grid_origin(&prims, ecad_electrical::symbols::symbol_step(doc));
+                let frame = ecad_model::Placement { origin: o, scale: ecad_electrical::symbols::drawn_scale(doc), ..Default::default() };
                 let points: Vec<ecad_model::ConnectionPointDef> = rep
                     .connection_points
                     .iter()
                     .enumerate()
                     .filter_map(|(n, (term, at))| {
                         let tm = doc.connection_points().get(term)?;
+                        let key = tm
+                            .key
+                            .clone()
+                            .or_else(|| tm.label.as_ref().map(|l| ecad_model::PointKey::Def(l.to_string())))
+                            .unwrap_or_else(|| ecad_model::PointKey::Def((n + 1).to_string()));
                         Some(ecad_model::ConnectionPointDef {
-                            key: tm
-                                .key
-                                .clone()
-                                .or_else(|| tm.label.as_ref().map(|l| ecad_model::PointKey::Def(l.to_string())))
-                                .unwrap_or_else(|| ecad_model::PointKey::Def((n + 1).to_string())),
+                            earth: ecad_electrical::symbols::said_earth(&key, tm.protective_earth),
+                            key,
                             label: tm.label.clone(),
-                            at: ecad_model::Pt::new(at.x - o.x, at.y - o.y),
+                            at: frame.local(*at),
                             accepts: tm.accepts,
                             polarity: tm.polarity,
                             role: tm.role,
                         })
                     })
                     .collect();
-                let graphics = prims.iter().map(|g| ecad_electrical::symbols::commands::shifted(g, o)).collect::<Vec<_>>();
+                let graphics = prims.iter().map(|g| ecad_electrical::symbols::graphics::in_frame(g, &frame)).collect::<Vec<_>>();
                 let tag = ecad_electrical::devices::tags::tag_words(doc, c);
                 Some((graphics, points, tag, [o.x, o.y]))
             })?;
@@ -249,7 +252,7 @@ impl App {
             return Err(AppError::refused("Select the lines, arcs and texts to make a symbol of."));
         }
         let page = self.panel.active.ok_or(AppError::refused("No page is shown."))?;
-        let found = p.read(&mut self.cad.session, |p, _| -> Result<(Vec<ecad_model::Primitive>, String), AppError> {
+        let found = p.read(&mut self.cad.session, |p, _| -> Result<(Vec<ecad_model::Primitive>, f64, String), AppError> {
             let view = p.pages.get(&page).ok_or(AppError::refused("The page is not shown."))?;
             let doc = p.ledger.document();
             let mut prims = Vec::new();
@@ -269,13 +272,13 @@ impl App {
                     None => return Err(AppError::refused("The selection holds an object this page does not know.")),
                 }
             }
-            Ok((prims, ecad_electrical::references::cables::page_number(doc, page)))
+            Ok((prims, ecad_electrical::symbols::drawn_scale(doc), ecad_electrical::references::cables::page_number(doc, page)))
         })??;
-        let (prims, number) = found;
+        let (prims, scale, number) = found;
         if prims.is_empty() {
             return Err(AppError::refused("Select the lines, arcs and texts to make a symbol of."));
         }
-        let draft = Draft::of_geometry(&prims, page.hex(), number, handles.iter().map(|h| h.0).collect());
+        let draft = Draft::of_geometry(&prims, scale, page.hex(), number, handles.iter().map(|h| h.0).collect());
         self.library.back_to_page = true;
         self.open_builder(draft);
         Ok(())

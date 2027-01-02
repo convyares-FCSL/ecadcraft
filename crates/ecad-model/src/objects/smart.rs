@@ -645,6 +645,7 @@ fn contact_points(contacts: &Contacts, stands: &[ContactStand]) -> Vec<Connectio
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         })
     };
     stands.iter().enumerate().flat_map(of).collect()
@@ -657,7 +658,7 @@ mod tests {
 
     fn point(key: &str, label: Option<&str>, x: f64, y: f64) -> ConnectionPointDef {
         let label = label.map(|l| PointLabel::new(l).unwrap());
-        ConnectionPointDef { key: PointKey::def(key), label, at: Pt::new(x, y), accepts: Default::default(), polarity: None, role: None }
+        ConnectionPointDef { key: PointKey::def(key), label, at: Pt::new(x, y), accepts: Default::default(), polarity: None, role: None, earth: None }
     }
 
     fn once<T>(piece: T, more: Option<Role>) -> Once<T> {

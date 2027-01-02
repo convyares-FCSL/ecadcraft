@@ -524,7 +524,7 @@ pub fn arrow_place(
         ReferenceDirection::To => at,
         ReferenceDirection::From => crate::wires::placing::origin_for_tip(doc, symbol, at, rotation, false)?,
     };
-    Ok(Placement { origin, rotation, mirror: false, scale: 1.0 })
+    Ok(Placement { origin, rotation, mirror: false, scale: crate::symbols::drawn_scale(doc) })
 }
 
 /// Two ends on one line would join it with itself.

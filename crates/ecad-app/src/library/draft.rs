@@ -330,6 +330,11 @@ impl Drawn for Draft {
     }
 }
 
+/// Whether point `p` is protective earth: what it says, or else its key.
+pub fn is_earth(p: &ConnectionPointDef) -> bool {
+    p.earth.unwrap_or_else(|| ecad_electrical::symbols::is_earth_key(&p.key))
+}
+
 impl Draft {
     /// An empty draft (Library ▸ New symbol): no name yet, join `device`.
     pub fn new() -> Self {
@@ -360,10 +365,11 @@ impl Draft {
     }
 
     /// A draft of page geometry `prims` (Make symbol): moved so its bounding box's
-    /// centre is on the nearest grid point at (0, 0), with the offers for it.
-    pub fn of_geometry(prims: &[Primitive], page: String, page_number: String, handles: Vec<u64>) -> Self {
-        let o = symbol_rules::grid_origin(prims);
-        let graphics: Vec<Primitive> = prims.iter().map(|g| symbol_rules::shifted(g, o)).collect();
+    /// centre is on the nearest grid point at (0, 0), with the offers for it. `scale`: how large the page draws a symbol.
+    pub fn of_geometry(prims: &[Primitive], scale: f64, page: String, page_number: String, handles: Vec<u64>) -> Self {
+        let o = symbol_rules::grid_origin(prims, POINT_GRID_MM * scale);
+        let frame = ecad_model::Placement { origin: o, scale, ..Default::default() };
+        let graphics: Vec<Primitive> = prims.iter().map(|g| ecad_electrical::symbols::graphics::in_frame(g, &frame)).collect();
         let offers = offers_for(&graphics);
         let graphics = graphics.into_iter().map(Into::into).collect();
         let mut d = Draft {
@@ -467,7 +473,7 @@ impl Draft {
         }
         let key = self.next_point_key();
         self.step();
-        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None, role: None });
+        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None, role: None, earth: None });
         Ok(self.shape.points.len() - 1)
     }
 
@@ -513,6 +519,16 @@ impl Draft {
             self.step();
             if let Some(p) = self.shape.points.get_mut(i) {
                 p.polarity = polarity;
+            }
+        }
+    }
+
+    /// Set whether point `i` is protective earth.
+    pub fn set_earth(&mut self, i: usize, earth: bool) {
+        if self.shape.points.get(i).is_some_and(|p| is_earth(p) != earth) {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.earth = Some(earth);
             }
         }
     }
@@ -877,7 +893,7 @@ impl Draft {
             .map(|once| {
                 let p = &once.piece;
                 let (wires, more) = (p.accepts.get(), once.more);
-                json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": wires, "polarity": p.polarity, "role": p.role, "more": more})
+                json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": wires, "polarity": p.polarity, "role": p.role, "earth": p.earth, "more": more})
             })
             .collect();
         let slots: Vec<Value> = self
@@ -1010,7 +1026,7 @@ mod tests {
 
     #[test]
     fn origin_moves_everything_and_a_made_symbol_keeps_its_page_spot() {
-        let mut d = Draft::of_geometry(&[line((100.0, 100.0), (120.0, 100.0))], "p".into(), "3".into(), vec![1]);
+        let mut d = Draft::of_geometry(&[line((100.0, 100.0), (120.0, 100.0))], 1.0, "p".into(), "3".into(), vec![1]);
         let Source::Make { at, .. } = d.source.clone() else { panic!() };
         assert_eq!(at, [110.0, 100.0]);
         d.set_origin(Pt::new(-10.0, 0.0));

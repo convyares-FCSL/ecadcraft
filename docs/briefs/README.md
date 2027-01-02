@@ -4,7 +4,7 @@ How work still to come is to be built. The [roadmap](../roadmap.md) is the one l
 not. Each says its status, and is approved before work starts.
 
 **Numbers.** A brief gets the next free number when its file is first written, draft or not, and keeps it in the archive. Its design has the
-same number. The next free number is **093**. A release brief is named by its version instead. The
+same number. The next free number is **094**. A release brief is named by its version instead. The
 roadmap links to this page and not to a brief's file, so a number is never written there.
 
 **When the work is done,** the facts still true go into the current docs, and the brief moves to the [archive](../archive/README.md) in the same
@@ -19,3 +19,4 @@ change.
 | 090 | [Ratings from parts](090-ratings-from-parts.md) | SYM-11 | A part's library entry sets a device's rating | 0.5.1 | Draft |
 | 091 | [Versioned built-in defaults](091-versioned-defaults.md) | FIL-8 | Numbered built-in sets a project names | 0.6.0 | Draft |
 | 092 | [The kinds of a simulation](092-simulation-kinds.md) | SIM-1 | What a symbol can be in a simulation, what can be done to it and what it does | 0.5.0 | Agreed |
+| 093 | [Modular symbols](093-smart-safety-relay.md) | SYM-73, SYM-74 | One symbol for each kind of device, from a head a person picks and the contacts, poles, channels, pins or blocks added to it | not set | Draft |

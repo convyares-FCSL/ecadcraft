@@ -208,6 +208,7 @@ pub(crate) fn base() -> Base {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };
@@ -1265,6 +1266,7 @@ impl Gen {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         }];
         if self.rng.chance(20) {
             let key = if self.rng.chance(50) { "1" } else { "2" };
@@ -1275,6 +1277,7 @@ impl Gen {
                 accepts: Default::default(),
                 polarity: None,
                 role: None,
+                earth: None,
             });
         }
         let r = if self.rng.chance(5) { f64::NAN } else { 1.0 };

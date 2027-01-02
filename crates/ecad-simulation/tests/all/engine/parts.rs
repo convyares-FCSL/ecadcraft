@@ -140,7 +140,7 @@ fn plant(cells: usize, mut dice: Option<&mut Dice>) -> Drawing {
         // What a transformer gives follows its own mains, so its part is worked out again whenever that moves. A plant has a few of them.
         if i < 8 {
             let transformer = Supply {
-                input: [&fed, "N"].map(|p| d.point(p)),
+                input: Some([&fed, "N"].map(|p| d.point(p))),
                 input_volts: Some(230.0),
                 output: [&low, "PE"].map(|p| d.point(p)),
                 output_volts: 24.0,

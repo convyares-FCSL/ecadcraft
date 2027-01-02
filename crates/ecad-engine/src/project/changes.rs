@@ -190,7 +190,7 @@ impl Project {
         let Some(uid) = view.uid else { return };
         let Some(current) = pg.doc(uid).map(|st| st.doc.clone()) else { return };
         let current = Some(current);
-        let base = committed.map(|(d, _)| d.clone()).or(current).unwrap_or_else(|| Arc::new(base_drawing()));
+        let base = committed.map(|(d, _)| d.clone()).or(current).unwrap_or_else(|| Arc::new(page_base(self.ledger.document())));
         // The page gets a new map below, whatever becomes of the drawing.
         let prev = std::mem::take(&mut view.map);
         let head = self.ledger.head();
@@ -207,7 +207,7 @@ impl Project {
                     Err(ProjectError::refused("injected rebuild failure"))
                 } else {
                     // Rebuild from scratch: fresh handles, nothing trusted from the failed state.
-                    self.project(page, &base_drawing(), &HandleMap::default())
+                    self.project(page, &page_base(self.ledger.document()), &HandleMap::default())
                 };
                 match &rebuilt {
                     Ok(_) => self.events.record(EventKind::ProjectionRebuilt, command, head, Some(page), "drawing and map rebuilt from the document"),

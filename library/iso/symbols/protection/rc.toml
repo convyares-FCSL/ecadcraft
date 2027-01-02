@@ -1,0 +1,31 @@
+# RC suppressor
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "rc"
+number = 0x6e5
+version = 1
+name = "RC suppressor"
+search = ["rc suppressor", "snubber", "rc element", "surge suppressor", "coil suppressor", "interference"]
+group = "protection"
+letter = "R"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 3] },
+  { shape = [[-0.7, 0.4], [0.7, 0.4], [0.7, 3], [-0.7, 3]] },
+  { line = [0, 0.4, 0, -1.5] },
+  { line = [-1.5, -1.5, 1.5, -1.5] },
+  { line = [-1.5, -2.2, 1.5, -2.2] },
+  { line = [0, -2.2, 0, -5] },
+  { shape = [[-2.5, -3.5], [2.5, -3.5], [2.5, 3.8], [-2.5, 3.8]] },
+]

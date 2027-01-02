@@ -10,13 +10,12 @@ pub(super) fn cell_of(page: PageId, p: Pt) -> Option<Cell> {
     Some((page, (p.x / GRID_MM).floor() as i64, (p.y / GRID_MM).floor() as i64))
 }
 
-/// The cells a segment's box (grown by [`ON_WIRE`]) covers; capped, so a hostile huge segment
+/// The cells a segment's box (grown by `by`) covers; capped, so a hostile huge segment
 /// cannot cost more than a page.
-pub(super) fn cells_of_segment(page: PageId, a: Pt, b: Pt) -> Vec<Cell> {
-    let (Some(lo), Some(hi)) = (
-        cell_of(page, Pt::new(a.x.min(b.x) - ON_WIRE, a.y.min(b.y) - ON_WIRE)),
-        cell_of(page, Pt::new(a.x.max(b.x) + ON_WIRE, a.y.max(b.y) + ON_WIRE)),
-    ) else {
+pub(super) fn cells_of_segment(page: PageId, a: Pt, b: Pt, by: f64) -> Vec<Cell> {
+    let (Some(lo), Some(hi)) =
+        (cell_of(page, Pt::new(a.x.min(b.x) - by, a.y.min(b.y) - by)), cell_of(page, Pt::new(a.x.max(b.x) + by, a.y.max(b.y) + by)))
+    else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -46,6 +45,8 @@ struct Placed {
     page: PageId,
     /// Segment `i` runs from point `i` to the next.
     points: Vec<Pt>,
+    /// How near a place counts as on it ([`on_wire`]).
+    near: f64,
     /// Its free ends.
     ends: Vec<(End, Pt)>,
 }
@@ -59,7 +60,7 @@ impl Placed {
     /// Each cell a segment touches, with the segment.
     fn segment_cells(&self) -> impl Iterator<Item = (Cell, usize)> + '_ {
         let cells = |(i, w): (usize, &[Pt])| match w {
-            [a, b] => cells_of_segment(self.page, *a, *b).into_iter().map(|c| (c, i)).collect(),
+            [a, b] => cells_of_segment(self.page, *a, *b, self.near).into_iter().map(|c| (c, i)).collect(),
             _ => Vec::new(),
         };
         self.points.windows(2).enumerate().flat_map(cells)
@@ -110,7 +111,7 @@ impl Grid {
         let v = &route.points;
         let ends = [(End::A, v.first().copied()), (End::B, v.last().copied())].into_iter().zip(route.ends);
         let ends = ends.filter(|(_, e)| *e == RouteEnd::Free).filter_map(|((end, at), _)| Some((end, at.filter(|p| p.is_finite())?))).collect();
-        let placed = Placed { page: route.page, points: v.to_vec(), ends };
+        let placed = Placed { page: route.page, points: v.to_vec(), near: on_wire(doc), ends };
         for (cell, i) in placed.segment_cells() {
             put(&mut self.segments, cell, (c, i));
         }
@@ -152,7 +153,7 @@ impl Grid {
             }
             let Some(p) = self.placed.get(c) else { continue };
             let Some((a, b)) = p.segment(*i) else { continue };
-            if near_segment(at, a, b) && !at.near(a, ON_WIRE) && !at.near(b, ON_WIRE) {
+            if near_segment(at, a, b, p.near) && !at.near(a, p.near) && !at.near(b, p.near) {
                 return Some((*c, false));
             }
         }
@@ -161,7 +162,7 @@ impl Grid {
                 continue;
             }
             let Some(p) = self.placed.get(c) else { continue };
-            if p.ends.iter().any(|(e, x)| e == end && x.near(at, ON_WIRE)) {
+            if p.ends.iter().any(|(e, x)| e == end && x.near(at, p.near)) {
                 return Some((*c, true));
             }
         }
@@ -169,12 +170,12 @@ impl Grid {
     }
 }
 
-pub(super) fn near_segment(p: Pt, a: Pt, b: Pt) -> bool {
+pub(super) fn near_segment(p: Pt, a: Pt, b: Pt, by: f64) -> bool {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
     let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     let q = Pt::new(a.x + t * dx, a.y + t * dy);
-    q.is_finite() && q.near(p, ON_WIRE)
+    q.is_finite() && q.near(p, by)
 }
 
 #[cfg(test)]

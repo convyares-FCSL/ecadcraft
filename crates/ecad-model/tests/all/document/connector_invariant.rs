@@ -15,6 +15,7 @@ fn def(bridges: &[&[&str]]) -> Definition {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         }],
         bridges: bridges.iter().map(|g| g.iter().map(|k| k.parse().unwrap()).collect()).collect(),
         ..Definition::new("d".parse().unwrap())

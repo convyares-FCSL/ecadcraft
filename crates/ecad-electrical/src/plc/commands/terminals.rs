@@ -153,7 +153,7 @@ fn draw(p: PlcterminalsParams, c: DeviceId, cx: &mut Cx<'_>) -> Result<Outcome<P
     let def = terminals::definition(doc, cx.ids, &mut ops)?;
     let mut points = Vec::new();
     for (x, q, stand) in places {
-        points.push((q, terminals::plan(cx.doc, cx.ids, page, &cx.plain, def, c, x, q, stand, &mut ops)?));
+        points.push((q, terminals::plan(cx.doc, cx.ids, page, &cx.plain, def, c, x, q, (stand, crate::symbols::drawn_scale(doc)), &mut ops)?));
     }
     // A wire that ends at one of them lands on it.
     let here = ecad_model::Placement { origin: Pt::new(0.0, 0.0), rotation: Radians(0.0), mirror: false, scale: 1.0 };

@@ -23,7 +23,7 @@ use ecad_electrical::wires::multi::set::{Draft, Drawn};
 use ecad_electrical::wires::multi::takes::{self, Picks, Takes};
 use ecad_electrical::wires::multi::{Conductor, Hold, MAX_WIRES, Met, Turn, Wires, hold};
 use ecad_electrical::wires::placing::route_at;
-use ecad_electrical::wires::{ON_WIRE, routes};
+use ecad_electrical::wires::routes;
 use ecad_model::connectivity::wiring::PotentialKind;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::geometry::colour::ColourTable;
@@ -375,7 +375,7 @@ impl Multi {
         if let Some((_, at, _)) = connection_point_for(s, p) {
             return Target { at, point: true, wire: false };
         }
-        let near = pick_radius(s).unwrap_or(ON_WIRE).max(ON_WIRE);
+        let near = pick_radius(s).unwrap_or(0.0).max(crate::pointer::pick::near_wire(s));
         let on = read(s, |proj, page| {
             let (doc, quiet) = (proj.ledger.document(), crate::wires::commands::quiet_ends(proj, page));
             let end = ecad_electrical::wires::joining::open_end_near(doc, page, pt(p), near, &quiet);

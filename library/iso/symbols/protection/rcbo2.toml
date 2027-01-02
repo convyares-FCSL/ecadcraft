@@ -1,12 +1,12 @@
-# RCBO, 1P+N
+# RCBO, 1-pole and N
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "rcbo2"
 number = 0x104
-version = 2
-name = "RCBO, 1P+N"
+version = 3
+name = "RCBO, 1-pole and N"
 search = ["rcbo", "residual current", "breaker", "protection", "combined rcd mcb", "residual current breaker", "gfci breaker", "earth leakage breaker"]
 group = "protection"
 letter = "Q"

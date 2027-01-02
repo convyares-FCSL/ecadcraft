@@ -448,7 +448,7 @@ pub(crate) fn wirenumber(
                     ))
                 })?;
                 let aid = wires::continuation_aid(&name, None)?;
-                let placement = Placement { origin: at, rotation: arrow_rotation(d), mirror: false, scale: 1.0 };
+                let placement = Placement { origin: at, rotation: arrow_rotation(d), mirror: false, scale: crate::symbols::drawn_scale(doc) };
                 // The plan lands the free route end at the point.
                 let t = wires::placing::plan_tagless(doc, ids, page, style.clone(), symbol, placement, aid)?;
                 continuations.push(t.aid);

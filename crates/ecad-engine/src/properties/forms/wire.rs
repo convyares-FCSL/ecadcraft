@@ -14,7 +14,6 @@ use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use ecad_electrical::styles::wire::CATALOGUE;
 use ecad_electrical::terminal_strips::terminal_blocks::connection_point_name;
-use ecad_electrical::wires::ON_WIRE;
 use ecad_electrical::wires::by_hand::ByHand;
 use ecad_electrical::wires::cut_words::through_said;
 use ecad_model::Pt;
@@ -113,8 +112,8 @@ impl Wire {
         if !self.join || !in_range(p) {
             return None;
         }
-        let near = pick_radius(s).unwrap_or(ON_WIRE).max(ON_WIRE);
-        let along = if from_cursor(s, p) { near } else { ON_WIRE };
+        let near = pick_radius(s).unwrap_or(0.0).max(crate::pointer::pick::near_wire(s));
+        let along = if from_cursor(s, p) { near } else { crate::pointer::pick::near_wire(s) };
         read(s, |proj, page| {
             let doc = proj.ledger.document();
             let end = ecad_electrical::wires::joining::open_end_near(doc, page, pt(p), near, &quiet_on(proj, page));

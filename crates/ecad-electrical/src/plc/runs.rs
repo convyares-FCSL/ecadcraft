@@ -36,9 +36,9 @@ impl Stand {
         Stand { rotation: pl.rotation, mirror: pl.mirror }
     }
 
-    /// A symbol standing so with its own point `local` at `at`.
-    pub fn place(self, local: Pt, at: Pt) -> Placement {
-        let about = Placement { origin: Pt::new(0.0, 0.0), rotation: self.rotation, mirror: self.mirror, scale: 1.0 };
+    /// A symbol standing so with its own point `local` at `at`, drawn at `scale` ([`drawn_scale`](crate::symbols::drawn_scale)).
+    pub fn place(self, local: Pt, at: Pt, scale: f64) -> Placement {
+        let about = Placement { origin: Pt::new(0.0, 0.0), rotation: self.rotation, mirror: self.mirror, scale };
         let turned = about.apply(local);
         Placement { origin: Pt::new(at.x - turned.x, at.y - turned.y), ..about }
     }

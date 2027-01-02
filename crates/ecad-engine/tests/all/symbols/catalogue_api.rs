@@ -159,7 +159,8 @@ fn quiet_lists() {
         let mut want: Vec<String> = match st.key.word() {
             "ups" => ["13", "14"].map(String::from).to_vec(),
             "netswitch" => ["PE", "P1", "P1-2", "P1-3", "P1-4", "P1-5"].map(String::from).to_vec(),
-            "rj45one" | "usbaone" | "usbbone" => vec!["1".into()],
+            "rj45one" | "usbaone" | "usbbone" | "usbcone" => vec!["1".into()],
+            "usbc" => d.connection_points.iter().map(|t| t.key.to_string()).collect(),
             "earthbar" => std::iter::once("1".to_string()).chain((2..=10).map(|n| format!("1-{n}"))).collect(),
             // A point of a single-line symbol takes no wire yet.
             _ if !st.goes_on_a_page() => d.connection_points.iter().map(|t| t.key.to_string()).collect(),

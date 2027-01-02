@@ -1,18 +1,18 @@
-# Motor breaker, single-line
+# Motor circuit breaker, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slmpcb"
 number = 0x6ce
-version = 2
-name = "Motor breaker, single-line"
+version = 3
+name = "Motor circuit breaker, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "motor breaker"]
 group = "protection"
 letter = "Q"
 joins = "part"
-device = { protection = { motor_breaker = {} } }
 may_stay_unwired = true
+device = { protection = { motor_breaker = {} } }
 drawn_for = "single_line"
 
 # Where wires join

@@ -287,7 +287,7 @@ the same.
 | `latching_relay` | `set`, `reset` | `ways`, `voltage`, `amps` or `watts` |
 | `timer` | `coil`, `timing` (`on_delay`, `off_delay`, `pulse`, `flashing`) | `time_ms`, `ways`, `voltage`, `amps` or `watts` |
 | `safety_relay` | `supply`, one or two `channels`, `ways`, and `reset` or `"resets": "by_itself"` | `resets` (`by_hand`, else `by_hand_let_go`), `feedback`, `time_ms` of delayed outputs, `voltage`, `amps` or `watts` |
-| `power_supply` | `input`, `output` | `gives`, `rated_amps`, `voltage` of its input, `ways` |
+| `power_supply` | `output`; `input` too, unless it gives by itself, as a battery does | `gives`, `rated_amps`, `voltage` of its input, `ways` |
 | `lamp`, `motor`, `load` | `points`: two, three phases, or of a motor both ends of three windings | `voltage`, `amps` or `watts` |
 | `drive` | `input` (two points or three phases), `output` (three phases, as its motor turns forward) | `enable`, `direction`, `safe_stop` (two points, or four for two channels), `speed_signal` with `signal`, or `speed_percent`, `up_ms`, `down_ms`, `ways`, `voltage` of its input, `gives` |
 | `shunt_release`, `undervoltage_release` | `coil`; only in `also` of a breaker, a fuse, an overload relay or a residual-current device | `voltage`, `amps` or `watts` |

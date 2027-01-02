@@ -41,7 +41,7 @@ pub(super) fn in_one_phase(circuit: &Circuit, points: &[Is], alike: &[Vec<Potent
     for device in &circuit.devices {
         let mut pairs: Vec<[Point; 2]> = drawing(device).into_iter().flat_map(|(_, pairs)| pairs).collect();
         if let Some(Kind::Supply(supply)) = &device.kind {
-            pairs.push(supply.input);
+            pairs.extend(supply.input);
         }
         if let Some(Kind::Drive(drive)) = &device.kind {
             pairs.extend(drive.fed_between());

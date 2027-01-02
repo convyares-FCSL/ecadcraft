@@ -141,7 +141,7 @@ impl PlaceConnector {
                 if self.halves != Side::Both && self.halves != side {
                     continue;
                 }
-                let d = cn::PIN_REACH * if reversed { -end } else { end };
+                let d = ecad_electrical::symbols::drawn_scale(doc) * cn::PIN_REACH * if reversed { -end } else { end };
                 out.push((Pt::new(m.at.x - sin * d, m.at.y + cos * d), name.clone()));
             }
         }
@@ -388,7 +388,7 @@ impl PlaceConnector {
         if a.near(b, 1e-9) {
             let w = read(s, |p, page| {
                 let doc = p.ledger.document();
-                Ok(ecad_electrical::wires::placing::route_at(doc, page, a, ecad_electrical::wires::ON_WIRE, None)
+                Ok(ecad_electrical::wires::placing::route_at(doc, page, a, ecad_electrical::wires::on_wire(doc), None)
                     .and_then(|o| ecad_electrical::wires::routes::wire_of_route(doc, o.route)))
             })
             .map_err(other)?

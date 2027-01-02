@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "c
 group = "contacts"
 letter = "K"
 joins = "part"
-device = { switching = { operator = { coil = {} } } }
 may_stay_unwired = true
+device = { switching = { operator = { coil = {} } } }
 drawn_for = "single_line"
 
 # Where wires join

@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "m
 group = "actuators"
 letter = "M"
 joins = "part"
-device = { motor = { kind = "three_phase" } }
 may_stay_unwired = true
+device = { motor = { kind = "three_phase" } }
 drawn_for = "single_line"
 
 # Where wires join

@@ -766,6 +766,8 @@ breaks a rule here is a read error, naming the field.
   made from it starts with it; left out, the point's marking says. A protective device's poles have one and its auxiliary contacts none: what is on an `output` is
   what it protects. `ModifyConnectionPoint` changes only the role, the
   polarity, `not_used`, `heading` and `seat`.
+- `earth`, on a symbol definition's connection point, is `true` or `false`: whether each point made from it is protective earth, which the
+  point then has as `protective_earth`. Left out, a point with the key `PE` or `PE2` is, and every point of the built-in earth bars and PE terminal.
 - `seat` is where a device's point is on its front, left out when nobody typed it: `{"edge": "top", "row": 1, "place": 3}`. `edge` is `top`,
   `bottom`, `left` or `right`; `row` 1 to 8, inwards from the edge; `place` 1 to 200, from the left or from the top.
 - `not_used` is `true` on a device's point marked not used, else left out: it is not listed as unconnected while nothing is on it.

@@ -14,7 +14,7 @@ use ecad_electrical::terminal_strips::commands::place_blocks::{self, TerminalBlo
 use ecad_electrical::terminal_strips::commands::terminal_strips::{MAX_FENCE, bridge_line, on_the_wire};
 use ecad_electrical::terminal_strips::connection_point_words;
 use ecad_electrical::terminal_strips::terminal_blocks as tt;
-use ecad_electrical::wires::ON_WIRE;
+use ecad_electrical::wires::on_wire;
 use ecad_electrical::wires::placing::{OnRoute, landing_point, route_at};
 use ecad_model::geometry::units::{Degrees, Radians};
 use ecad_model::{ConnectionPointId, PageId, Placement, Pt};
@@ -90,7 +90,7 @@ struct Spot {
 impl Spot {
     fn of(s: &Session, p: &Project, page: PageId, at: Pt) -> Spot {
         let doc = p.ledger.document();
-        let near = pick_radius(s).unwrap_or(ON_WIRE).max(ON_WIRE);
+        let near = pick_radius(s).unwrap_or(0.0).max(on_wire(doc));
         let at = route_at(doc, page, at, near, None).map_or(at, |on| on.at);
         Spot { at, on: landing_point(doc, page, at), taken: ecad_electrical::connectors::strip_connection_point_at(doc, page, at) }
     }
@@ -331,7 +331,7 @@ impl PlaceTerminalBlocks {
             let (doc, c) = (p.ledger.document(), &p.defaults.terminals);
             let spot = Spot::of(s, p, page, pt(cursor));
             let Ok(symbol) = tt::symbol(doc, c.block_type(doc), c.level) else { return Ok(None) };
-            let upright = Placement { origin: spot.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+            let upright = Placement { origin: spot.at, rotation: Radians(0.0), mirror: false, scale: ecad_electrical::symbols::drawn_scale(doc) };
             let placement = spot.on.map_or(upright, |on| on_the_wire(doc, c.starter(), &on, upright).0);
             let shapes = symbol.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &placement));
             let label = c.next(doc).map(|n| c.label(doc, &n)).unwrap_or_default();

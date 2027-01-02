@@ -764,6 +764,26 @@ fn a_points_side_is_set_in_the_builder_and_every_copy_starts_with_it() {
     assert_eq!(side(&later), Some(PointRole::Output));
 }
 
+/// Whether a point is protective earth is part of the symbol: a new version brings it to the copies.
+#[test]
+fn a_point_is_made_earth_in_the_builder_and_every_copy_has_it() {
+    let mut h = shell(None);
+    let (reps, comps) = three_copies(&mut h);
+    h.state_mut().edit_placed(reps[1]).unwrap();
+    h.run_steps(3);
+    h.get_by_id("library.details.points.earth.2").click();
+    h.run_steps(3);
+    press_save(&mut h);
+    h.run_steps(4);
+    let rows = h.state().library.builder.as_ref().and_then(|b| b.review.clone()).expect("the review").rows;
+    assert!(rows[0].line().contains("2 is earth"), "the review says what changes: {:?}", rows[0].changes);
+    h.get_by_id(review::SAVE).click();
+    h.run_steps(4);
+    let d = doc(&mut h);
+    let earth = |c: &DeviceId| d.connection_points_of(*c).find(|(_, x)| x.label.as_deref() == Some("BU")).unwrap().1.protective_earth;
+    assert!(comps.iter().all(earth));
+}
+
 /// The builder asks which points of a protective device's symbol are its poles, with the usual pairs to choose from; an answer
 /// goes to the copies placed and to one placed later.
 #[test]

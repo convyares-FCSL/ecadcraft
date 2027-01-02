@@ -138,7 +138,7 @@ fn rails(circuit: &Circuit, links: &[([Point; 2], Link)], lies: &[Lies], sources
     lands.extend(sources.iter().flat_map(Source::branch_ends));
     for device in &circuit.devices {
         if let Some(Kind::Supply(supply)) = &device.kind {
-            lands.extend(supply.input.iter().chain(&supply.output));
+            lands.extend(supply.input.iter().flatten().chain(&supply.output));
         } else if let Some(Kind::Drive(drive)) = &device.kind {
             lands.extend(drive.output);
         }

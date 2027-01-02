@@ -538,8 +538,8 @@ impl crate::shell::app::App {
         let Some(p) = self.project.clone() else { return };
         self.goto_place(open.page, open.at);
         let meets = p.read(&mut self.cad.session, |p, _| {
-            ecad_electrical::wires::placing::route_at(p.ledger.document(), open.page, open.at, ecad_electrical::wires::ON_WIRE, Some(open.route))
-                .is_some()
+            let doc = p.ledger.document();
+            ecad_electrical::wires::placing::route_at(doc, open.page, open.at, ecad_electrical::wires::on_wire(doc), Some(open.route)).is_some()
         });
         let at = [open.at.x, open.at.y];
         let done = match meets {

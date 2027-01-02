@@ -1,0 +1,30 @@
+# Current transformer
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ct"
+number = 0x6eb
+version = 1
+name = "Current transformer"
+search = ["current transformer", "ct", "measuring transformer", "ammeter", "energy meter"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "P1", at = [0, 5] },
+  { key = "P2", at = [0, -5] },
+  { key = "S1", at = [5, 5] },
+  { key = "S2", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, -5] },
+  { circle = [0, 0, 1.8] },
+  { path = [[1.35, 1.2], [2.6, 2.5], [5, 2.5], [5, 5]] },
+  { path = [[1.35, -1.2], [2.6, -2.5], [5, -2.5], [5, -5]] },
+]

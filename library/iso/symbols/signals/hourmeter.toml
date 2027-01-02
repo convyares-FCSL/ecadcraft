@@ -1,0 +1,33 @@
+# Hour meter
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "hourmeter"
+number = 0x6ea
+version = 1
+name = "Hour meter"
+search = ["hour meter", "hours run", "running time", "meter", "hour counter", "elapsed time"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 3] },
+  { line = [0, -3, 0, -5] },
+  { circle = [0, 0, 3] },
+  { text = "h", at = [0, -0.9], height = 2, halign = "center" },
+]
+
+# How it works in the simulation
+[works]
+kind = "load"
+points = { points = ["1", "2"] }

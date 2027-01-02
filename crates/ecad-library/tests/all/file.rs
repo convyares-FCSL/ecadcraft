@@ -449,3 +449,14 @@ fn a_symbol_that_draws_itself_is_read_whole() {
     let once = bank.definition.smart.as_ref().expect("it draws itself");
     assert_eq!((once.points.len(), once.graphics.len()), (2, 2));
 }
+
+/// A bar of earth points says so at each, and a repeated point takes it along.
+#[test]
+fn a_symbol_says_which_points_are_earth() {
+    let text = BANK.replacen("more = \"repeats\" },\n]", "earth = true, more = \"repeats\" },\n]", 1);
+    assert_ne!(text, BANK);
+    let read = read_one(&Memory::default().with("library.toml", &header('a', PARTS)).with("symbols/other/bank.toml", &text));
+    let bank = read.contents.symbols.iter().map(|s| &s.is).find(|s| s.about.key == "bank").unwrap_or_else(|| panic!("{:?}", read.findings));
+    let earth: Vec<_> = bank.definition.connection_points.iter().map(|p| p.earth == Some(true)).collect();
+    assert_eq!(earth, [false, true, true, true, true, false, false, false, false]);
+}

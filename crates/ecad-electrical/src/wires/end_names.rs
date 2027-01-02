@@ -40,7 +40,7 @@ pub fn on_page(doc: &Document, page: PageId, quiet: &[Pt], h: f64) -> Vec<EndNam
         for ((end, lands), points) in (0u8..).zip(route.ends).zip(ends) {
             let (RouteEnd::Free, (Some(&at), Some(&from))) = (lands, points) else { continue };
             let len = from.dist(at);
-            if !at.is_finite() || !from.is_finite() || len <= 0.0 || is_quiet(quiet, at) {
+            if !at.is_finite() || !from.is_finite() || len <= 0.0 || is_quiet(doc, quiet, at) {
                 continue;
             }
             let out_of = Pt::new((at.x - from.x) / len, (at.y - from.y) / len);

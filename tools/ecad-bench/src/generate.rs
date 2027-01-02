@@ -172,6 +172,7 @@ fn coil() -> Definition {
                 accepts: Default::default(),
                 polarity: None,
                 role: None,
+                earth: None,
             },
             ConnectionPointDef {
                 key: ecad_model::PointKey::def("A2"),
@@ -180,6 +181,7 @@ fn coil() -> Definition {
                 accepts: Default::default(),
                 polarity: None,
                 role: None,
+                earth: None,
             },
         ],
         ..Definition::new(ecad_model::text!(ecad_model::DefinitionName, "Coil (bench)"))

@@ -52,6 +52,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 accepts: Default::default(),
                 polarity: None,
                 role: None,
+                earth: None,
             },
             ConnectionPointDef {
                 key: "A2".parse().unwrap(),
@@ -60,6 +61,7 @@ pub(crate) fn coil(graphics_scale: f64) -> Definition {
                 accepts: Default::default(),
                 polarity: None,
                 role: None,
+                earth: None,
             },
         ],
         ..Definition::new("d".parse().unwrap())

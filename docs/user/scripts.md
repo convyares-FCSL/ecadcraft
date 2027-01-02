@@ -881,8 +881,8 @@ The columns of each:
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
-- Each of `points` is `{key, label?, at, wires?, polarity?, role?}`: `wires` is two when left out, `polarity` is `plus` or `minus`, `role` is `supply` or
-  `output`.
+- Each of `points` is `{key, label?, at, wires?, polarity?, role?, earth?}`: `wires` is two when left out, `polarity` is `plus` or `minus`, `role` is `supply` or
+  `output`, `earth` is whether it is protective earth (left out, a point with the key `PE` or `PE2` is).
 - `defaults` are `prefix`, `description`, `rating`, `join` (`device` or `part`), `aliases`, `has_polarity` (`yes` or `no`) and `family`: `contacts`,
   `actuators`, `protection`, `supplies`, `sensors`, `signals`, `terminals`, `connectors`, `references`, `plc` or `other`. A copy of a built-in one takes
   its family unless it is given one.

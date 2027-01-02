@@ -119,8 +119,10 @@ impl Meets {
             .filter(|(_, r)| matches!(r.subject, Subject::Device(_)))
             .filter_map(|(_, r)| Body::of(doc, r).map(|(b, _)| b))
             .collect();
-        let (lines, potentials): (Vec<Line>, Vec<Option<String>>) =
-            paths.into_iter().map(|(points, potential)| (Line { points, tees: Vec::new(), landed: [true; 2] }, potential)).unzip();
+        let (lines, potentials): (Vec<Line>, Vec<Option<String>>) = paths
+            .into_iter()
+            .map(|(points, potential)| (Line { points, tees: Vec::new(), landed: [true; 2], near: ecad_electrical::wires::on_wire(doc) }, potential))
+            .unzip();
         let earth = |l: usize| lines.get(l).is_some_and(|line| will_be_earth(doc, page, &line.points, potentials.get(l).and_then(Option::as_deref)));
         let found = find(&bodies, &lines, earth, |_, _| false);
         Self::of(&bodies, &lines, &found)

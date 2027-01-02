@@ -187,6 +187,7 @@ mod tests {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         };
         let shape = Shape {
             graphics: vec![line((0.0, 5.0), (0.0, -3.0)), line((0.0, 5.0), (10.0, 5.0)), round.into(), line((4.0, 0.0), (6.0, 0.0))],

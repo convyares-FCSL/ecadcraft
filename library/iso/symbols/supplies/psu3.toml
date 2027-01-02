@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "psu3"
 number = 0x612
-version = 2
+version = 3
 name = "Power supply, 3-phase"
 search = ["psu", "ac/dc", "power supply unit", "three phase", "smps"]
 group = "supplies"
@@ -30,8 +30,14 @@ terminals = [
 
 # What is drawn
 drawing = [
-  { shape = [[-7.5, -5], [12.5, -5], [12.5, 10], [-7.5, 10]] },
-  { line = [-7.5, -5, 12.5, 10] },
-  { text = "3~", at = [-6.5, 5], height = 2.5 },
-  { text = "=", at = [8, -3.6], height = 2.5 },
+  { shape = [[-7.5, -2.5], [12.5, -2.5], [12.5, 7.5], [-7.5, 7.5]] },
+  { line = [-7.5, -2.5, 12.5, 7.5] },
+  { text = "3~", at = [-6.5, 4.2], height = 2.5 },
+  { text = "=", at = [8.5, -1.8], height = 2.5 },
+  { line = [-5, 10, -5, 7.5] },
+  { line = [0, 10, 0, 7.5] },
+  { line = [5, 10, 5, 7.5] },
+  { line = [10, 10, 10, 7.5] },
+  { line = [0, -2.5, 0, -5] },
+  { line = [5, -2.5, 5, -5] },
 ]

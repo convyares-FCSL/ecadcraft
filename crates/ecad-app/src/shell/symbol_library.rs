@@ -958,7 +958,7 @@ impl App {
             }
             Tile::Draft(_) => return Err(AppError::refused("No such symbol.")),
         };
-        let mut draft = Draft::of_content(&Content::of(&def), From::New);
+        let mut draft = Draft::of_content(&Content::of(&def).saying_earth(&def), From::New);
         draft.key.clear();
         draft.name = name;
         if let Some(prefix) = prefix {

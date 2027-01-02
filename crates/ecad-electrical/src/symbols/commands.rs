@@ -27,7 +27,7 @@ use crate::defaults::symbols::Field;
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
 use crate::symbols;
-use crate::symbols::graphics::POINT_GRID_MM;
+use crate::symbols::graphics::in_frame;
 pub use crate::symbols::graphics::shifted;
 use crate::symbols::project::{PROJECT_SYMBOLS, Version};
 use ecad_model::Join;
@@ -128,6 +128,14 @@ impl Content {
             drawn_for: Some(d.drawn_for),
         }
     }
+
+    /// It with every point that is earth in `d` for another reason than its key saying so itself, so that what is made from it keeps that.
+    pub fn saying_earth(mut self, d: &Definition) -> Content {
+        for p in self.points.iter_mut().filter(|p| p.earth.is_none() && !crate::symbols::is_earth_key(&p.key)) {
+            p.earth = crate::symbols::seeds_pe(d, &p.key).then_some(true);
+        }
+        self
+    }
 }
 
 /// A connection point as given: its key, label, position and how many wires it takes.
@@ -139,6 +147,7 @@ pub(crate) struct PointInput {
     pub wires: Option<u64>,
     pub polarity: Option<ecad_model::Polarity>,
     pub role: Option<ecad_model::PointRole>,
+    pub earth: Option<bool>,
 }
 
 /// A text slot as given.
@@ -184,7 +193,15 @@ pub(crate) fn content(input: ContentInput) -> Result<Content, CmdError> {
         let label = p.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(crate::devices::point_label).transpose()?;
         let at = p.at.ok_or_else(|| CmdError::refused(format!("Point {key} needs `at` [x, y].")))?;
         let accepts = p.wires.map(|n| crate::devices::commands::point_wires::wires_taken(&format!("Point {key}"), n)).transpose()?;
-        c.points.push(ConnectionPointDef { key, label, at, accepts: accepts.unwrap_or_default(), polarity: p.polarity, role: p.role });
+        c.points.push(ConnectionPointDef {
+            key,
+            label,
+            at,
+            accepts: accepts.unwrap_or_default(),
+            polarity: p.polarity,
+            role: p.role,
+            earth: p.earth,
+        });
     }
     for s in input.slots {
         let word = s.text.map(|t| t.trim().to_string()).ok_or(CmdError::refused("Each slot needs a `text`."))?;
@@ -686,6 +703,10 @@ pub(super) fn row(
                         None => format!("{k} has no side"),
                     });
                 }
+                let is_earth = crate::symbols::seeds_pe(new, &nd.key);
+                if is_earth != crate::symbols::seeds_pe(old, &td.key) && t.is_some() {
+                    changes.push(if is_earth { format!("{k} is earth") } else { format!("{k} is not earth") });
+                }
                 if nd.label != td.label {
                     let (a, b) = (
                         td.label.as_ref().map_or_else(|| td.key.to_string(), ToString::to_string),
@@ -881,8 +902,11 @@ pub(super) fn moved_to(
                         )
                     };
                     let role = if nd.role != td.role && term.role == side(old, td) { side(new, nd) } else { term.role };
-                    if (*label != term.label || accepts != term.accepts || polarity != term.polarity || role != term.role) && rewritten.insert(t) {
-                        let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, ..term.clone() };
+                    let was_earth = crate::symbols::seeds_pe(old, &td.key);
+                    let protective_earth =
+                        if term.protective_earth == was_earth { crate::symbols::seeds_pe(new, &nd.key) } else { term.protective_earth };
+                    let after = ConnectionPoint { label: label.clone(), accepts, polarity, role, protective_earth, ..term.clone() };
+                    if after != *term && rewritten.insert(t) {
                         ops.push(Op::RemoveConnectionPoint { id: t, connection_point: term.clone() });
                         ops.push(Op::AddConnectionPoint { id: t, connection_point: after });
                     }
@@ -1353,8 +1377,8 @@ pub(crate) fn plan_delete(doc: &Document, lineage: DefinitionId) -> Result<Symbo
 // ---------------------------------------------------------------- make symbol
 
 /// The point of the page a made symbol's (0, 0) goes to: the bounding-box centre of `prims` on
-/// the nearest point-grid point.
-pub fn grid_origin(prims: &[Primitive]) -> Pt {
+/// the nearest point of the grid symbols stand on, `step` apart ([`symbol_step`](symbols::symbol_step)).
+pub fn grid_origin(prims: &[Primitive], step: f64) -> Pt {
     let mut pts: Vec<Pt> = Vec::new();
     for p in prims {
         match p {
@@ -1373,7 +1397,7 @@ pub fn grid_origin(prims: &[Primitive]) -> Pt {
         lo = Pt::new(lo.x.min(p.x), lo.y.min(p.y));
         hi = Pt::new(hi.x.max(p.x), hi.y.max(p.y));
     }
-    let snap = |x: f64| (x / POINT_GRID_MM).round() * POINT_GRID_MM;
+    let snap = |x: f64| (x / step).round() * step;
     Pt::new(snap((lo.x + hi.x) / 2.0), snap((lo.y + hi.y) / 2.0))
 }
 
@@ -1444,14 +1468,15 @@ pub fn plan_make(
             _ => return Err(CmdError::refused("Make symbol takes lines, arcs and text.")),
         }
     }
-    let origin = at.at.unwrap_or_else(|| grid_origin(&prims));
+    let origin = at.at.unwrap_or_else(|| grid_origin(&prims, symbols::symbol_step(doc)));
+    let frame = Placement { origin, scale: symbols::drawn_scale(doc), ..Placement::default() };
     if content.graphics.is_empty() {
-        content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
+        content.graphics = prims.iter().map(|x| in_frame(x, &frame).into()).collect();
         for pt in &mut content.points {
-            pt.at = Pt::new(pt.at.x - origin.x, pt.at.y - origin.y);
+            pt.at = frame.local(pt.at);
         }
         for sl in &mut content.slots {
-            sl.at = Pt::new(sl.at.x - origin.x, sl.at.y - origin.y);
+            sl.at = frame.local(sl.at);
         }
     }
     refuse_problems(&content, &Rules { doc, lineage: None, grid: true })?;
@@ -1465,7 +1490,7 @@ pub fn plan_make(
                 ops.push(Op::RemoveItem { id: *i, item: it.clone() });
             }
         }
-        let pl = Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 };
+        let pl = Placement { origin, rotation: Radians(0.0), mirror: false, scale: symbols::drawn_scale(doc) };
         let plan = plan_place(ledger, ids, tag_high, at.page, at.style, id, &def, pl, None, None)?;
         placed = Some((plan.component, plan.representation, plan.tag.clone()));
         ops.extend(plan.ops);
@@ -1505,8 +1530,9 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             _ => return Err(CmdError::refused("The drawing holds something that is not a plain shape.")),
         }
     }
-    let origin = grid_origin(&prims);
-    content.graphics = prims.iter().map(|x| shifted(x, origin).into()).collect();
+    let origin = grid_origin(&prims, symbols::symbol_step(doc));
+    let frame = Placement { origin, scale: symbols::drawn_scale(doc), ..Placement::default() };
+    content.graphics = prims.iter().map(|x| in_frame(x, &frame).into()).collect();
     // Points: the drawing's connection points, keyed by terminal key, else label, else 1…n.
     let mut points = Vec::new();
     let mut rekey: Vec<(ConnectionPointId, PointKey)> = Vec::new();
@@ -1526,9 +1552,10 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
             rekey.push((*t, key.clone()));
         }
         points.push(ConnectionPointDef {
+            earth: crate::symbols::said_earth(&key, term.protective_earth),
             key,
             label: term.label.clone(),
-            at: Pt::new(at.x - origin.x, at.y - origin.y),
+            at: frame.local(*at),
             accepts: term.accepts,
             polarity: term.polarity,
             role: term.role,
@@ -1536,7 +1563,7 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
     }
     content.points = points;
     for sl in &mut content.slots {
-        sl.at = Pt::new(sl.at.x - origin.x, sl.at.y - origin.y);
+        sl.at = frame.local(sl.at);
     }
     // The symbol made from the device's drawing declares the type the device has.
     content.device_type = comp.device_type.clone();
@@ -1559,7 +1586,10 @@ pub fn plan_promote(doc: &Document, ids: &mut IdAllocator, c: DeviceId, mut cont
         item: Item::new(
             rep.page,
             style,
-            ItemKind::Symbol(SymbolInstance { definition: id, placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: 1.0 } }),
+            ItemKind::Symbol(SymbolInstance {
+                definition: id,
+                placement: Placement { origin, rotation: Radians(0.0), mirror: false, scale: symbols::drawn_scale(doc) },
+            }),
         ),
     });
     ops.push(Op::LinkRepresentation {

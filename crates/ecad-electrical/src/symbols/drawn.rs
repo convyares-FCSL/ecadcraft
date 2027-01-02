@@ -59,6 +59,16 @@ impl Drawn<'_> {
         (cells::cell_width(s).unwrap_or((hi.x - lo.x).max(0.0)), (hi.y - lo.y).max(0.0))
     }
 
+    /// What `doc` has it as, where it is in the project already; `s` is the key it is drawn for.
+    #[must_use]
+    pub fn held_as(&self, doc: &Document, s: &Starter) -> Option<DefinitionId> {
+        match self {
+            Drawn::Held(id, _) => Some(*id),
+            Drawn::Iso(_) => catalogue::embedded(doc, s),
+            Drawn::Here(_) => None,
+        }
+    }
+
     /// Itself, for work that outlives the document it was asked of.
     #[must_use]
     pub fn shared(&self) -> Arc<Definition> {

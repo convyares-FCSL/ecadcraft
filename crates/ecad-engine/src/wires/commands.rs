@@ -350,7 +350,7 @@ pub(crate) fn place_tagless(
         // `tip`: `at` is where the arrow's head goes (an arrow pointing into the wire that starts there), not its tail.
         let origin =
             if params.tip.unwrap_or(false) { ecad_electrical::wires::placing::origin_for_tip(doc, symbol, at, rotation, mirror)? } else { at };
-        let placement = Placement { origin, rotation, mirror, scale: 1.0 };
+        let placement = Placement { origin, rotation, mirror, scale: ecad_electrical::symbols::drawn_scale(doc) };
         let t = ecad_electrical::wires::placing::plan_tagless(doc, &mut p.ids, page, style, symbol, placement, aid)?;
         let numbers = NumbersBefore::of(doc, &t.ops);
         p.apply_edit(pg, "place", starter.name, t.ops.clone())?;

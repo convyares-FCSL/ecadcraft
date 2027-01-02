@@ -691,7 +691,7 @@ fn a_potential_drawn_again_is_fed_from_where_it_is_made_but_not_past_a_fuse() {
     let Again { board, psu, fuse, fused, straight } = drawn_again();
     let t = Tested::of(board);
     let Some(Kind::Supply(s)) = &t.one(psu).kind else { panic!("{:?}", t.one(psu)) };
-    assert_eq!((s.input, s.output), (["L", "N"].map(|l| t.at((psu, l))), ["+", "-"].map(|l| t.at((psu, l)))));
+    assert_eq!((s.input, s.output), (Some(["L", "N"].map(|l| t.at((psu, l)))), ["+", "-"].map(|l| t.at((psu, l)))));
     assert_eq!((s.input_volts, s.output_volts, s.output_dc, s.output_amps), (Some(230.0), 24.0, true, Some(5.0)));
     assert!(t.one(psu).unknown.is_empty());
     let plus = t.at((psu, "+"));
@@ -943,22 +943,22 @@ fn every_built_in_symbol_has_its_kind() {
         ("drawing only", 9),
         ("drive", 2),
         ("fed sensor", 4),
-        ("load", 14),
+        ("load", 22),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
         // drive without its power, the black box, which a person says the kind of, and the parts of the ISO set named below,
         // and each coil of a latching relay, which needs one that sets it and one that resets it.
-        ("not yet", 32),
-        ("passthrough", 70),
+        ("not yet", 28),
+        ("passthrough", 78),
         ("safety relay", 2),
         ("sensor", 13),
         ("springs back", 2),
         ("stays", 13),
-        ("supply", 8),
+        ("supply", 12),
         ("timer", 9),
         ("turns", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 238);
+    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 254);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -968,7 +968,11 @@ fn every_built_in_symbol_has_its_kind() {
     );
     assert_eq!(of("coil"), "coil no nc power3 co power1 power2 power4 ssrin ssrout coil_ac power");
     assert_eq!(of("disconnect"), "isolator3 terminal_block_disconnect isolator isolatorfuse");
-    assert_eq!(of("load"), "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim fan1 fan3 horn buzzer beacon");
+    assert_eq!(
+        of("load"),
+        "lamp motor3 motor1 motordc valve valve2 heater plccpu plcim outlet motor6 fan1 fan3 horn buzzer beacon lightemitter resistor netswitch \
+         led voltmeter hourmeter"
+    );
     assert_eq!(of("fed sensor"), "prox3 photo3 photo4 lightreceiver");
     assert_eq!(of("PLC card"), "di do plcdi plcdq plcai plcao plcrtd chdi chdq chai chao chrtd chtc chterm");
     assert_eq!(of("sensor"), "floatno floatnc rollerno rollernc interlocknc interlockno pressureno pressurenc flowno flownc prox2 tempno tempnc");
@@ -977,7 +981,7 @@ fn every_built_in_symbol_has_its_kind() {
         (
             "pbno pbnc".into(),
             "sel swco estop1 estop2 estop3 estop latchno latchnc latchnonc selnc selnonc keyno keynonc".into(),
-            "psu trafo plcps psuok1 psuok3 psu3 ups dcdc".into()
+            "psu trafo plcps psuok1 psuok3 psu3 ups battery dcdc trafoct trafo3 trafotap".into()
         )
     );
     assert_eq!(
@@ -985,7 +989,8 @@ fn every_built_in_symbol_has_its_kind() {
         ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3 sel3back sel3back2".into())
     );
     // What is not tried yet is a PLC or a sensor or one of these, never something else that was forgotten.
-    let others = "drivectl blackbox battery trafoct trafo3 trafotap filter1 filter3 outlet motor6 coil_latching coil_set coil_reset lightemitter resistor diode varistor netswitch";
+    let others = "drivectl blackbox coil_latching coil_set coil_reset diode varistor capacitor capacitorpol potentiometer bridge \
+                  rc surge ct";
     let others: Vec<&str> = others.split(' ').collect();
     assert!(others.iter().all(|key| by_kind["not yet"].iter().any(|k| k == key)));
     for key in by_kind["not yet"].iter().filter(|key| !others.contains(&key.as_str())) {
