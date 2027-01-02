@@ -101,7 +101,7 @@
 
       <!-- Windows Installer shows of these buttons those that fit its question, and moves them side by side. -->
       <Dialog Id="Problem" Width="270" Height="105" Title="[ProductName]" ErrorDialog="yes">
-        <Control Id="ErrorText" Type="Text" X="20" Y="15" Width="230" Height="55" Text="A problem" />
+        <Control Id="ErrorText" Type="Text" X="20" Y="15" Width="230" Height="55" TabSkip="no" Text="A problem" />
         <Control Id="Y" Type="PushButton" X="100" Y="80" Width="66" Height="17" TabSkip="yes" Text="Yes">
           <Publish Event="EndDialog" Value="ErrorYes" />
         </Control>
@@ -132,6 +132,12 @@
         <Show Dialog="Choices" Before="Working" Condition="NOT REMOVE~=&quot;ALL&quot;" />
         <Show Dialog="Working" Before="ExecuteAction" />
       </InstallUISequence>
+      <!-- msiexec /a, which unpacks the files to a folder, ends with the same pages. -->
+      <AdminUISequence>
+        <Show Dialog="Failed" OnExit="error" />
+        <Show Dialog="Stopped" OnExit="cancel" />
+        <Show Dialog="Done" OnExit="success" />
+      </AdminUISequence>
     </UI>
 
     <Property Id="PICK_ISO" Value="1" />

@@ -24,6 +24,9 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 2
   # The AppImages too. The loader each starts with must be the one whose licences are in licenses/appimage-runtime-20251108.
   WITH_APPIMAGE: "yes"
+  # A push to package/quick* tries the Windows installer alone, with programs that are not made fast: nothing of it is given to anybody.
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ startsWith(github.ref_name, 'package/quick') && '0' || '3' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ startsWith(github.ref_name, 'package/quick') && '256' || '16' }}
 
 jobs:
   windows:
@@ -63,8 +66,9 @@ jobs:
             $p = Start-Process msiexec -ArgumentList ($What + @("/qn", "/l*v", "$env:RUNNER_TEMP\msi.log")) -Wait -PassThru
             if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 80; throw "msiexec $What gave $($p.ExitCode)" }
           }
-          # A person's own programs are listed in HKCU, everybody's in HKLM. It has to be the person's own.
-          function Entries([string[]] $Hives = @("HKCU:")) {
+          # Here the person is an administrator with nothing to confirm, and Windows lists even their own programs in HKLM. That it is their
+          # own is told by where the files, the menu entry and the kind of file are, below.
+          function Entries([string[]] $Hives = @("HKCU:", "HKLM:")) {
             @($Hives | ForEach-Object { Get-ItemProperty "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue } |
               Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -eq "ECADCraft" })
           }
@@ -89,22 +93,25 @@ jobs:
           foreach ($file in $theirs) { New-Item -Force -ItemType File $file | Out-Null }
 
           $older = "$env:RUNNER_TEMP\older.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -wx8601 -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
           Msi "/i", "`"$older`""
           Msi "/i", "`"$msi`""
           $entries = @(Entries)
           if ($entries.Count -ne 1) {
-            Write-Output "For everybody: $(@(Entries "HKLM:").Count)"
+            Write-Output "The person's: $(@(Entries "HKCU:").Count), everybody's: $(@(Entries "HKLM:").Count)"
             Get-Content "$env:RUNNER_TEMP\msi.log" | Select-String "ALLUSERS|MSIINSTALLPERUSER|INSTALLFOLDER|Privileged|RegisterProduct" | Select-Object -First 60
-            throw "$($entries.Count) ECADCraft in the person's list of installed programs"
+            throw "$($entries.Count) ECADCraft in the list of installed programs"
           }
           if ($entries[0].DisplayVersion -eq "0.0.1") { throw "the older one is still there" }
 
           # The libraries are parts of their own, tried in the next step.
           foreach ($file in Get-ChildItem $unpacked -Recurse -File | Where-Object { $_.FullName -notlike "$unpacked\libraries\*" }) {
             $installed = Join-Path $to $file.FullName.Substring($unpacked.Length + 1)
-            if (-not (Test-Path $installed)) { throw "$installed is missing" }
+            if (-not (Test-Path $installed)) {
+              Get-Content "$env:RUNNER_TEMP\msi.log" | Select-String ([regex]::Escape($file.Name)) | Select-Object -First 40
+              throw "$installed is missing"
+            }
             if ((Get-FileHash $installed).Hash -ne (Get-FileHash $file.FullName).Hash) { throw "$installed is not the file that was packed" }
           }
           if (-not (Test-Path $link)) { throw "no entry in the Start menu" }
@@ -125,11 +132,13 @@ jobs:
           foreach ($file in $theirs) { if (-not (Test-Path $file)) { throw "uninstalling took $file" } }
       # The pages can't be clicked here. This tells that their tables are whole; a person looks at them.
       - name: The pages of the installer
+        if: ${{ !cancelled() }}
         run: |
           wix msi validate out\ecadcraft-windows-x64.msi -ice ICE03 -ice ICE06 -ice ICE17 -ice ICE20 -ice ICE31 -ice ICE34 -ice ICE44 -ice ICE46
           if ($LASTEXITCODE -ne 0) { throw "the tables of the pages are not whole" }
       # With a made-up library, in an installer that is not given to anybody.
       - name: Install with a library and without one
+        if: ${{ !cancelled() }}
         run: |
           $ErrorActionPreference = "Stop"
           function Msi([string[]] $What) {
@@ -158,7 +167,7 @@ jobs:
 
           $folder = (Get-ChildItem target\release\package-work -Directory -Filter "ecadcraft-*").FullName
           $older = "$env:RUNNER_TEMP\older-with.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$folder" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -wx8601 -d Version=0.0.1 -d "BinDir=$folder" -d Libraries=yes -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
 
           Msi "/i", "`"$msi`""
@@ -187,6 +196,7 @@ jobs:
 
   linux:
     name: Linux ${{ matrix.arch }}
+    if: ${{ !startsWith(github.ref_name, 'package/quick') }}
     strategy:
       fail-fast: false
       matrix:
