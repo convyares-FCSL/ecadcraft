@@ -191,7 +191,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("MotorBreaker", "breaking contacts current_range poles rated_current rated_voltage trip_class"),
     ("Narrow", "below block"),
     ("NetAddress", "Ip Number"),
-    ("NetworkConnection", "address name network ports"),
+    ("NetworkConnection", "address connected_by name network ports"),
     ("NodeOverview", "node"),
     ("NumberKind", "AutoFrom"),
     ("Offset", "x y"),

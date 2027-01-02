@@ -2,7 +2,7 @@
 //! Properties, and PLC > Network lists them beside a CPU's.
 
 use ecad_app::shell::cards::Card;
-use ecad_model::objects::network::NetworkConnection;
+use ecad_model::objects::network::{ConnectedBy, NetworkConnection};
 use ecad_model::{DeviceId, RepresentationId, Subject};
 use eframe::egui;
 use serde_json::json;
@@ -58,12 +58,16 @@ fn a_drives_two_connections_are_typed_in_properties_and_listed_with_the_cpus() {
         typed(&mut h, &format!("{ID}.{n}.address"), address);
         typed(&mut h, &format!("{ID}.{n}.ports"), ports);
         if n == 1 {
+            press(&mut h, &format!("{ID}.1.connected_by"));
+            get_by_key(&h, "RJ45").click();
+            h.run_steps(4);
             press(&mut h, &format!("{ID}.add"));
         }
     }
     let now = list(&mut h, drive);
     let said: Vec<_> = now.iter().map(|x| (x.network_words(), x.address.unwrap().to_string(), x.ports.len())).collect();
     assert_eq!(said, [("PROFINET Line 1".into(), "192.168.0.20".into(), 2), ("PROFIBUS Plant".to_string(), "12".to_string(), 1)]);
+    assert_eq!(now.iter().map(|x| x.connected_by).collect::<Vec<_>>(), [Some(ConnectedBy::Rj45), None]);
     // Both at once, with the other cards out of the way.
     for card in [Card::Page, Card::Symbol, Card::Checks] {
         h.state_mut().close_card(card);

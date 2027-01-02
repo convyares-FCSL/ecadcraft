@@ -25,7 +25,7 @@ pub fn is_on_networks(t: &PlcType) -> bool {
 
 /// The network connections a new device of type `t` starts with: a CPU, a bus coupler and a communication slot are on one
 /// network, any other says so itself. No type states which or how many, so it is one, of the type most connections of the
-/// project have, and with none to go by its network is blank. IO-Link is not counted: it runs from a master to one device.
+/// project have, and with none to go by its network is blank. IO-Link and RS-232 are not counted: each runs between two devices only.
 pub fn starting(doc: &Document, t: &DeviceType) -> Vec<NetworkConnection> {
     let DeviceType::PlcSlot(slot) = t else { return Vec::new() };
     if !is_on_networks(&slot.plc_type) {
@@ -34,7 +34,7 @@ pub fn starting(doc: &Document, t: &DeviceType) -> Vec<NetworkConnection> {
     let mut counts: BTreeMap<NetworkType, usize> = BTreeMap::new();
     for (d, i) in doc.network_connections() {
         let network = connections(doc, d).get(i).and_then(|x| x.network);
-        if let Some(n) = network.filter(|n| *n != NetworkType::IoLink) {
+        if let Some(n) = network.filter(|n| !matches!(n, NetworkType::IoLink | NetworkType::Rs232)) {
             *counts.entry(n).or_default() += 1;
         }
     }

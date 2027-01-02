@@ -123,8 +123,9 @@ set is not judged, and the wire from the supply to the protector is then sized f
 For a device on a network: a drive, a valve block, a panel PC, a PLC slot. It has one connection for each network it is on; a PLC node has its slots', the CPU's
 or coupler's first.
 
-1. **Add a connection**, and pick the **Network**: PROFINET, EtherCAT, EtherNet/IP, Modbus TCP, PROFIBUS, IO-Link and others, or **Custom**.
-2. Type its **Name** (`Line 1`, where there are several), its **Address** (`192.168.0.10`, or `4`) and its **Ports** as printed on the device (`X1 P1, X1 P2`).
+1. **Add a connection**, and pick the **Network**: PROFINET, EtherCAT, EtherNet/IP, Modbus TCP, Ethernet, PROFIBUS, IO-Link, RS-232, RS-422, RS-485 and others, or **Custom**.
+2. Type its **Name** (`Line 1`, where there are several), its **Address** (`192.168.0.10`, or `4`) and its **Ports** as printed on the device (`X1 P1, X1 P2`). **Connected by** says
+   how: RJ45, M12, fibre, terminals or D-sub.
 3. At each port pick the port at the cable's other end. That adds a cable between the two. **No cable** takes it off this port.
 
 - **The cable** is one of the project's: set its type, length and tag in [Cables](cables.md). It is in the cable schedule and needs no wires. The BOM has premade ones

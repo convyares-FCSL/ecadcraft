@@ -1,11 +1,11 @@
 //! Network connections of a device: they round-trip and read strictly, an address is one its network has, and the project
 //! finds the connections at one place without walking its devices.
 
-use ecad_model::objects::network::{MAX_CONNECTIONS, NetAddress, NetworkConnection, NetworkType};
+use ecad_model::objects::network::{ConnectedBy, MAX_CONNECTIONS, NetAddress, NetworkConnection, NetworkType};
 use ecad_model::{Author, Device, DeviceId, IdAllocator, Ledger, Op};
 
 fn on(network: NetworkType, name: &str, address: &str) -> NetworkConnection {
-    NetworkConnection { network: Some(network), name: name.parse().ok(), address: NetAddress::parse(address), ports: Vec::new() }
+    NetworkConnection { network: Some(network), name: name.parse().ok(), address: NetAddress::parse(address), ..NetworkConnection::default() }
 }
 
 /// Any device has them, one or several, and a device with none writes nothing.
@@ -14,6 +14,7 @@ fn a_devices_connections_round_trip() {
     let both = vec![
         NetworkConnection { ports: vec!["X1 P1".parse().unwrap(), "X1 P2".parse().unwrap()], ..on(NetworkType::Profinet, "Line 1", "192.168.0.10") },
         on(NetworkType::Profibus, "", "4"),
+        NetworkConnection { connected_by: Some(ConnectedBy::Dsub), ..on(NetworkType::Rs485, "", "") },
         NetworkConnection::default(),
     ];
     let d = Device { network_connections: both, ..Device::default() };
@@ -22,6 +23,8 @@ fn a_devices_connections_round_trip() {
     assert!(!serde_json::to_string(&Device::default()).unwrap().contains("network"));
     for bad in [
         r#"{"network":"fieldbus9"}"#,
+        r#"{"network":"serial"}"#,
+        r#"{"connected_by":"glue"}"#,
         r#"{"address":"300.1.1.1"}"#,
         r#"{"address":"03"}"#,
         r#"{"address":7}"#,
@@ -49,11 +52,15 @@ fn an_address_is_one_its_network_has() {
         (NetworkType::Profinet, &["192.168.0.10", "10.0.0.1"][..], &["7", "0.0.0.0", "127.0.0.1", "224.0.0.1", "255.255.255.255"][..]),
         (NetworkType::EthernetIp, &["172.16.4.2"], &["3"]),
         (NetworkType::ModbusTcp, &["192.168.0.10"], &["3"]),
+        (NetworkType::Ethernet, &["192.168.0.10"], &["3"]),
         (NetworkType::Ethercat, &["1", "1001"], &["0", "192.168.0.10"]),
         (NetworkType::Profibus, &["0", "125"], &["126", "192.168.0.10"]),
         (NetworkType::ModbusRtu, &["1", "247"], &["0", "248"]),
         (NetworkType::Canopen, &["1", "127"], &["0", "128"]),
         (NetworkType::Devicenet, &["0", "63"], &["64"]),
+        (NetworkType::Rs232, &["1", "10.0.0.1"], &[]),
+        (NetworkType::Rs422, &["1", "10.0.0.1"], &[]),
+        (NetworkType::Rs485, &["0", "247"], &[]),
         (NetworkType::IoLink, &["1", "10.0.0.1"], &[]),
         (NetworkType::Custom, &["0", "10.0.0.1"], &[]),
     ] {

@@ -1,0 +1,11 @@
+{
+  "en": {
+    "devices.network.connected_by": "Connected by"
+  },
+  "fr": {
+    "devices.network.connected_by": "Raccordé par"
+  },
+  "de": {
+    "devices.network.connected_by": "Angeschlossen über"
+  }
+}

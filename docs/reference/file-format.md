@@ -720,10 +720,10 @@ breaks a rule here is a read error, naming the field.
 
 ### Devices
 
-- `network_connections` (left out when none), at most 32, each `{"network"?, "name"?, "address"?, "ports"?}`: the network as a
-  word (`profinet`, `ethercat`, `ethernet_ip`, `modbus_tcp`, `profibus`, `io_link`, `modbus_rtu`, `canopen`, `devicenet`,
-  `cc_link`, `powerlink`, `as_interface`, `serial`, `custom`), its name (1 to 32 characters), an IPv4 address or a whole number
-  as text (`"192.168.0.10"`, `"4"`), and up to 64 port names. A PLC node has none.
+- `network_connections` (left out when none), at most 32, each `{"network"?, "name"?, "address"?, "ports"?, "connected_by"?}`: the network as a
+  word (`profinet`, `ethercat`, `ethernet_ip`, `modbus_tcp`, `ethernet`, `profibus`, `io_link`, `modbus_rtu`, `canopen`, `devicenet`,
+  `cc_link`, `powerlink`, `as_interface`, `rs232`, `rs422`, `rs485`, `custom`), its name (1 to 32 characters), an IPv4 address or a whole number
+  as text (`"192.168.0.10"`, `"4"`), up to 64 port names, and how it is connected (`rj45`, `m12`, `fibre`, `terminals`, `dsub`). A PLC node has none.
 - `part_of` (left out when none): `{"device": "<id>", "name": "X01"}`, the device a sub-part belongs to and its name
   there (1 to 16 characters with no space, `.` or `:`). A device with `part_of` has no tag of its own, and is never its
   own `part_of`.

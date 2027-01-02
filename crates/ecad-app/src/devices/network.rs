@@ -1,5 +1,5 @@
 //! The Network connections section of Properties, the same for every device and slot: each connection's network, name,
-//! address and ports, the cable at each port, and the buttons that add and remove one. Every change is one
+//! address, ports and how it is connected, the cable at each port, and the buttons that add and remove one. Every change is one
 //! `networkconnection`, or one `networkcable`.
 
 use std::collections::BTreeMap;
@@ -8,7 +8,7 @@ use ecad_electrical::commands::input::{Said, TextOrNumber};
 use ecad_electrical::devices::commands::network_cable::{Networkcable, NetworkcableParams, PortInput};
 use ecad_electrical::devices::commands::network_connection::{Networkconnection, NetworkconnectionParams, address_example};
 use ecad_electrical::devices::network;
-use ecad_model::objects::network::{MAX_CONNECTIONS, NetworkConnection, NetworkType, port_key};
+use ecad_model::objects::network::{ConnectedBy, MAX_CONNECTIONS, NetworkConnection, NetworkType, port_key};
 use ecad_model::{CableId, DeviceId, Word};
 use ecad_text_macros::tr;
 use ecad_widgets::control::{Select, TextEntry};
@@ -20,7 +20,7 @@ use crate::commands::ribbon::PlcRun;
 use crate::inspector::widgets as w;
 use crate::shell::app::App;
 
-/// The stable ids: a connection's fields are `<ID>.<n>.network`, `.name`, `.address`, `.ports` and `.remove`, counted from
+/// The stable ids: a connection's fields are `<ID>.<n>.network`, `.name`, `.address`, `.ports`, `.connected_by` and `.remove`, counted from
 /// 1; the button that adds one is `<ID>.add`. Also the key of a refusal.
 pub(crate) const ID: &str = "ecad.inspector.network";
 
@@ -157,11 +157,22 @@ fn types() -> Vec<&'static str> {
     std::iter::once(tr!("settings.strip_defaults.not_set")).chain(NetworkType::ALL.iter().map(name)).collect()
 }
 
+/// The ways to be connected as the list names them, after "Not set".
+fn ways() -> Vec<&'static str> {
+    let name = |b: &ConnectedBy| match b {
+        ConnectedBy::Rj45 | ConnectedBy::M12 => b.label(),
+        ConnectedBy::Fibre => tr!("connectors.family.fibre"),
+        ConnectedBy::Terminals => tr!("shell.plc.terminals"),
+        ConnectedBy::Dsub => tr!("connectors.family.d_sub"),
+    };
+    std::iter::once(tr!("settings.strip_defaults.not_set")).chain(ConnectedBy::ALL.iter().map(name)).collect()
+}
+
 /// Draw the connections of `p`: the command line of what was changed.
 pub(crate) fn show(ui: &mut egui::Ui, p: &Panel, writable: bool) -> Option<Result<String, AppError>> {
     let ask = |connection: Option<u32>| NetworkconnectionParams { device: p.device.hex(), connection, ..Default::default() };
     let mut out: Option<NetworkconnectionParams> = None;
-    let names = types();
+    let (names, ways) = (types(), ways());
     let mut cable: Option<NetworkcableParams> = None;
     let free = tr!("devices.network.no_cable");
     let far: Vec<&str> = std::iter::once(free).chain(p.names.iter().map(String::as_str)).collect();
@@ -191,6 +202,15 @@ pub(crate) fn show(ui: &mut egui::Ui, p: &Panel, writable: bool) -> Option<Resul
             if let Some(t) = entry(ui, p, tr!("devices.network.ports"), (&id("ports"), "X1 P1, X1 P2"), &stored, writable) {
                 let ports = t.split(',').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect();
                 out = Some(NetworkconnectionParams { ports: Some(Some(ports)), ..ask(Some(n)) });
+            }
+            let was = x.connected_by.and_then(|b| ConnectedBy::ALL.iter().position(|a| *a == b)).map_or(0, |at| at + 1);
+            let mut at = was;
+            let label = tr!("devices.network.connected_by");
+            let by = id("connected_by");
+            let picked = w::row(ui, label, |ui| Select::new(&mut at, &ways, label).author_id(&by).read_only(!writable).show(ui));
+            if picked.changed() && at != was {
+                let to = at.checked_sub(1).and_then(|a| ConnectedBy::ALL.get(a)).copied();
+                out = Some(NetworkconnectionParams { connected_by: Some(to.map(Said)), ..ask(Some(n)) });
             }
             // Where the cable at each port goes.
             for (m, port) in x.ports.iter().enumerate() {
