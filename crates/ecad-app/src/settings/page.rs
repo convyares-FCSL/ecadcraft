@@ -12,8 +12,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ecad_electrical::defaults::pages::COVER_BLOCKS;
 use ecad_electrical::defaults::plc::TypeColour;
 use ecad_electrical::styles::commands::defaults::{self as default_cmds, Target};
+use ecad_electrical::styles::commands::restore::{Restoredefaults, RestoredefaultsParams};
 use ecad_model::registry::{Entry, Kind, Level, Scope, Source};
 use ecad_model::{LengthUnit, StyleCatalogue, UserFieldNo, Word as _};
 use ecad_text_macros::tr;
@@ -26,7 +28,7 @@ use crate::settings::lines::{self, Fold, Line, Own};
 use crate::settings::sheets::Popout;
 use crate::settings::standards_list::{self, blank_of, box_text, choice_shown, is_connector_type, source_word, typed_value, value_text};
 use crate::settings::texts::Sample;
-use crate::settings::{Section, connector_types};
+use crate::settings::{Section, connector_types, cover};
 use crate::shell::app::App;
 use crate::shell::bar;
 
@@ -61,7 +63,7 @@ const TABLE_H: f32 = 460.0;
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Shown {
     pub(super) text: String,
-    from: Source,
+    pub(super) from: Source,
 }
 
 /// What the pages have read of the project at one change count.
@@ -102,6 +104,8 @@ pub struct PageView {
     pub(super) error: Option<(&'static str, String)>,
     /// The name being typed for a connector type of one's own.
     naming: Option<String>,
+    /// The cover's tab.
+    pub(super) cover: cover::CoverView,
     /// The tab each page was left at, for as long as the program runs.
     tabs: BTreeMap<&'static str, &'static str>,
     /// What is unfolded, by its stable id.
@@ -119,6 +123,8 @@ pub struct PageView {
 pub(super) enum Do {
     Apply(&'static Entry, String),
     Reset(&'static Entry),
+    /// Several put back in one step.
+    ResetAll(&'static [&'static Entry]),
     Chain(&'static str),
     Potentials,
     WireTypes,
@@ -161,8 +167,14 @@ pub(crate) fn show(t: &mut App, ui: &mut egui::Ui, sec: Section) {
     let mut view = std::mem::take(&mut t.settings.page);
     crate::settings::in_rect(ui, body, "ecad.setting.body", |ui| {
         egui::ScrollArea::vertical().id_salt(("ecad.setting.scroll", sec.name(), tab)).auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(MAX_W));
-            view.lines(t, ui, sec, tab, &mut todo);
+            if tab != Some(lines::COVER) {
+                ui.set_max_width(ui.available_width().min(MAX_W));
+            }
+            if tab == Some(lines::COVER) {
+                cover::beside_picture(t, ui, &mut view, |t, ui, view| view.lines(t, ui, sec, tab, &mut todo));
+            } else {
+                view.lines(t, ui, sec, tab, &mut todo);
+            }
             ui.add_space(space::L);
         });
     });
@@ -229,6 +241,13 @@ fn act(t: &mut App, todo: Option<Do>) {
             let refusal = t.run_typed::<default_cmds::Setdefault>(&default_cmds::call(e.key, Level::Project, Target::Project, None));
             settle(t, e, refusal);
         }
+        Some(Do::ResetAll(all)) => {
+            let keys = all.iter().map(|e| e.key.to_string()).collect();
+            let refusal = t.run_typed::<Restoredefaults>(&RestoredefaultsParams { keys, ..RestoredefaultsParams::default() });
+            if let Some(e) = all.first() {
+                settle(t, e, refusal);
+            }
+        }
         None => {}
     }
 }
@@ -255,10 +274,13 @@ fn settle(t: &mut App, e: &'static Entry, refusal: Option<String>) {
 
 /// Write what is typed in a field that goes away before it was left: another page is opened, or Settings is closed.
 pub(crate) fn leave(t: &mut App) {
+    let order = t.settings.page.kept.values.get(COVER_BLOCKS.key).map(|v| v.text.clone()).unwrap_or_default();
+    let share = cover::left(&mut t.settings.page.cover, &order).map(|order| (COVER_BLOCKS.key, order));
     let typed: Vec<(&'static str, String)> = std::mem::take(&mut t.settings.page.edits)
         .into_iter()
         .filter(|(_, (was, now))| was.trim() != now.trim())
         .map(|(k, (_, now))| (k, now.trim().to_string()))
+        .chain(share)
         .collect();
     let writable = t.project_open() && !t.header().read_only;
     for (key, typed) in typed.into_iter().filter(|_| writable) {
@@ -417,7 +439,7 @@ impl PageView {
                     }
                 });
             }
-        } else if matches!(line.own, Some(Own::PageTypes | Own::Frames)) {
+        } else if matches!(line.own, Some(Own::PageTypes | Own::Frames | Own::Cover)) {
             // Each writes its own heading: the tab has its name.
             ui.add_space(space::S);
             self.controls(t, ui, line, todo);
@@ -466,6 +488,7 @@ impl PageView {
             Some(Own::TextTable) => self.texts(t, ui, todo),
             Some(Own::LetterWords) => self.tag_letters(t, ui),
             Some(Own::Frames) => crate::settings::frames::show(t, ui),
+            Some(Own::Cover) => self.cover(t, ui, todo),
             Some(Own::PageTypes) => {
                 let room = to_the_foot(ui, crate::settings::pages::height(t));
                 crate::settings::in_rect(ui, room, "ecad.setting.page_types", |ui| crate::settings::pages::show(t, ui));
@@ -513,6 +536,11 @@ impl PageView {
         } else {
             ui.horizontal(value);
         }
+        self.refusal(ui, e);
+    }
+
+    /// Why what was typed for `e` last was refused, if it was.
+    pub(super) fn refusal(&self, ui: &mut egui::Ui, e: &'static Entry) {
         if let Some((_, why)) = self.error.as_ref().filter(|(k, _)| *k == e.key) {
             prim::note(ui, why, prim::Tone::Error);
         }
@@ -637,7 +665,7 @@ fn fold_words(fold: Fold) -> &'static str {
 }
 
 /// Where the value of `e` comes from, which leads to its chain on Standard, and **Put back** where the project sets it.
-fn source(ui: &mut egui::Ui, e: &'static Entry, from: Source, label: &str, on: bool, todo: &mut Option<Do>) {
+pub(super) fn source(ui: &mut egui::Ui, e: &'static Entry, from: Source, label: &str, on: bool, todo: &mut Option<Do>) {
     let s = ecad_widgets::SHELL;
     let words = if from == Source::Project { tr!("connectors.builder.this_project") } else { source_word(from) };
     let ink = if from == Source::Project { s.accent_text } else { s.text_3 };
@@ -660,7 +688,7 @@ fn source(ui: &mut egui::Ui, e: &'static Entry, from: Source, label: &str, on: b
 }
 
 /// A default's name under the line that names its group: what stands after `Level names:`.
-fn short_name(e: &Entry) -> String {
+pub(super) fn short_name(e: &Entry) -> String {
     if e.label.contains(": ") { crate::text::name_in_item(e.label) } else { crate::text::capital(&standards_list::name_of(e)) }
 }
 

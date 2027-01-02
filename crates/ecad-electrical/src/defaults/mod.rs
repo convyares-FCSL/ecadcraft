@@ -13,6 +13,7 @@ use ecad_model::registry::{Entry, Kind, Level, Scope, resolve, wire_value};
 pub mod bom;
 pub mod connectors;
 pub(crate) mod continuations;
+pub mod cover;
 pub mod data;
 pub mod lines;
 pub mod pages;

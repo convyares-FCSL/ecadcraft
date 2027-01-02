@@ -5,6 +5,7 @@ mod box_label;
 mod cables;
 mod connector_types;
 mod consumables;
+mod cover;
 mod devices;
 mod draws;
 mod every_op;

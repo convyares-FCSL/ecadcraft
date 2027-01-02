@@ -59,6 +59,15 @@ fn the_projects_logo_is_on_every_page_and_the_cover_and_in_the_pdf_once() {
     assert!((largest - width * 0.8).abs() < 1e-6, "{largest}");
     h.run("setdefault", json!({"key": "front.cover.logo_width", "reset": true})).unwrap();
 
+    // At the right it ends where it started from the left: the cover has as much room on both sides of it.
+    let middle = big.center.x;
+    h.run("setdefault", json!({"key": "front.cover.logo_side", "value": "right"})).unwrap();
+    let largest = pictures(&mut h, cover).into_iter().max_by(|a, b| a.size.x.total_cmp(&b.size.x)).unwrap();
+    let border = ecad_engine::pages::frame::FrameInput::of(&h.doc(), cover, ecad_model::document::book::Book::of(&h.doc()));
+    let (width, m) = (f64::from(border.sheet.width), border.draw.margins);
+    assert!((largest.center.x - (width - m.right + m.left - middle)).abs() < 1e-6, "{middle} and {} of {width}", largest.center.x);
+    h.run("u", Value::Null).unwrap();
+
     for n in 0..5 {
         h.run("newpage", json!({"title": format!("P{n}")})).unwrap();
     }

@@ -216,6 +216,9 @@ pub(crate) fn value_shown(e: &Entry, value: &str) -> String {
     match e.kind {
         ecad_model::registry::Kind::Choice(_) | ecad_model::registry::Kind::Flag => choice_shown(e, value).to_string(),
         _ if is_connector_type(e) => crate::text::label(value).to_string(),
+        _ if e.key == ecad_electrical::defaults::pages::COVER_BLOCKS.key => {
+            crate::settings::cover::order_words(value).unwrap_or_else(|| value.to_string())
+        }
         _ => match blank_of(e.key) {
             Some(b) if b.stored == value => b.words.to_string(),
             _ => value.to_string(),
