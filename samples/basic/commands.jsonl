@@ -11,7 +11,6 @@
 {"command":"setdefault","params":{"key":"wiring.incoming_supply","value":"400/230 V 3~ 50 Hz"}}
 {"command":"setdefault","params":{"key":"wiring.incoming_protected_at","value":"16 A"}}
 {"command":"setdefault","params":{"key":"text.manufacturer.show","value":"no"}}
-{"command":"projectprops","params":{"contact_mirror":"right"}}
 // Revisions run A, B, C.
 {"command":"projectprops","params":{"rev_scheme":{"stages":[{"kind":"letters"}]}}}
 {"command":"setdefault","params":{"key":"print.contact_table_gap","value":"22.5"}}
@@ -32,9 +31,6 @@
 {"command":"wire","params":{"points":[[105,270],[105,250]],"potential":"L1"},"as":"in1"}
 {"command":"wire","params":{"points":[[110,270],[110,250]],"potential":"L2"},"as":"in2"}
 {"command":"wire","params":{"points":[[115,270],[115,250]],"potential":"L3"},"as":"in3"}
-{"command":"textplace","params":{"kind":"wire_label","wire":"$in1.wire","at":[102.5,256]}}
-{"command":"textplace","params":{"kind":"wire_label","wire":"$in2.wire","at":[107.5,256]}}
-{"command":"textplace","params":{"kind":"wire_label","wire":"$in3.wire","at":[112.5,256]}}
 {"command":"place","params":{"symbol":"mpcb3","at":[110,210],"tag":"Q02","contacts":"3P+13/14 NO+21/22 NC"},"as":"q2"}
 {"command":"wire","params":{"points":[[105,240],[105,220]],"potential":"L1"}}
 {"command":"wire","params":{"points":[[110,240],[110,220]],"potential":"L2"}}
@@ -90,7 +86,7 @@
 
 // ---------------------------------------------------------------- 24 V supply
 // L3 and N come from the page Power, through a two-pole breaker into the supply. Its 0 V is earthed here, at one point, so that an
-// earth fault in the control circuit trips -Q04 and starts nothing. -X02:1 is opened only to measure the insulation.
+// earth fault in the control circuit trips -Q04 and starts nothing. The wire to -X01 is taken off only to measure the insulation.
 {"command":"newpage","params":{"title":"24 V supply"}}
 {"command":"addreference","params":{"name":"L3","direction":"from","at":[75,275],"rotation":0}}
 {"command":"addreference","params":{"name":"N","direction":"from","at":[100,275],"rotation":0}}
@@ -110,12 +106,10 @@
 {"command":"place","params":{"symbol":"continuation","at":[360,110],"name":"24V","rotation":90}}
 {"command":"wire","params":{"points":[[105,190],[105,175],[360,175]],"potential":"0V"}}
 {"command":"place","params":{"symbol":"continuation","at":[360,175],"name":"0V","rotation":90}}
-{"command":"place","params":{"symbol":"terminal_block_disconnect","at":[200,195],"tag":"X02"},"as":"x2"}
 {"command":"place","params":{"symbol":"terminal_block_pe","at":[200,235],"tag":"X01"}}
 {"command":"wire","params":{"points":[[135,260],[200,260],[200,235]],"potential":"PE"}}
-{"command":"wire","params":{"points":[[200,235],[200,200]],"potential":"PE"}}
-{"command":"wire","params":{"points":[[200,190],[200,175]],"potential":"0V"}}
-{"command":"text","params":{"at":[212,200],"height":2.5,"justify":"TL","text":"-X02:1 is a disconnect terminal, ECM-T25-D.\n0 V is earthed here and nowhere else.\nOpen it only to measure the insulation."}}
+{"command":"wire","params":{"points":[[200,235],[200,175]]}}
+{"command":"text","params":{"at":[212,200],"height":2.5,"justify":"TL","text":"0 V is earthed here and nowhere else.\nTake this wire off only to measure the insulation."}}
 
 // ---------------------------------------------------------------- Emergency stop
 // The safety relay -K07 reads the two contacts of the emergency stop, each on a channel of its own. It pulls in when the reset button is
@@ -254,7 +248,7 @@
 {"command":"addreference","params":{"direction":"from","at":[325,275],"link":"$horn_ref.reference"}}
 {"command":"place","params":{"symbol":"nc_on_delay","at":[325,245],"tag":"K06"}}
 {"command":"wire","params":{"points":[[325,275],[325,250]]}}
-{"command":"place","params":{"symbol":"terminal_block","at":[325,215],"tag":"X02"}}
+{"command":"place","params":{"symbol":"terminal_block","at":[325,215],"tag":"X02"},"as":"x2"}
 {"command":"wire","params":{"points":[[325,240],[325,215]]}}
 {"command":"place","params":{"symbol":"horn","at":[325,165],"tag":"P05"},"as":"p05"}
 {"command":"wire","params":{"points":[[325,215],[325,170]]},"as":"h1"}
@@ -283,8 +277,6 @@
 {"command":"givekind","params":{"device":"-K06","kind":{"time_ms":3000}}}
 {"command":"partset","params":{"device":"-XE01","manufacturer":"ECM","manufacturer_part_no":"ECM-ES-M6","qty":"1","unit":"each"}}
 {"command":"partset","params":{"device":"-XE02","manufacturer":"ECM","manufacturer_part_no":"ECM-ES-M6","qty":"1","unit":"each"}}
-{"command":"partset","params":{"device":"$x1.device","unit":"each"}}
-{"command":"partset","params":{"device":"$x2.device","unit":"each"}}
 {"command":"partline","params":{"device":"-Q01","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-MS25-H","description":"Door handle with shaft, padlockable","type":"operator"}}}
 {"command":"partline","params":{"device":"-Q02","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-MP-A11","description":"Auxiliary contact block 1 NO + 1 NC","type":"contact_block"}}}
 {"command":"partline","params":{"device":"-K02","add":{"qty":"1","unit":"each","manufacturer":"ECM","manufacturer_part_no":"ECM-C09-A11","description":"Auxiliary contact block 1 NO + 1 NC","type":"contact_block"}}}
@@ -354,12 +346,11 @@
 {"command":"partset","params":{"device":"-M01","qty":"1","unit":"each"}}
 // The terminals and what belongs to a strip.
 {"command":"strippart","params":{"project":true,"item":"PE","manufacturer":"ECM","manufacturer_part_no":"ECM-T4-PE","description":"PE terminal 4 mm²"}}
-{"command":"strippart","params":{"project":true,"item":"DIS","manufacturer":"ECM","manufacturer_part_no":"ECM-T25-D","description":"Disconnect terminal 2.5 mm²"}}
 {"command":"strippart","params":{"project":true,"item":"end_stop","manufacturer":"ECM","manufacturer_part_no":"ECM-T-ES","description":"End stop"}}
 {"command":"strippart","params":{"project":true,"item":"end_plate","manufacturer":"ECM","manufacturer_part_no":"ECM-T-EP","description":"End plate"}}
 {"command":"stripends","params":{"strips":["$x1.device","$x2.device"],"end_stop_start":true,"end_stop_end":true,"end_plate":true}}
 // The contact tables stand under the coils; that of -Q02 stands at its right.
-{"command":"setprop","params":{"devices":["-K01","-K02","-K03","-K04","-K05","-K06"],"key":"mirror","value":"below"}}
+{"command":"setprop","params":{"devices":["-Q02"],"key":"mirror","value":"right"}}
 // Sizes, width x height x depth in mm, and mounting.
 {"command":"setprop","params":{"devices":["-Q01"],"key":"size","value":"54x75x65"}}
 {"command":"setprop","params":{"devices":["-Q01"],"key":"mounting","value":"rail"}}
@@ -470,11 +461,7 @@
 
 // ---------------------------------------------------------------- Checks
 // What ECADCraft still lists, each with the reason it is right as it is.
-{"command":"ignorecheck","params":{"finding":{"check":"power-above-warn","about":[{"device":"$q2.device"}],"facts":["3.4","85","4","80"]},"reason":"It protects this one motor and is set to the motor's 3.4 A"}}
-{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["2","part.qty"]},"reason":"The terminals are counted from the strips"}}
-{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["5","part.unit"]},"reason":"Accessories, all counted in pieces"}}
-{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["6","wire.size"]},"reason":"They are cable cores: the cable's type says it"}}
-{"command":"ignorecheck","params":{"finding":{"check":"required-blank","facts":["6","wire.colours"]},"reason":"They are cable cores: the cable's type says it"}}
+{"command":"ignorecheck","params":{"finding":{"check":"mixed-potentials","about":[{"connection_point":"$g1.connection_points.4.connection_point"},{"potential":"b5349b14c83c64bf6e6e0c9103541453"}]},"reason":"0 V is earthed here on purpose, and nowhere else"}}
 {"command":"ignorecheck","params":{"finding":{"check":"rating-no-data","facts":["68"]},"reason":"Every size is at or above what its potential asks for, and every breaker protects it: 2.5 mm² behind 16 A, 0.75 mm² behind the 5 A of -G01 or B2"}}
 {"command":"ignorecheck","params":{"finding":{"check":"rating-no-table","about":[{"cable":"$w1.cable"}]},"reason":"1.5 mm² behind the motor's protection at 3.4 A, 0.75 mm² behind B2: both far below what they carry"}}
 {"command":"ignorecheck","params":{"finding":{"check":"rating-no-table","about":[{"cable":"$w2.cable"}]},"reason":"1.5 mm² behind the motor's protection at 3.4 A, 0.75 mm² behind B2: both far below what they carry"}}
