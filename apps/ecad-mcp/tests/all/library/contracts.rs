@@ -30,15 +30,24 @@ fn embeds(ops: &[Op]) -> Vec<&ecad_model::Definition> {
 
 #[test]
 fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
-    let mut c = writer(WRITER_SEED);
-    let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
     // Not the catalogue's first block or the level terminal blocks (0x500), which have their own tests.
     // Channel cells join slots, so they are left out here (`plc_contracts` places them).
-    for (i, s) in STARTERS
-        .iter()
-        .filter(|s| s.goes_on_a_page() && !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none())
-        .enumerate()
-    {
+    let on_a_page = |s: &&ecad_electrical::symbols::Starter| {
+        s.goes_on_a_page() && !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none()
+    };
+    let all: Vec<_> = STARTERS.iter().filter(on_a_page).collect();
+    // A project for each so many: after each command the texts of the page are looked through for two on one place, so one page for all would
+    // take ever longer.
+    for some in all.chunks(40) {
+        place_each_twice(some);
+    }
+}
+
+/// Places each of `symbols` twice in a project of its own.
+fn place_each_twice(symbols: &[&ecad_electrical::symbols::Starter]) {
+    let mut c = writer(WRITER_SEED);
+    let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
+    for (i, s) in symbols.iter().enumerate() {
         let at = json!([80.0 * (i % 8) as f64, -80.0 * (i / 8) as f64]);
         let n = c.log().len();
         let r = c.exec("place", json!({"symbol": s.key, "at": at}));
