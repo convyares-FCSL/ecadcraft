@@ -205,9 +205,13 @@ pub(super) static FIELDS: &[RatingField] = &[
         marker: crate::objects::devices::Marker::None,
         reads: |v| put::<CurrentRatio>(&mut None, Some(v)).is_ok(),
         get: |t| if let DeviceType::Indicator(i) = t { shown(i.ratio) } else { None },
-        set: |t, v| match t {
-            DeviceType::Indicator(i) if i.signal == SignalType::Meter || i.ratio.is_some() => put(&mut i.ratio, v),
-            _ => Err(FieldError::NotHere),
+        set: |t, v| {
+            if let DeviceType::Indicator(i) = t
+                && (i.signal == SignalType::Meter || i.ratio.is_some())
+            {
+                return put(&mut i.ratio, v);
+            }
+            Err(FieldError::NotHere)
         },
     },
     rating_field!("current", "Rated current", Datasheet, MilliAmps, DeviceType::Indicator(i) => i.rated_current),

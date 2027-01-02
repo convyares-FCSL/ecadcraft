@@ -11,8 +11,8 @@ search = ["single-line", "one-line", "single line diagram", "power overview", "c
 group = "sensors"
 letter = "B"
 joins = "part"
-device = { sensor = { sensing = "current_transformer", output = "signal" } }
 may_stay_unwired = true
+device = { sensor = { output = "signal", sensing = "current_transformer" } }
 drawn_for = "single_line"
 
 # Where wires join
