@@ -93,7 +93,7 @@ jobs:
           foreach ($file in $theirs) { New-Item -Force -ItemType File $file | Out-Null }
 
           $older = "$env:RUNNER_TEMP\older.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -wx8601 -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
           Msi "/i", "`"$older`""
           Msi "/i", "`"$msi`""
@@ -167,7 +167,7 @@ jobs:
 
           $folder = (Get-ChildItem target\release\package-work -Directory -Filter "ecadcraft-*").FullName
           $older = "$env:RUNNER_TEMP\older-with.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$folder" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -wx8601 -d Version=0.0.1 -d "BinDir=$folder" -d Libraries=yes -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
 
           Msi "/i", "`"$msi`""

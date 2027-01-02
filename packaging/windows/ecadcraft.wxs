@@ -12,8 +12,10 @@
   ADDLOCAL=us,example.
 
   BinDir is the folder of what is installed, Icon the icon file, Version three numbers, Choices the folder with the lines of the libraries,
-  which `cargo xtask package` writes from packaging/libraries/libraries.json, and Pages is yes or no.
+  which `cargo xtask package` writes from packaging/libraries/libraries.json, Pages is yes or no, and
+  Libraries is yes when BinDir has a folder of libraries.
 -->
+<?ifndef Libraries?><?define Libraries = "no"?><?endif?>
 <?ifndef Pages?><?define Pages = "yes"?><?endif?>
 <?if $(var.Pages) = "yes"?><?define Ticked = "2"?><?else?><?define Ticked = "1"?><?endif?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -27,9 +29,6 @@
 
     <!-- Windows never restarts the computer by itself for this. -->
     <Property Id="REBOOT" Value="ReallySuppress" />
-    <!-- Every file is written anew. Windows Installer else leaves out a file that the older ECADCraft has just the same, and then takes the older
-         one away with it. -->
-    <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="ECADCraft.ico" SourceFile="$(var.Icon)" />
     <Property Id="ARPPRODUCTICON" Value="ECADCraft.ico" />
 
@@ -68,7 +67,10 @@
       </Component>
       <Files Include="$(var.BinDir)\**">
         <Exclude Files="$(var.BinDir)\ecad-desktop.exe" />
+        <!-- Only where the folder is there: WiX takes in no file at all when it can't find what to leave out. -->
+        <?if $(var.Libraries) = "yes"?>
         <Exclude Files="$(var.BinDir)\libraries\**" />
+        <?endif?>
       </Files>
     </ComponentGroup>
   </Fragment>

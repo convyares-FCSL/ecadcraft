@@ -118,12 +118,13 @@ impl Job<'_> {
         self.libraries.write_choices(&choices, self.pages)?;
         let installer = self.out.join(format!("{name}.msi"));
         let mut wix = Command::new("wix");
-        wix.arg("build").arg(self.root.join("packaging").join("windows").join("ecadcraft.wxs")).args(["-arch", "x64", "-pdbtype", "none"]);
+        wix.arg("build").arg(self.root.join("packaging").join("windows").join("ecadcraft.wxs")).args(["-arch", "x64", "-pdbtype", "none", "-wx8601"]);
         for (what, value) in [
             ("Version", three_numbers(VERSION).to_string()),
             ("BinDir", folder.display().to_string()),
             ("Choices", choices.display().to_string()),
             ("Pages", if self.pages { "yes" } else { "no" }.to_string()),
+            ("Libraries", if folder.join(packed_libraries::FOLDER).exists() { "yes" } else { "no" }.to_string()),
             ("Icon", self.root.join("assets").join("icon").join("ecadcraft.ico").display().to_string()),
         ] {
             wix.arg("-d").arg(format!("{what}={value}"));
