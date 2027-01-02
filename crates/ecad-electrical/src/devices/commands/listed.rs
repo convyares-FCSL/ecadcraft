@@ -53,23 +53,23 @@ pub struct DeviceRow {
     pub pages: Vec<usize>,
 }
 
-/// `symbols {query?}`'s result, with the built-in symbols where they are offered (`iso`).
-pub(crate) fn symbols(doc: &Document, query: Option<&str>, iso: bool) -> SymbolsReply {
+/// `symbols {query?}`'s result: of the built-in symbols those that the project draws, as it draws them.
+pub(crate) fn symbols(doc: &Document, query: Option<&str>) -> SymbolsReply {
     let q = query.unwrap_or("");
     let symbols = symbols::project::search(doc, q)
         .into_iter()
-        .filter(|_| iso)
-        .map(|s| {
-            let (w, h) = s.size();
-            SymbolRow {
+        .filter_map(|s| {
+            let drawn = symbols::drawn::drawn(doc, s).ok()?;
+            let (w, h) = drawn.size(s);
+            Some(SymbolRow {
                 key: s.key.to_string(),
-                name: s.name.to_string(),
+                name: drawn.name.to_string(),
                 aliases: s.aliases.to_vec(),
                 prefix: format!("-{}", prefix_for(doc, s)),
-                connection_points: s.labels(),
+                connection_points: drawn.labels(),
                 size: [w, h],
                 joinable: s.joinable(),
-            }
+            })
         })
         .collect();
     let found = if q.trim().is_empty() { devices(doc, None) } else { devices(doc, Some(q)) };

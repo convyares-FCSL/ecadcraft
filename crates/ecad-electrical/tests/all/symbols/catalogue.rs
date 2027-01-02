@@ -329,7 +329,7 @@ fn every_starter_is_valid_and_on_the_grid() {
     let mut ids = std::collections::BTreeSet::new();
     for s in STARTERS.iter() {
         assert!(keys.insert(s.key) && ids.insert(s.id), "{} repeated", s.key);
-        let d = s.definition().unwrap();
+        let d = s.iso_definition().unwrap();
         // A cable mark is drawn on cores and never touches a net: it has no connection points.
         assert!(!d.graphics.is_empty() && d.connection_points.is_empty() == (s.kind == Kind::CableMark), "{}", s.key);
         for t in &d.connection_points {
@@ -605,7 +605,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
 fn new_symbols_have_the_designed_box_and_labels() {
     let mut wrong = Vec::new();
     for (key, w, h, _) in NEW {
-        let (sw, sh) = by_key(key).unwrap().size();
+        let (sw, sh) = by_key(key).unwrap().iso_size();
         if (sw - w).abs() > 1e-6 || (sh - h).abs() > 1e-6 {
             wrong.push(format!("{key}: box {sw}×{sh}, want {w}×{h}"));
         }
@@ -613,7 +613,7 @@ fn new_symbols_have_the_designed_box_and_labels() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     for (key, _, _, labels) in NEW {
         let s = by_key(key).unwrap();
-        assert_eq!(s.labels().join("/"), *labels, "{key}");
+        assert_eq!(s.iso_labels().join("/"), *labels, "{key}");
     }
     assert_eq!(STARTERS.iter().filter(|s| !matches!((s.id.0 - DEF_BASE) >> 8, 0 | 5)).count(), NEW.len());
 }
@@ -653,7 +653,7 @@ fn the_basic_starters_keep_their_content_hashes() {
     let changed: Vec<String> = want
         .iter()
         .filter_map(|(key, hash)| {
-            let got = by_key(key).unwrap().definition().unwrap().origin.clone().unwrap().content_hash.hex();
+            let got = by_key(key).unwrap().iso_definition().unwrap().origin.clone().unwrap().content_hash.hex();
             (got != *hash).then(|| format!("(\"{key}\", \"{got}\"),"))
         })
         .collect();
@@ -694,7 +694,7 @@ fn changeover_labels_follow_the_sequence_digit() {
 
 #[test]
 fn quiet_points_table() {
-    let quiet = |key: &str| by_key(key).map(|s| s.labels().into_iter().filter(|l| is_quiet(s, l)).collect::<Vec<_>>()).unwrap_or_default();
+    let quiet = |key: &str| by_key(key).map(|s| s.iso_labels().into_iter().filter(|l| is_quiet(s, l)).collect::<Vec<_>>()).unwrap_or_default();
     assert_eq!(quiet("fusebank4"), ["M", "1", "2", "3", "4"]);
     assert_eq!(quiet("ecp2"), ["M", "1", "2"]);
     assert_eq!(quiet("rj45").len(), 9);
@@ -704,8 +704,9 @@ fn quiet_points_table() {
 
 #[test]
 fn every_tagged_starter_has_anchors() {
+    let of_iso = |s: &Starter| anchors(s, s.iso_definition().unwrap());
     for s in STARTERS.iter() {
-        let a = anchors(s);
+        let a = of_iso(s);
         if matches!(s.kind, Kind::Tagless | Kind::CableMark) {
             assert!(a.is_empty(), "{}", s.key);
             continue;
@@ -713,14 +714,14 @@ fn every_tagged_starter_has_anchors() {
         assert!(a.iter().any(|x| x.role == TextRole::Tag), "{}", s.key);
         assert!(a.iter().all(|x| x.at.is_finite()), "{}", s.key);
     }
-    let coil = anchors(by_key("coil").unwrap());
+    let coil = of_iso(by_key("coil").unwrap());
     assert_eq!(coil[0], Anchor { role: TextRole::Tag, at: Pt::new(-4.5, 0.0), h: HAlign::Right, v: VAlign::Middle, rotation: 0.0 });
-    let bank = anchors(by_key("fusebank4").unwrap());
+    let bank = of_iso(by_key("fusebank4").unwrap());
     let fuse3 = bank.iter().find(|x| x.role == TextRole::RatingOf("3".into())).unwrap();
     assert_eq!((fuse3.at.x, fuse3.at.y, fuse3.rotation), (13.0, -8.0, 90.0));
     assert_eq!(bank.iter().filter(|x| matches!(x.role, TextRole::RatingOf(_))).count(), 4);
     // RCBO: rating under the tag, description under that.
-    let rcbo = anchors(by_key("rcbo2").unwrap());
+    let rcbo = of_iso(by_key("rcbo2").unwrap());
     let rating = rcbo.iter().find(|x| x.role == TextRole::Rating).unwrap();
     let tag = rcbo.iter().find(|x| x.role == TextRole::Tag).unwrap();
     assert!(rating.at.y < tag.at.y && rating.at.x == tag.at.x);
@@ -862,7 +863,7 @@ fn search_table() {
 /// or each phase lead of a motor. Empty for a symbol that is no switching or protective device and no motor.
 fn pole_columns(s: &Starter) -> Vec<f64> {
     use ecad_model::DeviceGroup as G;
-    let d = s.definition().unwrap();
+    let d = s.iso_definition().unwrap();
     let motor = s.key.device_group() == G::Motor;
     // The contacts of an emergency stop or a safety relay stand as far apart as the circuits they are in, not as the phases of a motor.
     // Nor do the poles of an MCCB: each has its trip unit under it, which takes 10 mm.
@@ -892,7 +893,7 @@ fn the_poles_of_every_symbol_line_up() {
             _ => &[-5.0, 0.0, 5.0, 10.0],
         };
         assert_eq!(xs, want, "{}", s.key);
-        for c in &s.definition().unwrap().connection_points {
+        for c in &s.iso_definition().unwrap().connection_points {
             assert_eq!((c.at.x % SYMBOL_GRID_MM, c.at.y % SYMBOL_GRID_MM), (0.0, 0.0), "{} is off the grid", s.key);
         }
         seen.entry(xs.len()).or_insert_with(Vec::new).push(s.key.word());
@@ -943,7 +944,7 @@ fn a_projects_symbol_is_found_and_grouped_by_what_it_says_of_itself() {
     for (which, value) in [(SymbolDefault::Key, "lvl1"), (SymbolDefault::Prefix, "B"), (SymbolDefault::Aliases, "tank, probe")] {
         defaults.set(which, value).unwrap();
     }
-    let lamp = by_key("lamp").unwrap().definition().unwrap();
+    let lamp = by_key("lamp").unwrap().iso_definition().unwrap();
     let mut d = Definition { defaults, derived_from: lamp.origin.clone(), origin: None, ..lamp.clone() };
     d.name = "Level switch".parse().unwrap();
     for (q, found) in [

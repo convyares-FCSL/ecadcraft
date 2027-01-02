@@ -157,7 +157,7 @@ const PROJECT_JOINS: &str = "A project symbol joins devices as its own Join sett
 struct ProjectPick {
     key: String,
     name: String,
-    def: ecad_model::Definition,
+    def: std::sync::Arc<ecad_model::Definition>,
 }
 
 impl Place {
@@ -197,15 +197,15 @@ impl Place {
         self.contact.as_ref().filter(|(c, _)| self.join == Some(*c)).map(|(_, pin)| pin.as_str())
     }
 
-    /// The definition the next click places: the project symbol's, else the starter's; none while no symbol is
+    /// The definition the next click places: the project symbol's, else what the project draws for the starter's key; none while no symbol is
     /// chosen and none is offered.
-    fn definition(&self) -> Option<&ecad_model::Definition> {
+    fn definition(&self, s: &Session) -> Option<std::sync::Arc<ecad_model::Definition>> {
         if self.stage == Stage::Symbol && !self.offered {
             return None;
         }
         match &self.project {
-            Some(p) => Some(&p.def),
-            None => self.symbol().definition().ok(),
+            Some(p) => Some(p.def.clone()),
+            None => read(s, |p, _| Ok(symbols::drawn::drawn(p.ledger.document(), self.symbol())?.shared())).ok(),
         }
     }
 
@@ -249,8 +249,8 @@ impl Place {
 
     /// Where device `c`'s coil is drawn, when the symbol chosen is a coil too: its next click would draw a second one.
     fn second_coil(&self, s: &Session, c: DeviceId) -> Option<String> {
-        let def = self.definition()?;
-        read(s, |p, _| Ok(ecad_electrical::checks::coils::drawn_already(p.ledger.document(), c, def))).ok().flatten()
+        let def = self.definition(s)?;
+        read(s, |p, _| Ok(ecad_electrical::checks::coils::drawn_already(p.ledger.document(), c, &def))).ok().flatten()
     }
 
     /// The next symbol joins device `c`: a second coil is asked about first.
@@ -326,18 +326,18 @@ impl Place {
             return None;
         }
         let (pl, shown) = (self.placement(cursor), self.shown_placement(s, cursor));
-        let def = self.definition()?;
+        let def = self.definition(s)?;
         read(s, |p, page| {
             let doc = p.ledger.document();
             let of = self.join.and_then(|c| doc.devices().get(&c)).map_or(&def.device_type, |d| &d.device_type);
             let meets = if lands {
                 Meets::landing(doc, page, pl.origin)
             } else if in_line {
-                Meets::on_page(doc, page, &[Body::of_definition(def, &pl, stands_in_earth(of))], |_| false)
+                Meets::on_page(doc, page, &[Body::of_definition(&def, &pl, stands_in_earth(of))], |_| false)
             } else {
                 Meets::default()
             };
-            Ok(meets.and_across(p, page, &Facing::of_definition(def, of, &shown)))
+            Ok(meets.and_across(p, page, &Facing::of_definition(&def, of, &shown)))
         })
         .ok()
     }
@@ -358,6 +358,7 @@ impl Place {
         let sym = self.symbol();
         read(s, |p, _| {
             let doc = p.ledger.document();
+            let own_labels = || Ok::<_, ecad_electrical::CmdError>(symbols::drawn::drawn(doc, sym)?.labels());
             match self.join {
                 Some(c) => {
                     let labels = match self.picked() {
@@ -388,10 +389,11 @@ impl Place {
                     };
                     // The contacts it is given, and the first contact's numbers from them.
                     let Some(contacts) = self.contacts.as_deref().filter(|_| self.takes_offer()) else {
-                        return Ok((format!("new device {t}"), t, sym.labels()));
+                        return Ok((format!("new device {t}"), t, own_labels()?));
                     };
-                    let labels = ecad_electrical::devices::placing::first_labels(sym, contacts)?.filter(|l| l.len() == sym.labels().len());
-                    Ok((format!("new device {t}{WITH_CONTACTS}{contacts}"), t, labels.unwrap_or_else(|| sym.labels())))
+                    let own = own_labels()?;
+                    let labels = ecad_electrical::devices::placing::first_labels(sym, contacts)?.filter(|l| l.len() == own.len());
+                    Ok((format!("new device {t}{WITH_CONTACTS}{contacts}"), t, labels.unwrap_or(own)))
                 }
             }
         })
@@ -421,10 +423,12 @@ impl Place {
             return Ok(Step::Continue);
         }
         self.project = None;
+        let named = read(s, |p, _| Ok(crate::symbols::commands::key_of(p, t))).unwrap_or_else(|_| t.to_string());
+        let t = named.as_str();
         // A project symbol's key (its newest version), or a library's (`library:key`), before the starters'.
         let named = read(s, |p, _| Ok(crate::symbols::commands::project_symbol(p, t)));
         let project = match named {
-            Ok(Ok(found)) => found.map(|(_, def)| ProjectPick { key: t.to_string(), name: def.name.to_string(), def }),
+            Ok(Ok(found)) => found.map(|(_, def)| ProjectPick { key: t.to_string(), name: def.name.to_string(), def: def.into() }),
             Ok(Err(e)) => return Err(other(e.to_string())),
             Err(_) => None,
         };
@@ -434,13 +438,18 @@ impl Place {
             return Ok(Step::Continue);
         }
         let found = match symbols::catalogue::by_key(t) {
-            Some(exact) => vec![exact],
+            Some(exact) => {
+                // What the project has no symbol for is said here, and not at the click.
+                let why = read(s, |p, _| Ok(symbols::drawn::drawn(p.ledger.document(), exact).err().map(|e| e.to_string())));
+                if let Ok(Some(why)) = why {
+                    self.offered = false;
+                    return Err(other(why));
+                }
+                vec![exact]
+            }
             None => read(s, |p, _| {
-                Ok(if p.display.libraries.has_iso_symbols(p.ledger.document()) {
-                    symbols::project::search(p.ledger.document(), t)
-                } else {
-                    Vec::new()
-                })
+                let doc = p.ledger.document();
+                Ok(symbols::project::search(doc, t).into_iter().filter(|s| symbols::drawn::is_drawn(doc, s)).collect())
             })
             .unwrap_or_default(),
         };
@@ -469,14 +478,21 @@ impl Place {
     }
 
     fn list(s: &mut Session) {
-        if read(s, |p, _| Ok(!p.display.libraries.has_iso_symbols(p.ledger.document()))).unwrap_or_default() {
-            return s
-                .echo("The built-in symbols are ISO's, and this project does not stand on ISO. Turn them on in Library ▸ Libraries to list them.");
+        let lines: Vec<String> = read(s, |p, _| {
+            let doc = p.ledger.document();
+            let letters = symbols::project::Letters::of(doc);
+            let line = |x: &Starter| {
+                let drawn = symbols::drawn::drawn(doc, x).ok()?;
+                let (letter, points, key) = (letters.of_symbol(x.key), drawn.labels().join("/"), ecad_model::Word::word(x.key));
+                Some(format!("{:<28} -{letter}  {points}  (typed: {key})", drawn.name))
+            };
+            Ok(symbols::catalogue::STARTERS.iter().filter(|x| x.is_offered()).filter_map(line).collect())
+        })
+        .unwrap_or_default();
+        if lines.is_empty() {
+            return s.echo("The project's standard has no symbols of its own. Turn ISO's on in Library ▸ Libraries to list them.");
         }
-        let letters = read(s, |p, _| Ok(symbols::project::Letters::of(p.ledger.document()))).unwrap_or_default();
-        for x in symbols::catalogue::STARTERS.iter().filter(|x| x.is_offered()) {
-            s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, letters.of_symbol(x.key), x.labels().join("/"), ecad_model::Word::word(x.key)));
-        }
+        lines.into_iter().for_each(|l| s.echo(l));
     }
 
     fn place_at(&mut self, s: &mut Session, at: Vec2) -> R<Step> {
@@ -943,7 +959,7 @@ impl Interactive for Place {
             return Vec::new();
         }
         let pl = self.shown_placement(s, cursor);
-        let Some(def) = self.definition() else { return Vec::new() };
+        let Some(def) = self.definition(s) else { return Vec::new() };
         def.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &pl)).map(|g| crate::convert::kind_for_primitive(&g)).collect()
     }
     /// The wires it would be wired into, or why it would not be.
@@ -957,7 +973,7 @@ impl Interactive for Place {
         }
         let Some(px) = pixel(s).filter(|_| in_range(cursor)) else { return Vec::new() };
         let pl = self.shown_placement(s, cursor);
-        let Some(def) = self.definition() else { return Vec::new() };
+        let Some(def) = self.definition(s) else { return Vec::new() };
         let mut out: Vec<Entity> = self.meets(s, cursor).map(|m| m.shown(s)).unwrap_or_default();
         let rings =
             def.connection_points.iter().map(|t| preview_entity(s, ring_kind(pl.apply(t.at), CONNECTION_POINT_RING_PX, px), CONNECTION_POINT_ACI));
@@ -971,7 +987,7 @@ impl Interactive for Place {
                 let (doc, look) = (p.ledger.document(), &crate::styles::draw::LOOK);
                 let width = |v: &str| look.text_width(doc, TextKind::PointLabel, v);
                 let sizes = ecad_electrical::devices::texts::TagSizes::of(doc, look);
-                Ok(ecad_electrical::devices::texts::texts_for(def, &pl, Some(&tag), &at, sizes, &width, &|_| false))
+                Ok(ecad_electrical::devices::texts::texts_for(&def, &pl, Some(&tag), &at, sizes, &width, &|_| false))
             }) else {
                 return out;
             };

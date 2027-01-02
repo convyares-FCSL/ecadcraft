@@ -22,7 +22,7 @@
 //! Update map: the built-in tiles come from the catalogue (no project read); the project's symbols and the out-of-date
 //! count are read again only when the project changed (its change count).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ecad_electrical::symbols;
@@ -212,6 +212,9 @@ pub struct ProjectSymbols {
     list: Rc<Vec<ProjectSymbol>>,
     /// Whether the project stands on ISO ([`Document::stands_on_iso`]).
     on_iso: bool,
+    /// The built-in keys it draws with a symbol of its standard ([`symbols::drawn::of_standard`]), as the libraries were at `shelf`.
+    of_standard: Rc<BTreeMap<symbols::StarterKey, DefinitionId>>,
+    shelf: u64,
     /// How many built-in symbols the project embeds in an older version than the library's.
     pub stale: usize,
 }
@@ -286,7 +289,7 @@ fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
     Entry {
         name: crate::text::label(s.name),
         source: tr!("library.browser.iso_built_in").to_string(),
-        def: s.definition().ok(),
+        def: s.iso_definition().ok(),
         item: Item::Symbol(Tile::Builtin(s.key)),
         group: s.group,
         word: s.key.to_string(),
@@ -324,11 +327,14 @@ fn sections<'a>(view: &SymbolList, of: &'a Symbols, favourites: &[SymbolId]) -> 
     let mut built_in: Vec<Entry<'a>> = Vec::new();
     // What the project has a copy of is the project's.
     let held = |s: &LibrarySymbol| project.iter().any(|p| p.lineage == s.id);
-    let offered = || of.libraries.iter().map(|s| &**s).filter(|s| view.shows(Source::Libraries) && !held(s));
+    let offered = || of.libraries.iter().map(|s| &**s).filter(|s| view.shows(Source::Libraries) && s.is_for(&of.of_standard) && !held(s));
     if view.shows(Source::BuiltIn) && of.iso {
-        built_in.extend(view.letters.search(q).into_iter().map(|s| -> Entry<'a> { built_in_entry(s) }));
+        // ISO's is not shown for what the project's standard draws itself.
+        let found = view.letters.search(q).into_iter().filter(|s| !of.of_standard.contains_key(&s.key));
+        built_in.extend(found.map(|s| -> Entry<'a> { built_in_entry(s) }));
     }
-    let connector = connector_entry().filter(|_| view.shows(Source::BuiltIn) && of.iso);
+    let connector =
+        connector_entry().filter(|_| view.shows(Source::BuiltIn) && (of.iso || of.of_standard.contains_key(&symbols::StarterKey::Socket2)));
     if !q.is_empty() {
         // Its own name puts the builder first; any other word lists it after the symbols.
         if let Some(e) = connector.filter(|_| finds_connector(q)) {
@@ -345,9 +351,12 @@ fn sections<'a>(view: &SymbolList, of: &'a Symbols, favourites: &[SymbolId]) -> 
         return found.into_iter().filter(|(_, v)| !v.is_empty()).collect();
     }
     let kept = |id: &SymbolId| {
-        let own = || view.shows(Source::Project).then(|| project.iter().find(|p| p.lineage == id.definition)).flatten();
-        let built_in = || symbols::catalogue::by_symbol(*id).filter(|_| view.shows(Source::BuiltIn));
-        let library = || offered().find(|s| s.symbol() == *id).map(library_entry);
+        let starter = symbols::catalogue::by_symbol(*id);
+        // One of ISO's is the same thing in the project's standard.
+        let is = starter.and_then(|s| of.of_standard.get(&s.key)).copied();
+        let own = || view.shows(Source::Project).then(|| project.iter().find(|p| p.lineage == is.unwrap_or(id.definition))).flatten();
+        let built_in = || starter.filter(|_| is.is_none() && view.shows(Source::BuiltIn));
+        let library = || offered().find(|s| is.map_or(s.symbol() == *id, |is| s.id == is)).map(library_entry);
         built_in().map(built_in_entry).or_else(|| own().map(project_entry)).or_else(library)
     };
     let mut out = vec![(Heading::Favourites, favourites.iter().filter_map(kept).collect())];
@@ -475,6 +484,8 @@ pub(crate) struct Symbols {
     libraries: Found,
     /// The built-in ones are offered.
     iso: bool,
+    /// As in [`ProjectSymbols`].
+    of_standard: Rc<BTreeMap<symbols::StarterKey, DefinitionId>>,
 }
 
 /// What the list is given to show.
@@ -747,17 +758,19 @@ impl App {
     /// The project's symbols, read again when the project changed.
     pub(crate) fn listed_symbols(&mut self) -> Rc<Vec<ProjectSymbol>> {
         let at = (self.seen.project_serial, self.change_count());
-        if self.shell.tools.symbols.at != Some(at) {
+        let shelf = self.library.libraries.shelf.serial();
+        if self.shell.tools.symbols.at != Some(at) || self.shell.tools.symbols.shelf != shelf {
             let read = self.project.clone().and_then(|p| {
                 p.read(&mut self.cad.session, |p, _| {
                     let doc = p.ledger.document();
-                    (project_symbols(doc), symbols::starter_update::stale(doc).len(), symbols::project::Letters::of(doc), doc.stands_on_iso())
+                    let (list, stale) = (project_symbols(doc), symbols::starter_update::stale(doc).len());
+                    (list, stale, symbols::project::Letters::of(doc), doc.stands_on_iso(), symbols::drawn::of_standard(doc))
                 })
                 .ok()
             });
-            let (list, stale, letters, on_iso) = read.unwrap_or_else(|| (Vec::new(), 0, Default::default(), true));
+            let (list, stale, letters, on_iso, of_standard) = read.unwrap_or_else(|| (Vec::new(), 0, Default::default(), true, Default::default()));
             self.shell.tools.symbol_library.letters = letters;
-            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale, on_iso };
+            self.shell.tools.symbols = ProjectSymbols { at: Some(at), list: Rc::new(list), stale, on_iso, of_standard: Rc::new(of_standard), shelf };
         }
         self.shell.tools.symbols.list.clone()
     }
@@ -770,18 +783,19 @@ impl App {
             project,
             libraries: shelf.find(&self.shell.tools.symbol_library.query),
             iso: shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso),
+            of_standard: self.shell.tools.symbols.of_standard.clone(),
         }
     }
 
     /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
     pub(crate) fn symbols_offered(&self) -> usize {
-        let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
+        let (shelf, own, of_standard) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list, &self.shell.tools.symbols.of_standard);
         let iso = if shelf.offers_iso_symbols(self.shell.tools.symbols.on_iso) {
-            symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count()
+            symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered() && !of_standard.contains_key(&s.key)).count()
         } else {
             0
         };
-        iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
+        iso + shelf.find("").iter().filter(|s| s.is_for(of_standard) && !own.iter().any(|p| p.lineage == s.id)).count()
     }
 
     /// The symbol `id` of a library of this computer.
@@ -929,7 +943,7 @@ impl App {
         let (def, name, prefix, from) = match tile {
             Tile::Builtin(k) => {
                 let s = symbols::catalogue::starter(k);
-                (s.definition()?.clone(), crate::text::label(s.name).to_string(), Some(self.letter_of(s)), s.id)
+                (s.iso_definition()?.clone(), crate::text::label(s.name).to_string(), Some(self.letter_of(s)), s.id)
             }
             Tile::Project(l) => {
                 let p = self.project.clone().ok_or(AppError::refused("No project is open."))?;
@@ -953,7 +967,7 @@ impl App {
         if let Tile::Builtin(k) = tile {
             // One with texts of its own needs a place for its tag only.
             let bare = draft.shape.slots.is_empty();
-            let missing = symbols::anchors::slots(symbols::catalogue::starter(k)).into_iter();
+            let missing = symbols::anchors::slots(symbols::catalogue::starter(k), &def).into_iter();
             draft.shape.slots.extend(missing.filter(|s| bare || s.text == ecad_model::SlotText::Tag));
         }
         // The project has nothing that one of a library would come from.

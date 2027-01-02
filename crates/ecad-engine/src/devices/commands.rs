@@ -199,7 +199,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         return Err(CmdError::refused("`symbol` and `definition` are mutually exclusive"));
     }
     let key = match params.symbol.clone() {
-        Some(key) => key,
+        Some(key) => in_project(s, |p, _pg, _page| Ok(crate::symbols::commands::key_of(p, &key)))?,
         // The device's own next symbol.
         None => {
             let next = in_project(s, |p, _pg, _page| {
@@ -241,24 +241,25 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             return crate::symbols::commands::place_project_key(s, &params, &key)?.map(|x| PlaceReply::ProjectSymbol(Box::new(x))).ok_or(e);
         }
     };
-    // The built-in symbols are ISO's: a project that does not stand on it has them where a person turned them on.
-    let iso = in_project(s, |p, _pg, _page| Ok(p.display.libraries.has_iso_symbols(p.ledger.document())))?;
-    // One that the project's standard draws otherwise. Where neither the project nor this computer has that symbol, the built-in one is placed.
-    let replaced = in_project(s, |p, _pg, _page| {
-        Ok(ecad_electrical::symbols::taken::stands_in(p.ledger.document(), &key).map(|(l, by)| (l.name.to_string(), by.key.to_string())))
-    })?;
-    if let Some((library, by)) = replaced.filter(|_| params.pin.is_none()) {
+    // One that the project's standard draws with a symbol that is another thing.
+    let other = in_project(s, |p, _pg, _page| Ok(ecad_electrical::symbols::drawn::is_another(p.ledger.document(), starter)))?;
+    if other && params.pin.is_none() {
         if params.contacts.is_some() {
             return Err(CmdError::refused(CONTACTS_WITH_DEVICE_SYMBOL));
         }
         if let Some(x) = crate::symbols::commands::place_project_key(s, &params, &key)? {
             return Ok(PlaceReply::ProjectSymbol(Box::new(x)));
         }
-        if iso {
-            s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
-        } else {
-            return Err(CmdError::refused(format!("{library} draws `{by}` for `{key}`, and is not open on this computer. Open it first.")));
-        }
+    }
+    // A project that stands on ISO draws ISO's where its standard's own can't be read. Any other is told what is missing.
+    let instead = in_project(s, |p, _pg, _page| {
+        let doc = p.ledger.document();
+        let is_iso = matches!(ecad_electrical::symbols::drawn::drawn(doc, starter)?, ecad_electrical::symbols::drawn::Drawn::Iso(_));
+        let meant = ecad_electrical::symbols::drawn::stand_in(doc, starter).filter(|_| is_iso);
+        Ok(meant.map(|(l, by)| (l.name.to_string(), by.key.to_string())))
+    })?;
+    if let Some((library, by)) = instead {
+        s.echo(format!("{library} draws `{by}` for `{key}`, and is not open on this computer: the built-in symbol is placed."));
     }
     let at = params.at.0;
     if !(at.is_finite() && at.x.abs() <= ecad_electrical::commands::input::MAX_COORD && at.y.abs() <= ecad_electrical::commands::input::MAX_COORD) {
@@ -312,9 +313,6 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
         let doc = p.ledger.document();
         let device = params.device_id(doc)?;
         let mut target = rules::device_target(doc, device, tag.as_deref())?;
-        if !iso && matches!(target, ecad_electrical::devices::placing::Target::New(_)) {
-            return Err(CmdError::refused(ecad_electrical::devices::placing::not_in_the_standard(doc, starter)));
-        }
         // The contact picked from the device's list, with its own numbers.
         if let Some(pin) = pin.as_deref() {
             target = match target {
@@ -393,7 +391,7 @@ fn place_symbol(s: &mut Session, mut params: PlaceParams) -> Result<PlaceReply, 
             (Some(on), Some((_, _, t))) => {
                 // Each placed point with where its definition draws it: a terminal with a point on each side of its
                 // circle splits the wire on the two facing sides.
-                let def = starter.definition()?;
+                let def = ecad_electrical::symbols::drawn::drawn(doc, starter)?;
                 let shown: Vec<(ecad_model::PointKey, ecad_model::ConnectionPointId, ecad_model::Pt)> = plan
                     .connection_points
                     .iter()

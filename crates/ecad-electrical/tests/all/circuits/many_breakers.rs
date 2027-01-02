@@ -116,7 +116,7 @@ impl Builder {
         {
             let p = &mut self.parts;
             let definition = DefinitionId(1);
-            p.definitions.insert(definition, starter(StarterKey::TerminalBlockDisconnect).definition().unwrap().clone());
+            p.definitions.insert(definition, starter(StarterKey::TerminalBlockDisconnect).iso_definition().unwrap().clone());
             let style = Style { layer: LayerId(1), color: Color::ByLayer, linetype: "ByLayer".parse().unwrap(), lineweight: -1 };
             for (i, (a, b)) in terminals.iter().enumerate() {
                 let n = i as u128 + 1;

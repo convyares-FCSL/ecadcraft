@@ -56,8 +56,6 @@ pub struct Cx<'a> {
     /// The name of the branch shown when it is not the release line (none: on the release line, or
     /// the project is not in a file). Revisions are edited and issued on the release line only.
     pub off_release_line: Option<String>,
-    /// Whether the built-in symbols, which are ISO's, are offered to pick from in this project.
-    pub iso_symbols: bool,
     /// This machine's fonts, for the commands that resolve fonts themselves (text styles, title
     /// blocks).
     pub metrics: &'static dyn TextMetrics,

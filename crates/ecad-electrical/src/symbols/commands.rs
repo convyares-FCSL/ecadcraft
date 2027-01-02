@@ -233,6 +233,14 @@ pub struct Rules<'a> {
     pub grid: bool,
 }
 
+impl Rules<'_> {
+    /// Whether `key` is one of the program's that the symbol being saved has already: a library draws it so for the project's standard.
+    fn is_own_key(&self, key: &str) -> bool {
+        let Some(saved) = self.lineage.and_then(|l| symbols::project::newest(self.doc, l)) else { return false };
+        symbols::catalogue::drawn_from(saved.def).is_some() && saved.key().is_some_and(|k| k.eq_ignore_ascii_case(key))
+    }
+}
+
 /// What a broken symbol rule is about: the part of the symbol that fixes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProblemItem {
@@ -278,7 +286,9 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
         Some(k) if !symbols::project::valid_key(k) => {
             push(ProblemItem::Key, format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
         }
-        Some(k) if symbols::catalogue::by_key(k).is_some() => push(ProblemItem::Key, format!("The key {k} is a built-in symbol's; choose another.")),
+        Some(k) if symbols::catalogue::by_key(k).is_some() && !rules.is_own_key(k) => {
+            push(ProblemItem::Key, format!("The key {k} is a built-in symbol's; choose another."))
+        }
         Some(k) => {
             if let Some(v) = symbols::project::project_by_key(rules.doc, k).filter(|v| Some(v.lineage) != rules.lineage) {
                 push(ProblemItem::Key, format!("The key {k} is used by {}; choose another.", v.def.name));
@@ -443,6 +453,8 @@ fn joined_inside(points: &[PointKey], from: &[Vec<PointKey>], starter: Option<&s
 pub(crate) struct Comes {
     /// The built-in it is drawn from.
     pub derived_from: Option<Origin>,
+    /// What it is to the code by its key, and not by where it came from.
+    is: Option<&'static symbols::Starter>,
     /// What a device of it is.
     pub device_type: ecad_model::DeviceType,
     /// Its points joined inside.
@@ -458,6 +470,7 @@ pub(crate) struct Comes {
 impl Comes {
     fn of(d: &Definition, derived_from: Option<Origin>) -> Comes {
         Comes {
+            is: symbols::catalogue::drawn_from(d).filter(|_| derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).is_none()),
             derived_from,
             device_type: d.device_type.clone(),
             bridges: d.bridges.clone(),
@@ -481,11 +494,17 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
         d.device_type = comes.device_type.clone();
     }
     let derived_from = comes.derived_from.clone();
+    d.derived_from.clone_from(&derived_from);
+    let starter = symbols::catalogue::drawn_from(&d);
+    // A terminal, a contact or a channel of a library is one by its key alone.
+    if let Some(was) = comes.is.filter(|s| starter.is_none() && !matches!(s.kind, symbols::Kind::Fixed { .. })) {
+        return Err(CmdError::refused(format!("The key `{}` says what this symbol is. Keep it, and change the symbol itself.", was.key)));
+    }
     if c.behaviour.is_none() {
         symbols::smart::goes_on(&mut d, &comes.behaviour);
     }
     if c.bridges.is_none() {
-        d.bridges = joined_inside(&d.every_key(), &comes.bridges, derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin));
+        d.bridges = joined_inside(&d.every_key(), &comes.bridges, starter);
     }
     if c.behaviour.is_none() {
         d.behaviour = Box::new(comes.behaviour.kept_on(&d.every_key()));
@@ -498,9 +517,8 @@ pub(crate) fn version_definition(c: &Content, lineage: DefinitionId, seq: u64, c
     symbols::panel_side::goes_on(&mut d, c.panel.as_ref(), c.drawn_for, (&comes.panel, comes.drawn_for));
     if seq == 1 && d.defaults.family.is_none() {
         // A copy of a built-in takes the type of its starter's group when it is made.
-        d.defaults.family = derived_from.as_ref().and_then(crate::symbols::project::starter_of_origin).map(|s| s.group);
+        d.defaults.family = starter.map(|s| s.group);
     }
-    d.derived_from = derived_from;
     d.part_role = crate::symbols::project::project_part_role(&d);
     stamped(d, lineage, seq)
 }
@@ -1011,7 +1029,7 @@ pub(crate) fn plan_new(doc: &Document, ids: &mut IdAllocator, content: &Content,
                     .iter()
                     .find(|s| s.id == f)
                     .ok_or(CmdError::not_found("definition", "No such definition to copy from."))?;
-                let d = s.definition()?;
+                let d = s.iso_definition()?;
                 Comes::of(d, d.origin.clone())
             }
         },
@@ -1173,7 +1191,7 @@ pub(crate) fn plan_edit(
 /// No such symbol, one of the program's own, nothing changed, or something the symbol cannot say.
 pub fn plan_says(doc: &Document, ids: &mut IdAllocator, edited: DefinitionId, change: impl FnOnce(&mut Definition)) -> Result<SymbolPlan, CmdError> {
     let given = doc.definitions().get(&edited).ok_or(CmdError::NotFound(Noun::Symbol))?;
-    if symbols::catalogue::of_definition(given).is_some() {
+    if symbols::catalogue::built_in(given).is_some() {
         return Err(CmdError::refused(format!("{} is a built-in symbol: it says itself what it does.", given.name)));
     }
     let e = edit_of(doc, ids, edited, false)?;

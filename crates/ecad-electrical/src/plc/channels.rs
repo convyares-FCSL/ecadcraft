@@ -80,11 +80,7 @@ pub fn cell_type(s: &Starter) -> Option<Wiring> {
 
 /// The roles a channel symbol has, in its definition order ([`crate::plc::points`]).
 pub fn roles_of(s: &Starter) -> Vec<ChannelRole> {
-    if cell_type(s).is_none() {
-        return Vec::new();
-    }
-    let Ok(def) = s.definition() else { return Vec::new() };
-    def.connection_points.iter().filter_map(|td| td.key.role()).collect()
+    s.channel_roles()
 }
 
 /// `chdi, di` for a digital input: the symbols that draw a channel wired as `w`.
@@ -419,10 +415,10 @@ pub struct Cell {
 /// points.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_cell(
-    ids: &mut IdAllocator, page: PageId, style: Style, def_id: DefinitionId, s: &Starter, slot: DeviceId, j: &Join, placement: Placement,
-    ops: &mut Vec<Op>,
+    doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, def_id: DefinitionId, s: &Starter, slot: DeviceId, j: &Join,
+    placement: Placement, ops: &mut Vec<Op>,
 ) -> Result<Cell, CmdError> {
-    let def = s.definition()?;
+    let def = crate::symbols::drawn::drawn(doc, s)?;
     ops.extend(j.renumbered.iter().cloned());
     let mut connection_points = Vec::new();
     let mut cps = BTreeMap::new();
@@ -487,7 +483,7 @@ pub fn new_slot_ops(
         device: crate::devices::with_given(
             ecad_model::Device {
                 definition: Some(def),
-                device_type: crate::plc::types::new_type(doc, &s.device_type()),
+                device_type: crate::plc::types::new_type(doc, &crate::symbols::drawn::device_type(doc, s)),
                 ..ecad_model::Device::default()
             },
             &tag,
@@ -518,8 +514,8 @@ pub fn pins_words(pins: &[String]) -> String {
 pub const SNAP_TO_LINE: f64 = 2.0 * crate::symbols::cells::CELL_TOP;
 
 /// The world point of a cell's first point at `pl`.
-pub fn first_point(s: &Starter, pl: &Placement) -> Option<Pt> {
-    let def = s.definition().ok()?;
+pub fn first_point(doc: &Document, s: &Starter, pl: &Placement) -> Option<Pt> {
+    let def = crate::symbols::drawn::drawn(doc, s).ok()?;
     def.connection_points.first().map(|td| pl.apply(td.at))
 }
 
@@ -531,7 +527,7 @@ pub fn cell_placement(
     if let Some(slot) = slot {
         snap_to_slot_line(doc, slot, page, starter, &mut pl, turn);
     }
-    let landing = first_point(starter, &pl).and_then(|q| crate::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
+    let landing = first_point(doc, starter, &pl).and_then(|q| crate::wires::placing::landing_point(doc, page, q).map(|on| (q, on)));
     if let Some((q, on)) = &landing {
         pl.origin = Pt::new(pl.origin.x + on.at.x - q.x, pl.origin.y + on.at.y - q.y);
     }
@@ -546,7 +542,7 @@ pub fn snap_to_slot_line(doc: &Document, slot: DeviceId, page: PageId, starter: 
     let mut best: Option<(f64, Stand, f64, Pt)> = None;
     for stand in tries {
         let trial = Placement { rotation: stand.rotation, mirror: stand.mirror, ..*pl };
-        let Some(q) = first_point(starter, &trial) else { continue };
+        let Some(q) = first_point(doc, starter, &trial) else { continue };
         let dir = if (ecad_model::geometry::units::Degrees::from(stand.rotation).0.rem_euclid(360.0) - 180.0).abs() < 0.5 { 1.0 } else { -1.0 };
         for r in runs.iter().filter(|r| r.dir == dir && r.top.is_finite() && (r.top - q.y).abs() <= SNAP_TO_LINE) {
             let d = (r.top - q.y).abs();
@@ -613,7 +609,7 @@ const POINT_MATCH: f64 = 0.5;
 /// over when its first wire runs down (`runs_down`).
 pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Crossing], role: Option<ChannelRole>) -> Vec<Landing> {
     let roles = roles_of(s);
-    let terms = s.definition().map(|d| d.connection_points.clone()).unwrap_or_default();
+    let terms = crate::symbols::drawn::drawn(doc, s).map(|d| d.connection_points.clone()).unwrap_or_default();
     let stand = |m: &crate::cables::slash::Crossing| if runs_down(doc, m) { Stand::BOTTOM } else { Stand::TOP };
     let n = roles.len();
     if role.is_none() && n > 1 && members.len().is_multiple_of(n) {

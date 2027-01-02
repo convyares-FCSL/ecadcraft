@@ -11,7 +11,7 @@ const NUMBERED_FROM: u128 = 0x0000_ecad_0018_5ea1_0000_0000_0001_0000;
 
 const HEAD: Kind = Kind::Fixed { exclusive: true };
 
-const fn kind_of(joins: Joins) -> Kind {
+pub(super) const fn kind_of(joins: Joins) -> Kind {
     match joins {
         Joins::Device => HEAD,
         Joins::Part => Kind::Fixed { exclusive: false },
@@ -98,18 +98,27 @@ pub fn symbol_named(doc: &Document, name: &str) -> Option<ecad_model::naming::pr
     }
 }
 
-/// The starter symbol an embedded definition was made from, by its origin.
-pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
-    let o = d.origin.as_ref()?;
-    if o.library != STARTER_LIBRARY {
-        return None;
-    }
-    STARTERS.iter().find(|s| s.id == o.definition)
+/// The built-in symbol that the embedded definition `d` is a copy of as it is, by its origin: one of ISO's. What a symbol *is*, whatever
+/// library drew it, is [`of_definition`].
+pub fn built_in(d: &Definition) -> Option<&'static Starter> {
+    starter_of_origin(d.origin.as_ref()?)
 }
 
-/// The starter symbol `d` is, or was drawn from: a built-in symbol edited in a project is still what it was.
+/// The symbol that `d` is to the code, by its key: one of ISO's by its origin, or the one that a library draws under the same key
+/// ([`super::taken::copy`]).
+pub fn of_definition(d: &Definition) -> Option<&'static Starter> {
+    built_in(d).or_else(|| of_library(d, d.origin.as_ref()?))
+}
+
+/// The symbol `d` is, or was drawn from: one edited in a project is still what it was.
 pub fn drawn_from(d: &Definition) -> Option<&'static Starter> {
-    of_definition(d).or_else(|| starter_of_origin(d.derived_from.as_ref()?))
+    let edited = |o| starter_of_origin(o).or_else(|| of_library(d, o));
+    of_definition(d).or_else(|| edited(d.derived_from.as_ref()?))
+}
+
+/// The symbol whose key `d` has, when `came_from` is a library that a person opened. Nothing else can have the key of a built-in symbol.
+fn of_library(d: &Definition, came_from: &Origin) -> Option<&'static Starter> {
+    (came_from.library != PROJECT_SYMBOLS && !of_program(came_from.library)).then(|| by_key(d.defaults.key.as_ref()?.as_str())).flatten()
 }
 
 /// The part of definition `d`'s graphics its symbol draws on a page: all of it, but of a PLC channel cell or a slot's
@@ -119,35 +128,15 @@ pub fn on_page(d: &Definition) -> &[ecad_model::Graphic] {
     d.graphics.get(..1).filter(|_| is_cell).unwrap_or(&d.graphics)
 }
 
-/// The project's embedded copy of `s` as this catalogue builds it, found by origin: library,
+/// The project's embedded copy of ISO's `s` as this catalogue builds it, found by origin: library,
 /// definition **and content hash**, so a project holding an older version of a
 /// starter embeds the current one beside it for new placements.
 pub fn embedded(doc: &Document, s: &Starter) -> Option<DefinitionId> {
-    let hash = s.definition().ok()?.origin.as_ref()?.content_hash;
+    let hash = s.iso_definition().ok()?.origin.as_ref()?.content_hash;
     doc.definitions()
         .iter()
         .find(|(_, d)| d.origin.as_ref().is_some_and(|o| o.library == STARTER_LIBRARY && o.definition == s.id && o.content_hash == hash))
         .map(|(id, _)| *id)
-}
-
-/// The definition ID of starter `s` in `doc`, embedding it in `ops` when it is not yet there.
-///
-/// # Errors
-/// The starter's definition could not be built.
-pub fn definition_for(doc: &Document, ids: &mut ecad_model::IdAllocator, s: &Starter, ops: &mut Vec<Op>) -> Result<DefinitionId, crate::CmdError> {
-    if let Some(d) = embedded(doc, s) {
-        return Ok(d);
-    }
-    let made = ops.iter().find_map(|o| {
-        let Op::EmbedDefinition { id, definition } = o else { return None };
-        of_definition(definition).is_some_and(|x| x.key == s.key).then_some(*id)
-    });
-    if let Some(d) = made {
-        return Ok(d);
-    }
-    let d: DefinitionId = ids.fresh();
-    ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-    Ok(d)
 }
 
 /// The kind of a stored definition: its starter's, except that a connector half embedded before
@@ -156,11 +145,8 @@ pub fn definition_for(doc: &Document, ids: &mut ecad_model::IdAllocator, s: &Sta
 /// other is a device of its own (`join: device`) or part of a named device (`join: part`), with
 /// fixed labels.
 pub fn kind_of_definition(d: &Definition) -> Option<Kind> {
-    if is_project_symbol(d) {
-        if let Some(k) = d.derived_from.as_ref().and_then(|o| starter_of_origin(o)).map(|s| s.kind) {
-            return Some(k);
-        }
-        return Some(Kind::Fixed { exclusive: join_of(d) != Join::Part });
+    if of_definition(d).is_none() && is_project_symbol(d) {
+        return Some(drawn_from(d).map_or(Kind::Fixed { exclusive: join_of(d) != Join::Part }, |s| s.kind));
     }
     if crate::cables::cable_marks::is_wide_screen(d) {
         return Some(Kind::CableMark);

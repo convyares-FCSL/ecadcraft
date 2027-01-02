@@ -44,6 +44,7 @@ pub(crate) const GUARDS: &[Guard] = &[
     Guard { name: "G14", what: "hidden-character checks outside words.rs", fix: "use ecad_model::text::Text<N> (or words::is_hidden in ecad-model's text types)", scan: Scan::Line(g14) },
     Guard { name: "G15", what: "numbered user fields written out", fix: "take them from the one table: UserFieldNo::ALL, UserFieldNo::field, or the User variant of a #[user_fields] enum", scan: Scan::Line(g15) },
     Guard { name: "G16", what: "values of the program's libraries read where a project has its own copy", fix: "read them through the project (registry::resolve, registry::default_of, styles::field, Document::colours, known_potentials, said_list); where no project is at hand, name the file in BY_THE_PROGRAM", scan: Scan::Line(g16) },
+    Guard { name: "G17", what: "ISO's own symbol taken where a project may have another for the key", fix: "ask for the symbol that the project draws (symbols::drawn); where ISO's own is meant, name the file in ISOS_OWN", scan: Scan::Line(g17) },
 ];
 
 fn g2(rel: &str, line: &str) -> bool {
@@ -169,6 +170,7 @@ const BY_THE_PROGRAM: &[(&str, &str)] = &[
     ("crates/ecad-engine/src/wires/multi.rs", "ColourTable::default()"),
     ("crates/ecad-app/src/shell/app.rs", "project::no_project"),
     ("crates/ecad-app/src/shell/symbol_library.rs", "project::no_project"),
+    ("crates/ecad-app/src/shell/arrow_tiles.rs", "project::no_project"),
     ("crates/ecad-app/src/library/", "project::no_project"),
     ("crates/ecad-app/src/title_blocks/mod.rs", "project::no_project"),
     // The symbols of the program, and what is only offered.
@@ -184,6 +186,32 @@ const BY_THE_PROGRAM: &[(&str, &str)] = &[
 fn g16(rel: &str, line: &str) -> bool {
     let allowed = |what: &str| BY_THE_PROGRAM.iter().any(|(at, of)| rel.starts_with(at) && *of == what);
     OF_THE_PROGRAM.iter().any(|what| line.contains(what) && !allowed(what))
+}
+
+/// A symbol of ISO itself, whatever the project's standard is.
+const OF_ISO: &[&str] = &[".iso_definition()", ".iso_labels()", ".iso_size()", "catalogue::embedded(", "drawn::iso_for("];
+
+/// Where ISO's own symbol is meant.
+const ISOS_OWN: &[&str] = &[
+    // What answers for a project, and what it is made of.
+    "crates/ecad-electrical/src/symbols/mod.rs",
+    "crates/ecad-electrical/src/symbols/drawn.rs",
+    "crates/ecad-electrical/src/symbols/catalogue.rs",
+    // ISO's symbols in a project, compared with those of the program.
+    "crates/ecad-electrical/src/symbols/commands.rs",
+    "crates/ecad-electrical/src/symbols/out_of_date.rs",
+    "crates/ecad-electrical/src/symbols/starter_update.rs",
+    // Where the texts of a reference arrow stand that says nothing of them.
+    "crates/ecad-electrical/src/continuations/mod.rs",
+    // ISO's symbols as they are listed beside those of the project's standard.
+    "crates/ecad-app/src/shell/symbol_library.rs",
+    "crates/ecad-app/src/library/",
+    "crates/ecad-app/src/inspector/placing_view.rs",
+];
+
+/// G17: ISO's symbol taken where none of [`ISOS_OWN`] allows it.
+fn g17(rel: &str, line: &str) -> bool {
+    OF_ISO.iter().any(|what| line.contains(what)) && !ISOS_OWN.iter().any(|at| rel.starts_with(at))
 }
 
 /// The crate whose structs are stored: stored structs live in ecad-model.
@@ -340,6 +368,10 @@ mod tests {
             ("G16", "crates/c/src/a.rs", "let v = default_of(doc, entry);", 0),
             ("G16", "crates/ecad-model/src/registry/styles.rs", "f.builtin()", 0),
             ("G16", "crates/ecad-model/src/registry/styles.rs", "builtins().margins", 1),
+            ("G17", "crates/c/src/a.rs", "let d = s.iso_definition()?;", 1),
+            ("G17", "crates/c/src/a.rs", "let id = symbols::catalogue::embedded(doc, s);", 1),
+            ("G17", "crates/c/src/a.rs", "let d = drawn(doc, s)?;", 0),
+            ("G17", "crates/ecad-electrical/src/symbols/drawn.rs", "s.iso_definition().map(Drawn::Iso)", 0),
             ("G2", "crates/c/src/a.rs", "fn f() {}\n#[cfg(test)]\nmod tests {\n    fn t() { assert!(v == \"yes\"); }\n}\n", 0),
         ];
         for (name, rel, text, want) in table {

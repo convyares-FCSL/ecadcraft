@@ -429,7 +429,7 @@ fn version_one_halves_stay_separate_and_new_ones_embed_version_two() {
     let mut h = H::new(4414);
     // A project holding a version-1 socket: the definition without bridges, seq 1.
     let s = symbols::catalogue::by_key("socket4").unwrap();
-    let mut old = s.definition().unwrap().clone();
+    let mut old = s.iso_definition().unwrap().clone();
     old.bridges.clear();
     let hash = ecad_file::definition_hash(&ecad_model::Definition { origin: None, ..old.clone() }).unwrap();
     if let Some(o) = old.origin.as_mut() {
@@ -458,12 +458,12 @@ fn version_one_halves_stay_separate_and_new_ones_embed_version_two() {
 #[test]
 fn every_starter_bridges_only_keys_a_placement_writes() {
     for s in symbols::catalogue::STARTERS.iter() {
-        let d = s.definition().unwrap();
+        let d = s.iso_definition().unwrap();
         for k in d.bridges.iter().flatten() {
             assert!(symbols::project::bridge_key_ok(d, k), "{} bridges {k}", s.key);
         }
     }
-    let mut d = symbols::catalogue::by_key("plug4").unwrap().definition().unwrap().clone();
+    let mut d = symbols::catalogue::by_key("plug4").unwrap().iso_definition().unwrap().clone();
     d.bridges = vec![vec![".s".parse().unwrap(), ".in".parse().unwrap()]];
     assert!(!symbols::project::bridge_key_ok(&d, &".in".parse().unwrap()));
 }
@@ -979,7 +979,7 @@ fn row_pair_is_one_device_with_two_halves_one_transaction() {
         ops.iter().filter_map(|o| if let Op::EmbedDefinition { definition, .. } = o { Some(definition) } else { None }).collect();
     assert_eq!(embeds.len(), 2, "one EmbedDefinition per new half definition: {ops:?}");
     for (k, def) in ["socket4", "plug4"].map(|k| (k, ecad_electrical::symbols::catalogue::by_key(k).expect(k))) {
-        let built = def.definition().expect(k);
+        let built = def.iso_definition().expect(k);
         let o = built.origin.as_ref().expect("starter origin");
         assert_eq!(o.library_seq, 2, "{k}: version 2");
         assert_eq!(
@@ -1964,7 +1964,7 @@ fn bulkheads_stay_one_piece() {
         assert_eq!(bom_rows(&mut c.h, &bt).len(), 1, "{fam}: one BOM row");
         // The bulkhead definition, unchanged: version 1, no bridges, still `Fixed`.
         let st = ecad_electrical::symbols::catalogue::by_key(fam).unwrap();
-        let def = st.definition().unwrap();
+        let def = st.iso_definition().unwrap();
         assert!(def.bridges.is_empty(), "{fam}: no bridges");
         assert_eq!(def.origin.as_ref().map(|o| o.library_seq), Some(1), "{fam}: version unchanged");
     }
@@ -1987,7 +1987,7 @@ fn starter_definitions_are_versioned() {
     let mut ids = std::collections::BTreeSet::new();
     for k in halves {
         let st = ecad_electrical::symbols::catalogue::by_key(k).unwrap_or_else(|| panic!("{k}"));
-        let d = st.definition().unwrap();
+        let d = st.iso_definition().unwrap();
         let o = d.origin.as_ref().unwrap();
         assert_eq!(o.library_seq, 2, "{k}");
         assert_eq!(d.bridges, vec![vec![".s".parse::<ecad_model::PointKey>().unwrap(), ".p".parse::<ecad_model::PointKey>().unwrap()]], "{k}");
@@ -2003,7 +2003,7 @@ fn starter_definitions_are_versioned() {
     for (k, keys) in [("pinpair", &[".s", ".p"][..]), ("pins", &[".s"][..]), ("pinp", &[".p"][..])] {
         let st = ecad_electrical::symbols::catalogue::by_key(k).unwrap_or_else(|| panic!("{k} starter"));
         assert_eq!(st.prefix(), "X", "{k}");
-        let d = st.definition().unwrap();
+        let d = st.iso_definition().unwrap();
         let got: Vec<String> = d.connection_points.iter().map(|t| t.key.to_string()).collect();
         assert_eq!(got, keys, "{k}");
         assert_eq!(d.bridges, vec![vec![".s".parse::<ecad_model::PointKey>().unwrap(), ".p".parse::<ecad_model::PointKey>().unwrap()]], "{k}");
@@ -2021,7 +2021,7 @@ fn starter_definitions_are_versioned() {
 #[test]
 fn a_bridge_to_an_unknown_key_is_refused() {
     let mut h = H::new(0x7044_00b0);
-    let mut bad = ecad_electrical::symbols::catalogue::by_key("socket4").unwrap().definition().unwrap().clone();
+    let mut bad = ecad_electrical::symbols::catalogue::by_key("socket4").unwrap().iso_definition().unwrap().clone();
     bad.origin = None;
     bad.name = "hand made".parse().unwrap();
     assert!(".x".parse::<ecad_model::PointKey>().is_err(), ".x is no key at all");
@@ -2031,7 +2031,7 @@ fn a_bridge_to_an_unknown_key_is_refused() {
     let r = h.cfg(|p| p.ledger.commit(Author::User, "hand-made", vec![Op::EmbedDefinition { id, definition: bad }]));
     assert!(r.is_err(), "a bridge to .in is refused");
     assert_eq!(h.head(), head);
-    let mut ok = ecad_electrical::symbols::catalogue::by_key("plug4").unwrap().definition().unwrap().clone();
+    let mut ok = ecad_electrical::symbols::catalogue::by_key("plug4").unwrap().iso_definition().unwrap().clone();
     ok.name = "copy".parse().unwrap();
     let id2 = DefinitionId::from(0x7044_00b0_u128 << 64 | 2);
     h.cfg(|p| p.ledger.commit(Author::User, "copy", vec![Op::EmbedDefinition { id: id2, definition: ok }])).expect("a .s/.p bridge is accepted");
@@ -2230,7 +2230,7 @@ fn old_version_1_halves_stay_separate() {
     let mut ops = Vec::new();
     let mut v1 = Vec::new();
     for (i, k) in ["socket4", "plug4"].iter().enumerate() {
-        let mut d = ecad_electrical::symbols::catalogue::by_key(k).unwrap().definition().unwrap().clone();
+        let mut d = ecad_electrical::symbols::catalogue::by_key(k).unwrap().iso_definition().unwrap().clone();
         d.bridges.clear();
         let o = d.origin.clone().unwrap();
         d.origin = None;
@@ -2259,7 +2259,7 @@ fn old_version_1_halves_stay_separate() {
     let x: DeviceId = id(&h.run("place", json!({"symbol": "socket4", "at": [200, 100]})).unwrap(), "device");
     let d = h.doc();
     assert_eq!(d.definitions().len(), n + 1, "version 2 embedded beside version 1");
-    let sid = ecad_electrical::symbols::catalogue::by_key("socket4").unwrap().definition().unwrap().origin.as_ref().unwrap().definition;
+    let sid = ecad_electrical::symbols::catalogue::by_key("socket4").unwrap().iso_definition().unwrap().origin.as_ref().unwrap().definition;
     let seqs: std::collections::BTreeSet<u64> =
         d.definitions().values().filter_map(|x| x.origin.as_ref()).filter(|o| o.definition == sid).map(|o| o.library_seq).collect();
     assert_eq!(seqs, [1, 2].into_iter().collect(), "both versions");

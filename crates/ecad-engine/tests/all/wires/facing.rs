@@ -352,7 +352,7 @@ fn a_look_costs_what_faces_the_symbol() {
             place(&mut h, "no", (x, 40.0 + 30.0 * (i / 10) as f64));
         }
         let starter = ecad_electrical::devices::json::starter("power3").unwrap();
-        let def = starter.definition().unwrap();
+        let def = starter.iso_definition().unwrap();
         let put = Placement { origin: Pt::new(100.0, 50.0), rotation: Radians(0.0), mirror: false, scale: 1.0 };
         let symbol = Facing::of_definition(def, &def.device_type, &put);
         h.p(|p| {

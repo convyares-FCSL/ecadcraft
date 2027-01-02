@@ -162,14 +162,7 @@ pub(crate) fn plan_plc_type(doc: &Document, ids: &mut IdAllocator, slot: &str, s
     }
     let new_starter = to.drawn_as().map(crate::symbols::catalogue::starter).ok_or(CmdError::refused("No slot body for that type."))?;
     let mut ops = Vec::new();
-    let def = match crate::symbols::catalogue::embedded(doc, new_starter) {
-        Some(d) => d,
-        None => {
-            let d: ecad_model::DefinitionId = ids.fresh();
-            ops.push(Op::EmbedDefinition { id: d, definition: new_starter.definition()?.clone() });
-            d
-        }
-    };
+    let def = crate::symbols::drawn::definition_for(doc, ids, new_starter, &mut ops)?;
     let mut bodies = 0;
     let mut old_defs = BTreeSet::new();
     for (_, r) in doc.representations_of(Subject::Device(c)) {
@@ -552,7 +545,7 @@ pub fn plan_channels(
         return Err(CmdError::refused(e));
     }
     let mut ops = Vec::new();
-    let def = crate::symbols::catalogue::definition_for(doc, ids, starter, &mut ops)?;
+    let def = crate::symbols::drawn::definition_for(doc, ids, starter, &mut ops)?;
     let (slot, tag, new) = match slot {
         Some((c, _)) => (c, crate::devices::tags::tag_words(doc, c), false),
         None => {
@@ -596,7 +589,8 @@ pub fn plan_channels(
     let renumbered = !moved.is_empty();
     ops.extend(moved);
     let mut all_pins: Vec<String> = Vec::new();
-    let def_terms = &starter.definition()?.connection_points;
+    let cell_drawn = crate::symbols::drawn::drawn(doc, starter)?;
+    let def_terms = &cell_drawn.connection_points;
     const NO_ROLE: &str = "The channel symbol has no point for that role.";
     const NO_POINT: &str = "The channel symbol has no point.";
     // The routes the cells change, planned together: a wire teed onto two crossed leads changes once.
@@ -609,8 +603,8 @@ pub fn plan_channels(
         let (role0, m0) = l.points.first().copied().ok_or(CmdError::refused(NO_POINT))?;
         let local = role_at(def_terms, role0).ok_or(CmdError::refused(NO_ROLE))?;
         let pl = l.stand.place(local, m0.at);
-        let cell = plan_cell(ids, page, style.clone(), def, starter, slot, &j, pl, &mut ops)?;
-        cells.extend(edge::Drawn::of(index, starter, &pl));
+        let cell = plan_cell(doc, ids, page, style.clone(), def, starter, slot, &j, pl, &mut ops)?;
+        cells.extend(edge::Drawn::of(index, &cell_drawn, &pl));
         for (role, m) in &l.points {
             let at = role_at(def_terms, *role).map(|q| pl.apply(q)).ok_or(CmdError::refused(NO_ROLE))?;
             let on = crate::wires::placing::on_route_of(doc, m.route, at).ok_or(CmdError::refused("A crossed wire has no route here."))?;
@@ -679,8 +673,8 @@ impl Cells {
         self.0.first().map(|(_, s)| *s)
     }
 
-    fn widest(&self) -> f64 {
-        self.0.iter().map(|(_, s)| s.size().0).fold(0.0, f64::max)
+    fn widest(&self, doc: &Document) -> f64 {
+        self.0.iter().map(|(_, s)| crate::symbols::drawn::width(doc, s)).fold(0.0, f64::max)
     }
 
     /// The definition of each cell, embedded by `ops` where the project has it not yet.
@@ -690,7 +684,7 @@ impl Cells {
         let mut out = BTreeMap::new();
         for (_, s) in &self.0 {
             if let std::collections::btree_map::Entry::Vacant(e) = out.entry(s.key) {
-                e.insert(crate::symbols::catalogue::definition_for(doc, ids, s, ops)?);
+                e.insert(crate::symbols::drawn::definition_for(doc, ids, s, ops)?);
             }
         }
         Ok(out)
@@ -734,7 +728,7 @@ pub fn plan_rest(
     let cells_of = Cells::of(doc, c, &missing);
     let starter = cells_of.first().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
     let whole: Vec<u32> = cells_of.0.iter().map(|(i, _)| *i).collect();
-    let width = cells_of.widest();
+    let width = cells_of.widest(doc);
     if let Some(p) = place.pitch
         && !(p.is_finite() && p >= width - 1e-6 && p <= MAX_PITCH)
     {
@@ -755,7 +749,7 @@ pub fn plan_rest(
             continue;
         }
         if let Some((_, pl)) = crate::devices::tags::rep_definition(doc, r) {
-            cells.push((pl.origin, draw::Stand::of(&pl), st.size().0));
+            cells.push((pl.origin, draw::Stand::of(&pl), crate::symbols::drawn::width(doc, st)));
         }
     }
     cells.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
@@ -771,7 +765,7 @@ pub fn plan_rest(
         Some(q.x - prev.0.x).filter(|d| *d >= width - 1e-6 && *d <= MAX_PITCH)
     });
     let pitch = place.pitch.or(drawn_pitch);
-    let first_width = starter.size().0;
+    let first_width = crate::symbols::drawn::width(doc, starter);
     let first_points = roles_of(starter).len();
     let pc = page::page_slot(doc, &c.hex())?;
     let left_after = |now: &[u32]| whole.iter().copied().filter(|i| !now.contains(i)).collect::<Vec<u32>>();
@@ -812,7 +806,7 @@ pub fn plan_rest(
         let roles = roles_of(starter);
         let pins = pins_for(doc, Some(c), numbered, *i, &roles, &mut used);
         let j = Join { index: *i, pins: roles.iter().copied().zip(pins).collect(), renumbered: Vec::new() };
-        let w = starter.size().0;
+        let w = crate::symbols::drawn::width(doc, starter);
         x = match pitch {
             Some(p) => start.x + p * k as f64,
             None if k == 0 => x,
@@ -823,8 +817,8 @@ pub fn plan_rest(
         before = w + 2.0 * (edge::channel_width(doc, c, *i, starter) + shared - w);
         let pl = stand.place(Pt::new(0.0, 0.0), Pt::new(x, start.y));
         let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
-        plan_cell(ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
-        drawn.extend(edge::Drawn::of(*i, starter, &pl));
+        plan_cell(doc, ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
+        drawn.extend(edge::Drawn::of(*i, &*crate::symbols::drawn::drawn(doc, starter)?, &pl));
     }
     let is_free = edge::is_free(doc, page);
     let free = |q: Pt| q.x + crate::plc::points::POINT_PITCH / 2.0 <= right + 1e-6 && is_free(q);
@@ -843,7 +837,7 @@ pub fn draw_beside(
     doc: &Document, ids: &mut IdAllocator, page: PageId, style: &Style, c: DeviceId, (index, s, pl): (u32, &crate::symbols::Starter, &Placement),
     ops: &mut Vec<Op>,
 ) -> Result<(), CmdError> {
-    let cells: Vec<edge::Drawn> = edge::Drawn::of(index, s, pl).into_iter().collect();
+    let cells: Vec<edge::Drawn> = edge::Drawn::of(index, &*crate::symbols::drawn::drawn(doc, s)?, pl).into_iter().collect();
     edge::place_with(doc, ids, page, style, c, &cells, true, edge::is_free(doc, page), ops)?;
     Ok(())
 }

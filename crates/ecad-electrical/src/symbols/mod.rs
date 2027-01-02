@@ -28,6 +28,7 @@ pub mod catalogue;
 pub(crate) mod cells;
 pub mod commands;
 pub mod delayed;
+pub mod drawn;
 pub mod draws;
 pub mod graphics;
 pub mod groups;
@@ -1099,13 +1100,13 @@ pub enum Quiet {
 }
 
 impl Starter {
-    /// The definition with its origin, read and hashed once per run, when it is first asked for (the Place preview asks for it
-    /// every frame).
+    /// ISO's drawing of it, with its origin, read and hashed once per run, when it is first asked for (the Place preview asks for it
+    /// every frame). What a project draws for the key is [`drawn::drawn`], which alone asks for this where a project is at hand.
     ///
     /// # Errors
     /// It does not read from the library, or its content hash could not be computed (never for the built-in symbols: a test reads each; a
     /// definition is never stored with a made-up origin hash).
-    pub fn definition(&self) -> Result<&'static Definition, CmdError> {
+    pub fn iso_definition(&self) -> Result<&'static Definition, CmdError> {
         static READ: [OnceLock<Result<Definition, CmdError>>; StarterKey::ALL.len()] = [const { OnceLock::new() }; StarterKey::ALL.len()];
         let Some(read) = READ.get(self.key as usize) else { return Err(CmdError::refused(format!("{} is not a starter symbol", self.key))) };
         read.get_or_init(|| self.read()).as_ref().map_err(Clone::clone)
@@ -1128,14 +1129,14 @@ impl Starter {
     /// A placed copy's part in its device: the part its definition
     /// declares. The power pole sets (`power1` to `power4`) are a contactor's contacts.
     pub fn part_role(&self) -> PartRole {
-        self.definition().map(|d| d.part_role).unwrap_or_default()
+        self.iso_definition().map(|d| d.part_role).unwrap_or_default()
     }
 
     /// What a device this starter begins is: the type its definition declares. Read only when a
     /// definition or a device is made (the seed, stored from then on); a device's kind is its
     /// `device_type`, never its symbol's. Crate-private, so no other crate can ask a symbol.
     pub(crate) fn device_type(&self) -> DeviceType {
-        self.definition().map(|d| d.device_type.clone()).unwrap_or_default()
+        self.iso_definition().map(|d| d.device_type.clone()).unwrap_or_default()
     }
 
     /// The version of this starter's definition (`library_seq`), as the library says.
@@ -1168,9 +1169,20 @@ impl Starter {
         }
     }
 
+    /// How many connection points it has by what it is: a half of four pins has four, whoever draws it.
+    pub fn points(&self) -> usize {
+        self.iso_definition().map_or(0, |d| d.connection_points.len())
+    }
+
+    /// The roles of the points of a PLC channel's symbol, in order, by what it is; none for any other symbol.
+    pub fn channel_roles(&self) -> Vec<ecad_model::ChannelRole> {
+        let of = |d: &Definition| d.connection_points.iter().filter_map(|point| point.key.role()).collect();
+        self.iso_definition().ok().filter(|_| matches!(self.kind, Kind::Channel(_))).map(of).unwrap_or_default()
+    }
+
     /// Whether it can be put on a page: one for a single-line drawing can only be looked at.
     pub fn goes_on_a_page(&self) -> bool {
-        self.definition().is_ok_and(|d| d.drawn_for.is_schematic())
+        self.iso_definition().is_ok_and(|d| d.drawn_for.is_schematic())
     }
 
     /// Whether it is a ready size of a symbol that draws itself: in no list and no search, and placed by its key.
@@ -1188,32 +1200,32 @@ impl Starter {
         true
     }
 
-    /// The labels of its terminals as the definition gives them. The four sides of a terminal's circle are one terminal, named once. In a symbol
-    /// that draws itself a key says the place of a terminal (`11-2`), and what is printed there is its label (`21`).
-    pub fn labels(&self) -> Vec<String> {
-        let draws_itself = self.definition().is_ok_and(|d| d.smart.is_some());
-        let mut out: Vec<String> = Vec::new();
-        for point in self.definition().map(|d| d.connection_points.as_slice()).unwrap_or_default() {
-            match (&point.key, &point.label) {
-                (PointKey::Edge(_), Some(label)) => {
-                    if !out.iter().any(|l| l == label.as_str()) {
-                        out.push(label.to_string());
-                    }
-                }
-                (PointKey::Def(_), Some(label)) if draws_itself => out.push(label.to_string()),
-                (key, _) => out.push(key.to_string()),
-            }
-        }
-        out
+    /// The labels of the terminals of ISO's drawing of it ([`labels_of_definition`]).
+    pub fn iso_labels(&self) -> Vec<String> {
+        self.iso_definition().map(labels_of_definition).unwrap_or_default()
     }
 
-    /// Its box (width, height) in millimetres; a PLC channel cell is as wide as its cell (its share of its slot,
-    /// whose frame draws the edge).
-    pub fn size(&self) -> (f64, f64) {
-        let Ok(d) = self.definition() else { return (0.0, 0.0) };
-        let (lo, hi) = bounds(d);
-        let own = cells::cell_shape(self.key).map(|(w, _)| w).or((self.key == K::Chterm).then_some(cells::TERMINAL_WIDTH));
-        let w = own.unwrap_or((hi.x - lo.x).max(0.0));
-        (w, (hi.y - lo.y).max(0.0))
+    /// The box (width, height) of ISO's drawing of it, in millimetres ([`drawn::Drawn::size`]).
+    pub fn iso_size(&self) -> (f64, f64) {
+        self.iso_definition().map_or((0.0, 0.0), |d| drawn::Drawn::Iso(d).size(self))
     }
+}
+
+/// The labels of the terminals of `d`. The four sides of a terminal's circle are one terminal, named once. In a symbol
+/// that draws itself a key says the place of a terminal (`11-2`), and what is printed there is its label (`21`).
+pub(crate) fn labels_of_definition(d: &Definition) -> Vec<String> {
+    let draws_itself = d.smart.is_some();
+    let mut out: Vec<String> = Vec::new();
+    for point in &d.connection_points {
+        match (&point.key, &point.label) {
+            (PointKey::Edge(_), Some(label)) => {
+                if !out.iter().any(|l| l == label.as_str()) {
+                    out.push(label.to_string());
+                }
+            }
+            (PointKey::Def(_), Some(label)) if draws_itself => out.push(label.to_string()),
+            (key, _) => out.push(key.to_string()),
+        }
+    }
+    out
 }

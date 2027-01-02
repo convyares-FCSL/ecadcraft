@@ -132,7 +132,7 @@ pub fn labels_joining(doc: &Document, c: DeviceId, s: &Starter) -> Result<Vec<St
             connectors::check_whole_half(doc, c, side, &BTreeSet::new())?;
             Ok(connectors::commands::join_names(doc, c, n))
         }
-        None => Ok(vec![connectors::next_pin(doc, c, side, &BTreeSet::new())?; s.labels().len()]),
+        None => Ok(vec![connectors::next_pin(doc, c, side, &BTreeSet::new())?; s.points()]),
     }
 }
 

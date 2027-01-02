@@ -125,15 +125,16 @@ pub fn rows(doc: Option<&Document>, shelf: &Shelf, query: &str) -> (Vec<Row>, us
         }
     }
     let held: BTreeSet<DefinitionId> = doc.map(|d| symbols::project::project_symbols(d).iter().map(|v| v.lineage).collect()).unwrap_or_default();
-    for s in shelf.find(&q).iter().filter(|s| !held.contains(&s.id) && s.definition.drawn_for.is_schematic()) {
+    let of_standard = doc.map(symbols::drawn::of_standard).unwrap_or_default();
+    for s in shelf.find(&q).iter().filter(|s| s.is_for(&of_standard) && !held.contains(&s.id) && s.definition.drawn_for.is_schematic()) {
         let text = format!("{:<6} {:<26} {}  {}", clip(&s.about.key, 12), clip(&s.about.name, 26), s.from, tr!("libraries.a_symbol"));
         out.push(Row { text, pick: Pick::Project(s.place_key()) });
     }
     let by = if let Some(doc) = doc { doc } else { ecad_engine::project::no_project() };
     let iso = shelf.offers_iso_symbols(by.stands_on_iso());
-    for s in symbols::project::search(by, &q).into_iter().filter(|_| iso) {
+    for s in symbols::project::search(by, &q).into_iter().filter(|s| iso && !of_standard.contains_key(&s.key)) {
         let prefix = doc.map_or_else(|| s.prefix().to_string(), |d| ecad_electrical::devices::prefix_for(d, s));
-        out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.labels().join("/")), pick: Pick::Symbol(s.key) });
+        out.push(Row { text: format!("{:<6} {:<26} -{prefix:<3} {}  (symbol)", s.key, s.name, s.iso_labels().join("/")), pick: Pick::Symbol(s.key) });
     }
     let more = out.len().saturating_sub(MAX_ROWS);
     out.truncate(MAX_ROWS);

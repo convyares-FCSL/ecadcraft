@@ -273,7 +273,8 @@ pub fn type_name(t: SlotKind) -> &'static str {
 /// Node or slot `c`'s own description (not the name of a built-in slot body, which a placement writes), if any.
 pub(crate) fn description(doc: &Document, c: DeviceId) -> Option<String> {
     use crate::symbols::{StarterKey, catalogue::starter};
-    let is_body = |v: &str| SlotKind::ALL.into_iter().filter_map(SlotKind::body).chain([StarterKey::Plcrtd]).any(|k| starter(k).name == v);
+    let is_named = |k: StarterKey, v: &str| starter(k).name == v || crate::symbols::drawn::drawn(doc, starter(k)).is_ok_and(|d| d.name.as_str() == v);
+    let is_body = |v: &str| SlotKind::ALL.into_iter().filter_map(SlotKind::body).chain([StarterKey::Plcrtd]).any(|k| is_named(k, v));
     doc.devices().get(&c).and_then(|x| x.description.as_ref()).map(|v| v.as_str()).filter(|v| !v.is_empty() && !is_body(v)).map(str::to_string)
 }
 

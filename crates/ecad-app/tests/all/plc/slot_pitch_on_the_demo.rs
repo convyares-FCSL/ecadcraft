@@ -35,7 +35,7 @@ fn edge_and_dividers(h: &mut H, c: DeviceId, page: PageId) -> (Vec<(f64, f64)>, 
         if ecad_electrical::plc::channels::cell_type(s).is_none() {
             continue;
         }
-        for g in &s.definition().unwrap().graphics {
+        for g in &s.iso_definition().unwrap().graphics {
             if let ecad_model::Primitive::Line { a, b } = &g.shape {
                 let (a, b) = (pl.apply(*a), pl.apply(*b));
                 if (a.y - top).abs() < 1e-6 && (b.y - top).abs() < 1e-6 {

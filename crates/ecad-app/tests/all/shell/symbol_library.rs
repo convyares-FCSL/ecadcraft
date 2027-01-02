@@ -388,7 +388,7 @@ fn every_built_in_symbol_of_a_device_can_be_copied() {
         h.state_mut().symbol_menu_act(Ask::Copy, Tile::Builtin(s.key));
         let refused = h.state().shell.tools.intent.refusal.as_ref().map(|r| r.why.clone());
         let on_grid = |v: f64| (v / 5.0 - (v / 5.0).round()).abs() < 1e-6;
-        let points = &s.definition().unwrap().connection_points;
+        let points = &s.iso_definition().unwrap().connection_points;
         let off = s.key == StarterKey::Chterm || points.iter().any(|p| !(on_grid(p.at.x) && on_grid(p.at.y)));
         assert_eq!(refused.is_some(), off, "{}: {refused:?}", s.key);
         assert_eq!(made(&mut h), before + usize::from(!off), "{}", s.key);

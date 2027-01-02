@@ -120,12 +120,14 @@ then ISO, then the base. **Library ▸ Libraries ▸ In this project** shows the
 - **Change standard…** goes to Settings ▸ Standard.
 
 **A symbol that replaces another** is the one you place. A company's own coil is placed wherever you pick **Contactor / relay coil**, and the first one
-makes this project's copy. Contacts, terminals and PLC channels are always the built-in ones. If the library is not open on this computer and the project has no copy
+makes this project's copy. The same goes for what ECAD places for you: terminals, PLC slots and channels, connectors, arrows to other pages, cable marks and the
+next contact of a relay are those of the project's standard, where it has its own. If the library is not open on this computer and the project has no copy
 yet, the built-in symbol is placed and the command line says so; where the standard does not stand on ISO, nothing is placed and ECAD asks you to open the library.
 
 **A standard that does not stand on ISO** takes nothing from it: no value, no list of supplies to pick from, no symbol. A symbol that it does not have is named when
-you ask for it, and is not drawn from ISO unless you [turned that on](#libraries). Terminals, connectors, PLC slots and channels, arrows to other pages, cable
-marks and contacts are still drawn with the built-in symbols.
+you ask for it, and is not drawn from ISO unless you [turned that on](#libraries): a strip, a PLC page or a connector that needs it is then not drawn, and ECAD says
+which symbol is missing. The symbols you pick from are the standard's too, in the list beside the page and in the library. Still the same with any standard: the
+types of terminals, the signs in the contact table under a relay, and the mark over a cable with more than two cores.
 
 ## Built-in symbols
 

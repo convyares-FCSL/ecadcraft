@@ -85,10 +85,10 @@ fn every_new_symbol_places_with_its_prefix_and_labels_and_no_stored_description(
         assert_eq!(prop(&mut h, c, "description"), None, "{}", s.key);
         if let symbols::Kind::ConnectorHalf { .. } = s.kind {
             if !matches!(s.key.word(), "pinpair" | "pins" | "pinp") {
-                assert_eq!(labels(&r), s.labels(), "{}", s.key);
+                assert_eq!(labels(&r), s.iso_labels(), "{}", s.key);
             }
         } else {
-            assert_eq!(labels(&r), s.labels(), "{}", s.key);
+            assert_eq!(labels(&r), s.iso_labels(), "{}", s.key);
         }
         let ops = h.p(|p| p.ledger.log().last().unwrap().ops.clone());
         assert_eq!(embeds(&ops), 1, "{}: embedded on first use", s.key);
@@ -418,7 +418,7 @@ fn save_close_and_reopen_keep_the_library_devices() {
     assert_eq!(doc.definitions().len(), 10);
     for d in doc.definitions().values() {
         let s = symbols::catalogue::of_definition(d).expect("a catalogue symbol");
-        assert_eq!(d.origin, s.definition().unwrap().origin, "{}", s.key);
+        assert_eq!(d.origin, s.iso_definition().unwrap().origin, "{}", s.key);
     }
     h2.check();
     drop(h2);
@@ -1031,7 +1031,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
         let s = symbols::catalogue::by_key(&e.key).unwrap_or_else(|| panic!("{} is not in the catalogue", e.key));
         assert_eq!(s.prefix(), e.prefix, "{}: prefix", e.key);
         assert!(s.name.to_lowercase().contains(e.word), "{}: name {:?} should contain {:?}", e.key, s.name, e.word);
-        let d = s.definition().unwrap_or_else(|err| panic!("{}: {err}", e.key));
+        let d = s.iso_definition().unwrap_or_else(|err| panic!("{}: {err}", e.key));
         // Points: keys in definition order at their listed positions, on the grid.
         let got: Vec<(String, f64, f64)> = d.connection_points.iter().map(|t| (t.key.to_string(), t.at.x, t.at.y)).collect();
         assert_eq!(got.len(), e.points.len(), "{}: points {got:?}", e.key);
@@ -1701,7 +1701,7 @@ fn hostile_input_never_panics() {
     }
     // The catalogue is complete and every definition builds.
     for s in STARTERS.iter() {
-        assert!(s.definition().is_ok(), "{} builds", s.key);
+        assert!(s.iso_definition().is_ok(), "{} builds", s.key);
     }
 }
 
@@ -1741,7 +1741,7 @@ fn old_starters_keep_their_content_hash() {
     assert_eq!(PINNED.len(), OLD.len(), "pin every old starter");
     for (key, want) in PINNED {
         let s = symbols::catalogue::by_key(key).unwrap();
-        let o = s.definition().unwrap().origin.clone().unwrap();
+        let o = s.iso_definition().unwrap().origin.clone().unwrap();
         assert_eq!(o.content_hash.hex(), *want, "{key}");
     }
 }

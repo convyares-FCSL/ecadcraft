@@ -2,13 +2,12 @@
 
 use ecad_model::{Definition, SymbolFamily, Word as _};
 
-use super::catalogue::of_definition;
-use super::project::starter_of_origin;
+use super::catalogue::drawn_from;
 
 /// The kind of definition `d`: its own, else that of the built-in it is or was drawn from; `Other` for a project's symbol
 /// that says nothing of its kind.
 pub fn family_of(d: &Definition) -> SymbolFamily {
-    let from = || d.derived_from.as_ref().and_then(starter_of_origin).or_else(|| of_definition(d)).map(|s| s.group);
+    let from = || drawn_from(d).map(|s| s.group);
     d.defaults.family.or_else(from).unwrap_or(SymbolFamily::Other)
 }
 

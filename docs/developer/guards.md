@@ -286,7 +286,9 @@ and deny an `unsafe` block without its reason.
 - hidden-character checks outside `words.rs`: use `ecad_model::text::Text<N>`;
 - a user field with its number written out (`User3`, `user_3`, `UserFieldNo::Three`): all of them come from the one table,
   `ecad-model/src/objects/user_table.rs`, through `UserFieldNo::ALL` and the `User` variant of an enum that starts with
-  `#[user_fields(…)]`. Tests may write them out.
+  `#[user_fields(…)]`. Tests may write them out;
+- ISO's own symbol taken where a project may have another for the key: ask `symbols::drawn`. Where ISO's own is meant, such as bringing its copies up
+  to date, the file is in `ISOS_OWN` with the reason.
 
 The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 

@@ -439,3 +439,26 @@ fn the_pictures_of_the_tab() {
         save_both(&mut d.h, &d.deltas, &format!("palette-{w}"));
     }
 }
+
+/// "In this project" in docs/user/library.md: both lists offer the symbols of the picked standard in the place of ISO's, those too that ECAD
+/// places itself, and a built-in one only where ISO is turned on and the standard has none of its own.
+#[test]
+fn the_lists_offer_the_standards_own_symbols() {
+    use ecad_app::library::browser::Listing;
+    let mut d = Desk::new(1600.0, 1000.0);
+    d.open("north.ecadlib", &MadeUp::whole_standard(&["lamp"]));
+    let count = |d: &mut Desk| {
+        let (now, shelf) = (doc(&mut d.h), d.shelf());
+        let all = Listing::read(Some(&now), &[], &shelf, "");
+        (all.builtin_count(), all.library_count())
+    };
+    let (iso, beside) = count(&mut d);
+    common::run(&mut d.h, "librarystandard", json!({"library": "north"}));
+    let (built_in, own) = count(&mut d);
+    assert_eq!(built_in, 0, "ISO is not its standard");
+    assert!(own > beside && own >= iso - 1, "{own} of its own, {iso} of ISO");
+    common::run(&mut d.h, "libraryoffer", json!({"library": "iso", "group": "symbols", "on": true}));
+    assert_eq!(count(&mut d).0, 1, "the lamp, which the standard lacks");
+    d.draw();
+    save_both(&mut d.h, &d.deltas, "symbols-of-the-standard");
+}

@@ -49,20 +49,34 @@ pub(crate) enum Asked {
 }
 
 impl App {
-    /// The symbols a reference arrow can be drawn with: the built-in ones, then the project's own.
+    /// The symbols a reference arrow can be drawn with: those of the project's standard, then the project's own.
     pub(crate) fn arrow_symbols(&mut self) -> Rc<Vec<ArrowSymbol>> {
         let (own, language) = (self.listed_symbols(), crate::text::current());
+        let project = self.project.clone();
         let kept = &mut self.shell.tools.arrows;
         if !kept.from.as_ref().is_some_and(|(of, l)| Rc::ptr_eq(of, &own) && *l == language) {
-            let built_in = ecad_electrical::continuations::built_in_arrows().filter_map(|(key, k)| {
-                let s = ecad_electrical::symbols::catalogue::starter(k);
-                let picture = pointing_right(s.definition().ok()?);
-                Some(ArrowSymbol { key: key.into(), name: crate::text::label(s.name).to_string(), tile: Tile::Builtin(k), picture })
-            });
-            let own_arrows = own.iter().filter(|p| ecad_electrical::continuations::check_arrow_definition(&p.def).is_ok()).filter_map(|p| {
-                Some(ArrowSymbol { key: p.key.clone()?, name: p.name.clone(), tile: Tile::Project(p.lineage), picture: pointing_right(&p.def) })
-            });
-            kept.list = Rc::new(built_in.chain(own_arrows).collect());
+            let of_standard = |doc: &ecad_model::Document| -> Vec<ArrowSymbol> {
+                let arrows = ecad_electrical::continuations::built_in_arrows();
+                let drawn = arrows.filter_map(|(key, k)| {
+                    let s = ecad_electrical::symbols::catalogue::starter(k);
+                    let d = ecad_electrical::symbols::drawn::drawn(doc, s).ok()?;
+                    Some(ArrowSymbol {
+                        key: key.into(),
+                        name: crate::text::label(s.name).to_string(),
+                        tile: Tile::Builtin(k),
+                        picture: pointing_right(&d),
+                    })
+                });
+                drawn.collect()
+            };
+            let built_in = project.and_then(|p| p.read(&mut self.cad.session, |p, _| of_standard(p.ledger.document())).ok());
+            let built_in = built_in.unwrap_or_else(|| of_standard(ecad_engine::project::no_project()));
+            let is_own = |d: &Definition| ecad_electrical::symbols::catalogue::of_definition(d).is_none();
+            let own_arrows =
+                own.iter().filter(|p| is_own(&p.def) && ecad_electrical::continuations::check_arrow_definition(&p.def).is_ok()).filter_map(|p| {
+                    Some(ArrowSymbol { key: p.key.clone()?, name: p.name.clone(), tile: Tile::Project(p.lineage), picture: pointing_right(&p.def) })
+                });
+            kept.list = Rc::new(built_in.into_iter().chain(own_arrows).collect());
             kept.from = Some((own, language));
         }
         kept.list.clone()

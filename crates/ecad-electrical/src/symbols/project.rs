@@ -12,6 +12,48 @@ pub const MAX_KEY: usize = 16;
 /// How a project symbol joins a device.
 use ecad_model::Join;
 
+/// How a library calls its key in a project: as it is there, a point as `_`, no longer than a project's keys are.
+pub(super) fn key_from(key: &str) -> String {
+    key.chars().take(MAX_KEY).map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
+}
+
+/// A key like `key` that no other symbol goes by.
+pub(super) fn free_key(doc: &Document, key: &str) -> String {
+    let taken = |k: &str| catalogue::by_key(k).is_some() || project_by_key(doc, k).is_some();
+    let plain = key_from(key);
+    let numbered = (2_u32..).map(|n| {
+        let end = format!("_{n}");
+        let start: String = plain.chars().take(MAX_KEY.saturating_sub(end.len())).collect();
+        format!("{start}{end}")
+    });
+    std::iter::once(plain.clone()).chain(numbered).find(|k| !taken(k)).unwrap_or(plain)
+}
+
+/// `symbol` of a library with a key that is free in `doc`, where its own is not.
+///
+/// # Errors
+/// Its content hash could not be computed.
+pub(super) fn with_free_key(doc: &Document, symbol: std::sync::Arc<Definition>) -> Result<std::sync::Arc<Definition>, CmdError> {
+    let is_free = |k: &str| catalogue::by_key(k).is_some() || project_by_key(doc, k).is_none();
+    let Some(key) = symbol.defaults.key.as_ref().filter(|k| !is_free(k.as_str())) else { return Ok(symbol) };
+    let free = free_key(doc, key.as_str());
+    let mut d = (*symbol).clone();
+    keyed(&mut d, &free)?;
+    Ok(std::sync::Arc::new(d))
+}
+
+/// Gives `d` the key `key`, and the hash of its content as it is then.
+///
+/// # Errors
+/// The key can't be used, or the hash could not be computed.
+pub(super) fn keyed(d: &mut Definition, key: &str) -> Result<(), CmdError> {
+    let origin = d.origin.take();
+    d.defaults.key = Some(key.parse().map_err(|_| CmdError::refused("its key can't be used"))?);
+    let content_hash = ecad_file::definition_hash(d).map_err(|e| CmdError::refused(e.to_string()))?;
+    d.origin = origin.map(|o| Origin { content_hash, ..o });
+    Ok(())
+}
+
 /// Whether `d` is a symbol of the project's own: made or edited in a project, or taken from a library that was opened
 /// ([`super::taken`]). The built-in ones are not.
 pub fn is_project_symbol(d: &Definition) -> bool {
@@ -45,7 +87,7 @@ pub(super) fn part_of_kind(k: Kind) -> PartRole {
 /// made: its derived starter's kind, else a head unless its defaults join it as a part.
 /// A project symbol carries no poles of its own.
 pub(crate) fn project_part_role(d: &Definition) -> PartRole {
-    let kind = match d.derived_from.as_ref().and_then(starter_of_origin) {
+    let kind = match drawn_from(d) {
         Some(s) => s.kind,
         None => Kind::Fixed { exclusive: join_of(d) != Join::Part },
     };

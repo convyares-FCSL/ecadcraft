@@ -97,7 +97,10 @@ impl Shown {
             tag: c.tag(p),
             new: c.on(doc).is_none(),
             strips,
-            types: tt::types(doc).iter().map(|t| (*t, at_hand(t).then(|| tt::symbol(doc, t, Some(1)).cloned()).flatten())).collect(),
+            types: tt::types(doc)
+                .iter()
+                .map(|t| (*t, at_hand(t).then(|| tt::symbol(doc, t, Some(1)).ok().map(|d| (*d).clone())).flatten()))
+                .collect(),
             levels: c.on(doc).map_or_else(|| c.block_type(doc).builtin_level_names(), |strip| tt::level_names(doc, strip, c.block_type(doc))),
             next,
             refused,

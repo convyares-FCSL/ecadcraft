@@ -22,6 +22,7 @@ const ELECTRICAL_SRC: &str = "crates/ecad-electrical/src/";
 /// `device_type()` fails, and a listed file that no longer does must leave the list.
 #[rustfmt::skip]
 const SEED_FILES: &[(&str, &str)] = &[
+    ("crates/ecad-electrical/src/symbols/drawn.rs", "what a device begins as that the symbol of the project's standard begins"),
     ("crates/ecad-electrical/src/devices/placing.rs", "a device placed from a symbol"),
     ("crates/ecad-electrical/src/plc/channels.rs", "a PLC card made for a channel symbol"),
     ("crates/ecad-electrical/src/connectors/mod.rs", "a connector made from a connector symbol"),
@@ -29,9 +30,9 @@ const SEED_FILES: &[(&str, &str)] = &[
     ("crates/ecad-electrical/src/plc/slot_kind.rs", "the card type a card body symbol draws (which drawn piece it is)"),
 ];
 
-/// Whether `line` calls `device_type()` (not declares it).
+/// Whether `line` calls `device_type()`, of a symbol or of the one that a project draws (not declares it).
 fn calls(line: &str) -> bool {
-    !line.contains("fn device_type") && line.contains(".device_type()")
+    !line.contains("fn device_type") && (line.contains(".device_type()") || line.contains("drawn::device_type("))
 }
 
 /// The guard's problems, if any.
@@ -71,6 +72,7 @@ mod tests {
     #[test]
     fn a_call_is_found_but_not_a_declaration_or_a_field() {
         assert!(calls("device_type: starter.device_type(),"));
+        assert!(calls("device_type: symbols::drawn::device_type(doc, s),"));
         assert!(!calls("pub(crate) fn device_type(&self) -> DeviceType {"));
         assert!(!calls("let t = &device.device_type;"));
     }

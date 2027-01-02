@@ -345,6 +345,8 @@ As in [`layout.md`](layout.md), and:
   later than the copy, or one whose group is off in every layer that says it.
 - A standard that stands on the base and not on ISO owes ISO nothing: no value, list, symbol or tag letter of ISO is read for it, and it gives each
   value that the base does not have. One that lacks a value is named for it and can't be picked. ISO's symbols are then a library to turn on.
+- The program asks the project for the symbol of a key, never ISO: its own copy, its standard's, that of the layer below, or none, which is said. It
+  knows a symbol by its key and a point by its key, whatever library they came from.
 - A library is one unit of a project: one op changes it, and a merge asks about it once. A copy is never written again by an edit of something else.
 - A house style is changed in the project, in the company's layer, by the ops that write one value there.
 - Drawn text reads its text kind's style; the drawing crates hold no literal heights or style names.

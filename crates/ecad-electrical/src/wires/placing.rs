@@ -22,7 +22,7 @@ pub struct Tagless {
 /// its one connection point); free route ends lying on its connection point land on it.
 ///
 /// # Errors
-/// The starter definition cannot be built (never expected).
+/// The project's standard has no such arrow.
 pub fn plan_tagless(
     doc: &Document, ids: &mut IdAllocator, page: PageId, style: Style, symbol: crate::continuations::ArrowSymbol, placement: Placement, aid: Aid,
 ) -> Result<Tagless, CmdError> {
@@ -34,14 +34,7 @@ pub fn plan_tagless(
     };
     let definition = match symbol {
         ArrowSymbol::Project(id) => id,
-        ArrowSymbol::Starter(s) => match symbols::catalogue::embedded(doc, s) {
-            Some(d) => d,
-            None => {
-                let d: DefinitionId = ids.fresh();
-                ops.push(Op::EmbedDefinition { id: d, definition: s.definition()?.clone() });
-                d
-            }
-        },
+        ArrowSymbol::Starter(s) => symbols::drawn::definition_for(doc, ids, s, &mut ops)?,
     };
     let (id, connection_point, tip, item, representation): (AidId, ConnectionPointId, ConnectionPointId, ItemId, RepresentationId) =
         (ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh(), ids.fresh());
@@ -100,12 +93,12 @@ pub fn plan_tagless(
 /// Where arrow `symbol`'s tip is in its own frame.
 ///
 /// # Errors
-/// The starter definition cannot be built (never expected).
+/// The project's standard has no such arrow.
 pub fn arrow_tip_local(doc: &Document, symbol: crate::continuations::ArrowSymbol) -> Result<Pt, CmdError> {
     use crate::continuations::ArrowSymbol;
     Ok(match symbol {
         ArrowSymbol::Project(id) => doc.definitions().get(&id).map_or(Pt::new(0.0, -5.0), crate::continuations::tip_local),
-        ArrowSymbol::Starter(s) => crate::continuations::tip_local(s.definition()?),
+        ArrowSymbol::Starter(_) => crate::continuations::tip_local(&*crate::continuations::arrow_definition(doc, symbol)?),
     })
 }
 

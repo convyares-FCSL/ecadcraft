@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use ecad_drawing_style::REGISTRY;
-use ecad_electrical::symbols::{panel_side, taken};
+use ecad_electrical::symbols::{StarterKey, panel_side, taken};
 use ecad_library::contents::{About, Contents, Header};
 use ecad_library::file::{ENDING, LibraryFile};
 use ecad_library::findings::{Finding, Weight};
@@ -112,9 +112,17 @@ pub struct LibrarySymbol {
     pub id: DefinitionId,
     pub about: About,
     pub definition: Arc<Definition>,
+    /// As the standard of a project draws it ([`taken::standing`]), made once it is asked for.
+    standing: OnceLock<Option<Arc<Definition>>>,
 }
 
 impl LibrarySymbol {
+    /// As a project whose standard has it draws it; `None` where what it says of itself can't be used.
+    #[must_use]
+    pub(super) fn standing(&self) -> Option<Arc<Definition>> {
+        self.standing.get_or_init(|| taken::standing(self.library, &self.about, &self.definition).ok().map(Arc::new)).clone()
+    }
+
     /// What it is placed by: the ID of its library and its key there.
     #[must_use]
     pub fn place_key(&self) -> String {
@@ -131,6 +139,13 @@ impl LibrarySymbol {
     #[must_use]
     pub fn placed(&self) -> bool {
         taken::not_placed(self.about.joins).or_else(|| panel_side::not_on_a_page(&self.definition)).is_none()
+    }
+
+    /// Whether a project that draws the keys of `of_standard` with a symbol of its standard can pick it: one that any project can place, or
+    /// what its standard draws.
+    #[must_use]
+    pub fn is_for(&self, of_standard: &BTreeMap<StarterKey, DefinitionId>) -> bool {
+        self.placed() || of_standard.values().any(|id| *id == self.id)
     }
 }
 
@@ -269,6 +284,7 @@ fn taken_apart(opened: Opened, hash: String, at: &Path, below: &[Arc<Read>]) -> 
                     id,
                     about: about.clone(),
                     definition: definition.into(),
+                    standing: OnceLock::new(),
                 }));
             }
             Err(e) => {
