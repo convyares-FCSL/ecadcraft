@@ -11,7 +11,7 @@
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
 use crate::objects::styles::StyleName;
@@ -93,6 +93,36 @@ pub fn read(text: &str) -> Result<Shipped, WrongBlock> {
     Ok(Shipped { key, name, frame: says.frame.get_ref().clone(), block })
 }
 
+/// A file as it is written: the words of [`Says`].
+#[derive(Serialize)]
+struct Writes<'b> {
+    format: u32,
+    key: &'b str,
+    name: &'b str,
+    frame: &'b str,
+    size: (f64, f64),
+    #[serde(skip_serializing_if = "<[Track]>::is_empty")]
+    columns: &'b [Track],
+    #[serde(skip_serializing_if = "<[Track]>::is_empty")]
+    rows: &'b [Track],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    narrow: Option<&'b Narrow>,
+    items: &'b [BlockItem],
+}
+
+/// The file that says `of`.
+///
+/// # Errors
+/// What [`read`] would find wrong in it.
+pub fn write(of: &Shipped) -> Result<String, WrongBlock> {
+    let Shipped { key, name, frame, block } = of;
+    let TitleBlockLayout { size, columns, rows, narrow, items } = block;
+    let says = Writes { format: FORMAT, key, name: name.as_str(), frame, size: *size, columns, rows, narrow: narrow.as_ref(), items };
+    let wrong = |what: String| WrongBlock { at: 0..0, what, write: String::new() };
+    let text = toml::to_string(&says).map_err(|e| wrong(e.to_string()))?;
+    if read(&text)? == *of { Ok(text) } else { Err(wrong("something of it can't be written in a library".into())) }
+}
+
 /// The title block of the base library. An empty one, as high as a block is at least, when it does not read (not reachable in a tested build).
 pub fn house() -> &'static TitleBlockLayout {
     static HOUSE_BLOCK: OnceLock<TitleBlockLayout> = OnceLock::new();
@@ -109,6 +139,7 @@ mod tests {
         let s = read(HOUSE).unwrap();
         assert_eq!((s.key.as_str(), s.frame.as_str()), ("house", "sheet"));
         assert!(s.block.spans_the_frame());
+        assert_eq!(read(&write(&s).unwrap()).unwrap(), s, "it is written as it reads");
         assert_eq!(house(), &s.block);
     }
 }

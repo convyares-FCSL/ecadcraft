@@ -84,7 +84,8 @@ command fails when one still asks for it.
 | The same, with `--appimage <appimagetool> <runtime>` | `.AppImage` | The two programs of the AppImage project |
 
 Each file is there twice, with the version in its name and without, so that one address can always give the newest. `--built` packs the programs that are
-there, and `--out <folder>` puts the files elsewhere. It fails when a file names this computer, your user folder or the checkout. Programs built on Linux
+there, and `--out <folder>` puts the files elsewhere. It fails when a file names this computer, your user folder or
+the checkout: each is unpacked again and what comes out is read, with its paths and owners, as compressed bytes spell a short name by chance. Programs built on Linux
 run where the C library is as new as on the computer that built them, or newer.
 
 - **The installer** is for the person who starts it. For everybody, from a terminal of an administrator: `msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""`.

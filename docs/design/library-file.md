@@ -109,8 +109,8 @@ doesn't have.
 | B. The whole of a project file: steps, chain, branches, snapshots | Undo and "who changed this" for each thing | An op and an undo for each kind of thing in 13 groups; a file that only grows; two histories where the library is in git too |
 | C. A plain list of saves: when, who, which keys | Answers "who" | One more table, no undo. Can be added to A later |
 
-With A a **Save to library** is one transaction, so a power cut leaves the old file or the new one and no journal is needed. The first save of a day
-puts a copy of the library beside the daily copies of projects.
+With A a **Save to library** makes the file anew beside itself, checks it and puts it in its place, so a power cut leaves the old file or the new one and no journal
+is needed. Not built: the first save of a day puts a copy of the library beside the daily copies of projects.
 
 **Never a black box.** The inspector opens an `.ecadlib` as it does a project: tables, sizes, each row **Raw** and **Readable**. Anyone else has
 **Write out as text**, with nothing but the app.
@@ -146,8 +146,8 @@ example/
   README.md, LICENSE      for people; not read
 ```
 
-The names `rails` and `trunking` are kept for what may come of them; a file so named is not read, and the checker notes it. Of `cables.csv`,
-`wire_types.csv`, `glands.csv` and `snippets/` only the form is checked, and that is noted too. A report and a title block are read by their words, and kept in the file as
+The names `rails` and `trunking` are kept for what may come of them; a file so named is not read, and the checker notes it. Of
+`glands.csv` and `snippets/` only the form is checked, and that is noted too. A report and a title block are read by their words, and kept in the file as
 they were written. A project's copy of a layer has the title blocks of that layer. A picture is PNG or JPEG and a data sheet PDF, known by
 its first bytes. Text is UTF-8. How a symbol is written is
 in [Libraries](../../library/README.md). `defaults.toml` is as the built-in values are now:
@@ -404,8 +404,8 @@ ISO does. The list of types to pick from is the types of the program and those t
 | Supplies | Only offered: its voltages are written on the supply | No |
 | Wire sizes | Only offered: the size is written on the wire | No |
 
-**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
-style is changed in the project, in the company's layer. The values change by
+**The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Values are not
+saved by it: a house style is changed in the project, in the company's layer. The values change by
 **Update** alone, so a new version of the program changes no old drawing. A project never needs a library to open, print or be edited.
 
 When a project is open, the hash of each copy is held against the libraries on this computer, in the background. Nothing is fetched from the internet.
@@ -432,10 +432,12 @@ When a project is open, the hash of each copy is held against the libraries on t
 
 **Save to library** puts a project's symbol, title block, type or part into a library of the person or the company.
 
-- It writes the rows that changed and no others, in one transaction.
-- It shows what stands there now when the key or the part is there already.
-- The base and ISO can't be written to.
-- The maker of a library sets its version. The app says when the content changed and the version did not.
+- The thing goes in, and everything else of the file stays word by word. A file with something in it that can't be read is not written to.
+- It shows what stands there now when the key is there already, and replaces it only when told to. One that is replaced keeps its number, which is what
+  projects know it by.
+- Only a library that somebody said is theirs is written to, and one made here is. This computer keeps that, not the file. The base, ISO and installed
+  ones never are.
+- Each save gives the library its next version, or a higher one that is typed: a file is never changed under the same version from here.
 
 ## 10. The checker
 

@@ -103,6 +103,11 @@ const JOINS: &[(&str, Joins, Option<&str>)] = &[
     ("cable", Joins::Cable, None),
 ];
 
+/// The word of `joins`.
+pub(crate) fn joins_word(joins: Joins) -> &'static str {
+    JOINS.iter().find(|(_, j, _)| *j == joins).map_or("", |(w, ..)| w)
+}
+
 /// The words at the top of a symbol's file, in the order the program writes them.
 pub(crate) const SYMBOL_WORDS: &[&str] = &[
     "format",

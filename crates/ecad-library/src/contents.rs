@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use ecad_model::geometry::units::Mm;
+use ecad_model::geometry::units::{Amps, Mm, Volts};
 use ecad_model::naming::text::Text;
 use ecad_model::objects::device_front::Seat;
 use ecad_model::objects::devices::PoleKind;
@@ -18,7 +18,7 @@ use ecad_model::objects::wire_range::WireRange;
 use ecad_model::{Definition, DeviceType, Language, LibraryId, SymbolFamily};
 
 use crate::findings::Place;
-use crate::lists::{ChannelPoints, Colour, ConnectorFamily, ListedSize, ListedSupply, Paper, Potential, Scheme};
+use crate::lists::{CableType, ChannelPoints, Colour, ConnectorFamily, ListedSize, ListedSupply, Paper, Potential, Scheme, WireType};
 use crate::rules::{self, Joins, STANDARD};
 use crate::units::Unit;
 
@@ -68,6 +68,21 @@ impl Version {
             numbers.pop();
         }
         Some(Version { text: text.to_string(), numbers })
+    }
+
+    /// The one that comes after it: its last number is one higher.
+    ///
+    /// # Example
+    /// ```
+    /// use ecad_library::contents::Version;
+    /// assert_eq!(Version::new("2.9").unwrap().next().to_string(), "2.10");
+    /// ```
+    #[must_use]
+    pub fn next(&self) -> Version {
+        let (start, last) = self.text.rsplit_once('.').map_or(("", self.text.as_str()), |(start, last)| (start, last));
+        let last = last.parse::<u32>().unwrap_or_default().saturating_add(1);
+        let text = if start.is_empty() { last.to_string() } else { format!("{start}.{last}") };
+        Version::new(&text).unwrap_or_else(|| self.clone())
     }
 }
 
@@ -215,6 +230,9 @@ pub struct TerminalType {
     pub pe_level: Option<u8>,
     /// Where it stands in a list: the lowest first, those without one after them.
     pub order: Option<u16>,
+    /// What its data sheet says it carries.
+    pub rated_current: Option<Amps>,
+    pub rated_voltage: Option<Volts>,
     /// The sizes of wire that a clamp takes, where its part says none.
     pub wire_sizes: Option<WireRange>,
     pub replaces: Option<String>,
@@ -382,6 +400,8 @@ pub struct Contents {
     pub wire_sizes: Vec<Placed<ListedSize>>,
     pub channel_points: Vec<Placed<ChannelPoints>>,
     pub papers: Vec<Placed<Paper>>,
+    pub cable_types: Vec<Placed<CableType>>,
+    pub wire_types: Vec<Placed<WireType>>,
     pub parts: Vec<Placed<Part>>,
     pub part_terminals: Vec<Placed<PartTerminal>>,
     /// The rows of the tables among [`Contents::kept`].

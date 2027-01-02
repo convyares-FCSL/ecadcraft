@@ -60,7 +60,7 @@ pub(super) fn values_text(values: &BTreeMap<String, Value>) -> String {
 }
 
 /// A file of the folder.
-enum Text {
+pub(super) enum Text {
     Whole(String),
     Picture { asset: ContentHash, bytes: u64 },
 }
@@ -68,8 +68,8 @@ enum Text {
 /// A library file as the folder it is written out to. Texts are made once; a picture is read when it is asked for.
 pub(super) struct Folded<'f> {
     library: &'f LibraryFile,
-    files: BTreeMap<String, Text>,
-    findings: Findings,
+    pub(super) files: BTreeMap<String, Text>,
+    pub(super) findings: Findings,
 }
 
 /// The rows of parts on their way into their files.

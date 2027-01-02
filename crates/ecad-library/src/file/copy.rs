@@ -62,6 +62,18 @@ impl LibraryFile {
 }
 
 impl Contents {
+    /// As [`LibraryFile::title_blocks`].
+    #[must_use]
+    pub fn title_blocks(&self) -> BTreeMap<String, TitleBlockLayout> {
+        let mut out = BTreeMap::new();
+        for kept in self.kept.iter().filter(|k| k.file.starts_with("title_blocks/")) {
+            if let Ok(block) = shipped_title_block::read(&kept.is.text) {
+                out.entry(block.frame).or_insert(block.block);
+            }
+        }
+        out
+    }
+
     /// The same lists of a library that was read and checked, without what the check left out.
     #[must_use]
     pub fn copied_lists(&self) -> BTreeMap<LayerList, Rows> {
