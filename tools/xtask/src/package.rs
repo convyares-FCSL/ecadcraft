@@ -3,7 +3,7 @@
 //! In Windows an installer (`packaging/windows/ecadcraft.wxs`, made by WiX) and a zip to run from any folder; on Linux a `.tar.gz`, a
 //! `.deb` and, when it is given the two programs that make it, an AppImage. Each is written twice: under a name with the version in it,
 //! and under one that never changes, so that one address always gets the newest. Nothing that goes in them may name this computer
-//! ([`Private::check`]), and neither may the files themselves.
+//! ([`Private::check`]), and neither may the files themselves, which are unpacked to be read ([`Private::check_packed`]).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,6 +12,7 @@ use crate::appimage::check_loader;
 use crate::licences::of_the_loader;
 use crate::packed_libraries::{self, Packed};
 use crate::release::{OWN_LICENCE, PROGRAMS, Private, SAMPLES, release};
+use crate::unpacked::windows_own;
 use crate::{ecad_root, exe, licence_texts, release_dir, run};
 
 /// How the command is called.
@@ -83,7 +84,7 @@ pub(crate) fn package(args: &[String]) -> Result<(), String> {
     libraries.put(&folder.join(packed_libraries::FOLDER))?;
     let files = if cfg!(windows) { to.windows(&folder)? } else { to.linux(&folder, appimage.as_ref())? };
     for file in files {
-        private.check(&file)?;
+        private.check_packed(&file, &work.join("read-back"))?;
         let name = file.file_name().and_then(|n| n.to_str()).ok_or("a file without a name")?;
         let always = always_named(name);
         copy(&file, &out.join(&always))?;
@@ -130,11 +131,10 @@ impl Job<'_> {
         }
         run(wix.arg("-o").arg(&installer))?;
 
-        // Windows' own `tar` writes a zip; another `tar` may come before it on the path, and can't.
+        // Windows' own `tar` writes a zip, which another can't.
         let zip = self.out.join(format!("{name}-portable.zip"));
         remove(&zip)?;
-        let system = std::env::var_os("SystemRoot").ok_or("Windows does not say where it is (SystemRoot)")?;
-        let mut tar = Command::new(Path::new(&system).join("System32").join("tar.exe"));
+        let mut tar = Command::new(windows_own("tar.exe")?);
         run(tar.args(["-a", "-c", "-f"]).arg(&zip).arg("-C").arg(self.work).arg(name))?;
         Ok(vec![installer, zip])
     }
@@ -261,7 +261,7 @@ fn open_to_read(folder: &Path) -> Result<(), String> {
     run(Command::new("chmod").args(["-R", "u=rwX,go=rX"]).arg(folder))
 }
 
-fn said(path: &Path, e: &dyn std::fmt::Display) -> String {
+pub(crate) fn said(path: &Path, e: &dyn std::fmt::Display) -> String {
     format!("{}: {e}", path.display())
 }
 
@@ -278,7 +278,7 @@ fn make_dir(folder: &Path) -> Result<(), String> {
 }
 
 /// Make `folder` with nothing in it.
-fn fresh(folder: &Path) -> Result<(), String> {
+pub(crate) fn fresh(folder: &Path) -> Result<(), String> {
     if folder.exists() {
         std::fs::remove_dir_all(folder).map_err(|e| said(folder, &e))?;
     }
