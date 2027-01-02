@@ -95,8 +95,6 @@ struct Open {
     at: Option<usize>,
     /// The field takes the name of a value of the person's own.
     naming: bool,
-    /// The keys moved: the row is scrolled into view.
-    moved: bool,
     started: bool,
     /// The mix made so far, by the places of its colours in [`Mix::bases`].
     mix: Vec<usize>,
@@ -275,7 +273,8 @@ impl Under<'_> {
         }
         let items: Vec<(usize, &PickItem)> = self.list.items.iter().enumerate().collect();
         let count = items.len();
-        if (up || down) && count > 0 {
+        let moved = (up || down) && count > 0;
+        if moved {
             let start = items.iter().position(|(_, i)| i.value == held);
             st.at = Some(match st.at.or(start) {
                 Some(at) if down => (at + 1) % count,
@@ -284,7 +283,8 @@ impl Under<'_> {
             });
         }
         ui.add_space(space::XS);
-        let clicked = ScrollArea::vertical().max_height(HEIGHT).show(ui, |ui| crate::colour::tiles(ui, self.author, &items, st.at, &held)).inner;
+        let keys = (st.at, moved);
+        let clicked = ScrollArea::vertical().max_height(HEIGHT).show(ui, |ui| crate::colour::tiles(ui, self.author, &items, keys, &held)).inner;
         let was = st.mix.clone();
         let taken = crate::colour::mixer(ui, self.author, mix, &mut st.mix);
         if st.mix != was {
@@ -323,10 +323,12 @@ impl Under<'_> {
         });
         let ask = self.list.own.as_ref().map(|o| o.ask.as_str()).filter(|_| st.naming);
         let label = ask.unwrap_or(&self.list.find);
+        // The row is brought into view as the list opens and as the keys or the words typed move it; from there it scrolls as the person scrolls it.
+        let mut moved = !st.started;
         let r = self.field(ui, id, &mut st, label);
         if r.changed() {
             st.at = None;
-            st.moved = true;
+            moved = true;
         }
         let kept = match &self.list.typed {
             _ if st.naming => Vec::new(),
@@ -348,10 +350,9 @@ impl Under<'_> {
         if (up || down) && count > 0 {
             at = if down { (at + 1) % count } else { (at + count - 1) % count };
             st.at = Some(at);
-            st.moved = true;
+            moved = true;
         }
         let mut chosen = enter.then_some(at);
-        let moved = std::mem::take(&mut st.moved) || st.at.is_none();
         ui.add_space(space::XS);
         ScrollArea::vertical().max_height(HEIGHT).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

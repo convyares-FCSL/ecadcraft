@@ -23,6 +23,7 @@ use ecad_model::{
     TextHAlign, TextSlot, TextVAlign,
 };
 
+use crate::checks::Sentence;
 use crate::defaults::symbols::Field;
 use crate::devices::tags::TagHigh;
 use crate::error::CmdError;
@@ -276,15 +277,15 @@ pub enum ProblemItem {
 }
 
 /// A rule a symbol's content breaks: what it is about, and its words.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     pub item: ProblemItem,
-    pub text: String,
+    pub said: Sentence,
 }
 
 impl std::fmt::Display for Problem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.text)
+        self.said.fmt(f)
     }
 }
 
@@ -292,23 +293,31 @@ impl std::fmt::Display for Problem {
 /// what it is about. Empty when it may be saved.
 pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     let mut out = Vec::new();
-    let mut push = |item: ProblemItem, text: String| out.push(Problem { item, text });
+    let mut push = |item: ProblemItem, said: Sentence| out.push(Problem { item, said });
     if c.name.is_empty() || c.name.chars().any(char::is_control) {
-        push(ProblemItem::Name, "A symbol needs a name.".to_string());
+        push(ProblemItem::Name, Sentence::new("A symbol needs a name."));
     } else if c.name.chars().count() > MAX_NAME {
-        push(ProblemItem::Name, format!("The name is too long ({MAX_NAME} characters at most)."));
+        push(ProblemItem::Name, Sentence::new("The name is too long ({most} characters at most).").with("most", MAX_NAME.to_string()));
     }
     match c.key() {
-        None => push(ProblemItem::Key, "A symbol needs a key.".to_string()),
+        None => push(ProblemItem::Key, Sentence::new("A symbol needs a key.")),
         Some(k) if !symbols::project::valid_key(k) => {
-            push(ProblemItem::Key, format!("The key {k} is not a key: up to {} letters, digits, - and _.", symbols::project::MAX_KEY));
+            push(
+                ProblemItem::Key,
+                Sentence::new("The key {key} is not a key: up to {most} letters, digits, - and _.")
+                    .with("key", k)
+                    .with("most", symbols::project::MAX_KEY.to_string()),
+            );
         }
         Some(k) if symbols::catalogue::by_key(k).is_some() && !rules.is_own_key(k) => {
-            push(ProblemItem::Key, format!("The key {k} is a built-in symbol's; choose another."))
+            push(ProblemItem::Key, Sentence::new("The key {key} is a built-in symbol's; choose another.").with("key", k))
         }
         Some(k) => {
             if let Some(v) = symbols::project::project_by_key(rules.doc, k).filter(|v| Some(v.lineage) != rules.lineage) {
-                push(ProblemItem::Key, format!("The key {k} is used by {}; choose another.", v.def.name));
+                push(
+                    ProblemItem::Key,
+                    Sentence::new("The key {key} is used by {symbol}; choose another.").with("key", k).with("symbol", v.def.name.to_string()),
+                );
             }
         }
     }
@@ -318,88 +327,108 @@ pub fn problems(c: &Content, rules: &Rules<'_>) -> Vec<Problem> {
     let arrow = c.defaults.family == Some(ecad_model::SymbolFamily::References);
     let part = table || arrow || c.defaults.join == Some(ecad_model::Join::Part);
     if arrow && let Err(e) = crate::continuations::check_arrow_points(&c.points) {
-        push(ProblemItem::Other, e.to_string());
+        push(ProblemItem::Other, Sentence::subject(e.to_string()));
     }
     match c.defaults.prefix.as_ref().map(|p| p.as_str()) {
         Some(px) if crate::devices::valid_prefix(px).is_none() => {
-            push(ProblemItem::Prefix, format!("{px} is not a tag prefix (letters only, for example B)."))
+            push(ProblemItem::Prefix, Sentence::new("{prefix} is not a tag prefix (letters only, for example B).").with("prefix", px))
         }
-        None if !part => push(ProblemItem::Prefix, "A symbol of its own device needs a tag prefix (for example B).".to_string()),
+        None if !part => push(ProblemItem::Prefix, Sentence::new("A symbol of its own device needs a tag prefix (for example B).")),
         _ => {}
     }
-    for (f, k, v) in [
-        (Field::Description, "description", c.defaults.description.as_ref().map(|t| t.as_str())),
-        (Field::Rating, "rating", c.defaults.rating.as_ref().map(|t| t.as_str())),
+    for (f, too_long, v) in [
+        (
+            Field::Description,
+            Sentence::new("The description is too long ({most} characters at most)."),
+            c.defaults.description.as_ref().map(|t| t.as_str()),
+        ),
+        (Field::Rating, Sentence::new("The rating is too long ({most} characters at most)."), c.defaults.rating.as_ref().map(|t| t.as_str())),
     ] {
         if let Some(v) = v
             && !f.accepts(v)
         {
-            push(ProblemItem::Other, format!("The {k} is too long ({} characters at most).", f.max_chars()));
+            push(ProblemItem::Other, too_long.with("most", f.max_chars().to_string()));
         }
     }
     // A default rating reads as the declared group's (ambiguous text is asked).
     if let Some(r) = c.defaults.rating.as_ref().map(|t| t.as_str())
         && let Err(m) = crate::devices::ratings::rated(&c.device_type, "The symbol", Some(r))
     {
-        push(ProblemItem::Other, m.to_string());
+        push(ProblemItem::Other, Sentence::subject(m.to_string()));
     }
     let aliases = &c.defaults.aliases;
     if aliases.len() > 8 || aliases.iter().map(|a| a.as_str().chars().count()).sum::<usize>() > 200 {
-        push(ProblemItem::Other, "At most 8 aliases.".to_string());
+        push(ProblemItem::Other, Sentence::new("At most 8 aliases."));
     }
     // A table's base symbol connects nothing.
     if c.points.is_empty() && !table {
-        push(ProblemItem::Point, "A symbol needs at least one connection point.".to_string());
+        push(ProblemItem::Point, Sentence::new("A symbol needs at least one connection point."));
     }
     if !part && !c.slots.iter().any(|s| s.text == ecad_model::SlotText::Tag) {
-        push(ProblemItem::Slot, "A symbol needs a tag slot.".to_string());
+        push(ProblemItem::Slot, Sentence::new("A symbol needs a tag slot."));
     }
     if let Some(why) = symbols::smart::problem(c, rules.grid.then(|| crate::defaults::symbols::point_grid(rules.doc))) {
-        push(ProblemItem::Other, why);
+        push(ProblemItem::Other, Sentence::subject(why));
     }
     if let Some(why) = symbols::panel_side::problem(c.panel.as_ref(), &c.points) {
-        push(ProblemItem::Other, why);
+        push(ProblemItem::Other, Sentence::subject(why));
     }
     if !c.graphics.iter().all(|g| prim_ok(&g.shape)) {
-        push(ProblemItem::Other, format!("A shape lies outside ±{MAX_EXTENT} mm or is not a number."));
+        push(ProblemItem::Other, Sentence::new("A shape lies outside ±{most} mm or is not a number.").with("most", MAX_EXTENT.to_string()));
     }
     let grid = crate::defaults::symbols::point_grid(rules.doc);
     let mut keys = BTreeSet::new();
     let mut spots: Vec<(Pt, &PointKey)> = Vec::new();
     for p in &c.points {
         if !text_ok(&p.key.to_string(), MAX_POINT_TEXT) || p.label.as_deref().is_some_and(|l| !text_ok(l, MAX_POINT_TEXT)) {
-            push(ProblemItem::Other, format!("Point {} needs a short key and label ({MAX_POINT_TEXT} characters at most).", p.key));
+            push(
+                ProblemItem::Other,
+                Sentence::new("Point {point} needs a short key and label ({most} characters at most).")
+                    .with("point", p.key.to_string())
+                    .with("most", MAX_POINT_TEXT.to_string()),
+            );
             continue;
         }
         if !keys.insert(&p.key) {
-            push(ProblemItem::Other, format!("Two points have the key {}.", p.key));
+            push(ProblemItem::Other, Sentence::new("Two points have the key {key}.").with("key", p.key.to_string()));
         }
         if !finite_in(p.at) {
-            push(ProblemItem::Other, format!("Point {} lies outside ±{MAX_EXTENT} mm.", p.key));
+            push(
+                ProblemItem::Other,
+                Sentence::new("Point {point} lies outside ±{most} mm.").with("point", p.key.to_string()).with("most", MAX_EXTENT.to_string()),
+            );
             continue;
         }
         if rules.grid && !on_grid(p.at, grid) {
-            push(ProblemItem::Other, format!("A point goes on the {} mm grid (point {}).", mm(grid), p.key));
+            push(
+                ProblemItem::Other,
+                Sentence::new("A point goes on the {grid} mm grid (point {point}).")
+                    .with("grid", mm(grid).to_string())
+                    .with("point", p.key.to_string()),
+            );
         }
         if let Some((_, k)) = spots.iter().find(|(q, _)| q.near(p.at, TOL)) {
-            push(ProblemItem::Other, format!("Point {k} is already here (point {}).", p.key));
+            push(
+                ProblemItem::Other,
+                Sentence::new("Point {there} is already here (point {point}).").with("there", k.to_string()).with("point", p.key.to_string()),
+            );
         }
         spots.push((p.at, &p.key));
     }
     let mut texts = BTreeSet::new();
     for s in &c.slots {
         if !texts.insert(&s.text) {
-            push(ProblemItem::Other, format!("Two slots place the {}.", s.text));
+            push(ProblemItem::Other, Sentence::subject(format!("Two slots place the {}.", s.text)));
         }
         if !finite_in(s.at) || !s.rotation.is_finite() {
-            push(ProblemItem::Other, format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text));
+            push(ProblemItem::Other, Sentence::subject(format!("The {} slot lies outside ±{MAX_EXTENT} mm.", s.text)));
         }
     }
     // One that draws itself joins the points it has with the most it may draw.
     let with_the_most =
         c.smart.as_ref().filter(|s| s.problem().is_none()).map(|s| s.every_key(&c.behaviour.clone().unwrap_or_default().main)).unwrap_or_default();
     if let Some(k) = c.bridges.iter().flatten().flatten().find(|k| !keys.contains(k) && !with_the_most.contains(k)) {
-        push(ProblemItem::Other, format!("A bridge names point {k}, which the symbol does not have."));
+        push(ProblemItem::Other, Sentence::new("A bridge names point {point}, which the symbol does not have.").with("point", k.to_string()));
     }
     out.dedup();
     out
@@ -435,7 +464,7 @@ fn prim_ok(p: &Primitive) -> bool {
 /// The first problem as the refusal.
 fn refuse_problems(c: &Content, rules: &Rules<'_>) -> Result<(), CmdError> {
     match problems(c, rules).into_iter().next() {
-        Some(p) => Err(CmdError::refused(p.text)),
+        Some(p) => Err(CmdError::refused(p.to_string())),
         None => Ok(()),
     }
 }

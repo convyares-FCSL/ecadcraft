@@ -856,13 +856,13 @@ impl Draft {
             .collect()
     }
 
-    /// The Missing list: the commands' own rules, each with its item. `lineage`
+    /// The Missing list: the commands' own rules in the language shown, each with its item. `lineage`
     /// is the lineage being saved (its own key may be kept).
     pub fn missing(&self, doc: &Document, lineage: Option<ecad_model::DefinitionId>) -> Vec<Missing> {
         let grid = !self.fixed_drawing();
         symbol_rules::problems(&self.content(), &symbol_rules::Rules { doc, lineage, grid })
             .into_iter()
-            .map(|p| Missing { item: p.item, text: p.text })
+            .map(|p| Missing { item: p.item, text: crate::text::said(&p.said) })
             .chain(
                 self.shape
                     .stands

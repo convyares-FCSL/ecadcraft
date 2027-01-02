@@ -285,7 +285,8 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<&'static str
             }
             let mut label = p.label.as_ref().map(ToString::to_string).unwrap_or_default();
             let label_id = format!("library.details.points.label.{}", p.key);
-            let entry = TextEntry::new(&mut label, tr!("text_styles.connection_point_label")).author_id(&label_id).placeholder("label");
+            let entry =
+                TextEntry::new(&mut label, tr!("text_styles.connection_point_label")).author_id(&label_id).placeholder(tr!("library.details.label"));
             let e = ui.add_enabled_ui(!fixed, |ui| entry.width(LABEL_WIDTH).show(ui)).inner;
             if e.changed() {
                 b.draft.set_label(i, &label);

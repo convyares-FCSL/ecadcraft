@@ -450,6 +450,7 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Symbol",
             "Signal",
             "Position",
+            "Motor",
             "Ctrl K",
             "Ctrl",
             "Shift",
@@ -518,6 +519,9 @@ const SAME_IN: [(&str, &[&str]); 2] = [
             "Page",
             "Pages",
             "Points",
+            "Point",
+            "Point (C)",
+            "Licence",
             "Contact",
             "Placement",
             "Rotation",
@@ -616,11 +620,11 @@ fn is_author_id(w: &str) -> bool {
             .all(|p| p.starts_with(|c: char| c.is_ascii_lowercase()) && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
 }
 
-type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
+pub(crate) type Surfaces = Vec<(String, std::collections::BTreeSet<String>)>;
 
 /// The words of `shown` that are the same as in the English run `en` of the same surface and are not the project's
 /// data, a number, a name or a word `language` shares: English left.
-fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<String> {
+pub(crate) fn english_left_in(language: &str, en: &Surfaces, shown: &Surfaces) -> Vec<String> {
     let same = SAME_IN.iter().find(|(l, _)| *l == language).map(|(_, s)| *s).unwrap_or(&[]);
     let data = demo_data();
     let mut left = Vec::new();

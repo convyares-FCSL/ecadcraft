@@ -597,7 +597,7 @@ impl Generic for Symbolimpact {
             pages: pages.len(),
             clashes: i.rows.iter().filter(|r| r.clash.is_some()).count(),
             rows,
-            problems: i.problems.into_iter().map(|p| p.text).collect(),
+            problems: i.problems.iter().map(ToString::to_string).collect(),
         }))
     }
 }

@@ -427,6 +427,54 @@ fn a_pick_list_narrows_and_is_picked_from_by_the_keys() {
     assert_eq!(h.state().1, Some(Picked::Own("Load cell".into())));
 }
 
+/// A list longer than its box opens at the value held and follows the keys; between two keys it stays where the wheel leaves it.
+#[test]
+fn a_long_pick_list_scrolls_with_the_wheel() {
+    use ecad_model::palette::wire::WireColors;
+    use ecad_widgets::colour::Mix;
+    use ecad_widgets::pick::{PickItem, PickList, PickSelect};
+    let items = |swatch: Option<WireColors>| -> Vec<PickItem> {
+        (0..200).map(|i| PickItem { text: format!("Row {i}"), value: format!("{i}"), swatch, ..PickItem::default() }).collect()
+    };
+    let words = PickList { items: items(None), find: "Find".into(), ..PickList::default() };
+    let tiles = items(WireColors::of([ecad_widgets::SHELL.text]));
+    let mix =
+        Mix { bases: tiles.clone(), title: "Other".into(), places: ["First", "Second", "Third"].map(str::to_string).to_vec(), ..Mix::default() };
+    let colours = PickList { items: tiles, find: "Find".into(), mix: Some(mix), ..PickList::default() };
+    for (kind, list, held) in [("rows", words, "150"), ("colours", colours, "3")] {
+        let mut h = harness(
+            |ui, list: &mut PickList| {
+                PickSelect::new(list, held, "", "Size").author_id("size").show(ui);
+            },
+            list,
+        );
+        h.get_by_role_and_label(Role::Button, "Size").click();
+        h.run_steps(30);
+        let top = |h: &egui_kittest::Harness<'_, PickList>| h.get_by_role_and_label(Role::ListBoxOption, &format!("Row {held}")).rect();
+        let opened = top(&h);
+        assert!(h.ctx.content_rect().contains_rect(opened), "{kind}: it opens at the value held, {opened:?}");
+        let wheel = |h: &mut egui_kittest::Harness<'_, PickList>, by: f32| {
+            h.event(egui::Event::PointerMoved(opened.center()));
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, by),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(30);
+        };
+        wheel(&mut h, -600.0);
+        assert!(top(&h).top() < opened.top() - 500.0, "{kind}: as it opened, {opened:?} and then {:?}", top(&h));
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(30);
+        assert!((top(&h).top() - opened.top()).abs() < 400.0, "{kind}: a key brings its row back into the box");
+        let back = top(&h).top();
+        wheel(&mut h, -600.0);
+        assert!(top(&h).top() < back - 500.0, "{kind}: after a key");
+    }
+}
+
 /// The colour picker takes a tile, a code or a name typed, and a mix of up to three made by its squares; text that is no
 /// colour is handed on as typed, and Esc picks nothing.
 #[test]
