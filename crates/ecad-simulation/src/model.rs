@@ -599,6 +599,8 @@ pub enum Unknown {
     Release,
     /// The kind that it, its part and its symbol say together lacks points or figures it cannot do without: it is grey.
     Misfit,
+    /// It is a latching relay, and only the coil that sets it or the one that resets it is drawn: it is grey.
+    OneCoil,
     /// Where a drive is enabled: it runs as soon as it is fed.
     Enable,
     /// Nothing is missing: IO-Link, a position and a measurement are not tried.
@@ -622,6 +624,7 @@ impl Unknown {
             Unknown::Points => Sentence::new("It is not known which of its points are its supply and which its signal, so it gives nothing. Mark the two points of its supply + and - on its symbol. A signal with two points of its own needs those marked too, and set to be outputs. A sensor with two points in all gives a current"),
             Unknown::Release => Sentence::new("It is not known whether this coil trips its breaker when its voltage comes or when it goes, so it does nothing. For a trial it can be given as a shunt release or an undervoltage release of the breaker"),
             Unknown::Misfit => Sentence::new("The kind it was given does not fit its symbol: something that kind cannot do without is not said there. So it lets nothing through. Give its symbol the points and contacts of that kind, or give it another one"),
+            Unknown::OneCoil => Sentence::new("Only one coil of this latching relay is drawn. It is tried with two, one that sets it and one that resets it, so it lets nothing through. Place the other one with the same tag: Latching relay coil, set, or Latching relay coil, reset"),
             Unknown::Enable => Sentence::new("It is not known where it is enabled, so it runs as soon as it is fed. Give the points of its enable"),
             Unknown::NotTried => Sentence::new("IO-Link, position and measurement signals are not part of a simulation, so nothing is given or read there. The drawing needs no change"),
         }

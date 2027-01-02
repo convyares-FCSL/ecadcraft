@@ -453,7 +453,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 
 | Library | Size as text | How it was reached |
 | --- | --- | --- |
-| ISO: 265 symbols | 309 kB | Measured |
+| ISO: 267 symbols | 309 kB | Measured |
 | The base: 253 values, the styles and five lists | 19 kB | Measured |
 | A company's | Under 0.2 MB, without pictures | Estimate: it holds what differs |
 | A maker's with 2,000 parts | 1 to 3 MB, without pictures | Estimate: 300 bytes a part, 40 a terminal, 20 terminals each |
@@ -473,8 +473,8 @@ moves it. **Code** is Rust. What is in a library file has left.
 | What | How many | Where now | Row |
 | --- | --- | --- | --- |
 | **Symbols** | | | |
-| Symbols with their points, texts and how they work | 265 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
-| The list of their keys | 265 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
+| Symbols with their points, texts and how they work | 267 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
+| The list of their keys | 267 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
 | Grid of the symbol builder | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37, SYM-8 |
 | Symbols told their number of ways | 31 | the library file of `ecad-iso` | SYM-67 |
 | Fronts, variants | 0 | not there yet | SYM-27, SYM-60 |

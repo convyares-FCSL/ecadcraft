@@ -110,6 +110,23 @@ fn a_second_coil_under_one_tag_is_a_row_until_it_is_taken_away_or_said_to_be_rig
     assert_eq!(d.rows(Kind::SecondCoil), Vec::<String>::new());
 }
 
+/// The set and the reset coil of a latching relay are two coils of one device. The one drawn a second time is the row, and it names the
+/// places of that coil alone.
+#[test]
+fn the_two_coils_of_a_latching_relay_have_no_row() {
+    let mut d = Drawn::new("set-reset");
+    let k = d.place("coil_set", "K87", [100.0, 200.0]);
+    let reset = d.place("coil_reset", "K87", [140.0, 200.0]);
+    d.place("no", "K87", [180.0, 200.0]);
+    assert_eq!(device(&reset), device(&k));
+    let heads = |d: &mut Drawn| d.rows(Kind::SecondCoil).into_iter().chain(d.rows(Kind::NothingWorksIt)).collect::<Vec<_>>();
+    assert_eq!(heads(&mut d), Vec::<String>::new());
+    assert!(!d.rows(Kind::TwoHeads).iter().any(|r| r.contains("-K87")));
+    d.place("coil_reset", "K87", [220.0, 200.0]);
+    let rows = heads(&mut d);
+    assert!(matches!(rows.as_slice(), [r] if r.starts_with("-K87 has its coil drawn 2 times (")), "{rows:?}");
+}
+
 /// A latching relay's reset coil has points of its own, and a heater's sensor is no coil.
 #[test]
 fn a_coil_with_points_of_its_own_and_a_part_drawn_apart_have_no_row() {

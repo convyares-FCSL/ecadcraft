@@ -22,7 +22,8 @@ rule changes, change it here, in the same commit as the change of practice.
   once into one local branch, `release/<wave>`, so clashes show early, and brings the lane up to it. When several items are in,
   that branch gets the full checks once and goes up as **one PR** into `dev`, listing its items by lane and number. A PR per lane
   runs the same tests again for each one, which is what slowed us down.
-- **The record version moves once per release.** Files of any other version are refused, never converted. A later format
+- **The record version moves once per release.** A file of an older released version is brought up to date, step by
+  step, after a copy of it is kept; one of a newer version is refused ([how](crates/ecad-file/src/update.rs)). A later format
   change in the same release regenerates the golden project and the pin at that number.
 - **The owner merges.** Agents never merge, auto-merge, delete branches or force-push. A PR goes to the owner only
   when its CI is green and it merges cleanly.

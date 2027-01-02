@@ -30,6 +30,12 @@ pub fn joins_as_additional(doc: &Document, c: DeviceId, s: &Starter) -> bool {
     matches!(s.kind, Kind::Fixed { exclusive: true }) && crate::symbols::reps::head(doc, c).is_some()
 }
 
+/// Whether symbol `s` on device `c` draws again what the device has: an additional main symbol ([`joins_as_additional`]) that is not
+/// the other coil of a latching relay. It is not offered, and is placed by the device's tag.
+pub fn draws_again(doc: &Document, c: DeviceId, s: &Starter) -> bool {
+    joins_as_additional(doc, c, s) && super::latching::lacks(doc, c) != Some(s.key)
+}
+
 /// Whether symbol `s` is one device `c` can have, so it is offered to join it: a contact or a pole on a device that carries
 /// contacts, a device's own symbol on one tagged as the symbol's devices are or whose type has that symbol. Any other device
 /// takes it by its tag alone.

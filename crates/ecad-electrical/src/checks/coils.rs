@@ -6,13 +6,15 @@
 //!   breaker, an overload) and a sensor work their own contacts. A sub-part is worked by the device it belongs to, and an
 //!   auxiliary block by the device it is linked to.
 //! - **A second coil** ([`second_coil`]): a coil drawn again as an additional main symbol, showing points its device has.
-//!   A coil with points of its own is another coil of the device: a latching relay's, a reversing pair's.
+//!   A coil with points of its own is another coil of the device, as of a reversing pair. So are the set and the reset coil of a
+//!   latching relay, also when they share a point.
 
 use ecad_model::objects::devices::Operator;
 use ecad_model::objects::user::LinkKind;
 use ecad_model::{DeviceType, Form, PartRole, Representation};
 
 use super::*;
+use crate::devices::latching::are_a_pair;
 use crate::references::devices::classify::anchor;
 use crate::symbols::reps::in_book_order_in;
 
@@ -64,15 +66,20 @@ fn is_coil(d: &ecad_model::Definition) -> bool {
 }
 
 /// Where the coil of device `c` is drawn, when symbol `d` is a coil too and `c` has its main symbol already: placing `d` with its
-/// tag draws a second one.
+/// tag draws a second one. `None` for the coil that resets a latching relay beside the one that sets it, and the other way round.
 pub fn drawn_already(doc: &Document, c: DeviceId, d: &ecad_model::Definition) -> Option<String> {
     crate::symbols::reps::head(doc, c).filter(|_| is_coil(d))?;
-    let first = doc.representations().get(coils(&mut Places::new(doc), c).first()?)?;
+    let again = |id: &ecad_model::RepresentationId| !definition(doc, id).is_some_and(|has| are_a_pair(has, d));
+    let first = doc.representations().get(coils(&mut Places::new(doc), c).iter().find(|id| again(id))?)?;
     Some(crate::references::devices::places::Places::new(doc).text(first.page, anchor(doc, first)))
 }
 
 fn drawn<'a>(doc: &'a Document, id: &ecad_model::RepresentationId) -> Option<&'a Representation> {
     doc.representations().get(id)
+}
+
+fn definition<'a>(doc: &'a Document, id: &ecad_model::RepresentationId) -> Option<&'a ecad_model::Definition> {
+    crate::devices::tags::rep_definition(doc, drawn(doc, id)?).map(|(d, _)| d)
 }
 
 /// The coils drawn of device `c`, in book order.
@@ -97,11 +104,16 @@ pub(super) fn second_coil(places: &mut Places<'_>, c: DeviceId) -> Option<Check>
     let points = |id: &ecad_model::RepresentationId| -> BTreeSet<ConnectionPointId> {
         drawn(doc, id).into_iter().flat_map(|r| crate::devices::merge::shown_connection_points(doc, c, r)).map(|(t, _)| t).collect()
     };
+    let pair = |a: &ecad_model::RepresentationId, b: &ecad_model::RepresentationId| {
+        definition(doc, a).zip(definition(doc, b)).is_some_and(|(a, b)| are_a_pair(a, b))
+    };
     let again = |id: &ecad_model::RepresentationId| {
         drawn(doc, id).is_some_and(|r| r.role.part() == Some(PartRole::Additional))
-            && all.iter().filter(|o| *o != id).any(|o| !points(id).is_disjoint(&points(o)))
+            && all.iter().any(|o| o != id && !pair(o, id) && !points(id).is_disjoint(&points(o)))
     };
-    let first = drawn(doc, all.iter().find(|id| again(id))?)?;
+    let second = *all.iter().find(|id| again(id))?;
+    let first = drawn(doc, &second)?;
+    let all: Vec<_> = all.into_iter().filter(|o| !pair(o, &second)).collect();
     let mut at = crate::references::devices::places::Places::new(doc);
     let where_all: Vec<String> = all.iter().filter_map(|id| drawn(doc, id)).map(|r| at.text(r.page, anchor(doc, r))).collect();
     Some(Check {

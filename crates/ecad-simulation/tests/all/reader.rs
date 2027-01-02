@@ -946,8 +946,8 @@ fn every_built_in_symbol_has_its_kind() {
         ("load", 14),
         // The parts of a PLC that are not tried or carry nothing, the sensors with no signal typed yet, the control terminals of a
         // drive without its power, the black box, which a person says the kind of, and the parts of the ISO set named below,
-        // and the coil that sets a latching relay, which needs one that resets it.
-        ("not yet", 30),
+        // and each coil of a latching relay, which needs one that sets it and one that resets it.
+        ("not yet", 32),
         ("passthrough", 70),
         ("safety relay", 2),
         ("sensor", 13),
@@ -958,7 +958,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("turns", 3),
     ];
     assert_eq!(counts, want, "{by_kind:#?}");
-    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 236);
+    assert_eq!(STARTERS.iter().filter(|s| s.goes_on_a_page()).count(), 238);
     let of = |kind: &str| by_kind[kind].join(" ");
     assert_eq!(
         of("breaker"),
@@ -985,7 +985,7 @@ fn every_built_in_symbol_has_its_kind() {
         ("safetyrelay safetyhead".into(), "drive3 drive1".into(), "sel3 sel3back sel3back2".into())
     );
     // What is not tried yet is a PLC or a sensor or one of these, never something else that was forgotten.
-    let others = "drivectl blackbox battery trafoct trafo3 trafotap filter1 filter3 outlet motor6 coil_latching lightemitter resistor diode varistor netswitch";
+    let others = "drivectl blackbox battery trafoct trafo3 trafotap filter1 filter3 outlet motor6 coil_latching coil_set coil_reset lightemitter resistor diode varistor netswitch";
     let others: Vec<&str> = others.split(' ').collect();
     assert!(others.iter().all(|key| by_kind["not yet"].iter().any(|k| k == key)));
     for key in by_kind["not yet"].iter().filter(|key| !others.contains(&key.as_str())) {

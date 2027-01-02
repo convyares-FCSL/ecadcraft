@@ -171,7 +171,8 @@ A device has one **head**: its coil, actuator, breaker or PLC slot body. A conta
 A heater with its sensor drawn apart, an earth bar drawn at several points: place the second drawing with the device's tag. It becomes an **additional main symbol**, and
 the device stays one device with one BOM line.
 
-- **A second coil** is asked about first. Answer **Yes** and Checks keeps a row until you say it is right
+- **The set and the reset coil** of a latching relay belong together: the second is offered for the relay, with no question and no row in Checks.
+- **Any other second coil** is asked about first. Answer **Yes** and Checks keeps a row until you say it is right
   ([A second coil under one tag](checks/devices.md#a-second-coil-under-one-tag)). Enter goes back to the tag.
 - **A point with a label the device has** is the same point, shown again: an earth bar's `PE` drawn at three places is one net. A new label adds a point.
 - **Where the others are:** rest the pointer on one (**Also drawn on: 110/B3**), or click a row of **Where it is drawn**.
