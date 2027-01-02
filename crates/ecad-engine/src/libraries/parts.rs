@@ -1,12 +1,15 @@
-//! The parts of the libraries on the shelf: finding one, reading it whole, and giving it to a device.
+//! The parts of the libraries on the shelf, and their types of cable and wire: finding one, reading it whole, and giving it to a device, a
+//! cable or a wire.
 //!
 //! # Semantics
 //! - The shelf keeps a short row of each part ([`PartRow`]), so that a search of tens of thousands waits for nothing. A part is read whole from its
 //!   library only when it is asked for ([`Shelf::part`]).
 //! - Parts are found in the libraries whose parts are offered. A part is taken from the one named, else from the first on the shelf that has it.
 //! - A part is drawn by the first symbol it names that is there.
+//! - A type of cable or wire is found by its Manufacturer Part No, and one that no manufacturer is said of by its name.
 //!
-//! Excluded: what a device takes from a part (`ecad_electrical::libraries::parts`).
+//! Excluded: what a device takes from a part (`ecad_electrical::libraries::parts`), and a cable or a wire from a type
+//! (`ecad_electrical::libraries::conductors`).
 
 use std::sync::Arc;
 
@@ -15,14 +18,15 @@ use ecad_electrical::CmdError;
 use ecad_electrical::checks::Sentence;
 use ecad_electrical::commands::run::{Reply, Request};
 use ecad_electrical::devices::tags::tag_words;
-use ecad_electrical::libraries::parts as taken;
+use ecad_electrical::libraries::{conductors, parts as taken};
 use ecad_electrical::symbols::{catalogue, taken::identity};
 use ecad_library::contents::{Contents, From, Header, Link, Part, PartTerminal};
-use ecad_library::file::LibraryFile;
+use ecad_library::file::{LibraryError, LibraryFile};
+use ecad_library::lists::{CableType, WireType};
 use ecad_model::naming::prefix::SymbolId;
 use ecad_model::objects::devices::DeviceGroup;
 use ecad_model::objects::parts::Accessory;
-use ecad_model::{DeviceId, DeviceType, Document, LibraryId, Op, Word};
+use ecad_model::{CableId, DeviceId, DeviceType, Document, LibraryId, Op, StyleCatalogue, WireId, Word};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +54,48 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
 
 // ---------------------------------------------------------------- the shelf
 
+ecad_model::word_enum! {
+    /// What is found beside the parts of devices.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    pub enum Conductor {
+        /// A type of cable.
+        Cable,
+        /// A type of wire.
+        Wire,
+    }
+}
+
+/// The kinds that parts are found by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PartKind {
+    /// Devices of a group.
+    Device(DeviceGroup),
+    Conductor(Conductor),
+}
+
+impl PartKind {
+    /// What it is called (an English key).
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            PartKind::Device(g) => g.label(),
+            PartKind::Conductor(Conductor::Cable) => "Cable",
+            PartKind::Conductor(Conductor::Wire) => "Wire",
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            PartKind::Device(g) => g.word(),
+            PartKind::Conductor(c) => c.word(),
+        }
+    }
+
+    fn parse(text: &str) -> Option<PartKind> {
+        Conductor::parse(text).map(PartKind::Conductor).or_else(|| DeviceGroup::parse(text).map(PartKind::Device))
+    }
+}
+
 /// A part of a library, as a list shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartRow {
@@ -57,8 +103,13 @@ pub struct PartRow {
     /// The name of its library.
     pub from: Arc<str>,
     pub manufacturer: Box<str>,
+    /// Its Manufacturer Part No; the name of a type of cable or wire that has none.
     pub number: Box<str>,
     pub description: Box<str>,
+    /// It is a type of cable or wire, and no part of a device.
+    pub conductor: Option<Conductor>,
+    /// It is a type that no manufacturer is said of, which goes by its name.
+    pub generic: bool,
     /// What kind of device it is, with its ratings; `None` for one that is no device (an accessory, a rail).
     pub device_type: Option<Box<DeviceType>>,
     /// Whether it names a symbol that it is drawn by.
@@ -68,10 +119,15 @@ pub struct PartRow {
 }
 
 impl PartRow {
-    /// The group of devices it belongs to.
+    /// What kind it is; `None` for a part that is no device (an accessory, a rail).
     #[must_use]
-    pub fn group(&self) -> Option<DeviceGroup> {
-        self.device_type.as_ref().map(|t| t.group())
+    pub fn kind(&self) -> Option<PartKind> {
+        self.conductor.map(PartKind::Conductor).or_else(|| self.device_type.as_ref().map(|t| PartKind::Device(t.group())))
+    }
+
+    /// The group of a library it stands in.
+    fn stands_in(&self) -> Group {
+        if self.conductor.is_some() { Group::Wires } else { Group::Parts }
     }
 
     /// Whether a device that is a `device` can have it: both are of one kind, and no rating that both say differs. One of no kind yet can have
@@ -87,35 +143,57 @@ impl PartRow {
 pub struct PartQuery {
     /// Words that its number, its manufacturer or its description has, in any order.
     pub text: String,
-    pub group: Option<DeviceGroup>,
+    pub kind: Option<PartKind>,
     pub manufacturer: Option<String>,
     /// Those that a device which is this can have ([`PartRow::fits`]).
     pub fits: Option<Box<DeviceType>>,
-    /// Those that a device which is this can have stand before others whose number fits the text as well.
+    /// For a device which is this: no type of cable or wire, and the parts it can have before others whose number fits the text as well.
     pub rather: Option<Box<DeviceType>>,
+    /// Only the types that no manufacturer is said of.
+    pub generic: bool,
 }
 
 /// The parts that a search found, the best first.
 pub type FoundParts = Arc<Vec<Arc<PartRow>>>;
 
-/// The rows of the parts in `c`, in the order of their numbers.
+/// What a type of cable or wire says, by the words of its fields.
+type Said = std::collections::BTreeMap<&'static str, String>;
+
+/// The rows of the parts and the types of cable and wire in `c`, in the order of their numbers.
 pub(super) fn rows(header: &Header, c: &Contents) -> Vec<Arc<PartRow>> {
     let from: Arc<str> = header.name.as_str().into();
-    let row = |p: &Part| {
-        let number = p.line.manufacturer_part_no()?;
-        let (maker, text) = (p.line.manufacturer().unwrap_or_default(), p.line.description.as_ref().map(|d| d.as_str()).unwrap_or_default());
-        Some(Arc::new(PartRow {
-            library: header.id,
-            from: from.clone(),
-            manufacturer: maker.into(),
-            number: number.into(),
-            description: text.into(),
-            device_type: p.device_type.clone().map(Box::new),
-            drawn: !p.symbols.is_empty(),
-            words: format!("{number}\n{maker}\n{text}").to_lowercase().into(),
-        }))
+    let plain = |number: &str, maker: &str, text: &str| PartRow {
+        library: header.id,
+        from: from.clone(),
+        manufacturer: maker.into(),
+        number: number.into(),
+        description: text.into(),
+        conductor: None,
+        generic: false,
+        device_type: None,
+        drawn: false,
+        words: format!("{number}\n{maker}\n{text}").to_lowercase().into(),
     };
-    let mut out: Vec<Arc<PartRow>> = c.parts.iter().filter_map(|p| row(&p.is)).collect();
+    let part = |p: &Part| {
+        let text = p.line.description.as_ref().map(|d| d.as_str()).unwrap_or_default();
+        let row = plain(p.line.manufacturer_part_no()?, p.line.manufacturer().unwrap_or_default(), text);
+        Some(Arc::new(PartRow { device_type: p.device_type.clone().map(Box::new), drawn: !p.symbols.is_empty(), ..row }))
+    };
+    let conductor = |is: Conductor, name: &str, said: &Said| {
+        let of = |word: &str| said.get(word).map(String::as_str).unwrap_or_default();
+        let number = of("manufacturer_part_no");
+        // What a number does not say, its name may.
+        let text = match (number.is_empty(), of("description")) {
+            (false, "") => name,
+            (_, text) => text,
+        };
+        let row = plain(if number.is_empty() { name } else { number }, of("manufacturer"), text);
+        let words = format!("{}\n{}", row.words, name.to_lowercase()).into();
+        Arc::new(PartRow { conductor: Some(is), generic: of("manufacturer").is_empty() && number.is_empty(), words, ..row })
+    };
+    let mut out: Vec<Arc<PartRow>> = c.parts.iter().filter_map(|p| part(&p.is)).collect();
+    out.extend(c.cable_types.iter().map(|t| conductor(Conductor::Cable, &t.is.name, &t.is.fields)));
+    out.extend(c.wire_types.iter().map(|t| conductor(Conductor::Wire, &t.is.name, &t.is.fields)));
     out.sort_by(|a, b| a.number.cmp(&b.number));
     out
 }
@@ -128,6 +206,61 @@ pub struct WholePart {
     pub terminals: Vec<PartTerminal>,
     /// The symbol it is drawn by: the first it names that is there.
     pub symbol: Option<Drawn>,
+}
+
+/// A type of cable or wire read whole.
+#[derive(Debug, Clone)]
+pub struct WholeType {
+    pub header: Header,
+    pub row: TypeRow,
+}
+
+/// What a library says of a type of cable or wire.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TypeRow {
+    Cable(Box<CableType>),
+    Wire(Box<WireType>),
+}
+
+impl WholeType {
+    /// It as the project `doc` keeps it.
+    ///
+    /// # Errors
+    /// It can't be kept.
+    pub fn offered(&self, doc: &Document) -> Result<taken::Offered, CmdError> {
+        let row = match &self.row {
+            TypeRow::Cable(t) => conductors::Row::Cable(t),
+            TypeRow::Wire(t) => conductors::Row::Wire(t),
+        };
+        conductors::offered(doc, self.header.id, row)
+    }
+
+    #[must_use]
+    pub fn is(&self) -> Conductor {
+        match self.row {
+            TypeRow::Cable(_) => Conductor::Cable,
+            TypeRow::Wire(_) => Conductor::Wire,
+        }
+    }
+
+    /// What it says, by the words of its fields.
+    #[must_use]
+    pub fn said(&self) -> &Said {
+        match &self.row {
+            TypeRow::Cable(t) => &t.fields,
+            TypeRow::Wire(t) => &t.fields,
+        }
+    }
+
+    /// What it is found by: its number, else its name.
+    #[must_use]
+    pub fn number(&self) -> &str {
+        let name = match &self.row {
+            TypeRow::Cable(t) => &t.name,
+            TypeRow::Wire(t) => &t.name,
+        };
+        self.said().get("manufacturer_part_no").unwrap_or(name)
+    }
 }
 
 /// The symbol a part is drawn by.
@@ -178,7 +311,9 @@ impl Shelf {
         let words: Vec<&str> = text.split_whitespace().collect();
         let maker = q.manufacturer.as_deref().map(str::to_lowercase);
         let fits = |p: &&Arc<PartRow>| {
-            q.group.is_none_or(|g| p.group() == Some(g))
+            q.kind.is_none_or(|k| p.kind() == Some(k))
+                && (!q.generic || p.generic)
+                && (q.rather.is_none() || p.conductor.is_none())
                 && q.fits.as_deref().is_none_or(|d| p.fits(d))
                 && maker.as_deref().is_none_or(|m| p.manufacturer.to_lowercase() == m)
                 && words.iter().all(|w| p.words.contains(w))
@@ -189,8 +324,11 @@ impl Shelf {
             Some(_) => 1,
             None => 2,
         };
-        let offered = listed.iter().filter(|l| l.offers(Group::Parts)).filter_map(|l| l.read.as_ref());
-        let mut found: Vec<Arc<PartRow>> = offered.flat_map(|r| r.parts.iter()).filter(fits).cloned().collect();
+        let rows = |l: &'_ Listed| -> Vec<Arc<PartRow>> {
+            let on = |p: &&Arc<PartRow>| l.offers(p.stands_in());
+            l.read.iter().flat_map(|r| r.parts.iter()).filter(on).filter(fits).cloned().collect()
+        };
+        let mut found: Vec<Arc<PartRow>> = listed.iter().flat_map(rows).collect();
         found.sort_by_cached_key(|p| (rank(p), q.rather.as_deref().is_some_and(|d| !p.fits(d))));
         let found: FoundParts = Arc::new(found);
         let mut inner = self.lock();
@@ -208,16 +346,64 @@ impl Shelf {
     /// # Errors
     /// More than one manufacturer has the number, or the library does not read.
     pub fn part(&self, number: &str, manufacturer: Option<&str>, library: Option<&str>) -> Result<Option<WholePart>, ProjectError> {
+        let found = self.row_of(None, number, manufacturer, library)?;
+        found.map_or(Ok(None), |(read, p)| self.whole(&read, &p))
+    }
+
+    /// The type of cable or wire `number` (a Manufacturer Part No, or the name of one that no manufacturer is said of), read whole, as
+    /// [`Shelf::part`] finds a part.
+    ///
+    /// # Errors
+    /// More than one manufacturer has the number, or the library does not read.
+    pub fn conductor(
+        &self, is: Conductor, number: &str, manufacturer: Option<&str>, library: Option<&str>,
+    ) -> Result<Option<WholeType>, ProjectError> {
+        let Some((read, p)) = self.row_of(Some(is), number, manufacturer, library)? else { return Ok(None) };
+        let bad = |e: LibraryError| ProjectError::refused(format!("{}: {e}", p.from));
+        let opened;
+        let file = if read.hash.is_empty() {
+            // One of the program's own.
+            let own = ecad_iso::libraries().map_err(|e| ProjectError::refused(e.to_string()))?;
+            own.iter().find(|f| f.header().id == p.library)
+        } else {
+            opened = LibraryFile::open(&read.at).map_err(bad)?;
+            Some(&opened)
+        };
+        let Some(file) = file else { return Ok(None) };
+        let same = |name: &str, said: &Said| {
+            let of = |word: &str| said.get(word).map(String::as_str).unwrap_or_default();
+            let number = of("manufacturer_part_no");
+            *p.manufacturer == *of("manufacturer") && *p.number == *(if number.is_empty() { name } else { number })
+        };
+        let row = match is {
+            Conductor::Cable => {
+                let all = file.cable_types().map_err(bad)?.0;
+                all.into_iter().find(|t| same(&t.name, &t.fields)).map(|t| TypeRow::Cable(Box::new(t)))
+            }
+            Conductor::Wire => {
+                let all = file.wire_types().map_err(bad)?.0;
+                all.into_iter().find(|t| same(&t.name, &t.fields)).map(|t| TypeRow::Wire(Box::new(t)))
+            }
+        };
+        Ok(row.map(|row| WholeType { header: file.header().clone(), row }))
+    }
+
+    /// The row of the part, or of the type `is`, that has the number `number`, with its library: of `manufacturer` where one is given, and
+    /// out of `library` where one is named.
+    fn row_of(
+        &self, is: Option<Conductor>, number: &str, manufacturer: Option<&str>, library: Option<&str>,
+    ) -> Result<Option<(Arc<Read>, Arc<PartRow>)>, ProjectError> {
+        let group = if is.is_some() { Group::Wires } else { Group::Parts };
         let low = |t: &str| t.trim().to_lowercase();
         let (number, maker) = (low(number), manufacturer.map(low).filter(|m| !m.is_empty()));
         let named = library.map(|l| self.library(l)).transpose()?;
-        let shelf: Vec<Listed> = named.map_or_else(|| self.listed().iter().filter(|l| l.offers(Group::Parts)).cloned().collect(), |l| vec![l]);
-        let mut found: Option<(&Read, &PartRow)> = None;
-        for read in shelf.iter().filter_map(|l| l.read.as_deref()) {
-            let has = |p: &&Arc<PartRow>| low(&p.number) == number && maker.as_ref().is_none_or(|m| low(&p.manufacturer) == *m);
+        let shelf: Vec<Listed> = named.map_or_else(|| self.listed().iter().filter(|l| l.offers(group)).cloned().collect(), |l| vec![l]);
+        let mut found: Option<(Arc<Read>, Arc<PartRow>)> = None;
+        for read in shelf.iter().filter_map(|l| l.read.as_ref()) {
+            let has = |p: &&Arc<PartRow>| p.conductor == is && low(&p.number) == number && maker.as_ref().is_none_or(|m| low(&p.manufacturer) == *m);
             for p in read.parts.iter().filter(has) {
-                match found {
-                    None => found = Some((read, p)),
+                match &found {
+                    None => found = Some((read.clone(), p.clone())),
                     Some((_, one)) if low(&one.manufacturer) != low(&p.manufacturer) => {
                         let why = format!("{} is a number of {} and of {}: say which manufacturer.", p.number, one.manufacturer, p.manufacturer);
                         return Err(ProjectError::refused(why));
@@ -226,12 +412,12 @@ impl Shelf {
                 }
             }
         }
-        found.map_or(Ok(None), |(read, p)| self.whole(read, p))
+        Ok(found)
     }
 
     /// The part of the row `p` of the library `read`.
     fn whole(&self, read: &Read, p: &PartRow) -> Result<Option<WholePart>, ProjectError> {
-        let bad = |e: ecad_library::file::LibraryError| ProjectError::refused(format!("{}: {e}", read.header.name));
+        let bad = |e: LibraryError| ProjectError::refused(format!("{}: {e}", read.header.name));
         let file = LibraryFile::open(&read.at).map_err(bad)?;
         let Some((part, terminals)) = file.part(&p.manufacturer, &p.number, &p.description).map_err(bad)? else { return Ok(None) };
         let symbol = part.symbols.iter().find_map(|l| self.drawn(&read.header, l));
@@ -257,14 +443,14 @@ impl Shelf {
 
 // ---------------------------------------------------------------- finding
 
-/// Find parts in the libraries of this computer, the best first. Nothing in the project changes.
+/// Find parts, and types of cable and wire, in the libraries of this computer, the best first. Nothing in the project changes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartfindParams {
     /// Words of its number, its manufacturer or its description, in any order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
-    /// What kind of device it is: `switching`, `protection`, `power_supply`…
+    /// What kind of device it is: `switching`, `protection`, `power_supply`…; or `cable` or `wire`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// Who makes it.
@@ -281,11 +467,12 @@ pub struct PartfindParams {
 /// A part that was found.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PartFound {
-    /// Its Manufacturer Part No.
+    /// Its Manufacturer Part No; the name of a type of cable or wire that has none.
     pub part: String,
+    /// Empty for a type of cable or wire that no manufacturer is said of.
     pub manufacturer: String,
     pub description: String,
-    /// What kind of device it is; left out for one that is none.
+    /// What kind of device it is, or `cable` or `wire`; left out for one that is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     pub library: String,
@@ -310,7 +497,7 @@ impl Request for Partfind {
 impl Command for Partfind {
     fn run(p: PartfindParams, s: &mut Session) -> Result<PartfindReply, CmdError> {
         let kinds = || DeviceGroup::WORDS.join(", ");
-        let kind = |k: &str| DeviceGroup::parse(k).ok_or_else(|| CmdError::input(format!("`kind` is one of {}, not {k:?}", kinds())));
+        let kind = |k: &str| PartKind::parse(k).ok_or_else(|| CmdError::input(format!("`kind` is one of {}, cable, wire, not {k:?}", kinds())));
         let of = |doc: &Document, d: &str| -> Result<Box<DeviceType>, CmdError> {
             let c = ecad_electrical::devices::tags::device_named(doc, d)?;
             let d = doc.devices().get(&c).ok_or(CmdError::NotFound(ecad_model::Noun::Device))?;
@@ -320,13 +507,14 @@ impl Command for Partfind {
             let fits = p.device.as_deref().map(|d| of(on.ledger.document(), d)).transpose()?;
             Ok((on.display.libraries.clone(), fits))
         })?;
-        let group = p.kind.as_deref().map(kind).transpose()?;
-        let found = shelf.find_parts(&PartQuery { text: p.query.unwrap_or_default(), group, manufacturer: p.manufacturer, fits, rather: None });
+        let kind = p.kind.as_deref().map(kind).transpose()?;
+        let query = PartQuery { text: p.query.unwrap_or_default(), kind, manufacturer: p.manufacturer, fits, ..PartQuery::default() };
+        let found = shelf.find_parts(&query);
         let row = |p: &Arc<PartRow>| PartFound {
             part: p.number.to_string(),
             manufacturer: p.manufacturer.to_string(),
             description: p.description.to_string(),
-            kind: p.group().map(|g| g.word().into()),
+            kind: p.kind().map(|k| k.word().into()),
             library: p.from.to_string(),
         };
         Ok(PartfindReply { found: found.len(), parts: found.iter().take(p.limit.unwrap_or(ROWS).clamp(1, MOST_ROWS)).map(row).collect() })
@@ -335,7 +523,7 @@ impl Command for Partfind {
 
 // ---------------------------------------------------------------- one part
 
-/// Show all that a library says of a part, before it is taken. Nothing in the project changes.
+/// Show all that a library says of a part, or of a type of cable or wire, before it is taken. Nothing in the project changes.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartshowParams {
@@ -415,8 +603,15 @@ impl Request for Partshow {
 impl Command for Partshow {
     fn run(p: PartshowParams, s: &mut Session) -> Result<PartshowReply, CmdError> {
         let shelf = in_any_page(s, |p, _| Ok(p.display.libraries.clone()))?;
-        let found = shelf.part(&p.part, p.manufacturer.as_deref(), p.library.as_deref()).map_err(said)?;
-        let whole = found.ok_or_else(|| not_there(&p.part))?;
+        let (maker, library) = (p.manufacturer.as_deref(), p.library.as_deref());
+        let Some(whole) = shelf.part(&p.part, maker, library).map_err(said)? else {
+            for is in Conductor::ALL {
+                if let Some(whole) = shelf.conductor(*is, &p.part, maker, library).map_err(said)? {
+                    return in_any_page(s, |p, _| shown(&whole, p.ledger.document()));
+                }
+            }
+            return Err(not_there(&p.part));
+        };
         let offered = whole.offered()?;
         let terminal = |t: &PartTerminal| TerminalRow { terminal: t.terminal.clone(), point: t.point.clone() };
         Ok(PartshowReply {
@@ -432,20 +627,42 @@ impl Command for Partshow {
     }
 }
 
+/// What a library says of the type of cable or wire `whole`.
+fn shown(whole: &WholeType, doc: &Document) -> Result<PartshowReply, CmdError> {
+    let offered = whole.offered(doc)?;
+    Ok(PartshowReply {
+        part: whole.number().into(),
+        library: whole.header.name.clone(),
+        says: offered.record.body.entries(),
+        symbol: None,
+        terminals: Vec::new(),
+        comes_with: Vec::new(),
+        accessories: Vec::new(),
+        not_taken: offered.left.iter().map(Sentence::english).collect(),
+    })
+}
+
 fn said(e: ProjectError) -> CmdError {
     CmdError::refused(e.to_string())
 }
 
 // ---------------------------------------------------------------- taking one
 
-/// Give a device a part of a library by its number: the project keeps a copy of what the library says, and the device goes by it. What was typed
-/// on the device stays. Undo takes all of it back.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+/// Give devices a part of a library by its number, or cables or wires a type: the project keeps a copy of what the library says, and they go by
+/// it. What was typed on them stays. Undo takes all of it back. Give one of `devices`, `cables` and `wires`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PartpickParams {
     /// The devices that get it, each by its ID or its tag.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<String>,
-    /// Its Manufacturer Part No.
+    /// The cables that get a type of cable, each by its ID or its tag. One that uses more cores than the type has refuses it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cables: Vec<String>,
+    /// The wires that get a type of wire.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<WireId>,
+    /// Its Manufacturer Part No; the name of a type of cable or wire that has none.
     pub part: String,
     /// Who makes it, when more than one has that number.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -462,7 +679,7 @@ impl PartpickParams {
     /// The part that `place` takes as `named`, for no device yet.
     fn of(named: &str) -> PartpickParams {
         let (part, maker) = number_and_maker(named);
-        PartpickParams { devices: Vec::new(), part: part.into(), manufacturer: maker.map(str::to_string), library: None, accessories: Vec::new() }
+        PartpickParams { part: part.into(), manufacturer: maker.map(str::to_string), ..PartpickParams::default() }
     }
 }
 
@@ -487,8 +704,22 @@ pub struct PartpickReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
     pub changed: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub devices: Vec<PartpickRow>,
+    /// The cables that have the type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cables: Vec<CableId>,
+    /// How many wires have the type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<usize>,
+    /// What the project calls the type of cable or wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_name: Option<String>,
+    /// What of the type the project did not take, in words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_taken: Vec<String>,
     /// What else fits it, for `accessories`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accessories: Vec<GoesRow>,
 }
 impl Reply for PartpickReply {}
@@ -578,7 +809,76 @@ pub(crate) fn symbol_of(p: &Project, number: &str) -> Result<String, CmdError> {
     whole.symbol.map(|d| d.key).ok_or_else(none)
 }
 
-/// `partpick`: gives devices a part of a library.
+/// Gives the cables or the wires that `params` names the type it names.
+fn pick_type(params: &PartpickParams, s: &mut Session) -> Result<PartpickReply, CmdError> {
+    let is = if params.cables.is_empty() { Conductor::Wire } else { Conductor::Cable };
+    if !params.accessories.is_empty() {
+        return Err(CmdError::input("`accessories` are for devices"));
+    }
+    in_any_page(s, |p, pg| {
+        let doc = p.ledger.document();
+        let shelf = &p.display.libraries;
+        let whole = shelf.conductor(is, &params.part, params.manufacturer.as_deref(), params.library.as_deref()).map_err(said)?;
+        let of = match &whole {
+            Some(w) => w.offered(doc)?,
+            None => {
+                let catalogue = if is == Conductor::Cable { StyleCatalogue::Cable } else { StyleCatalogue::Wire };
+                conductors::kept(doc, catalogue, &params.part).ok_or_else(|| no_type(is, &params.part))?
+            }
+        };
+        let header = whole.as_ref().map(|w| &w.header);
+        let mut cables: Vec<CableId> = Vec::new();
+        let mut ops = Vec::new();
+        if is == Conductor::Wire {
+            ops = conductors::for_wires(doc, &params.wires, &of, header)?.ops;
+        } else {
+            let mut planned = std::borrow::Cow::Borrowed(doc);
+            for k in &params.cables {
+                let k = ecad_electrical::cables::commands::cables::cable_named(doc, k)?;
+                if cables.contains(&k) {
+                    continue;
+                }
+                let one = conductors::for_cable(&planned, k, &of, header)?.ops;
+                // The copy the first one brings is there for the next.
+                let after = planned.to_mut();
+                one.iter().try_for_each(|op| op.apply(after)).map_err(|e| CmdError::refused(e.to_string()))?;
+                ops.extend(one);
+                cables.push(k);
+            }
+        }
+        let changed = !ops.is_empty();
+        if changed {
+            p.apply_edit(pg, Partpick::ID, &format!("Take {} type {}", is.word(), params.part.trim()), ops)?;
+        }
+        let not_taken: Vec<String> = of.left.iter().map(Sentence::english).collect();
+        not_taken.iter().for_each(|l| pg.echo(l.clone()));
+        let kept = p.ledger.document().styles().get(&of.record.catalogue()).and_then(|all| all.get(&of.id));
+        Ok(PartpickReply {
+            part: whole.as_ref().map_or(params.part.trim(), |w| w.number()).to_string(),
+            library: header.map(|h| h.name.clone()),
+            changed,
+            devices: Vec::new(),
+            cables,
+            wires: (is == Conductor::Wire).then_some(params.wires.len()),
+            type_name: kept.map(|r| r.name_str().to_string()),
+            not_taken,
+            accessories: Vec::new(),
+        })
+    })
+}
+
+fn no_type(is: Conductor, name: &str) -> CmdError {
+    let typed = match is {
+        Conductor::Cable => "cableedit",
+        Conductor::Wire => "wiretype",
+    };
+    CmdError::refused(format!(
+        "No library that is open on this computer has the {} type {name}. One of the project's is set with {typed}.",
+        is.word()
+    ))
+}
+
+/// `partpick`: gives devices a part of a library, or cables or wires a type.
 pub enum Partpick {}
 impl Request for Partpick {
     const ID: &'static str = "partpick";
@@ -587,6 +887,11 @@ impl Request for Partpick {
 }
 impl Command for Partpick {
     fn run(params: PartpickParams, s: &mut Session) -> Result<PartpickReply, CmdError> {
+        match [params.devices.is_empty(), params.cables.is_empty(), params.wires.is_empty()] {
+            [false, true, true] => {}
+            [true, false, true] | [true, true, false] => return pick_type(&params, s),
+            _ => return Err(CmdError::input("Give one of `devices`, `cables` and `wires`")),
+        }
         in_any_page(s, |p, pg| {
             let picked = pick(p, &params)?;
             let doc = p.ledger.document();
@@ -596,9 +901,6 @@ impl Command for Partpick {
                 if !devices.contains(&id) {
                     devices.push(id);
                 }
-            }
-            if devices.is_empty() {
-                return Err(CmdError::input("`devices` names no device"));
             }
             let mut planned = std::borrow::Cow::Borrowed(doc);
             let (mut ops, mut left) = (Vec::new(), Vec::new());
@@ -639,6 +941,10 @@ impl Command for Partpick {
                 library: picked.whole.as_ref().map(|w| w.header.name.clone()),
                 changed,
                 devices: rows.collect(),
+                cables: Vec::new(),
+                wires: None,
+                type_name: None,
+                not_taken: Vec::new(),
                 accessories: picked.whole.as_ref().map(|w| goes(shelf, w, &w.part.accessories)).unwrap_or_default(),
             })
         })

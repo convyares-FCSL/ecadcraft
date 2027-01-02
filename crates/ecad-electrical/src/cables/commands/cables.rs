@@ -372,7 +372,7 @@ fn cores_in_use(doc: &Document, k: CableId) -> Vec<String> {
 
 /// A new offer (from `next`, the cable as it would be written) must hold every core cable
 /// `k`'s members use.
-fn check_offer(doc: &Document, k: CableId, next: &ecad_model::Cable) -> Result<(), CmdError> {
+pub(crate) fn check_offer(doc: &Document, k: CableId, next: &ecad_model::Cable) -> Result<(), CmdError> {
     let Some(cab) = doc.cables().get(&k) else { return Ok(()) };
     if !cab.cores.iter().any(placed) {
         return Ok(());

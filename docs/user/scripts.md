@@ -875,9 +875,9 @@ The columns of each:
 | `libraryremove {library}` | Takes a library off the list; its file stays |
 | `librarystandard {library, preview?}` | Picks the project's standard from the libraries of this computer, in one step; with `preview` it only says what would change |
 | `librarygroup {library, group, on, preview?}` | Lets a group of a layer of the standard count in the project, or not; `preview` as above |
-| `partfind {query?, kind?, manufacturer?, device?, limit?}` | Read only: finds parts in the libraries, the best first; with `device`, those it can have |
-| `partshow {part, manufacturer?, library?}` | Read only: all that a library says of a part: fields, symbol, terminals, what it comes with and what fits it |
-| `partpick {devices, part, manufacturer?, library?, accessories?}` | Gives devices a part and the accessories named, in one step. What was typed on a device stays. The reply says what was not taken and which contacts are still to draw |
+| `partfind {query?, kind?, manufacturer?, device?, limit?}` | Read only: finds parts in the libraries, the best first; with `device`, those it can have. `kind` is a kind of device, `cable` or `wire` |
+| `partshow {part, manufacturer?, library?}` | Read only: all that a library says of a part, or of a type of cable or wire: fields, symbol, terminals, what it comes with and what fits it |
+| `partpick {devices \| cables \| wires, part, manufacturer?, library?, accessories?}` | Gives devices a part and the accessories named, or cables or wires a type of a library, in one step. What was typed on them stays. A cable that uses more cores than the type has is refused. The reply says what was not taken and which contacts are still to draw |
 | `starterupdate {preview?, keys?}` | Lists the built-in symbols older than the library's and, without `preview`, updates them in one step |
 | `makesymbol {handles? \| component, name, key, …, replace?}` | A symbol from plain lines, arcs and texts, or from a drawn device |
 
@@ -889,7 +889,7 @@ The columns of each:
 - `place` with a project symbol's key places its newest version.
 - `libraries {group?}` only reads: each library the project uses, with its version, its `layer` (1 is the project's standard, 2 what that stands on), how
   many things it `says` of each group and the groups that are `off`. With `group`, `values` has each thing that counts of it and the library it is `from`;
-  without `from` the project says it itself. And under `things` each symbol, terminal type and changed ready-made report that came from one, with its `library`, its `key`
+  without `from` the project says it itself. And under `things` each symbol, part, type of terminal, cable or wire, and changed ready-made report that came from one, with its `library`, its `key`
   there and whether it was `edited` in the project.
 
 ## Images and background drawings

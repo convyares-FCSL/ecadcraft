@@ -1,0 +1,3 @@
+key,name,manufacturer,manufacturer_part_no,description,cores,core_colours,outer_diameter (mm),rated_voltage
+ecm_fl_2x075,ECM flex 2x0.75,ECM,ECM-FL-2X0.75,Control cable 2x0.75,2X0.75,"BN,BU",6.2,300/500 V
+ecm_fl_4g15,ECM flex 4G1.5,ECM,ECM-FL-4G1.5,Motor cable 4G1.5,4G1.5,"BN,BK,GY,GN/YE",9.4,0.6/1 kV

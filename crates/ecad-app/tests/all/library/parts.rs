@@ -30,7 +30,7 @@ fn listed(number: &str) -> String {
 }
 
 /// A new project, with the library ECM open.
-fn desk(w: f32, high: f32) -> (TempDir, H, Deltas) {
+pub(super) fn desk(w: f32, high: f32) -> (TempDir, H, Deltas) {
     let dir = tempfile::tempdir().unwrap();
     let mut app = crate::pages::project_panel::new_app();
     let shelf = Shelf::new(Settings::at(dir.path().join("settings")));
@@ -46,7 +46,7 @@ fn desk(w: f32, high: f32) -> (TempDir, H, Deltas) {
     (dir, h, deltas)
 }
 
-fn open(h: &mut H, file: &Path) {
+pub(super) fn open(h: &mut H, file: &Path) {
     h.state_mut().open_library(file.to_str().unwrap());
     assert!(h.state().library.libraries.shelf.wait(LONG));
     h.run_steps(4);
@@ -179,7 +179,7 @@ fn library_parts_filters_places_one_and_gives_one_to_the_device() {
 }
 
 /// The row of `number` in the first list of Library ▸ Parts.
-fn in_list<'a>(h: &'a H, number: &str) -> Option<egui_kittest::Node<'a>> {
+pub(super) fn in_list<'a>(h: &'a H, number: &str) -> Option<egui_kittest::Node<'a>> {
     h.query_all_by_role(eframe::egui::accesskit::Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.contains(number)))
 }
 

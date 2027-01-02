@@ -1,14 +1,13 @@
 //! Library ▸ Parts, its first panel: the parts of the libraries that are on, found by text, kind and manufacturer, or by what the device that
-//! was picked last can have. One is placed on a page as a new device, or taken for that device.
+//! was picked last can have. One is placed on a page as a new device, or taken for that device; a type of cable is taken for the cable picked last.
 //!
 //! **Update map:** none. The list is asked of the shelf again when what it is asked for, or a library, changes.
 
 use std::sync::Arc;
 
 use ecad_engine::libraries::Shelf;
-use ecad_engine::libraries::parts::{FoundParts, PartQuery, PartRow};
-use ecad_model::objects::devices::DeviceGroup;
-use ecad_model::{DeviceId, DeviceType};
+use ecad_engine::libraries::parts::{Conductor, FoundParts, PartKind, PartQuery, PartRow};
+use ecad_model::{CableId, DeviceId, DeviceType};
 use ecad_text_macros::{en, tr};
 use ecad_widgets::control::{Select, switch_row};
 use ecad_widgets::prim::{self, SearchField};
@@ -16,7 +15,7 @@ use ecad_widgets::table::{Cell, Changed, Column, ColumnId, Holds, Table, TableEv
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui;
 
-use crate::inspector::part_pick::{self, Brings};
+use crate::inspector::part_pick::{self, Brings, Owner};
 use crate::reports::report::DASH;
 use crate::shell::app::App;
 
@@ -59,7 +58,7 @@ impl TableSource for Found {
             NUMBER => Cell::Text(r.number.to_string()),
             MANUFACTURER => text(&r.manufacturer),
             DESCRIPTION => text(&r.description),
-            KIND => text(r.group().map(|g| crate::text::label(g.label())).unwrap_or_default()),
+            KIND => text(r.kind().map(|k| crate::text::label(k.label())).unwrap_or_default()),
             LIBRARY => text(&r.from),
             _ => Cell::Empty,
         }
@@ -71,8 +70,8 @@ impl TableSource for Found {
 pub(crate) enum Ask {
     /// A new device of this part, on a page.
     Place(Arc<PartRow>),
-    /// This part for this device.
-    Take(DeviceId, Arc<PartRow>),
+    /// This part for this device or cable.
+    Take(Owner, Arc<PartRow>),
 }
 
 /// The panel's state.
@@ -87,7 +86,7 @@ pub(crate) struct ShelfParts {
     /// Only what the device that was picked last can have.
     fits: bool,
     /// Every kind and every manufacturer of the libraries, and the shelf they were read from.
-    groups: Vec<DeviceGroup>,
+    groups: Vec<PartKind>,
     makers: Vec<String>,
     all: Option<u64>,
     /// How many parts there are.
@@ -152,8 +151,12 @@ impl ShelfParts {
     pub(crate) fn brings(&mut self, shelf: &Shelf) -> Option<&Brings> {
         let p = self.picked()?.clone();
         if self.brings.as_ref().is_none_or(|(of, _)| !Arc::ptr_eq(of, &p)) {
-            let whole = shelf.part(&p.number, Some(&p.manufacturer), Some(&p.library.hex())).ok().flatten();
-            self.brings = Some((p, whole.map(|w| part_pick::brings_of(shelf, &w))));
+            let (maker, library) = (Some(&*p.manufacturer), p.library.hex());
+            let brings = match p.conductor {
+                Some(is) => shelf.conductor(is, &p.number, maker, Some(&library)).ok().flatten().map(|t| part_pick::brings_of_type(&t)),
+                None => shelf.part(&p.number, maker, Some(&library)).ok().flatten().map(|w| part_pick::brings_of(shelf, &w)),
+            };
+            self.brings = Some((p, brings));
         }
         self.brings.as_ref().and_then(|(_, b)| b.as_ref())
     }
@@ -165,7 +168,7 @@ impl ShelfParts {
             let (group, maker) = (self.groups.get(self.kind.wrapping_sub(1)).copied(), self.makers.get(self.maker.wrapping_sub(1)).cloned());
             let all = shelf.find_parts(&PartQuery::default());
             self.count = all.len();
-            self.groups = all.iter().filter_map(|p| p.group()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+            self.groups = all.iter().filter_map(|p| p.kind()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
             self.makers = all
                 .iter()
                 .map(|p| &*p.manufacturer)
@@ -181,10 +184,10 @@ impl ShelfParts {
         }
         let query = PartQuery {
             text: self.text.trim().into(),
-            group: self.groups.get(self.kind.wrapping_sub(1)).copied(),
+            kind: self.groups.get(self.kind.wrapping_sub(1)).copied(),
             manufacturer: self.makers.get(self.maker.wrapping_sub(1)).cloned(),
             fits: device.filter(|_| self.fits).cloned().map(Box::new),
-            rather: None,
+            ..PartQuery::default()
         };
         if self.asked.as_ref().is_some_and(|(q, at)| *q == query && *at == serial) {
             return;
@@ -196,9 +199,10 @@ impl ShelfParts {
         (self.asked, self.brings, self.refused) = (Some((query, serial)), None, None);
     }
 
-    /// The filters and the list, in what is left of `ui` up to `high`. `device` is the one picked last, by its tag.
+    /// The filters and the list, in what is left of `ui` up to `high`. `device` and `cable` are those picked last, by their tags.
     pub(crate) fn show(
-        &mut self, ui: &mut egui::Ui, high: f32, shelf: &Shelf, device: Option<(DeviceId, &DeviceType, &str)>, writable: bool,
+        &mut self, ui: &mut egui::Ui, high: f32, shelf: &Shelf, device: Option<(DeviceId, &DeviceType, &str)>, cable: Option<(CableId, &str)>,
+        writable: bool,
     ) -> Option<Ask> {
         let mut ask = None;
         let top = ui.cursor().top();
@@ -223,16 +227,23 @@ impl ShelfParts {
             let drawn = picked.clone().filter(|p| p.drawn);
             let r = ui.add_enabled(writable && drawn.is_some(), prim::Button::new(tr!("library.browser.place")));
             prim::author_id(&r, PLACE);
-            let r = if picked.is_some() && drawn.is_none() { r.on_disabled_hover_text(tr!("library.parts.names_no_symbol")) } else { r };
+            let r = if picked.as_ref().is_some_and(|p| p.conductor.is_none()) && drawn.is_none() {
+                r.on_disabled_hover_text(tr!("library.parts.names_no_symbol"))
+            } else {
+                r
+            };
             if let Some(p) = drawn.filter(|_| r.clicked()) {
                 ask = Some(Ask::Place(p));
             }
-            if let Some((c, _, tag)) = device {
-                let of_a_kind = picked.filter(|p| p.device_type.is_some());
+            let is_cable = picked.as_ref().is_some_and(|p| p.conductor == Some(Conductor::Cable));
+            // What the picked row is for: a type of cable for a cable, a part for a device.
+            let to = if is_cable { cable.map(|(k, tag)| (Owner::Cable(k), tag)) } else { device.map(|(c, _, tag)| (Owner::Device(c), tag)) };
+            if let Some((to, tag)) = to {
+                let of_a_kind = picked.filter(|p| is_cable || p.device_type.is_some());
                 let r = ui.add_enabled(writable && of_a_kind.is_some(), prim::Button::new(&tr!("library.parts.take_for", tag = tag.to_string())));
                 prim::author_id(&r, TAKE);
                 if let Some(p) = of_a_kind.filter(|_| r.clicked()) {
-                    ask = Some(Ask::Take(c, p));
+                    ask = Some(Ask::Take(to, p));
                 }
             }
         });

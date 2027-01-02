@@ -159,6 +159,28 @@ with no Manufacturer Part No.
 
 In a script: `partfind` finds, `partshow` shows one whole, `partpick` gives one to devices, and `place` takes a `part`.
 
+### Cables and wires
+
+A library can also hold types of cable and wire: a manufacturer's cable with its number, or one that no manufacturer is named for, such as `H07V-K`.
+
+- **A cable by its number:** pick the cable in **Wiring ▸ Cables** and type in **Manufacturer Part No** in its Properties. It works as it does for a device:
+  the cables that fit are listed, with what the one you look at would bring, and the chevron lists them all. Or pick one in **Library ▸ Parts** and click
+  **Take for -W1**, the cable you picked last.
+- **A type with no manufacturer:** the types of your libraries are at the end of the **Cable type** list of a cable and of the **Wire type** list of a wire, each
+  with the library it is from. A type of wire that has a manufacturer is there too.
+
+The cable gets its manufacturer, number, description, cores with their colours and sizes, screen, diameter and ratings. It is a cable type of the project from then on:
+it is in Settings with your own, other cables can have it, and it stays when the library is not there.
+
+- **What you typed stays:** cores, length, screen, description and supplier that you typed on the cable are over those of its type. Where you had typed another part
+  number, its supplier part number, pack sizes and web pages go with it.
+- **Too few cores:** a cable with wires on more cores than the type has does not take it. ECAD says which cores are used; nothing is removed.
+- **A name the project has already:** the new type gets the short name of its library after it, `Flex 4G1.5 (ECM)`.
+- The BOM lists a cable on a reel only where its settings say so ([How it is bought](reports.md#how-it-is-bought)).
+- A type of wire brings no part number: a wire is bought by its size and colour.
+
+In a script: `partfind {kind: "cable"}`, or `"wire"`, finds them, and `partpick` takes `cables` or `wires` in place of `devices`.
+
 ## Built-in symbols
 
 | Kind | Symbols |

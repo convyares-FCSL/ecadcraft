@@ -170,6 +170,10 @@ pub fn copy(doc: &Document, k: CableId) -> Copy {
             c.values.insert(f, (v, if s == Source::Type { INHERITED } else { s.hint() }));
         }
     }
+    // Its own description is over the type's, as the lists have it.
+    if let Some(own) = doc.cables().get(&k).and_then(ecad_model::Cable::description) {
+        c.values.insert(CableField::Description, (own.to_string(), Source::Here.hint()));
+    }
     c.supplied = (doc.cables().get(&k).and_then(|x| x.supplied), cables::supplied_by_type(doc, k));
     c.on_bom = ecad_electrical::reports::supply::cable_on_bom(doc, k);
     if let Some(v) = cables::read(doc, k, CableField::Length) {
@@ -231,6 +235,8 @@ pub struct Editor {
     pub focus_tag: bool,
     /// The name being typed for a new cable type (after **New type…**, or a name no type has typed in the Cables table).
     pub new_type: Option<String>,
+    /// The types of cable of the libraries that are on, without a manufacturer: those with one are picked by their number.
+    pub(crate) library_types: std::sync::Arc<Vec<crate::library::types::LibraryType>>,
     /// What is being typed under each **Custom**: the cable's type, then its two glands, From first.
     pub custom: [custom_type::State; 3],
 }
@@ -267,6 +273,8 @@ pub enum Ask {
     Remove,
     Assign,
     Go(PageId),
+    /// Take this type of cable from a library.
+    Take(crate::library::types::TypeRef),
     /// Open Settings ▸ Standard on the cable types, where a cable type is made.
     CableTypes,
 }
@@ -459,13 +467,16 @@ pub fn show(
     // Identity: its tag, the cable type it is (which gives its cores), how long, how it is shielded.
     panel::section_header(ui, true, tr!("cables.editor.identity"), tr!("cables.editor.set_here"));
     entry(ui, ed, CableField::Tag, tr!("cables.editor.tag"), "ecad.project.detail.cable.tag", writable, &mut out);
-    // None, the project's cable types, Custom (its boxes are below), then New type… (a name box below makes and picks it).
+    // None, the project's cable types, Custom (its boxes are below), New type… (a name box below makes and picks it), then the types of the
+    // libraries that the project does not have.
+    let of_library: Vec<_> = ed.library_types.iter().filter(|t| !ed.copy.types.iter().any(|(_, n)| *n == t.name)).cloned().collect();
     let names: Vec<String> = std::iter::once(tr!("cables.editor.none").to_string())
         .chain(ed.copy.types.iter().map(|(_, n)| n.clone()))
         .chain(std::iter::once(crate::text::label(&custom_type::item().1).to_string()))
         .chain(std::iter::once(tr!("cables.editor.new_type").to_string()))
+        .chain(of_library.iter().map(|t| tr!("library.types.of_library", name = t.name.clone(), library = t.from.clone()).to_string()))
         .collect();
-    let new_item = names.len() - 1;
+    let new_item = ed.copy.types.len() + 2;
     let opts: Vec<&str> = names.iter().map(String::as_str).collect();
     let mut ti = if ed.new_type.is_some() { new_item } else { ed.copy.type_index };
     let names = ed.copy.names.clone();
@@ -504,7 +515,9 @@ pub fn show(
         }
     } else {
         ed.new_type = None;
-        if ti != ed.copy.type_index {
+        if let Some(t) = ti.checked_sub(new_item + 1).and_then(|n| of_library.get(n)) {
+            out.push(Ask::Take(t.of.clone()));
+        } else if ti != ed.copy.type_index {
             out.push(Ask::edit(CableField::CableType, type_value(&ed.copy, ti)));
         } else if let (Some(values), [state, ..]) = (&ed.copy.custom, &mut ed.custom) {
             let id = "ecad.project.detail.cable.cable_type";
@@ -732,6 +745,12 @@ impl crate::shell::app::App {
                         let unread = cores.as_deref().and_then(ecad_electrical::cables::cores::unread);
                         (field, unread.map_or_else(|| e.to_string(), |why| crate::text::said(&why)))
                     });
+                }
+            }
+            Ask::Take(of) => {
+                let res = self.call::<ecad_engine::libraries::parts::Partpick>(of.take(vec![k.hex()], Vec::new()));
+                if let Some(r) = self.dialogs.reports.as_mut() {
+                    r.cables.edit.error = res.err().map(|e| (CableField::CableType, e.to_string()));
                 }
             }
             Ask::Custom(on, change) => {

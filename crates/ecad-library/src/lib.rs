@@ -32,3 +32,4 @@ pub use check::{NO_REGISTRY, With, check};
 pub use ecad_model::objects::library::{BASE, ISO};
 pub use rules::Joins;
 pub use table::MAX_ROWS;
+pub use write::Unwritable;

@@ -552,6 +552,8 @@ pub struct FieldStore {
     bought_at: usize,
     /// The field of the device's part number, with the parts of the libraries.
     pub(crate) pick: Box<crate::inspector::part_pick::PartPick>,
+    /// The field of the cable's part number, with the types of cable of the libraries.
+    pub(crate) cable_pick: Box<crate::inspector::part_pick::PartPick>,
 }
 
 impl FieldStore {
@@ -1246,6 +1248,16 @@ fn part_fields(ui: &mut egui::Ui, parts: &Parts, l: &PartLine, ids: &str, skip: 
         let name = format!("{ids}.{}.{key}", l.n);
         // A terminal, an enclosure and a cable are one piece each.
         let one = !listed && key == "qty";
+        // A cable's number is picked from the libraries too.
+        if let (PartsOwner::Cable(c), "manufacturer_part_no") = (&parts.owner, key) {
+            use crate::inspector::part_pick::{self, Asked};
+            match part_pick::field(ui, &mut store.cable_pick, (value, &l.manufacturer), (label, &name), can) {
+                Some(Asked::Typed(v)) => out.extend(cable_part_ask(key, &v).map(|a| Out::Cable(*c, a))),
+                Some(Asked::Line(line)) => out.push(line.map_or_else(Out::Refused, Out::Line)),
+                None => {}
+            }
+            continue;
+        }
         match parts.owner.fields().filter(|_| !one) {
             // Every value is a field typed here.
             Some(o) => {
@@ -1681,6 +1693,9 @@ pub fn show_with(t: &mut App, ui: &mut egui::Ui, rect: Rect, key: Option<Selecte
     let writable = t.project_writable();
     let (mut out, mut page_acts) = (Vec::new(), Vec::new());
     let mut store = std::mem::take(&mut t.panel.devices.store);
+    if let Some((cable, _)) = &d.cable_editor {
+        store.cable_pick.of_cable(&t.library.libraries.shelf, *cable);
+    }
     let devices = &mut t.panel.devices;
     let mut cable_edit = t.dialogs.reports.as_mut().map(|r| &mut r.cables.edit);
     let full = rect.x_range();

@@ -1,8 +1,6 @@
 manufacturer,manufacturer_part_no,description,unit,stock_length (m),on_bom,width (mm),height (mm),depth (mm)
 ECM,ECM-EN-6060-21,Steel enclosure 600 x 600 x 210 with mounting plate,,,,600,600,210
 ECM,ECM-ES-M6,Earth stud M6 with washers and nut,,,,,,
-ECM,ECM-FL-2X0.75,Control cable 2x0.75,m,,,,,
-ECM,ECM-FL-4G1.5,Motor cable 4G1.5,m,,,,,
 ECM,ECM-GL-M16,Cable gland M16 with nut,,,,,,
 ECM,ECM-GL-M20,Cable gland M20 with nut,,,,,,
 ECM,ECM-GL-M25,Cable gland M25 with nut,,,,,,

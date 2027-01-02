@@ -39,6 +39,8 @@ pub enum Out {
 /// What the lists show.
 #[derive(Debug, Default)]
 pub struct Reports {
+    /// The types of cable and wire of the libraries that are on.
+    pub(crate) library_types: crate::library::types::LibraryTypes,
     /// The report models' first build is still running on the background pool (issue 48): the
     /// list says so instead of its rows.
     pub building: bool,
@@ -174,6 +176,7 @@ impl Reports {
                 self.wires.pages.sync((serial, p.change_count()), p.ledger.document());
                 let s = self.wires.selected().and_then(|k| self.wires.source.ids.get(k).copied()).map(RatedSubject::Wire);
                 self.wires.source.rating.sync_from_supply(serial, p, s);
+                self.wires.source.library_types.clone_from(&self.library_types.wires);
                 self.wires.sync_picked((serial, p.change_count()), p.ledger.document());
             }
             if self.cables_shown {
@@ -191,6 +194,7 @@ impl Reports {
         // The selected cable's core colours.
         if self.cables_shown {
             let count = p.change_count();
+            self.cables.edit.library_types.clone_from(&self.library_types.cables);
             self.cables.sync_colours(p.ledger.document(), count);
         }
         self.has_standard = p.ledger.document().company().is_some();

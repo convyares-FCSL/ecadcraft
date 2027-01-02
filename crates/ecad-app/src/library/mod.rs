@@ -23,6 +23,7 @@ pub mod sides;
 pub mod smart;
 pub mod standard_change;
 mod tools;
+pub(crate) mod types;
 pub(crate) mod view;
 pub mod works;
 

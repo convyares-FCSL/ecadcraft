@@ -5,6 +5,7 @@ manufacturer. The samples draw with its parts, the lessons teach with them, and 
 manufacturer's library is written: [Libraries](../../../library/README.md) has every file and column.
 
 - `parts/`: a row for each part, with what it is, its ratings, contacts, size, mounting and hole, what is bought with it and what fits it.
+- `cables.csv`: its two cables, with their cores, colours and diameter. Type a number in a cable's **Manufacturer Part No**.
 - `part_terminals/`: each terminal, the point of the symbol it is, and where it is on the front.
 - The symbols are those of the project's standard (`standard:coil`), so the library has none of its own.
 

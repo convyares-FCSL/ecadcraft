@@ -87,7 +87,7 @@ smaller (down to `panel::SMALLEST_LABEL`) so it wraps between words, not inside 
 | Colour | A wire or core colour: a swatch before the code (`▬ BK`) | The value is a colour code | `TextEntry`, `Select` or `read_text` with the `Decor` swatch |
 | Value that opens its editor | A value in a box that turns into its entry, or opens its list, when it is clicked, with where it comes from: `auto`, `set by hand` | A click changes the value from here. A value changed elsewhere is a read value with the hint | `control::ValueBox` (the `Decor` hint) |
 | Read value | A value read here: from, to, cores used, or one set in the table, with where it comes from as its hint | The person can't type or pick it here | `panel::value_row`, `control::read_text`, or `prim::read_value` when it goes to its page |
-| Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go | `control::link` |
+| Link value | A go-to that names its target: `→ 2/C1` | The value is somewhere to go; one wider than its room goes on in the next line | `control::link` |
 | Status pill | One line of status: `✓ No checks on L2-03`, `1 warning` | The status of the object shown, in its tone | `panel::status_pill` |
 | State pill | A state in short words with its status mark: `◉ Changing` | A state that must read without colour (the agent's) | `panel::state_pill`; `panel::state_pill_pulsing` with a pulse phase |
 | Section header | A folding section: chevron, title, right-aligned summary (`18.8 A ≥ 4 A`) | A group of rows in a panel | `panel::section_header` |

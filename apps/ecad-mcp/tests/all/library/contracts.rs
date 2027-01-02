@@ -226,3 +226,58 @@ fn an_agent_changes_the_standard_in_one_step_and_sees_first_what_it_reaches() {
         c.refused("execute", json!({"command": command, "params": params}));
     }
 }
+
+/// The library of the made-up manufacturer in `samples/libraries/ecm` on the shelf of `c`'s computer alone.
+fn with_ecm(c: &mut crate::mcp_contracts::Client) -> tempfile::TempDir {
+    use ecad_engine::cables::views::Settings;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("ecm.ecadlib");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/libraries/ecm");
+    let files = ecad_library::disk::Disk::open(&folder).unwrap();
+    ecad_library::file::build(&files, &ecad_library::source::read(&files), &file, "a test").unwrap();
+    let shelf = ecad_engine::libraries::Shelf::new(Settings::at(dir.path().join("settings")));
+    shelf.open(&file).unwrap();
+    assert!(shelf.wait(std::time::Duration::from_secs(120)));
+    c.s.with_session(|s, p| p.configure(s, |p| p.display.libraries = shelf).unwrap()).unwrap();
+    dir
+}
+
+/// `partfind`, `partshow` and `partpick`, as "Parts out of a library" in `docs/agents/libraries.md` says: an agent looks with writes off, and gives
+/// a device its part and a cable its type in one step each.
+#[test]
+fn an_agent_gives_a_part_and_a_type_of_cable_in_one_step() {
+    let mut r = reader();
+    let _ecm = with_ecm(&mut r);
+    let n = r.log().len();
+    assert_eq!(r.exec("partfind", json!({"kind": "cable", "query": "ecm-fl"}))["found"], 2);
+    assert_eq!(r.exec("partshow", json!({"part": "ECM-FL-4G1.5"}))["library"], "ECM");
+    for params in [json!({"devices": ["K01"], "part": "ECM-C09-DC24"}), json!({"cables": ["W01"], "part": "ECM-FL-4G1.5"})] {
+        assert_eq!(r.refused("execute", json!({"command": "partpick", "params": params})), policy::WRITES_OFF);
+    }
+    assert_eq!(r.log().len(), n, "nothing is recorded");
+
+    let mut c = writer(WRITER_SEED + 2);
+    let _ecm = with_ecm(&mut c);
+    c.exec("place", json!({"symbol": "coil", "at": [0, 0], "tag": "K01"}));
+    c.exec("cablenew", json!({}));
+    for params in [json!({"devices": ["K01"], "part": "ECM-C09-DC24"}), json!({"cables": ["-W01"], "part": "ECM-FL-4G1.5"})] {
+        let n = c.log().len();
+        assert_eq!(c.exec("partpick", params)["changed"], true);
+        assert_one_by_agent(&mut c, n, "partpick");
+    }
+    let things = c.exec("libraries", json!({}))["things"].clone();
+    for kind in ["part", "cable_type"] {
+        assert!(things.as_array().unwrap().iter().any(|t| t["kind"] == kind), "{kind}: {things}");
+    }
+    let before = c.log();
+    for params in [
+        json!({"part": "ECM-FL-4G1.5"}),
+        json!({"devices": ["K01"], "cables": ["-W01"], "part": "ECM-FL-4G1.5"}),
+        json!({"cables": ["-W01"], "part": "\u{0}"}),
+        json!({"cables": ["x".repeat(10_000)], "part": "ECM-FL-4G1.5"}),
+        json!({"wires": ["00"], "part": "H07V-K"}),
+    ] {
+        c.refused("execute", json!({"command": "partpick", "params": params}));
+    }
+    assert_eq!(c.log(), before, "head unchanged");
+}

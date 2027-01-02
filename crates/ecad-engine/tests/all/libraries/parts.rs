@@ -216,5 +216,16 @@ fn a_search_finds_the_number_first_and_a_part_shows_what_it_says() {
     assert_eq!((&shown["symbol"], &shown["comes_with"][0]["description"]), (&json!("coil"), &json!("Suppressor for EX-K09")));
     let shelf = h.p(|p| p.display.libraries.clone());
     shelf.offer(shelf.listed()[1].file.as_deref(), ecad_engine::libraries::Group::Parts, false, true).unwrap();
-    assert!(shelf.find_parts(&PartQuery::default()).is_empty());
+    assert!(shelf.find_parts(&PartQuery::default()).iter().all(|p| p.conductor.is_some()), "no part of a device is offered");
+}
+
+#[test]
+fn the_parts_that_the_project_keeps_are_listed() {
+    let c = Computer::new();
+    let (mut h, _) = project(0x52_0b, &c);
+    pick(&mut h, "EX-K09");
+    let things = h.run("libraries", json!({})).unwrap()["things"].clone();
+    let parts: Vec<&Value> = things.as_array().unwrap().iter().filter(|t| t["kind"] == "part").collect();
+    assert_eq!(parts.len(), 1, "{things}");
+    assert_eq!((&parts[0]["name"], &parts[0]["key"], &parts[0]["edited"]), (&json!("EX-K09"), &json!("EX-K09"), &json!(false)));
 }

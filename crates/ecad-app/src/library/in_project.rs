@@ -205,7 +205,7 @@ impl InProject {
         self.parts = std::iter::once(project).chain(layers).filter(|p| !p.values.is_empty()).collect();
         let edited: Vec<(String, String)> = things(doc)
             .into_iter()
-            .filter(|t| t.edited && t.kind.group() == group)
+            .filter(|t| t.edited && t.kind.group() == Some(group))
             .map(|t| (t.name, doc.libraries().iter().find(|(id, _)| id.hex() == t.library).map(|(_, l)| l.name.to_string()).unwrap_or_default()))
             .collect();
         if !edited.is_empty() {

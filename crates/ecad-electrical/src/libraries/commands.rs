@@ -3,7 +3,7 @@
 //! # Semantics
 //! - A symbol is listed when something in the project is drawn by it. One edited in the project is listed by the symbol it was made from; one
 //!   that was made in the project from nothing came from no library.
-//! - A terminal type is listed by the copy the project keeps of it, and a ready-made report when it was changed: the project keeps no other.
+//! - A part, and a type of terminal, cable or wire, is listed by the copy the project keeps of it, and a ready-made report when it was changed: the project keeps no other.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ use crate::error::CmdError;
 use crate::symbols::project;
 
 /// The libraries the project uses, with their versions, layers, what each layer says by group and the groups that are off, and the symbols,
-/// terminal types and reports that came from each, edited in the project or not. Read only.
+/// parts, types of terminal, cable and wire, and reports that came from each, edited in the project or not. Read only.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibrariesParams {
@@ -33,7 +33,7 @@ pub struct LibrariesParams {
 pub struct LibrariesReply {
     /// The layers of the project's standard, the nearest first, then the others by name.
     pub libraries: Vec<LibraryRow>,
-    /// What came from a library: symbols, then terminal types, then reports, each by name.
+    /// What came from a library: symbols, then parts, then types of terminal, cable and wire, then reports, each by name.
     pub things: Vec<ThingRow>,
     /// What counts of the group asked for, by key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -85,20 +85,34 @@ pub struct ValueRow {
 #[serde(rename_all = "snake_case")]
 pub enum Thing {
     Symbol,
+    /// A part that devices have, by its Manufacturer Part No.
+    Part,
     TerminalType,
+    CableType,
+    WireType,
     Report,
 }
 
 impl Thing {
-    /// The group of a library it stands in.
+    /// The group of a standard it stands in; `None` for a part, which a standard says nothing of.
     #[must_use]
-    pub fn group(self) -> LibraryGroup {
+    pub fn group(self) -> Option<LibraryGroup> {
         match self {
-            Thing::Symbol => LibraryGroup::Symbols,
-            Thing::TerminalType => LibraryGroup::Terminals,
-            Thing::Report => LibraryGroup::Reports,
+            Thing::Symbol => Some(LibraryGroup::Symbols),
+            Thing::Part => None,
+            Thing::TerminalType => Some(LibraryGroup::Terminals),
+            Thing::CableType | Thing::WireType => Some(LibraryGroup::Wires),
+            Thing::Report => Some(LibraryGroup::Reports),
         }
     }
+
+    /// The kinds the project keeps a copy of in a catalogue.
+    const KEPT: [(StyleCatalogue, Thing); 4] = [
+        (StyleCatalogue::Part, Thing::Part),
+        (StyleCatalogue::TerminalType, Thing::TerminalType),
+        (StyleCatalogue::Cable, Thing::CableType),
+        (StyleCatalogue::Wire, Thing::WireType),
+    ];
 }
 
 /// A thing of the project that came from a library.
@@ -161,10 +175,11 @@ pub fn things(doc: &Document) -> Vec<ThingRow> {
         let from = if project::Version::of(*id, d).is_some() { d.derived_from.as_ref() } else { d.origin.as_ref() };
         out.extend(from.map(|o| symbol(&d.name, o, d.derived_from.is_some())));
     }
-    for (id, r) in doc.styles().get(&StyleCatalogue::TerminalType).into_iter().flatten() {
+    let kept = Thing::KEPT.iter().filter_map(|(c, kind)| Some((*kind, doc.styles().get(c)?)));
+    for (kind, (id, r)) in kept.flat_map(|(kind, all)| all.iter().map(move |r| (kind, r))) {
         let Some((o, edited)) = r.origin.as_ref().zip(style_edited(r)) else { continue };
         let name = r.name.as_ref().map_or_else(|| id.text(), ToString::to_string);
-        out.push(ThingRow { kind: Thing::TerminalType, name, library: o.library.hex(), key: o.key.to_string(), edited });
+        out.push(ThingRow { kind, name, library: o.library.hex(), key: o.key.to_string(), edited });
     }
     for r in doc.reports().values() {
         let Some((o, edited)) = r.origin.as_ref().zip(report_edited(r)) else { continue };

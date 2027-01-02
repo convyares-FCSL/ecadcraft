@@ -18,9 +18,25 @@ use crate::findings::Findings;
 use crate::rules::{FORMAT, joins_word};
 use crate::{source, text};
 
+/// Why a symbol can't stand in a library's file, as the end of a sentence.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritable {
+    #[error(transparent)]
+    Value(#[from] toml::ser::Error),
+    #[error("a number of it is too high")]
+    Number,
+    /// What was written is not a symbol, in the words of who read it.
+    #[error("{0}")]
+    NotRead(String),
+    #[error("what it is called, or how it joins a device, can't be written in a library")]
+    About,
+    #[error("something of its drawing, its points or how it works can't be written in a library")]
+    Drawn,
+}
+
 /// `x` as a value of a file.
-fn value(x: &impl Serialize) -> Result<Value, String> {
-    Value::try_from(x).map_err(|e| e.to_string())
+fn value(x: &impl Serialize) -> Result<Value, Unwritable> {
+    Ok(Value::try_from(x)?)
 }
 
 fn figures<const N: usize>(x: [f64; N]) -> Value {
@@ -36,14 +52,14 @@ fn words<T: AsRef<str>>(list: &[T]) -> Value {
 }
 
 /// Puts `x` under `key`, unless it says nothing.
-fn put<T: Serialize + PartialEq + Default>(t: &mut Table, key: &str, x: &T) -> Result<(), String> {
+fn put<T: Serialize + PartialEq + Default>(t: &mut Table, key: &str, x: &T) -> Result<(), Unwritable> {
     if *x != T::default() {
         t.insert(key.into(), value(x)?);
     }
     Ok(())
 }
 
-fn more(t: &mut Table, more: Option<&Role>) -> Result<(), String> {
+fn more(t: &mut Table, more: Option<&Role>) -> Result<(), Unwritable> {
     if let Some(role) = more {
         t.insert("more".into(), value(role)?);
     }
@@ -51,7 +67,7 @@ fn more(t: &mut Table, more: Option<&Role>) -> Result<(), String> {
 }
 
 /// One entry of `drawing`.
-fn drawn(g: &Primitive, role: Option<&Role>) -> Result<Value, String> {
+fn drawn(g: &Primitive, role: Option<&Role>) -> Result<Value, Unwritable> {
     let mut t = Table::new();
     match g {
         Primitive::Line { a, b } => {
@@ -87,7 +103,7 @@ fn drawn(g: &Primitive, role: Option<&Role>) -> Result<Value, String> {
 }
 
 /// One entry of `terminals`.
-fn terminal(p: &ConnectionPointDef, role: Option<&Role>) -> Result<Value, String> {
+fn terminal(p: &ConnectionPointDef, role: Option<&Role>) -> Result<Value, Unwritable> {
     let mut t = Table::new();
     t.insert("key".into(), Value::String(p.key.to_string()));
     t.insert("at".into(), at(p.at));
@@ -106,10 +122,10 @@ fn terminal(p: &ConnectionPointDef, role: Option<&Role>) -> Result<Value, String
 }
 
 /// What the file of the symbol says.
-fn table(about: &About, d: &Definition) -> Result<Table, String> {
+fn table(about: &About, d: &Definition) -> Result<Table, Unwritable> {
     let mut t = Table::new();
     let text = |x: &str| Value::String(x.to_string());
-    let whole = |n: u64| i64::try_from(n).map(Value::Integer).map_err(|e| e.to_string());
+    let whole = |n: u64| i64::try_from(n).map(Value::Integer).map_err(|_| Unwritable::Number);
     t.insert("format".into(), Value::Integer(FORMAT));
     t.insert("key".into(), text(&about.key));
     t.insert("number".into(), whole(about.number.into())?);
@@ -173,7 +189,7 @@ fn table(about: &About, d: &Definition) -> Result<Table, String> {
             put(&mut t, "h", &s.h)?;
             put(&mut t, "v", &s.v)?;
             put(&mut t, "rotation", &s.rotation)?;
-            Ok::<_, String>(Value::Table(t))
+            Ok::<_, Unwritable>(Value::Table(t))
         };
         t.insert("texts".into(), Value::Array(d.texts.iter().map(one).collect::<Result<_, _>>()?));
     }
@@ -186,22 +202,22 @@ impl Symbol {
     /// The symbol that a library says `about` of and that is drawn as `definition`.
     ///
     /// # Errors
-    /// In words: something of it can't stand in a library's file.
-    pub fn of(about: &About, definition: &Definition) -> Result<Symbol, String> {
+    /// Something of it can't stand in a library's file.
+    pub fn of(about: &About, definition: &Definition) -> Result<Symbol, Unwritable> {
         let file: Arc<str> = format!("{}.toml", about.key).into();
         let text = text::symbol(&table(about, definition)?);
-        let parsed = DeTable::parse(&text).map_err(|e| e.message().to_string())?;
+        let parsed = DeTable::parse(&text).map_err(|e| Unwritable::NotRead(e.message().to_string()))?;
         let mut findings = Findings::default();
         let read = source::symbol(&file, &text, parsed.get_ref(), &mut findings).map(|p| p.is);
         let why =
             || findings.kept().first().map_or_else(|| "it does not read back".to_string(), |f| format!("{} {}", f.what, f.write).trim().to_string());
-        let made = read.ok_or_else(why)?;
+        let made = read.ok_or_else(|| Unwritable::NotRead(why()))?;
         let plain = Definition { origin: None, derived_from: None, ..definition.clone() };
         if made.about != *about {
-            return Err("what it is called, or how it joins a device, can't be written in a library".into());
+            return Err(Unwritable::About);
         }
         if made.definition != plain {
-            return Err("something of its drawing, its points or how it works can't be written in a library".into());
+            return Err(Unwritable::Drawn);
         }
         Ok(made)
     }

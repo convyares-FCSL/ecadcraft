@@ -47,7 +47,7 @@ impl Group {
     /// Whether the program has a list that things of this group are picked from, out of a library.
     #[must_use]
     pub fn offered(self) -> bool {
-        matches!(self, Group::Symbols | Group::Parts)
+        matches!(self, Group::Symbols | Group::Parts | Group::Wires)
     }
 
     /// The group of `key` of a file of values: the same as the project's copy of it counts in.
@@ -180,7 +180,7 @@ pub struct Read {
     /// Its symbols, by key. None for ISO, whose symbols are built in.
     pub symbols: Vec<Arc<LibrarySymbol>>,
     pub(super) by_id: BTreeMap<DefinitionId, usize>,
-    /// A short row of each of its parts, by number.
+    /// A short row of each of its parts and of its types of cable and wire, by number.
     pub parts: Vec<Arc<super::parts::PartRow>>,
     /// How many of its symbols can't be placed from a library yet.
     pub not_placed: usize,
@@ -237,6 +237,8 @@ fn read_iso() -> Result<Read, Why> {
     let (Some(iso), base) = (own.first(), own.get(1)) else { return Err(Why::Said("it is not in the program".into())) };
     let read: Vec<Opened> = own.iter().map(LibraryFile::read).collect();
     let all: Vec<&Contents> = read.iter().map(|o| &o.contents).collect();
+    let mut parts: Vec<_> = own.iter().zip(&all).flat_map(|(file, c)| super::parts::rows(file.header(), c)).collect();
+    parts.sort_by(|a, b| a.number.cmp(&b.number));
     let taken = ecad_electrical::libraries::of_program(&REGISTRY).map_err(|e| Why::Said(e.to_string()))?;
     let layers = taken.into_iter().zip(&all).map(|((id, library), c)| Layer { id, library, groups: groups(&[*c]), lacks: Vec::new() }).collect();
     Ok(Read {
@@ -249,7 +251,7 @@ fn read_iso() -> Result<Read, Why> {
         groups: groups(&all),
         symbols: Vec::new(),
         by_id: BTreeMap::new(),
-        parts: Vec::new(),
+        parts,
         not_placed: 0,
         left_out: Vec::new(),
         left_out_count: 0,

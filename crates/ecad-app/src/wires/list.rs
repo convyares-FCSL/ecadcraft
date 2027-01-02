@@ -300,6 +300,8 @@ pub struct WiresSource {
     names: std::collections::BTreeMap<ecad_model::PotentialId, String>,
     /// The wire types and colours there are to pick from.
     offers: crate::settings::potential_wire::Offers,
+    /// The types of wire of the libraries that are on.
+    pub(crate) library_types: std::sync::Arc<Vec<crate::library::types::LibraryType>>,
     /// The ferrule each row's wire type names.
     pub ferrules: Vec<Option<String>>,
     /// The project can be changed here: what is set on a wire is a field, else read text.
@@ -328,6 +330,7 @@ impl Default for WiresSource {
             potentials: Vec::new(),
             names: Default::default(),
             offers: Default::default(),
+            library_types: Default::default(),
             words: Vec::new(),
             ferrules: Vec::new(),
             writable: false,
@@ -588,7 +591,11 @@ impl TableSource for WiresSource {
             _ => p::SMALLEST_SIZE,
         };
         // What it has by hand; one its potential brings is the blank choice.
-        self.offers.of_wire(col, of.as_deref(), size, own)
+        let mut list = self.offers.of_wire(col, of.as_deref(), size, own);
+        if col == p::WIRE_TYPE {
+            crate::library::types::add(&mut list, &self.library_types);
+        }
+        list
     }
     fn chips(&self) -> &[&'static str] {
         crate::reports::report::MARKED

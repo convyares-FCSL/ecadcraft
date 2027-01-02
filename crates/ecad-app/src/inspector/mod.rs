@@ -49,8 +49,10 @@ pub(crate) mod ticks;
 pub(crate) mod widgets;
 pub mod wire_order;
 use crate::AppError;
+use crate::library::types::TypeRef;
 pub use details::{DeviceDetails, Neighbour, PointRow};
 pub use device::{ADD, DRAWN_ROW, LINK_AS, LINK_ROW, LINK_TO, TAG_FIXED, give_back_id};
+use ecad_engine::libraries::parts::Partpick;
 use ecad_text_macros::tr;
 pub use placing_view::{CHANGE, CHANGES, CONTACTS, OPTION, PLACE_AS, TAG, TURNED};
 use std::collections::{BTreeMap, BTreeSet};
@@ -864,6 +866,8 @@ pub struct Inspector {
     pub parts: Vec<ecad_electrical::reports::bom::PartSetRow>,
     /// The selected device's part lines (the main part always among them), the one picked and what is being typed.
     pub part_store: crate::workspace::detail::FieldStore,
+    /// The types of cable and wire of the libraries that are on.
+    library_types: crate::library::types::LibraryTypes,
     /// "update available" for the selected symbol.
     pub symbol_update: Option<SymbolUpdate>,
     /// The selected symbol's own texts (its Texts section).
@@ -1311,6 +1315,11 @@ fn sync(t: &mut App) {
             (i.texts, i.part_store.part_lines) = (b.texts, b.lines);
             (i.part_store.names, i.part_store.part_types.own) = (b.names, b.part_types);
             i.part_store.pick.of(&shelf, b.part_of);
+            // A wire can have a type of a library too.
+            i.library_types.read(&shelf);
+            for row in i.rows.iter_mut().filter(|r| r.key == ecad_model::connectivity::wiring::WIRE_TYPE && !r.styles.is_empty()) {
+                row.styles.extend(crate::library::types::beside(&i.library_types.wires, &row.styles));
+            }
             i.wire_order = b.wire_order;
             i.connector_type = b.connector_type;
             (i.device, i.page_words) = (b.device, words.or(b.page_words));
@@ -1411,9 +1420,10 @@ impl Inspector {
                     if let Some(id) = pick {
                         // A wire's type runs `wiretype`.
                         let line = match target {
-                            Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => {
-                                crate::wires::taken::type_line(c, Some(id.clone()))
-                            }
+                            Target::Wire(c) if row.key == ecad_model::connectivity::wiring::WIRE_TYPE => match TypeRef::parse(&id) {
+                                Some(of) => ecad_engine::commands::line::<Partpick>(&of.take(Vec::new(), vec![c])).map_err(AppError::from),
+                                None => crate::wires::taken::type_line(c, Some(id.clone())),
+                            },
                             _ => setdefault_line(row.key, level, target, Some(&id)),
                         };
                         out.push(InspectorAction::Run(row.key, line));
