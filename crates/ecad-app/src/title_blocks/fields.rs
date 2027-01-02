@@ -212,8 +212,8 @@ fn key_row(ui: &mut egui::Ui, ed: &mut Editor, acts: &mut Vec<Act>) {
     if ok && valid {
         let k = key.trim().to_string();
         if let (Some(d), Some(pk)) = (ed.draft.as_mut(), ecad_model::objects::title_block::ProjectKey::new(&k)) {
-            let at = crate::title_blocks::canvas::free_place(&d.now.layout, FIELD_SIZE);
-            d.add(BlockItem::Field {
+            let at = crate::title_blocks::canvas::free_place(&ed.lay.fitted(&d.now.layout).layout, FIELD_SIZE);
+            crate::title_blocks::on_sheet::OnSheet::new(d, &ed.lay).add(BlockItem::Field {
                 at: BRect::new(at.0, at.1 - FIELD_SIZE.1, FIELD_SIZE.0, FIELD_SIZE.1),
                 bind: Binding::Project(pk),
                 label: Some(k.replace('_', " ")),

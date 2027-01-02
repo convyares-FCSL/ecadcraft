@@ -201,6 +201,16 @@ The rows, the columns and the number of revisions of the built-in one are set in
 **Rename**, **Copy** and **Delete** are over the block, and in the same menu with **Promote to standard**. A copy is for the same paper. **Delete**
 names the page types and pages that use the block; they get the built-in one, and Undo brings it all back.
 
+### The sheet it is shown on
+
+The editor draws the block as it prints, with what it says of the page that is open. **Show on**, over the block, draws it on another paper: pick A4, or
+ANSI B, to see what moves, what is narrower and what has no room there. It changes no page.
+
+- What you move, draw or type is in millimetres on the paper shown. ECAD keeps it in the block so that it stands right on the others too.
+- What the paper has no room for stays in the block. Pick a wider paper to see it again.
+- A block that has another arrangement for narrow sheets, as the built-in one has for A4 portrait, shows that one there, and what you change is
+  changed in that one alone.
+
 ### Fields and tools
 
 - **Fields** are those of the project, the page and the revision. **Project field…** is a project property of your own, and **Notice** a text that is

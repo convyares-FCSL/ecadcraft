@@ -1,18 +1,24 @@
-//! The row over the block: its name, what can be done with it, and the zoom.
+//! The row over the block: its name, what can be done with it, the sheet it is shown on, and the zoom.
 
+use ecad_model::document::papers::presets;
+use ecad_model::document::sheet::SheetSpec;
 use ecad_text_macros::tr;
-use ecad_widgets::control::InPlace;
+use ecad_widgets::control::{InPlace, Select};
 use ecad_widgets::prim::{Button, Kind};
 use ecad_widgets::tokens::{size, space, ui_type};
 use eframe::egui::{self, Rect, pos2, vec2};
 
 use crate::shell::status_bar::{ZoomAsk, percent_of, zoom_pill};
+use crate::title_blocks::canvas::CanvasState;
+use crate::title_blocks::on_sheet::Lay;
 use crate::title_blocks::{Act, Editor, list::gate};
 
 /// Stable ids (author ids) that tests and the control channel find controls by.
 pub const RENAME: &str = "library.tb.rename";
 pub const COPY: &str = "library.tb.copy";
 pub const DELETE: &str = "library.tb.delete";
+/// The list of the sheets it can be shown on.
+pub const SHOW_ON: &str = "library.tb.show_on";
 /// The box the new name is typed in.
 pub const NAME_BOX: &str = "library.tb.rename.name";
 /// The row's height.
@@ -37,6 +43,7 @@ pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, ed: &mut Editor, scale: f32, w
     let left = ui
         .scope_builder(egui::UiBuilder::new().max_rect(tools).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
+            show_on(ui, &mut ed.lay, &mut ed.canvas);
             let mut button = |words: &str, name: &str, kind: Kind, act: Act| {
                 let r = ui.add(gate(Button::new(words).kind(kind).small(), writable));
                 ecad_widgets::prim::author_id(&r, name);
@@ -80,4 +87,27 @@ pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, ed: &mut Editor, scale: f32, w
         ui.painter().galley(pos2(from, y - words.size().y / 2.0), words, ink);
     }
     asked
+}
+
+/// The width of the list of sheets.
+const SHEETS_W: f32 = 132.0;
+
+/// The sheet the block is shown on, picked from those with a name.
+fn show_on(ui: &mut egui::Ui, lay: &mut Lay, canvas: &mut CanvasState) {
+    let sheets: Vec<String> = presets().iter().map(|p| crate::settings::sheets::size_words(&p.name)).collect();
+    let words: Vec<&str> = sheets.iter().map(String::as_str).collect();
+    let now = lay.sheet.as_preset();
+    let mut i = now.and_then(|n| presets().iter().position(|p| p.name == n.name)).unwrap_or(usize::MAX);
+    let own = crate::settings::pages::sheet_words(&lay.sheet);
+    let name = tr!("title_blocks.head.show_on");
+    let r = Select::new(&mut i, &words, name).author_id(SHOW_ON).placeholder(&own).width(SHEETS_W).show(ui);
+    if r.changed()
+        && let Some(sheet) = presets().get(i).and_then(|p| SheetSpec::preset(&p.name))
+    {
+        lay.show_on = Some(sheet);
+        canvas.fit();
+    }
+    ui.add_space(space::XS);
+    ui.label(egui::RichText::new(name).small().color(ecad_widgets::color(ecad_widgets::SHELL.text_2)));
+    ui.add_space(space::S);
 }

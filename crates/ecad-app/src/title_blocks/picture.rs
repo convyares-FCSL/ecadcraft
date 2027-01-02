@@ -174,7 +174,7 @@ pub(crate) fn paint(ui: &mut egui::Ui, rect: egui::Rect, l: &TitleBlockLayout, l
     ui.scope(|ui| {
         ui.set_clip_rect(block.expand(1.0).intersect(ui.clip_rect()));
         ui.painter().rect_filled(block, 0.0, ecad_widgets::color(sheet.sheet));
-        canvas::paint_items(ui, canvas::View { o: block.left_bottom(), k }, l, logos, sample, true, sheet, false);
+        canvas::paint_items(ui, canvas::View { o: block.left_bottom(), k }, l, logos, sample, true, sheet);
         let edge = Stroke::new(ecad_widgets::tokens::line::HAIRLINE_PX, ecad_widgets::color(sheet.ink));
         ui.painter().rect_stroke(block, 0.0, edge, egui::StrokeKind::Inside);
     });

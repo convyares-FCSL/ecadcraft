@@ -131,6 +131,8 @@ pub struct FrameInput {
     pub logos: BTreeMap<usize, Image>,
     /// The page's user fields the block's fields read, those with a name.
     pub user: BTreeMap<ecad_model::UserFieldNo, String>,
+    /// Whether its fields show what they are filled from, in place of the value.
+    pub names: bool,
     /// The texts of the block that may take more lines than one, by the item's index ([`Self::folded_texts`]).
     pub folded: BTreeMap<usize, Folded>,
 }
@@ -166,7 +168,6 @@ impl FrameInput {
     /// the layout).
     pub fn with(doc: &Document, page: PageId, book: &Book, look: &dyn Look, text: FrameText) -> FrameInput {
         let prop = |k: &str| project_text(doc, k).unwrap_or_default();
-        let issued = crate::releases::revisions::issued(doc);
         let lang = Language::of(doc);
         let own_header = |c: Column| Column { header: c.shown(lang).to_string(), ..c };
         let rev_columns: Vec<Column> = crate::releases::revisions::columns(doc).into_iter().map(own_header).collect();
@@ -181,18 +182,6 @@ impl FrameInput {
         let (project, newest) = crate::title_blocks::bind::read(doc, &block.layout);
         let user = crate::title_blocks::bind::user(doc, page, &block.layout);
         let logos = logos(doc, &block.layout);
-        // The rows the block's tables can show.
-        let rows = block
-            .layout
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                ecad_model::objects::title_block::BlockItem::RevTable { rows: RevRows::Count(rows), .. } => Some(usize::from(*rows)),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
-            .min(usize::from(ecad_model::objects::title_block::MAX_TABLE_ROWS));
         let input = FrameInput {
             language: lang,
             sheet,
@@ -218,8 +207,7 @@ impl FrameInput {
             next_page,
             next: next_page.map_or_else(|| "-".to_string(), |n| book.number(doc, n)),
             total: book.order.len().to_string(),
-            // Dates as the project prints them (`print.date_format`).
-            revisions: issued.iter().take(rows).map(|r| rev_columns.iter().map(|c| r.printed(doc, &c.field)).collect()).collect(),
+            revisions: revisions(doc, &block.layout, &rev_columns),
             rev_columns,
             pending: false,
             watermark: None,
@@ -234,6 +222,7 @@ impl FrameInput {
             newest,
             logos,
             user,
+            names: false,
             folded: BTreeMap::new(),
         };
         input.folded_texts(doc, look)
@@ -330,6 +319,18 @@ fn cut_to(text: &str, room: f64, wide: &dyn Fn(&str) -> f64) -> String {
     shorter.into_iter().find(|t| wide(t) <= room).unwrap_or_else(|| "…".to_string())
 }
 
+/// The newest issued revisions, as many as the tables of `layout` can show, each with its values in the order of `columns`.
+fn revisions(doc: &Document, layout: &TitleBlockLayout, columns: &[Column]) -> Vec<Vec<String>> {
+    let rows = layout.items.iter().filter_map(|i| match i {
+        BlockItem::RevTable { rows: RevRows::Count(rows), .. } => Some(*rows),
+        _ => None,
+    });
+    let rows = usize::from(rows.max().unwrap_or(0).min(ecad_model::objects::title_block::MAX_TABLE_ROWS));
+    // Dates as the project prints them (`print.date_format`).
+    let issued = crate::releases::revisions::issued(doc);
+    issued.iter().take(rows).map(|r| columns.iter().map(|c| r.printed(doc, &c.field)).collect()).collect()
+}
+
 /// The image each logo of `layout` shows, by the item's index: the one it names, or the project's when it has no drawing of
 /// its own.
 fn logos(doc: &Document, layout: &TitleBlockLayout) -> BTreeMap<usize, Image> {
@@ -411,11 +412,19 @@ impl FrameInput {
         self.with_block(doc, block, look)
     }
 
-    /// This input with `block`, and what its fields read.
+    /// This input with the title block `layout`, laid out already, and what its fields read.
+    #[must_use]
+    pub fn with_layout(self, doc: &Document, layout: TitleBlockLayout, look: &dyn Look) -> FrameInput {
+        let block = FrameBlock { layout: layout.into(), ..self.block.clone() };
+        self.with_block(doc, block, look)
+    }
+
+    /// This input with `block`, and what its fields and its tables read.
     fn with_block(mut self, doc: &Document, block: FrameBlock, look: &dyn Look) -> FrameInput {
         self.block = captioned(block, Language::of(doc));
         (self.project, self.newest) = crate::title_blocks::bind::read(doc, &self.block.layout);
         self.logos = logos(doc, &self.block.layout);
+        self.revisions = revisions(doc, &self.block.layout, &self.rev_columns);
         self.folded_texts(doc, look)
     }
 

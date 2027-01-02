@@ -12,7 +12,7 @@ use eframe::egui::{self, Color32, RichText};
 
 use crate::settings::standards_list::{millimetres_text, typed_millimetres};
 use crate::title_blocks::canvas::own_height;
-use crate::title_blocks::draft::{Draft, snap};
+use crate::title_blocks::draft::{self, Draft, snap};
 use crate::title_blocks::fields::{Drops, PALETTE};
 use crate::title_blocks::{Act, Editor, TbWrite};
 
@@ -117,12 +117,16 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
     };
     let read_only = d.builtin;
     if d.selected.is_empty() {
-        block_panel(ui, d, &mut acts, writable, pages, layer, &ed.notice, &mut ed.ask_discard, unit);
+        let outside = draft::outside(&ed.lay.fitted(&d.now.layout).layout).len();
+        block_panel(ui, d, &mut acts, writable, pages, layer, &ed.notice, &mut ed.ask_discard, unit, outside);
         return acts;
     }
     let sel: Vec<usize> = d.selected.iter().copied().collect();
     let first = sel.first().copied().unwrap_or(0);
-    let Some(item) = d.now.layout.items.get(first).cloned() else { return acts };
+    // Its looks as they are stored, and its box as it stands on the sheet.
+    let fitted = ed.lay.fitted(&d.now.layout);
+    let there = fitted.place_of(first).and_then(|i| fitted.layout.items.get(i));
+    let Some(item) = d.block().items.get(first).map(|i| there.map_or_else(|| i.clone(), |t| draft::placed(i, t))) else { return acts };
     // The header: the item's name and a grey line.
     let (title, kind) = match &item {
         BlockItem::Field { bind: b, .. } => (bind::name(b), tr!("title_blocks.inspector.field")),
@@ -182,7 +186,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         if let Some(nb) = choice {
                             d.step();
                             for i in &sel {
-                                if let Some(BlockItem::Field { bind: x, .. }) = d.now.layout.items.get_mut(*i) {
+                                if let Some(BlockItem::Field { bind: x, .. }) = d.block_mut().items.get_mut(*i) {
                                     *x = nb.clone();
                                 }
                             }
@@ -275,7 +279,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                             r.request_focus();
                         }
                         if r.changed()
-                            && let Some(BlockItem::Text { text: x, .. }) = d.now.layout.items.get_mut(first)
+                            && let Some(BlockItem::Text { text: x, .. }) = d.block_mut().items.get_mut(first)
                         {
                             *x = t;
                         }
@@ -382,9 +386,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                 let now = BlockItem::Line { a: (v[0], v[1]), b: (v[2], v[3]), weight: nw };
                 if now != item {
                     d.step();
-                    if let Some(x) = d.now.layout.items.get_mut(first) {
-                        *x = now;
-                    }
+                    d.put(first, now, &fitted);
                 }
             }
             other => {
@@ -400,9 +402,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     let now = weight_row(ui, *weight);
                     if now != *weight {
                         d.step();
-                        if let Some(x) = d.now.layout.items.get_mut(first) {
-                            *x = BlockItem::Shape { shape: shape.clone(), weight: now };
-                        }
+                        d.put(first, BlockItem::Shape { shape: shape.clone(), weight: now }, &fitted);
                     }
                 } else {
                     ui.horizontal(|ui| {
@@ -411,7 +411,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         num(ui, unit, &mut v[3], tr!("settings.text_styles.height"), BOX[3]);
                     });
                 }
-                let (bw, bh) = d.now.layout.size;
+                let (bw, bh) = fitted.layout.size;
                 let nr = ecad_model::objects::title_block::Rect::new(
                     v[0],
                     v[1],
@@ -433,13 +433,14 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                         d.step();
                         let (dx, dy) = (nr.x - r.x, nr.y - r.y);
                         for i in &sel {
-                            if let Some(x) = d.now.layout.items.get_mut(*i) {
-                                if *i == first && !matches!(x, BlockItem::Shape { .. }) {
-                                    set_rect(x, nr);
-                                } else {
-                                    crate::title_blocks::draft::move_item(x, dx, dy);
-                                }
+                            let Some(there) = fitted.place_of(*i).and_then(|i| fitted.layout.items.get(i)) else { continue };
+                            let Some(mut x) = d.block().items.get(*i).map(|i| draft::placed(i, there)) else { continue };
+                            if *i == first && !matches!(x, BlockItem::Shape { .. }) {
+                                set_rect(&mut x, nr);
+                            } else {
+                                x = draft::moved(&x, dx, dy);
                             }
+                            d.put(*i, x, &fitted);
                         }
                     }
                 }
@@ -472,7 +473,7 @@ pub fn show(ui: &mut egui::Ui, ed: &mut Editor, writable: bool) -> Vec<Act> {
                     let n = if nw == 1 { Newest::Bottom } else { Newest::Top };
                     if (rws, hd, n) != (own, *header, *newest) {
                         d.step();
-                        if let Some(BlockItem::RevTable { rows, header, newest, .. }) = d.now.layout.items.get_mut(first) {
+                        if let Some(BlockItem::RevTable { rows, header, newest, .. }) = d.block_mut().items.get_mut(first) {
                             (*header, *newest) = (hd, n);
                             if rws != own {
                                 *rows = RevRows::Count(rws);
@@ -536,7 +537,7 @@ fn set_rect(item: &mut BlockItem, r: ecad_model::objects::title_block::Rect) {
 fn set_fields(d: &mut Draft, sel: &[usize], f: impl Fn(&mut BlockItem)) {
     d.step();
     for i in sel {
-        if let Some(x) = d.now.layout.items.get_mut(*i) {
+        if let Some(x) = d.block_mut().items.get_mut(*i) {
             f(x);
         }
     }
@@ -554,7 +555,7 @@ fn set_draw(d: &mut Draft, sel: &[usize], f: impl Fn(&mut TextDraw)) {
 /// Make field: a text becomes a field that keeps its box and style; its text
 /// becomes the label and the binding a project field named after it.
 pub(crate) fn make_field(d: &mut Draft, i: usize) {
-    let Some(BlockItem::Text { at, text, draw }) = d.now.layout.items.get(i).cloned() else { return };
+    let Some(BlockItem::Text { at, text, draw }) = d.block().items.get(i).cloned() else { return };
     d.step();
     let key: String = text
         .trim()
@@ -568,7 +569,7 @@ pub(crate) fn make_field(d: &mut Draft, i: usize) {
         .collect();
     let key = if key.is_empty() { "field".to_string() } else { key };
     let Some(key) = ecad_model::objects::title_block::ProjectKey::new(&key) else { return };
-    if let Some(x) = d.now.layout.items.get_mut(i) {
+    if let Some(x) = d.block_mut().items.get_mut(i) {
         *x = BlockItem::Field { at, bind: Binding::Project(key), label: Some(text), own_caption: false, draw, if_empty: IfEmpty::Blank };
     }
 }
@@ -577,15 +578,14 @@ pub(crate) fn make_field(d: &mut Draft, i: usize) {
 #[allow(clippy::too_many_arguments)]
 fn block_panel(
     ui: &mut egui::Ui, d: &mut Draft, acts: &mut Vec<Act>, writable: bool, pages: usize, layer: Option<ecad_model::registry::styles::Layer>,
-    notice: &Option<String>, ask_discard: &mut bool, unit: LengthUnit,
+    notice: &Option<String>, ask_discard: &mut bool, unit: LengthUnit, outside: usize,
 ) {
     let s = ecad_widgets::SHELL;
     ui.label(RichText::new(&d.now.name).font(ecad_widgets::fonts::font(ui.ctx(), ecad_widgets::tokens::ui_type::OBJECT)).color(c32(s.text)));
-    let outside = crate::title_blocks::draft::outside(&d.now.layout).len();
     let line = if outside > 0 {
         tr!("title_blocks.inspector.n_item_is_outside_the_block", n = outside as u64)
     } else {
-        tr!("title_blocks.inspector.title_block_count_items", count = d.now.layout.items.len().to_string())
+        tr!("title_blocks.inspector.title_block_count_items", count = d.block().items.len().to_string())
     };
     ui.label(RichText::new(line).small().color(if outside > 0 { c32(s.warning) } else { c32(s.text_3) }));
     if d.builtin {
@@ -655,15 +655,15 @@ fn block_panel(
     );
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr!("cables.list.size")).small().color(c32(s.text_2)));
-        let (mut w, mut h) = d.now.layout.size;
+        let (mut w, mut h) = d.block().size;
         let a = ecad_widgets::control::number_drag(ui, length(&mut w, unit, 1.0..=2400.0));
         ui.label("×");
         let b = ecad_widgets::control::number_drag(ui, length(&mut h, unit, 1.0..=400.0));
         a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, tr!("cables.list.size")));
         ecad_widgets::prim::author_id(&a, BLOCK_SIZE);
-        if (a.changed() || b.changed()) && (w, h) != d.now.layout.size {
+        if (a.changed() || b.changed()) && (w, h) != d.block().size {
             d.step();
-            d.now.layout.size = if unit == LengthUnit::Millimetre { (snap(w, false), snap(h, false)) } else { (w, h) };
+            d.block_mut().size = if unit == LengthUnit::Millimetre { (snap(w, false), snap(h, false)) } else { (w, h) };
         }
     });
     let in_project = !matches!(layer, Some(ecad_model::registry::styles::Layer::Standard));

@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use crate::common::H;
 
 /// The corner block, for a project and a company that are made up.
-const CORNER: &str = include_str!("corner_block.json");
+pub(crate) const CORNER: &str = include_str!("corner_block.json");
 
-fn filled(seed: u64) -> H {
+pub(crate) fn filled(seed: u64) -> H {
     let mut h = H::new(seed);
     let notice = "Property of Northfield Panels. Not to be copied or shown to others without written consent.";
     h.run(

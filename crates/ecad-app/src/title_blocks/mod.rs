@@ -23,6 +23,7 @@ pub mod head;
 pub mod inspector;
 pub mod list;
 pub mod new;
+pub mod on_sheet;
 pub(crate) mod picture;
 
 use ecad_text_macros::tr;
@@ -48,6 +49,8 @@ use eframe::egui::{self, Rect};
 
 pub use canvas::View;
 pub use draft::{Draft, Drafts, State};
+pub use ecad_model::objects::title_block::Rect as BlockRect;
+use on_sheet::OnSheet;
 
 use crate::error::AppError;
 use crate::shell::app::App;
@@ -93,7 +96,8 @@ pub struct Sample {
     pub input: FrameInput,
     pub props: BTreeMap<String, String>,
     pub newest: BTreeMap<String, String>,
-    /// `on page 2`.
+    /// The page, and `on page 2`.
+    pub id: PageId,
     pub page: String,
     /// The language of the drawings, which a field's own caption is in.
     pub language: Language,
@@ -161,6 +165,9 @@ pub struct Editor {
     /// The head and page count the rows were read at.
     rows_head: Option<(u64, usize)>,
     pub sample_data: Option<Sample>,
+    /// The sheet the open block is laid out on, and the picture of it.
+    pub lay: on_sheet::Lay,
+    pub picture: Option<on_sheet::Pictured>,
     pub(crate) logos: Logos,
     pub frame: Option<frame_popover::FrameEdit>,
     pub canvas: canvas::CanvasState,
@@ -198,6 +205,8 @@ impl Default for Editor {
             rows: Vec::new(),
             rows_head: None,
             sample_data: None,
+            lay: on_sheet::Lay::default(),
+            picture: None,
             logos: Logos::default(),
             frame: None,
             canvas: canvas::CanvasState::default(),
@@ -243,6 +252,18 @@ impl Editor {
         })
     }
 
+    /// Lay the draft out on its sheet, as it is there; none with no draft. Going over to the other arrangement lets go of what is selected.
+    pub(crate) fn settle(&mut self) -> Option<TitleBlockLayout> {
+        let d = self.draft.as_mut()?;
+        self.lay.settle(&d.now);
+        let fitted = self.lay.fitted(&d.now.layout);
+        if d.narrow != fitted.narrow {
+            d.narrow = fitted.narrow;
+            d.selected.clear();
+        }
+        Some(fitted.layout)
+    }
+
     /// The row of the open frame.
     pub fn open_row(&self) -> Option<&Row> {
         let id = self.open.as_deref()?;
@@ -264,6 +285,11 @@ fn row_line(sheet_text: &str, pages: usize) -> String {
 fn fields_of(doc: &ecad_model::Document, id: &StyleRef) -> BTreeMap<String, String> {
     let cat = &ecad_drawing_style::catalogues::frame::CATALOGUE;
     cat.fields.iter().map(|f| (f.key.to_string(), ecad_model::registry::styles::field(doc, cat, id, f, None).text())).collect()
+}
+
+/// What a block is laid out with in `doc`.
+fn sizes_of(doc: &ecad_model::Document) -> ecad_drawing_style::title_blocks::Sizes {
+    ecad_drawing_style::title_blocks::Sizes::of(doc, *FrameText::of(doc))
 }
 
 /// Read the list from `doc`.
@@ -312,7 +338,15 @@ fn sample_of(p: &ecad_engine::project::Project, active: Option<PageId>, layout: 
         .collect();
     let rows = ecad_model::registry::resolve(doc, &ecad_electrical::defaults::pages::TITLE_REVISION_ROWS, ecad_model::registry::Scope::project());
     let (language, revision_rows) = (Language::of(doc), rows.number().round() as u8);
-    Some(Sample { page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()), props, newest, input, language, revision_rows })
+    Some(Sample {
+        id: page,
+        page: tr!("title_blocks.on_page_page", page = book.number(doc, page).to_string()),
+        props,
+        newest,
+        input,
+        language,
+        revision_rows,
+    })
 }
 
 impl App {
@@ -340,6 +374,7 @@ impl App {
                 let none = ecad_engine::project::no_project();
                 self.library.tb.rows = read_rows(none);
                 self.library.tb.text_sizes = ecad_electrical::title_blocks::text_sizes(none);
+                self.library.tb.lay.sizes = Some(sizes_of(none));
             }
             return;
         };
@@ -351,12 +386,14 @@ impl App {
         let layout = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone());
         let read = p.read(&mut self.cad.session, |p, _| {
             let doc = p.ledger.document();
-            (read_rows(doc), layout.as_ref().and_then(|l| sample_of(p, active, Some(l))), ecad_electrical::title_blocks::text_sizes(doc))
+            let sample = layout.as_ref().and_then(|l| sample_of(p, active, Some(l)));
+            (read_rows(doc), sample, ecad_electrical::title_blocks::text_sizes(doc), sizes_of(doc), doc.sheet())
         });
-        let Ok((rows, sample, sizes)) = read else { return };
+        let Ok((rows, sample, text_sizes, sizes, page)) = read else { return };
         let ed = &mut self.library.tb;
         ed.rows = rows;
-        ed.text_sizes = sizes;
+        ed.text_sizes = text_sizes;
+        (ed.lay.sizes, ed.lay.page) = (Some(sizes), sample.as_ref().map_or(page, |s| s.input.sheet));
         ed.rows_head = head;
         if sample.is_some() {
             ed.sample_data = sample;
@@ -368,9 +405,11 @@ impl App {
                     if d.changed() {
                         ed.meanwhile = true;
                     } else {
-                        let sel = std::mem::take(&mut d.selected);
+                        let (sel, narrow) = (std::mem::take(&mut d.selected), d.narrow);
                         *d = Draft::new(&id, r.layer == Layer::Builtin, r.state.clone());
-                        d.selected = sel.into_iter().filter(|i| *i < d.now.layout.items.len()).collect();
+                        d.narrow = narrow;
+                        let items = d.block().items.len();
+                        d.selected = sel.into_iter().filter(|i| *i < items).collect();
                     }
                 }
                 Some(_) => {}
@@ -387,7 +426,12 @@ impl App {
         let Some(layout) = self.library.tb.draft.as_ref().map(|d| d.now.layout.clone()) else { return };
         let active = self.panel.active;
         if let Some(p) = self.project.clone().filter(|p| p.is_attached(&self.cad.session)) {
-            self.library.tb.sample_data = p.read(&mut self.cad.session, |p, _| sample_of(p, active, Some(&layout))).ok().flatten();
+            let sample = p.read(&mut self.cad.session, |p, _| sample_of(p, active, Some(&layout))).ok().flatten();
+            let ed = &mut self.library.tb;
+            if let Some(s) = &sample {
+                ed.lay.page = s.input.sheet;
+            }
+            ed.sample_data = sample;
         }
     }
 
@@ -407,6 +451,7 @@ impl App {
         ed.draft = Some(d);
         ed.open = Some(id.to_string());
         ed.canvas.fit();
+        ed.lay.show_on = None;
         ed.renaming = None;
         ed.meanwhile = false;
         ed.ask_discard = false;
@@ -587,7 +632,7 @@ impl App {
         }
         if let Some(i) = self.library.tb.pending_select.take()
             && let Some(d) = self.library.tb.draft.as_mut()
-            && i < d.now.layout.items.len()
+            && i < d.block().items.len()
         {
             d.selected = [i].into();
         }
@@ -600,6 +645,7 @@ impl App {
             // Frame… opens under the ribbon, at the view's top right.
             self.library.tb.canvas.frame_button = Some(Rect::from_min_size(egui::pos2(main.right() - 8.0, main.top()), egui::vec2(0.0, 0.0)));
             self.tb_logos(ui.ctx());
+            self.tb_picture(sheet);
             let (left, body) = main.split_left_right_at_x(main.left() + list::LIST_W);
             let mut acts = list::show(ui, left, &mut self.library.tb, &key, writable);
             acts.extend(canvas::show(ui, body, &mut self.library.tb, sheet, writable, animate));
@@ -697,16 +743,16 @@ impl App {
             LogoFrom::Drawing(prims) => (None, prims),
         };
         let Some(d) = ed.draft.as_mut() else { return };
-        let replace = d.selected.iter().next().copied().filter(|i| matches!(d.now.layout.items.get(*i), Some(BlockItem::Logo { .. })));
+        let replace = d.selected.iter().next().copied().filter(|i| matches!(d.block().items.get(*i), Some(BlockItem::Logo { .. })));
         match (replace, at) {
             (Some(i), _) => {
                 d.step();
-                if let Some(BlockItem::Logo { name, prims, image, .. }) = d.now.layout.items.get_mut(i) {
+                if let Some(BlockItem::Logo { name, prims, image, .. }) = d.block_mut().items.get_mut(i) {
                     (*name, *prims, *image) = (new_name, new_prims, new_image);
                 }
             }
             (None, Some(at)) => {
-                d.add(BlockItem::Logo { at, name: new_name, prims: new_prims, image: new_image });
+                OnSheet::new(d, &ed.lay).add(BlockItem::Logo { at, name: new_name, prims: new_prims, image: new_image });
             }
             (None, None) => {}
         }

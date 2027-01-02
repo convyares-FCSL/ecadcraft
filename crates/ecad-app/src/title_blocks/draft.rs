@@ -5,13 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ecad_engine::sketch::{From, Made, Piece};
-use ecad_model::objects::title_block::{BlockItem, LayoutError, LineWeight, MAX_ITEMS, Rect, TitleBlockLayout};
+use ecad_model::objects::title_block::{BlockItem, Fitted, LayoutError, LineWeight, MAX_ITEMS, Rect, TitleBlockLayout};
 use ecad_model::{Primitive, Pt};
 use ecad_text_macros::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::AppError;
-use crate::sketch::Drawn;
 
 /// The eframe storage key of the editor's drafts.
 pub const DRAFTS_KEY: &str = "title_block_drafts";
@@ -48,13 +47,28 @@ pub struct Draft {
     pub undo: Vec<State>,
     #[serde(skip)]
     pub redo: Vec<State>,
+    /// What is selected, by its place in the arrangement that is shown.
     #[serde(skip)]
     pub selected: BTreeSet<usize>,
+    /// Whether the arrangement for narrow sheets is shown, and changed.
+    #[serde(skip)]
+    pub narrow: bool,
 }
 
 impl Draft {
     pub fn new(id: &str, builtin: bool, state: State) -> Draft {
-        Draft { id: id.to_string(), builtin, now: state.clone(), base: state, undo: Vec::new(), redo: Vec::new(), selected: BTreeSet::new() }
+        let (undo, redo, selected) = (Vec::new(), Vec::new(), BTreeSet::new());
+        Draft { id: id.to_string(), builtin, now: state.clone(), base: state, undo, redo, selected, narrow: false }
+    }
+
+    /// The arrangement that is shown.
+    pub fn block(&self) -> &TitleBlockLayout {
+        self.now.layout.of(self.narrow)
+    }
+
+    /// [`Self::block`], to change it.
+    pub fn block_mut(&mut self) -> &mut TitleBlockLayout {
+        self.now.layout.of_mut(self.narrow)
     }
 
     /// Whether the draft differs from the project's frame.
@@ -75,7 +89,8 @@ impl Draft {
         match self.undo.pop() {
             Some(s) => {
                 self.redo.push(std::mem::replace(&mut self.now, s));
-                self.selected.retain(|i| *i < self.now.layout.items.len());
+                let items = self.block().items.len();
+                self.selected.retain(|i| *i < items);
                 true
             }
             None => false,
@@ -86,7 +101,8 @@ impl Draft {
         match self.redo.pop() {
             Some(s) => {
                 self.undo.push(std::mem::replace(&mut self.now, s));
-                self.selected.retain(|i| *i < self.now.layout.items.len());
+                let items = self.block().items.len();
+                self.selected.retain(|i| *i < items);
                 true
             }
             None => false,
@@ -96,10 +112,88 @@ impl Draft {
     /// Add `item` and select it alone; returns its index.
     pub fn add(&mut self, item: BlockItem) -> usize {
         self.step();
-        self.now.layout.items.push(item);
-        let i = self.now.layout.items.len() - 1;
+        let items = &mut self.block_mut().items;
+        items.push(item);
+        let i = items.len() - 1;
         self.selected = BTreeSet::from([i]);
         i
+    }
+
+    /// Take what the tools made as the items on the sheet, in one undo step: `fitted` is how they stood there. What the sheet has no room for
+    /// stays, in its place. Where each of `made` now is in the block.
+    ///
+    /// # Errors
+    /// There are more than a block holds; nothing has changed.
+    pub(crate) fn take(&mut self, made: Vec<Made>, fitted: &Fitted) -> Result<Vec<usize>, AppError> {
+        let was = &self.block().items;
+        let out: Vec<usize> = (0..was.len()).filter(|i| fitted.place_of(*i).is_none()).collect();
+        if made.len() + out.len() > MAX_ITEMS {
+            return Err(AppError::refused(LayoutError::TooManyItems(made.len() + out.len()).to_string()));
+        }
+        // Each with its place in the block, and its outline on the sheet.
+        let of = |i: usize| {
+            let stored = *fitted.from.get(i)?;
+            Some((stored, was.get(stored)?, piece(fitted.layout.items.get(i)?).shape))
+        };
+        let changed = |m: &Made| if let From::Kept(i) = m.from { of(i).filter(|(_, _, shape)| *shape != m.shape) } else { None };
+        // A corner's arc is as thick as its sides.
+        let of_new = made.iter().filter_map(changed).find_map(|(_, item, _)| weight(item)).unwrap_or_default();
+        let mut out = out.into_iter().peekable();
+        let (mut items, mut places) = (Vec::with_capacity(was.len()), Vec::with_capacity(made.len()));
+        for m in made {
+            let (From::Kept(i) | From::Copy(i)) = m.from else {
+                places.push(items.len());
+                items.push(fitted.stored(drawn(m.shape, of_new), None));
+                continue;
+            };
+            let Some((stored, item, shape)) = of(i) else { continue };
+            if matches!(m.from, From::Kept(_)) {
+                while let Some(left) = out.next_if(|o| *o < stored) {
+                    items.extend(was.get(left).cloned());
+                }
+            }
+            places.push(items.len());
+            let same = shape == m.shape;
+            items.push(if same { item.clone() } else { fitted.stored(shaped(item, m.shape, weight(item).unwrap_or_default()), Some(item)) });
+        }
+        items.extend(out.filter_map(|left| was.get(left).cloned()));
+        self.step();
+        self.block_mut().items = items;
+        Ok(places)
+    }
+
+    /// Item `i` put where `item`, which has its looks, stands on the sheet: no undo step of its own.
+    pub(crate) fn put(&mut self, i: usize, item: BlockItem, fitted: &Fitted) {
+        if let Some(was) = self.block_mut().items.get_mut(i) {
+            *was = fitted.stored(item, Some(was));
+        }
+    }
+
+    /// Give item `to` the look of item `from`, in one undo step: a line or a shape its thickness; a text or a field how its text is drawn.
+    ///
+    /// # Errors
+    /// The two have different ones.
+    pub(crate) fn give_look(&mut self, from: usize, to: usize) -> Result<(), AppError> {
+        let items = &self.block().items;
+        let (Some(from), Some(mut now)) = (items.get(from), items.get(to).cloned()) else { return Ok(()) };
+        match (from, &mut now) {
+            (
+                BlockItem::Line { weight: given, .. } | BlockItem::Shape { weight: given, .. },
+                BlockItem::Line { weight, .. } | BlockItem::Shape { weight, .. },
+            ) => *weight = *given,
+            (
+                BlockItem::Text { draw: given, .. } | BlockItem::Field { draw: given, .. },
+                BlockItem::Text { draw, .. } | BlockItem::Field { draw, .. },
+            ) => *draw = *given,
+            _ => return Err(AppError::refused(tr!("sketch.match_two_alike"))),
+        }
+        if items.get(to) != Some(&now) {
+            self.step();
+            if let Some(item) = self.block_mut().items.get_mut(to) {
+                *item = now;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -136,6 +230,11 @@ fn shaped(item: &BlockItem, shape: Primitive, weight: LineWeight) -> BlockItem {
     now
 }
 
+/// `item`, with its looks, where `there` is.
+pub(crate) fn placed(item: &BlockItem, there: &BlockItem) -> BlockItem {
+    shaped(item, piece(there).shape, weight(item).unwrap_or_default())
+}
+
 /// What is drawn: a line is an item of its own kind.
 fn drawn(shape: Primitive, weight: LineWeight) -> BlockItem {
     match shape {
@@ -151,75 +250,9 @@ fn weight(item: &BlockItem) -> Option<LineWeight> {
     }
 }
 
-/// Move `item` by (dx, dy) mm.
-pub(crate) fn move_item(item: &mut BlockItem, dx: f64, dy: f64) {
-    *item = shaped(item, piece(item).moved(Pt::new(dx, dy)), weight(item).unwrap_or_default());
-}
-
-impl Drawn for Draft {
-    fn pieces(&self) -> Vec<Piece> {
-        self.now.layout.items.iter().map(piece).collect()
-    }
-
-    fn put(&mut self, made: Vec<Made>) -> Result<Vec<usize>, AppError> {
-        let was = &self.now.layout.items;
-        if made.len() > MAX_ITEMS {
-            return Err(AppError::refused(LayoutError::TooManyItems(made.len()).to_string()));
-        }
-        let changed = |m: &Made| if let From::Kept(i) = m.from { was.get(i).filter(|item| piece(item).shape != m.shape) } else { None };
-        // A corner's arc is as thick as its sides.
-        let of_new = made.iter().filter_map(changed).find_map(weight).unwrap_or_default();
-        let items: Vec<BlockItem> = made
-            .into_iter()
-            .map(|m| match (m.from, m.shape) {
-                (From::Kept(i) | From::Copy(i), shape) => match was.get(i) {
-                    Some(item) if piece(item).shape == shape => item.clone(),
-                    Some(item) => shaped(item, shape, weight(item).unwrap_or_default()),
-                    None => drawn(shape, of_new),
-                },
-                (From::New, shape) => drawn(shape, of_new),
-            })
-            .collect();
-        self.step();
-        self.now.layout.items = items;
-        Ok((0..self.now.layout.items.len()).collect())
-    }
-
-    /// A line or a shape gives its thickness; a text or a field gives how its text is drawn.
-    fn give_look(&mut self, from: usize, to: usize) -> Result<(), AppError> {
-        let items = &self.now.layout.items;
-        let (Some(from), Some(mut now)) = (items.get(from), items.get(to).cloned()) else { return Ok(()) };
-        match (from, &mut now) {
-            (
-                BlockItem::Line { weight: given, .. } | BlockItem::Shape { weight: given, .. },
-                BlockItem::Line { weight, .. } | BlockItem::Shape { weight, .. },
-            ) => *weight = *given,
-            (
-                BlockItem::Text { draw: given, .. } | BlockItem::Field { draw: given, .. },
-                BlockItem::Text { draw, .. } | BlockItem::Field { draw, .. },
-            ) => *draw = *given,
-            _ => return Err(AppError::refused(tr!("sketch.match_two_alike"))),
-        }
-        if items.get(to) != Some(&now) {
-            self.step();
-            if let Some(item) = self.now.layout.items.get_mut(to) {
-                *item = now;
-            }
-        }
-        Ok(())
-    }
-
-    fn selected(&mut self) -> &mut BTreeSet<usize> {
-        &mut self.selected
-    }
-
-    fn undo(&mut self) -> bool {
-        Draft::undo(self)
-    }
-
-    fn redo(&mut self) -> bool {
-        Draft::redo(self)
-    }
+/// `item` moved by (dx, dy) mm.
+pub(crate) fn moved(item: &BlockItem, dx: f64, dy: f64) -> BlockItem {
+    shaped(item, piece(item).moved(Pt::new(dx, dy)), weight(item).unwrap_or_default())
 }
 
 /// `v` on the snap grid.
@@ -288,8 +321,9 @@ mod tests {
         assert!(!d.changed());
         d.add(BlockItem::Line { a: (0.0, 0.0), b: (10.0, 0.0), weight: LineWeight::Thin });
         assert!(d.changed());
-        let moved = Made { from: From::Kept(0), shape: d.pieces()[0].moved(Pt::new(1.0, 0.0)) };
-        assert_eq!(d.put(vec![moved]).unwrap(), [0]);
+        let moved = Made { from: From::Kept(0), shape: piece(&d.now.layout.items[0]).moved(Pt::new(1.0, 0.0)) };
+        let on = crate::title_blocks::on_sheet::Lay::default().fitted(&d.now.layout);
+        assert_eq!(d.take(vec![moved], &on).unwrap(), [0]);
         assert!(matches!(d.now.layout.items[0], BlockItem::Line { a: (1.0, 0.0), .. }));
         assert!(d.undo());
         assert!(d.undo());

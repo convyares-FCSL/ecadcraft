@@ -22,6 +22,7 @@
 //! house block are `ecad-engine`'s (`title_block`).
 
 pub mod fit;
+mod tracks;
 
 use std::fmt;
 
@@ -29,7 +30,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Primitive;
 use crate::naming::id::ImageId;
-pub use fit::{BlockText, Fit, Fitted, Narrow, Track, TrackSize};
+pub use fit::{BlockText, Fit, Fitted, Narrow, Span, Track, TrackSize};
+pub use tracks::Axis;
 
 /// Most items in one block. Guard: a hostile file cannot make a block unbounded, and it bounds
 /// the cost of drawing a frame and of the editor's frame.
@@ -771,6 +773,20 @@ impl TitleBlockLayout {
             out.push(i);
         }
         (out, skipped)
+    }
+
+    /// The arrangement for narrow sheets, or the other one; the block itself when it has none for them.
+    pub fn of(&self, narrow: bool) -> &TitleBlockLayout {
+        self.narrow.as_ref().filter(|_| narrow).map_or(self, |n| &n.block)
+    }
+
+    /// [`Self::of`], to change it.
+    pub fn of_mut(&mut self, narrow: bool) -> &mut TitleBlockLayout {
+        if !narrow || self.narrow.is_none() {
+            return self;
+        }
+        // There is one: nothing is made.
+        &mut self.narrow.get_or_insert_with(|| Narrow { below: MAX_COORD_MM, block: Box::default() }).block
     }
 
     /// The block and its narrower arrangement.
