@@ -366,14 +366,17 @@ fn worked_out(copies: usize, seed: u64) -> [u64; 3] {
     let mut switch = selector(&[&[0], &[2]], json!({}));
     (switch["key"], switch["name"]) = (json!("float2"), json!("Hand off auto"));
     h.run("symbolnew", switch).unwrap();
+    // What is counted is the three edits below; these only make the project.
+    let mut put = |cmd: &str, params: Value| h.run_in_a_row(cmd, params).unwrap();
     for n in 0..copies {
-        let y = 100.0 + 60.0 * n as f64;
-        let bank = place(&mut h, "float1", &format!("-F{}", 100 + n), (300.0, y));
-        draws(&mut h, bank, json!({"count": 4 + n % 5})).unwrap();
-        let s = place(&mut h, "float2", &format!("-S{}", 100 + n), (600.0, y));
-        h.run("place", json!({"symbol": "float2", "at": [800.0, y], "tag": format!("-S{}", 100 + n)})).unwrap();
-        draws(&mut h, s, json!({"closed_in": {"1": [0, 2]}})).unwrap();
+        let (y, switch) = (100.0 + 60.0 * n as f64, format!("-S{}", 100 + n));
+        let bank = put("place", json!({"symbol": "float1", "at": [300.0, y], "tag": format!("-F{}", 100 + n)}));
+        put("symboldraws", json!({"copy": bank["representation"], "count": 4 + n % 5}));
+        let first = put("place", json!({"symbol": "float2", "at": [600.0, y], "tag": switch}));
+        put("place", json!({"symbol": "float2", "at": [800.0, y], "tag": switch}));
+        put("symboldraws", json!({"copy": first["representation"], "closed_in": {"1": [0, 2]}}));
     }
+    h.check();
     let doc = h.doc();
     let (bank, switch) = (copy_of(&doc, "-F100", 0), copy_of(&doc, "-S100", 0));
     assert!(doc.representations_of(doc.representations()[&switch].subject).count() > 1, "a switch is drawn twice");

@@ -11,6 +11,7 @@
 //! Excluded: what a library of a project is ([`ecad_model::objects::library`]), and the values themselves (`library/`).
 
 pub mod commands;
+pub mod conductors;
 pub mod parts;
 pub mod says;
 

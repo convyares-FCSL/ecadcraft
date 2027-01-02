@@ -166,6 +166,7 @@ remembers what was switched last.
 
 1. Press **Add cable**. A new row, `not drawn`, opens in Properties.
 2. Pick its **Cable type**. **New type…** makes one from the name you type, `H07RN-F 4G1.5`; **Custom** is for [a cable on no list](#custom-cables-and-glands).
+   Or type its number in **Manufacturer Part No**, and the rest comes [from your libraries](library.md#cables-and-wires).
 3. Type its **Length** and **Shield**, and for each end the planned **Function**, **Location** and **Gland**.
 4. Press **Assign**. Draw opens on the page of the planned From end with the slash started: draw it across the wires.
 

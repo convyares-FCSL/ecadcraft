@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::licences::write_texts;
+use crate::unpacked::each_inside;
 use crate::{ecad_root, exe, release_dir, run};
 
 /// The programs a person installs.
@@ -63,19 +64,41 @@ impl Private {
     /// Read `file` back: an error when it still names the user's folder, the checkout or this computer.
     pub(crate) fn check(&self, file: &Path) -> Result<(), String> {
         let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        for folder in [&self.home, &self.repo] {
-            let found = mentions(&bytes, folder);
-            if found > 0 {
-                return Err(format!("{} holds {} {found} times: do not give it to anyone", file.display(), folder.display()));
-            }
-        }
-        if let Some(computer) = &self.computer
-            && names(&bytes, computer)
-        {
-            return Err(format!("{} names this computer, {computer}: do not give it to anyone", file.display()));
-        }
+        self.no_folder(&file.display(), &bytes)?;
+        self.no_computer(&file.display(), &bytes)?;
         println!("release: {} names neither the user folder, the checkout nor this computer", file.display());
         Ok(())
+    }
+
+    /// [`Private::check`] for a file whose inside is compressed: what it holds is unpacked, in `work`, and that is read.
+    pub(crate) fn check_packed(&self, file: &Path, work: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        self.no_folder(&file.display(), &bytes)?;
+        drop(bytes);
+        each_inside(file, work, &mut |(what, bytes)| {
+            let what = format!("{}, {what}", file.display());
+            self.no_folder(&what, &bytes)?;
+            self.no_computer(&what, &bytes)
+        })?;
+        println!("release: what is in {} names neither the user folder, the checkout nor this computer", file.display());
+        Ok(())
+    }
+
+    fn no_folder(&self, what: &dyn std::fmt::Display, bytes: &[u8]) -> Result<(), String> {
+        for folder in [&self.home, &self.repo] {
+            let found = mentions(bytes, folder);
+            if found > 0 {
+                return Err(format!("{what} holds {} {found} times: do not give it to anyone", folder.display()));
+            }
+        }
+        Ok(())
+    }
+
+    fn no_computer(&self, what: &dyn std::fmt::Display, bytes: &[u8]) -> Result<(), String> {
+        match &self.computer {
+            Some(computer) if names(bytes, computer) => Err(format!("{what} names this computer, {computer}: do not give it to anyone")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -267,6 +290,55 @@ mod tests {
             assert_eq!(private.check(&file).is_ok(), fine, "{holds}");
         }
         std::fs::remove_file(file).unwrap();
+    }
+
+    /// A packed file is read as what comes out of it: a name that only its compressed bytes spell stops nothing, and one in a file, in a
+    /// path or of an owner does.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_inside_a_packed_file_is_found_and_one_its_compressed_bytes_spell_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let tree = dir.path().join("tree");
+        let private = |computer: &str| Private {
+            home: "/home/someone".into(),
+            cargo_home: "/home/someone/.cargo".into(),
+            repo: "/work/ecadcraft".into(),
+            computer: Some(computer.into()),
+        };
+        let write = |path: &str, text: &str| crate::package::write(&tree.join(path), text).unwrap();
+        // Numbers that follow no order, so that much is left of them when they are compressed.
+        let numbers: Vec<String> = (1..20_000_u64).map(|n| (n * n * 7919 % 1_000_003).to_string()).collect();
+        write("DEBIAN/control", "Package: made-up\nVersion: 1\nArchitecture: all\nMaintainer: nobody\nDescription: made up\n");
+        write("usr/numbers.txt", &numbers.join(" "));
+
+        let work = dir.path().join("work");
+        let pack = |owner: &str| {
+            let (tar, deb) = (dir.path().join("made-up.tar.gz"), dir.path().join("made-up.deb"));
+            let folder = tar.parent().unwrap();
+            run(Command::new("tar").arg(format!("--owner={owner}:0")).arg("-C").arg(folder).arg("-czf").arg(&tar).arg("tree")).unwrap();
+            run(Command::new("dpkg-deb").args(["--root-owner-group", "--build"]).arg(&tree).arg(&deb)).unwrap();
+            [tar, deb]
+        };
+        for file in pack("nobody") {
+            let bytes = std::fs::read(&file).unwrap();
+            // Two letters that stand alone somewhere in what is compressed.
+            let letters = |w: &&[u8]| w[1].is_ascii_lowercase() && w[2].is_ascii_lowercase() && !w[0].is_ascii_alphanumeric();
+            let alone = bytes[1_000..].windows(4).filter(letters).find(|w| !w[3].is_ascii_alphanumeric()).unwrap();
+            let computer = String::from_utf8(alone[1..3].to_vec()).unwrap();
+            let private = private(&computer);
+            assert!(private.check(&file).is_err(), "the compressed bytes spell {computer}");
+            assert_eq!(private.check_packed(&file, &work), Ok(()));
+        }
+        for (path, text) in [("usr/note.txt", "built on desk7"), ("usr/desk7/note.txt", "fine"), ("usr/note.txt", "/home/someone/x.rs")] {
+            write(path, text);
+            for file in pack("nobody") {
+                assert!(private("desk7").check_packed(&file, &work).is_err(), "{path} in {}", file.display());
+            }
+            std::fs::remove_file(tree.join(path)).unwrap();
+            let _ = std::fs::remove_dir(tree.join("usr/desk7"));
+        }
+        let [tar, _] = pack("desk7");
+        assert!(private("desk7").check_packed(&tar, &work).is_err(), "the owner of a file");
     }
 
     #[test]

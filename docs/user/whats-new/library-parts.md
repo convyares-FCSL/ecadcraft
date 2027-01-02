@@ -8,3 +8,5 @@
   [Checks](../checks/parts.md).
 - What else fits the part is offered under its number, each a click to add.
 - **Library ▸ Parts** lists the parts of your libraries by kind and manufacturer, or only those that fit the device you picked, and places one on a page.
+- Type a cable's **Manufacturer Part No** in the same way, and its cores with their colours and sizes, screen, diameter and ratings come with it. Types of cable
+  and wire with no manufacturer are at the end of the lists of types ([Cables and wires](../library.md#cables-and-wires)).

@@ -19,7 +19,9 @@ use ecad_model::geometry::colour::ColourRow;
 use ecad_model::geometry::units::{Hertz, Volts};
 use ecad_model::naming::csv::WrongCell;
 use ecad_model::naming::words::{Word, flag};
-use ecad_model::objects::styles::cable::{CoreColours, CoreScheme};
+use ecad_model::objects::bom::PackSizes;
+use ecad_model::objects::styles::cable::{CableVoltage, CoreColours, CoreScheme, MAX_WORDS, Shield, Supplied};
+use ecad_model::objects::styles::wire::{AmpsAre, ConductorClass, Insulation, Material};
 use ecad_model::objects::wire::{Colours, WireSize};
 use ecad_model::{ChannelRole, Language};
 
@@ -40,10 +42,12 @@ pub(crate) enum Listed {
     WireSizes,
     ChannelPoints,
     Papers,
+    CableTypes,
+    WireTypes,
 }
 
 impl Listed {
-    pub(crate) const ALL: [Listed; 9] = [
+    pub(crate) const ALL: [Listed; 11] = [
         Listed::TerminalTypes,
         Listed::ConnectorFamilies,
         Listed::Supplies,
@@ -53,6 +57,8 @@ impl Listed {
         Listed::WireSizes,
         Listed::ChannelPoints,
         Listed::Papers,
+        Listed::CableTypes,
+        Listed::WireTypes,
     ];
 
     /// The file it stands in, at the top of a library.
@@ -67,6 +73,8 @@ impl Listed {
             Listed::WireSizes => "wire_sizes.csv",
             Listed::ChannelPoints => "channel_points.csv",
             Listed::Papers => "papers.csv",
+            Listed::CableTypes => "cables.csv",
+            Listed::WireTypes => "wire_types.csv",
         }
     }
 
@@ -82,6 +90,8 @@ impl Listed {
             Listed::WireSizes => "wire_size",
             Listed::ChannelPoints => "channel_points",
             Listed::Papers => "paper",
+            Listed::CableTypes => "cable_type",
+            Listed::WireTypes => "wire_type",
         }
     }
 
@@ -107,6 +117,8 @@ macro_rules! each_list {
             $crate::lists::Listed::WireSizes => $crate::lists::each_list!(@ $T = $crate::lists::ListedSize, $do),
             $crate::lists::Listed::ChannelPoints => $crate::lists::each_list!(@ $T = $crate::lists::ChannelPoints, $do),
             $crate::lists::Listed::Papers => $crate::lists::each_list!(@ $T = $crate::lists::Paper, $do),
+            $crate::lists::Listed::CableTypes => $crate::lists::each_list!(@ $T = $crate::lists::CableType, $do),
+            $crate::lists::Listed::WireTypes => $crate::lists::each_list!(@ $T = $crate::lists::WireType, $do),
         }
     };
     (@ $T:ident = $is:ty, $do:expr) => {{
@@ -183,6 +195,8 @@ listing!(Scheme, CoreSchemes, core_schemes);
 listing!(ListedSize, WireSizes, wire_sizes);
 listing!(ChannelPoints, ChannelPoints, channel_points);
 listing!(Paper, Papers, papers);
+listing!(CableType, CableTypes, cable_types);
+listing!(WireType, WireTypes, wire_types);
 
 impl Listing for TerminalType {
     const IS: Listed = Listed::TerminalTypes;
@@ -669,4 +683,115 @@ impl Record for Paper {
     fn named(&self) -> Result<(), Wrong> {
         self.is.problem().map_or(Ok(()), |why| Wrong::new(why, "Correct it"))
     }
+}
+
+/// A type of cable or wire, by the fields a project's own has.
+macro_rules! style_row {
+    ($(#[$doc:meta])* $row:ident, [$(($figure:literal, $unit:literal)),*], [$($column:literal),* $(,)?]) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct $row {
+            pub row: Row,
+            pub name: String,
+            pub names: BTreeMap<Language, String>,
+            /// What it says, by the word of the field, as a person types it: a figure in the field's own unit. What a field's text means
+            /// (which cores it offers) is for the electrical rules.
+            pub fields: BTreeMap<&'static str, String>,
+        }
+
+        impl $row {
+            /// The unit a figure of it is kept in; `None` for a field that is no figure.
+            #[must_use]
+            pub fn unit_of(word: &str) -> Option<&'static str> {
+                let figures: &[(&str, &'static str)] = &[$(($figure, $unit)),*];
+                figures.iter().find(|(w, _)| *w == word).map(|(_, own)| *own)
+            }
+        }
+
+        impl Record for $row {
+            const COLUMNS: &'static [&'static str] = &["key", "name", $($column,)* "order", "replaces"];
+            const TRANSLATED: Option<&'static str> = Some("name");
+
+            fn column(word: &str) -> Option<Is> {
+                Self::unit_of(word).map(Is::Figure).or_else(|| Self::COLUMNS.contains(&word).then_some(Is::Words))
+            }
+
+            fn set(&mut self, word: &str, value: Value<'_>) -> Result<(), Wrong> {
+                let Some(field) = Self::COLUMNS.iter().find(|w| **w == word) else { return Ok(()) };
+                if let Value::Figure { x, unit, own } = value {
+                    self.fields.insert(field, unit.to(x, own).unwrap_or(x).to_string());
+                    self.row.written.insert(word.to_string(), Written { text: x.to_string(), unit: Some(unit) });
+                    return Ok(());
+                }
+                let t = words(value);
+                match word {
+                    "key" => self.row.key = key(t)?,
+                    "name" => self.name = t.to_string(),
+                    "order" => drop(whole::<u16>(t)?),
+                    "replaces" => self.row.replaces = Some(key(t)?),
+                    _ => {
+                        style_field(word, t)?;
+                        self.fields.insert(field, t.to_string());
+                    }
+                }
+                Ok(())
+            }
+
+            fn translate(&mut self, language: Language, text: &str) {
+                self.names.insert(language, text.to_string());
+            }
+
+            fn written(&mut self) -> Option<&mut Cells> {
+                Some(&mut self.row.written)
+            }
+
+            fn named(&self) -> Result<(), Wrong> {
+                self.row.named()?;
+                if self.name.is_empty() { Wrong::new("there is no name", "Fill it in") } else { Ok(()) }
+            }
+        }
+    };
+}
+
+style_row!(
+    /// A type of cable.
+    CableType,
+    [("rated_current", "A"), ("rated_at", "°C"), ("max_temperature", "°C"), ("outer_diameter", "mm")],
+    [
+        "manufacturer", "manufacturer_part_no", "description", "cores", "size", "core_colours", "core_scheme", "shield", "armoured",
+        "outer_diameter", "rated_voltage", "rated_current", "rated_at", "max_temperature", "material", "conductor_class", "sheath", "approval",
+        "supplied", "pack_size", "on_bom", "supplier", "supplier_part_no", "datasheet", "link",
+    ]
+);
+
+style_row!(
+    /// A type of wire, without the sizes it is made in.
+    WireType,
+    [("rated_at", "°C"), ("max_temperature", "°C"), ("allowance", "m")],
+    [
+        "manufacturer", "description", "insulation", "material", "conductor_class", "rated_voltage", "rated_at", "max_temperature", "amps_are",
+        "allowance", "pack_size", "on_bom", "supplier", "datasheet", "link",
+    ]
+);
+
+/// Checks the text `t` of the field `word` of a type of cable or wire.
+fn style_field(word: &str, t: &str) -> Result<(), Wrong> {
+    let listed = |is: bool, of: &[&str]| one_of(t, is.then_some(()), &of.join(" or "));
+    match word {
+        "size" => one_of(t, WireSize::parse(t).map(drop), "a wire size (2.5, 14 AWG)")?,
+        "core_colours" => one_of(t, CoreColours::parse(t).map(drop), "colours with commas between them (BN,BK,GN/YE)")?,
+        "core_scheme" => listed(CoreScheme::parse(t).is_some(), CoreScheme::WORDS)?,
+        "shield" => listed(Shield::parse(t).is_some(), Shield::WORDS)?,
+        "supplied" => listed(Supplied::parse(t).is_some(), Supplied::WORDS)?,
+        "insulation" => listed(Insulation::parse(t).is_some(), Insulation::WORDS)?,
+        "amps_are" => listed(AmpsAre::parse(t).is_some(), AmpsAre::WORDS)?,
+        "material" => listed(Material::parse(t).is_some(), Material::WORDS)?,
+        "conductor_class" => listed(ConductorClass::parse(t).is_some(), ConductorClass::WORDS)?,
+        "armoured" | "on_bom" => one_of(t, flag(t).map(drop), "yes or no")?,
+        "rated_voltage" => one_of(t, CableVoltage::parse(t).map(drop), "a voltage (300/500 V, 600 V)")?,
+        "pack_size" => one_of(t, PackSizes::parse(t).map(drop), "whole numbers with commas between them (1, 5, 10)")?,
+        "sheath" | "approval" => one_of(t, (t.chars().count() <= MAX_WORDS).then_some(()), "64 characters at most")?,
+        _ => None,
+    };
+    Ok(())
 }

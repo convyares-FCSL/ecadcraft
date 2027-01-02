@@ -183,7 +183,7 @@ pub fn accessory(part: &Part, count: u16) -> Result<Accessory, CmdError> {
 }
 
 /// The library of `h` in a project that only picks from it.
-fn picked_from(h: &Header) -> Option<Library> {
+pub(super) fn picked_from(h: &Header) -> Option<Library> {
     Some(Library {
         name: h.name.parse().ok()?,
         short: Text::new(&h.short).ok(),

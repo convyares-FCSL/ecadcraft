@@ -80,6 +80,7 @@ mod test_paths;
 mod types_guards;
 mod ui_style;
 mod ui_text;
+mod unpacked;
 mod unsafe_guards;
 mod views_guards;
 mod wire_name_guards;

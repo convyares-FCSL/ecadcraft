@@ -155,3 +155,13 @@ fn the_model_reads_its_lists_as_the_library_does() {
     assert_eq!(reports, of_model.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>());
     assert_eq!(reports.len(), ecad_model::objects::shipped_reports::KEYS.len());
 }
+
+/// A symbol is written from what it is, not from its file: each built-in one comes back as it was, also one that draws itself.
+#[test]
+fn every_symbol_can_be_written_from_its_definition() {
+    for about in ecad_iso::symbols() {
+        let s = ecad_iso::symbol(&about.key).unwrap().unwrap();
+        let made = Symbol::of(&s.about, &s.definition).unwrap_or_else(|e| panic!("{}: {e}", about.key));
+        assert_eq!((&made.about, &made.definition), (&s.about, &s.definition), "{}", about.key);
+    }
+}

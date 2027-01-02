@@ -104,6 +104,7 @@ impl App {
         let writable = !self.header().read_only;
         if let (Some(r), Some(p)) = (&mut self.dialogs.reports, self.project.clone()) {
             r.writable = writable;
+            r.library_types.read(&self.library.libraries.shelf);
             let inline = self.builds_inline;
             let _ = p.configure(&mut self.cad.session, |p| {
                 p.warm.inline = inline;

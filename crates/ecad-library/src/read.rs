@@ -4,6 +4,8 @@
 //! - A word that is not known is an error, at any depth, with its place in the file.
 //! - `dashed` is a link drawn as short lines from its first point to its second: each `dash` long with `gap` between, 0.75 and 0.5 mm
 //!   when nothing is said.
+//! - `arc` is a middle, a radius and two angles in radians, anticlockwise from the first. `bulges` bends the sides of a `path` or a `shape`, each by
+//!   its number from 0.
 //! - `repeat`, `contacts` and `more` make a symbol that draws itself: its `drawing` and `terminals` are then what is drawn once, and the whole is worked
 //!   out of them when it is read.
 //! - `panel` is how the device stands on a panel, and its `seats` name terminals of the symbol. `drawn_for` is the drawing the symbol is made for.
@@ -136,7 +138,7 @@ struct Text {
     rotation: Radians,
 }
 
-/// One thing drawn: exactly one of its first six, the others say how.
+/// One thing drawn: exactly one of its first eight, the others say how.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Drawn {
@@ -146,6 +148,10 @@ struct Drawn {
     path: Option<Vec<[f64; 2]>>,
     shape: Option<Vec<[f64; 2]>>,
     text: Option<String>,
+    arc: Option<[f64; 5]>,
+    point: Option<[f64; 2]>,
+    #[serde(default)]
+    bulges: Bulges,
     dash: Option<f64>,
     gap: Option<f64>,
     at: Option<[f64; 2]>,
@@ -180,8 +186,20 @@ fn dashes([ax, ay, bx, by]: [f64; 4], dash: f64, gap: f64) -> Vec<Primitive> {
 
 impl Drawn {
     fn into_graphics(self) -> Result<Vec<Primitive>, &'static str> {
-        let many =
-            |points: Vec<[f64; 2]>, closed| Primitive::Polyline { vertices: points.into_iter().map(pt).collect(), closed, bulges: Bulges::STRAIGHT };
+        let given = [self.line.is_some(), self.dashed.is_some(), self.circle.is_some(), self.arc.is_some(), self.point.is_some()];
+        let listed = [self.path.is_some(), self.shape.is_some(), self.text.is_some()];
+        if given.into_iter().chain(listed).filter(|is| *is).count() != 1 {
+            return Err("each entry of `drawing` is one line, dashed, circle, arc, point, path, shape or text");
+        }
+        if !self.bulges.is_straight() && self.path.is_none() && self.shape.is_none() {
+            return Err("only the sides of a path or a shape have `bulges`");
+        }
+        let corners = self.path.as_ref().or(self.shape.as_ref()).map_or(0, Vec::len);
+        if !self.bulges.fit(corners, self.shape.is_some()) {
+            return Err("`bulges` names a side that is not there");
+        }
+        let bulges = self.bulges;
+        let many = |points: Vec<[f64; 2]>, closed| Primitive::Polyline { vertices: points.into_iter().map(pt).collect(), closed, bulges };
         let one = match (self.line, self.dashed, self.circle, self.path, self.shape, self.text) {
             (Some([ax, ay, bx, by]), None, None, None, None, None) => Primitive::Line { a: pt([ax, ay]), b: pt([bx, by]) },
             (None, Some(link), None, None, None, None) => {
@@ -204,7 +222,11 @@ impl Drawn {
                 valign: self.valign,
                 width: self.width,
             },
-            _ => return Err("each entry of `drawing` is one line, dashed, circle, path, shape or text"),
+            _ => match (self.arc, self.point) {
+                (Some([x, y, radius, start, end]), _) => Primitive::Arc { center: pt([x, y]), radius, start, end },
+                (None, Some(at)) => Primitive::Point { at: pt(at) },
+                (None, None) => return Err("each entry of `drawing` draws something"),
+            },
         };
         Ok(vec![one])
     }

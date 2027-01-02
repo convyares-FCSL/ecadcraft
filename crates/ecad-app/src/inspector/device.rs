@@ -353,7 +353,7 @@ fn device(ui: &mut egui::Ui, cx: &mut Cx<'_>, s: &Section, out: &mut Vec<Inspect
                 if let (Some(c), true) = (d.component, row.key == ecad_model::objects::devices::MANUFACTURER_PART_NO_KEY && !row.varies)
                     && matches!(target, Some(Target::Devices(x)) if *x == [c])
                 {
-                    let asked = part_pick::field(ui, &mut insp.part_store.pick, &row.value, &maker, &name(row), cx.writable);
+                    let asked = part_pick::field(ui, &mut insp.part_store.pick, (&row.value, &maker), (&name(row), part_pick::FIELD), cx.writable);
                     match asked {
                         Some(part_pick::Asked::Typed(v)) => {
                             sh.edits.push((Target::Devices(vec![c]), row.key.clone(), Some(v).filter(|v| !v.trim().is_empty())))

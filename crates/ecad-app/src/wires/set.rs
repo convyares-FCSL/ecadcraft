@@ -16,6 +16,7 @@ use ecad_electrical::wires::commands::nets::{
 };
 use ecad_electrical::wires::commands::wires::number_shared_by;
 use ecad_engine::commands::line;
+use ecad_engine::libraries::parts::Partpick;
 use ecad_model::{CableId, Document, WireId};
 use ecad_text_macros::tr;
 use ecad_widgets::control::TextEntry;
@@ -26,6 +27,7 @@ use eframe::egui;
 use super::list::{COLOUR, POTENTIAL, SIZE, WIRE, WIRE_TYPE, WiresView};
 use crate::error::AppError;
 use crate::inspector::widgets as w;
+use crate::library::types::TypeRef;
 use crate::reports::report::DASH;
 use crate::shell::app::App;
 use crate::workspace::detail::{DETAIL_FIELD, FIELD_LINE, FieldOwner, FieldStore};
@@ -66,6 +68,7 @@ impl App {
                 None => line::<Fixwirenumbers>(&FixwirenumbersParams { wires, fixed: false }),
             },
             POTENTIAL => line::<Potential>(&PotentialParams { wires: Some(several()), value: Some(value), ..PotentialParams::default() }),
+            WIRE_TYPE if let Some(of) = value.as_deref().and_then(TypeRef::parse) => line::<Partpick>(&of.take(Vec::new(), wires)),
             WIRE_TYPE => line::<Wiretype>(&WiretypeParams { wires: Some(Bounded(wires)), value: Some(value), ..WiretypeParams::default() }),
             COLOUR => line::<Setprop>(&SetpropParams::wires(wires, "colours", value)),
             SIZE => line::<Setprop>(&SetpropParams::wires(wires, "size", value)),

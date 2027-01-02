@@ -1,0 +1,14 @@
+{
+  "en": {
+    "library.types.from": "From {library}",
+    "library.types.of_library": "{name} (from {library})"
+  },
+  "de": {
+    "library.types.from": "Aus {library}",
+    "library.types.of_library": "{name} (aus {library})"
+  },
+  "fr": {
+    "library.types.from": "De {library}",
+    "library.types.of_library": "{name} (de {library})"
+  }
+}

@@ -191,6 +191,11 @@ impl App {
             let tag = self.read_doc(|doc| ecad_electrical::devices::tags::tag_of(doc, c).map(|t| t.to_string()))??;
             Some((c, t, tag))
         });
+        let cable = self.panel.devices.store.cable_pick.cable();
+        let cable = cable.and_then(|k| {
+            let tag = self.read_doc(|doc| doc.cables().contains_key(&k).then(|| ecad_electrical::cables::cable_title(doc, k)))??;
+            Some((k, tag))
+        });
         let mut ask = None;
         crate::shell::in_rect(ui, main, "ecad.library.parts.view", |ui| {
             let v = &mut self.shell.lib_parts;
@@ -203,7 +208,8 @@ impl App {
                 let summary = format!("{} {parts}", v.shelf.count());
                 if v.stack.head(ui, 0, ecad_text_macros::tr!("library.parts.parts_of_the_libraries"), "", &summary) {
                     let of = device.as_ref().map(|(c, t, tag)| (*c, t, tag.as_str()));
-                    ask = v.shelf.show(ui, high * 0.55 - size::CONTROL, &shelf, of, writable);
+                    let cable = cable.as_ref().map(|(k, tag)| (*k, tag.as_str()));
+                    ask = v.shelf.show(ui, high * 0.55 - size::CONTROL, &shelf, of, cable, writable);
                 }
             });
             ui.add_space(space::M);

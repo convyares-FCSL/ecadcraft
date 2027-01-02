@@ -39,7 +39,6 @@ fn device(h: &mut H, symbol: &str, at: (f64, f64)) -> DeviceId {
 #[test]
 fn every_rating_field_is_a_row_set_through_its_type() {
     use ecad_model::objects::devices::{FieldSource, fields::FieldType};
-    let mut h = H::new(0x00d4_0401);
     let mut seen = BTreeSet::new();
     for (n, symbol) in [
         "motor3",
@@ -67,7 +66,9 @@ fn every_rating_field_is_a_row_set_through_its_type() {
     .into_iter()
     .enumerate()
     {
-        let c = device(&mut h, symbol, (40.0 + 40.0 * n as f64, 100.0));
+        // A project each: every command is checked against its project's whole history, and one project for them all would grow.
+        let mut h = H::new(0x00d4_0401 + n as u64);
+        let c = device(&mut h, symbol, (40.0, 100.0));
         let group = h.doc().devices()[&c].device_type.group();
         let shown = rows(&mut h, c);
         for f in group.rating_fields() {

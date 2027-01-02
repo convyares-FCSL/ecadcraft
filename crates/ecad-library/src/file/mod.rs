@@ -16,6 +16,7 @@
 //! Excluded: how a whole library file is made ([`build`](fn@build)), and the text of its source folder ([`LibraryFile::write_out`]).
 
 mod build;
+mod change;
 mod copy;
 mod out;
 mod show;
@@ -35,11 +36,14 @@ use toml::{Spanned, Table, Value};
 
 use crate::contents::{About, Cells, Header, Number, Part, PartTerminal, Symbol, TerminalType, Written};
 use crate::findings::Findings;
-use crate::lists::{self, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Paper, Potential, Scheme};
+use crate::lists::{
+    self, CableType, ChannelPoints, Colour, ConnectorFamily, Listed, ListedSize, ListedSupply, Listing, Paper, Potential, Scheme, WireType,
+};
 use crate::source::{self, HEADER, MAX_ALL, Opened};
 use crate::{records, table, text, units};
 
 pub use build::build;
+pub use change::{Put, change, make};
 pub use copy::{copied_channel_points, copied_schemes};
 pub use show::Shown;
 
@@ -552,6 +556,10 @@ lists! {
     wire_sizes: ListedSize,
     /// The points of a PLC channel, by how it is wired.
     channel_points: ChannelPoints,
+    /// The types of cable.
+    cable_types: CableType,
+    /// The types of wire.
+    wire_types: WireType,
     /// The papers, and the sheets they are.
     papers: Paper,
 }

@@ -1,8 +1,9 @@
-//! The Manufacturer Part No of a device: typed, or picked from the parts of the libraries that are on.
+//! The Manufacturer Part No of a device or a cable: typed, or picked from what the libraries that are on have.
 //!
 //! # Semantics
 //! - While a number is typed, or after a click on the chevron, a list under the field shows the parts that fit what is typed. With nothing
 //!   typed they are those that the device can have: of its kind, and with no rating against one it has.
+//! - A cable is offered the types of cable, and all of them with nothing typed.
 //! - Under the list stands what the part in view would bring, so nothing is taken unseen.
 //! - Enter takes the part picked with the arrows, or the one whose number is typed in full. Any other number is stored as it is typed.
 //! - What fits the part that the device has is offered under the field, each a click to add.
@@ -12,8 +13,8 @@
 use std::sync::Arc;
 
 use ecad_engine::libraries::Shelf;
-use ecad_engine::libraries::parts::{PartQuery, PartRow, Partpick, PartpickParams, WholePart};
-use ecad_model::{DeviceId, DeviceType};
+use ecad_engine::libraries::parts::{Conductor, PartKind, PartQuery, PartRow, Partpick, PartpickParams, WholePart, WholeType};
+use ecad_model::{CableId, DeviceId, DeviceType};
 use ecad_text_macros::tr;
 use ecad_widgets::prim;
 use ecad_widgets::tokens::{radius, size, space, ui_type};
@@ -42,6 +43,13 @@ pub(crate) struct Brings {
     pub fits: Vec<(String, String)>,
 }
 
+/// What the field belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Owner {
+    Device(DeviceId),
+    Cable(CableId),
+}
+
 /// What the field needs of the device shown.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shown {
@@ -62,7 +70,7 @@ impl Shown {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct PartPick {
     shelf: Option<Arc<Shelf>>,
-    device: Option<DeviceId>,
+    owner: Option<Owner>,
     shown: Shown,
     /// The text while the field has the keyboard.
     text: Option<String>,
@@ -77,20 +85,39 @@ pub(crate) struct PartPick {
 impl PartPick {
     /// The device shown.
     pub(crate) fn of(&mut self, shelf: &Arc<Shelf>, device: Option<(DeviceId, Shown)>) {
-        self.shelf = Some(shelf.clone());
-        let id = device.as_ref().map(|d| d.0);
-        if id != self.device {
-            (self.text, self.open, self.at) = (None, false, None);
-        }
-        self.device = id;
+        self.belongs(shelf, device.as_ref().map(|d| Owner::Device(d.0)));
         if let Some((_, shown)) = device {
             self.shown = shown;
         }
     }
 
+    /// The cable shown.
+    pub(crate) fn of_cable(&mut self, shelf: &Arc<Shelf>, cable: CableId) {
+        self.belongs(shelf, Some(Owner::Cable(cable)));
+    }
+
+    fn belongs(&mut self, shelf: &Arc<Shelf>, owner: Option<Owner>) {
+        self.shelf = Some(shelf.clone());
+        if owner != self.owner {
+            (self.text, self.open, self.at) = (None, false, None);
+        }
+        self.owner = owner;
+    }
+
     /// The device that was shown last, and what it is.
     pub(crate) fn device(&self) -> Option<(DeviceId, &DeviceType)> {
-        self.device.map(|d| (d, &*self.shown.device_type))
+        match self.owner {
+            Some(Owner::Device(d)) => Some((d, &*self.shown.device_type)),
+            _ => None,
+        }
+    }
+
+    /// The cable that was shown last.
+    pub(crate) fn cable(&self) -> Option<CableId> {
+        match self.owner {
+            Some(Owner::Cable(k)) => Some(k),
+            _ => None,
+        }
     }
 
     /// What the part `number` of `manufacturer` brings; `None` when no library on the shelf has it.
@@ -99,8 +126,11 @@ impl PartPick {
         let key = (number.to_lowercase(), manufacturer.to_lowercase(), shelf.serial());
         if self.read.as_ref().is_none_or(|(k, _)| *k != key) {
             let maker = Some(manufacturer).filter(|m| !m.is_empty());
-            let whole = shelf.part(number, maker, None).ok().flatten();
-            self.read = Some((key, whole.map(|p| brings_of(shelf, &p))));
+            let brings = match self.owner {
+                Some(Owner::Cable(_)) => shelf.conductor(Conductor::Cable, number, maker, None).ok().flatten().map(|t| brings_of_type(&t)),
+                _ => shelf.part(number, maker, None).ok().flatten().map(|p| brings_of(shelf, &p)),
+            };
+            self.read = Some((key, brings));
         }
         self.read.as_ref().and_then(|(_, b)| b.clone())
     }
@@ -141,6 +171,23 @@ pub(crate) fn brings_of(shelf: &Shelf, whole: &WholePart) -> Brings {
     Brings { title: [whole.number(), description].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} "), lines, fits }
 }
 
+/// A type of cable or wire in words, as [`brings_of`] has a part.
+pub(crate) fn brings_of_type(whole: &WholeType) -> Brings {
+    use ecad_electrical::styles::{cable, wire};
+    let cat = if whole.is() == Conductor::Cable { &cable::CATALOGUE } else { &wire::CATALOGUE };
+    let said = whole.said();
+    let named = ["manufacturer_part_no", "description"];
+    let line = |(word, value): (&&'static str, &String)| {
+        let label = cat.field(word).map_or(*word, |f| f.label);
+        (!named.contains(word)).then(|| (crate::text::label(label).to_string(), value.clone()))
+    };
+    let mut lines: Vec<(String, String)> = said.iter().filter_map(line).collect();
+    lines.push((tr!("shell.state.library").to_string(), whole.header.name.clone()));
+    let description = said.get("description").map(String::as_str).unwrap_or_default();
+    let title = [whole.number(), description].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" \u{b7} ");
+    Brings { title, lines, fits: Vec::new() }
+}
+
 /// What was asked of the field.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Asked {
@@ -150,19 +197,21 @@ pub(crate) enum Asked {
     Line(Result<String, ecad_electrical::CmdError>),
 }
 
-/// The field of the part number `value` of `manufacturer`, called `label`, with the list under it.
-pub(crate) fn field(ui: &mut egui::Ui, pick: &mut PartPick, value: &str, manufacturer: &str, label: &str, writable: bool) -> Option<Asked> {
-    let (Some(device), Some(shelf), true) = (pick.device, pick.shelf.clone(), writable) else {
-        w::read(ui, label, value, FIELD);
+/// The field of the part number `value` of `manufacturer`, called `label` and with the stable id `name`, with the list under it.
+pub(crate) fn field(
+    ui: &mut egui::Ui, pick: &mut PartPick, (value, manufacturer): (&str, &str), (label, name): (&str, &str), writable: bool,
+) -> Option<Asked> {
+    let (Some(owner), Some(shelf), true) = (pick.owner, pick.shelf.clone(), writable) else {
+        w::read(ui, label, value, name);
         return None;
     };
-    let id = egui::Id::unique((FIELD, device));
+    let id = egui::Id::unique((name, owner));
     let open_was = pick.open || pick.text.is_some();
     let step = |k| ui.input_mut(|i| open_was && i.consume_key(Modifiers::NONE, k));
     let (up, down) = (step(Key::ArrowUp), step(Key::ArrowDown));
     let mut buf = pick.text.clone().unwrap_or_else(|| value.to_string());
-    let (r, chevron) = w::row(ui, label, |ui| w::input_choice(ui, &mut buf, ("", "", label, FIELD), id, false, tr!("inspector.fields.choose")));
-    prim::author_id(&chevron, &format!("{FIELD}.choose"));
+    let (r, chevron) = w::row(ui, label, |ui| w::input_choice(ui, &mut buf, ("", "", label, name), id, false, tr!("inspector.fields.choose")));
+    prim::author_id(&chevron, &format!("{name}.choose"));
     if chevron.clicked() {
         pick.open = !pick.open;
         pick.at = None;
@@ -174,11 +223,15 @@ pub(crate) fn field(ui: &mut egui::Ui, pick: &mut PartPick, value: &str, manufac
         (pick.text, pick.at) = (Some(buf.clone()), None);
     }
     let typed = pick.text.clone().filter(|t| t != value);
-    let query = match &typed {
-        Some(t) if t.trim().is_empty() => None,
-        Some(t) => Some(PartQuery { text: t.trim().into(), rather: Some(pick.shown.device_type.clone()), ..PartQuery::default() }),
-        None if pick.open => Some(PartQuery { fits: Some(pick.shown.device_type.clone()), ..PartQuery::default() }),
-        None => None,
+    let text = typed.as_deref().map(str::trim);
+    let query = match (text, owner) {
+        (Some(""), _) => None,
+        (None, _) if !pick.open => None,
+        (text, Owner::Cable(_)) => {
+            Some(PartQuery { text: text.unwrap_or_default().into(), kind: Some(PartKind::Conductor(Conductor::Cable)), ..PartQuery::default() })
+        }
+        (Some(t), Owner::Device(_)) => Some(PartQuery { text: t.into(), rather: Some(pick.shown.device_type.clone()), ..PartQuery::default() }),
+        (None, Owner::Device(_)) => Some(PartQuery { fits: Some(pick.shown.device_type.clone()), ..PartQuery::default() }),
     };
     let found = query.map(|q| shelf.find_parts(&q)).filter(|f| !f.is_empty() || pick.open);
     let mut taken: Option<Arc<PartRow>> = None;
@@ -219,23 +272,24 @@ pub(crate) fn field(ui: &mut egui::Ui, pick: &mut PartPick, value: &str, manufac
     if let Some(p) = taken {
         (pick.text, pick.open, pick.at) = (None, false, None);
         ui.memory_mut(|m| m.surrender_focus(id));
-        return Some(Asked::Line(line(device, &p.number, &p.manufacturer, Vec::new())));
+        return Some(Asked::Line(line(owner, &p.number, &p.manufacturer, Vec::new())));
     }
     if found.is_none() && !value.is_empty() {
         let offers = fits(ui, pick, value, manufacturer);
-        asked = asked.or(offers.map(|n| Asked::Line(line(device, value, manufacturer, vec![n]))));
+        asked = asked.or(offers.map(|n| Asked::Line(line(owner, value, manufacturer, vec![n]))));
     }
     asked
 }
 
-/// The command that gives `device` the part `number`, with these accessories.
-pub(crate) fn line(device: DeviceId, number: &str, manufacturer: &str, accessories: Vec<String>) -> Result<String, ecad_electrical::CmdError> {
+/// The command that gives `owner` the part `number`, with these accessories.
+pub(crate) fn line(owner: Owner, number: &str, manufacturer: &str, accessories: Vec<String>) -> Result<String, ecad_electrical::CmdError> {
     ecad_engine::commands::line::<Partpick>(&PartpickParams {
-        devices: vec![device.hex()],
+        devices: if let Owner::Device(d) = owner { vec![d.hex()] } else { Vec::new() },
+        cables: if let Owner::Cable(k) = owner { vec![k.hex()] } else { Vec::new() },
         part: number.to_string(),
         manufacturer: Some(manufacturer.to_string()).filter(|m| !m.is_empty()),
-        library: None,
         accessories,
+        ..PartpickParams::default()
     })
 }
 

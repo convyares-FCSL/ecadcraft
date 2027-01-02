@@ -910,11 +910,11 @@ pub fn switch_row(ui: &mut Ui, on: &mut bool, words: &str, enabled: bool) -> Res
 }
 
 /// A go-to that names its target (`→ 2/C1`): `accent_text`, underlined under the pointer; its
-/// accessible role is a link labelled with the text.
+/// accessible role is a link labelled with the text. One wider than the room it is in goes on in the next line, and widens nothing.
 pub fn link(ui: &mut Ui, text: &str) -> Response {
     let s = crate::SHELL;
-    let g = ui.painter().layout_no_wrap(text.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.accent_text));
-    let (rect, r) = ui.allocate_exact_size(vec2(g.size().x, size::CONTROL), Sense::click());
+    let g = ui.painter().layout(text.to_string(), fonts::font(ui.ctx(), ui_type::BODY), color(s.accent_text), ui.max_rect().width());
+    let (rect, r) = ui.allocate_exact_size(vec2(g.size().x, g.size().y.max(size::CONTROL)), Sense::click());
     accessible(&r, || WidgetInfo::labeled(Role::Link, true, text), None);
     let r = r.on_hover_cursor(CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {

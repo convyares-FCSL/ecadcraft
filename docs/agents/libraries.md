@@ -86,8 +86,8 @@ These do what [Library ▸ Libraries](../user/library.md#libraries) does, and re
 | `libraryopen {file, wait?}` | Opens a library file. An agent may not choose a file: a person or a script does |
 | `libraryoffer {library, group, on}` | Offers a group to pick from, or stops. ISO has one switch for projects that stand on it and one for those that do not: it is that of the open project |
 | `libraryremove {library}` | Takes one off the list; its file stays |
-| `partfind {query?, kind?, manufacturer?, device?, limit?}` | Finds parts in the libraries, the best first; with `device`, those it can have |
-| `partshow {part, manufacturer?, library?}` | All that a library says of a part: fields, symbol, terminals, what it comes with and what fits it |
+| `partfind {query?, kind?, manufacturer?, device?, limit?}` | Finds parts in the libraries, the best first; with `device`, those it can have. `kind` is a kind of device, `cable` or `wire` |
+| `partshow {part, manufacturer?, library?}` | All that a library says of a part, or of a type of cable or wire: fields, symbol, terminals, what it comes with and what fits it |
 
 These change the open project, each in one step of undo, as [Settings ▸ Standard](../user/styles.md#pick-the-standard) and
 [In this project](../user/library.md#in-this-project) do:
@@ -115,3 +115,7 @@ a library is placed as a project's own is, by `short:key`, such as `example:part
 - `not_taken` says what of the part the device did not get, and why. What a person typed on the device is never replaced.
 - `to_draw` lists the contacts no page draws yet: `place` draws one, given `device` and `pin`.
 - `accessories` lists what else fits. Add one only when the task asks for it.
+
+With `cables` or `wires` in place of `devices` it gives them a [type of a library](../user/library.md#cables-and-wires): by its number, or by its name where no
+manufacturer is named for it (`H07V-K`). `type_name` in the reply is what the project calls it. A cable with wires on more cores than the type has is refused, and
+the refusal names the cores: take a type with enough of them.
