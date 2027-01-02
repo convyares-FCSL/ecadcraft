@@ -114,7 +114,14 @@ impl PageView {
         let mut off = None;
         // The row that adds a letter stands under the pages.
         let room = self.room_for_table(ui, size::ROW_TABLE);
-        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![size::ROW_TABLE; rows.len()], room, None, |ui, i| {
+        // One just added is shown, whatever page it is on.
+        let added = egui::Id::unique(PAGES).with("added");
+        let new: Option<String> = ui.data(|d| d.get_temp(added));
+        let jump = new.and_then(|new| rows.iter().position(|r| r.letter.eq_ignore_ascii_case(&new)));
+        if jump.is_some() {
+            ui.data_mut(|d| d.remove::<String>(added));
+        }
+        ecad_widgets::paging::uneven(ui, egui::Id::unique(PAGES), &vec![size::ROW_TABLE; rows.len()], room, jump, |ui, i| {
             let Some(row) = rows.get(i) else { return };
             let (rect, cell) = row_at(ui);
             read::ground(ui, rect, false);
@@ -167,6 +174,7 @@ impl PageView {
             let (letter, words) = self.new_letter.clone();
             if t.set_letter_words(letter.trim(), Some(words.trim())) {
                 self.new_letter = Default::default();
+                ui.data_mut(|d| d.insert_temp(added, letter.trim().to_string()));
             }
         }
         match off {

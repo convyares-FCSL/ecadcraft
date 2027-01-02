@@ -59,6 +59,16 @@ impl Drawn<'_> {
         (cells::cell_width(s).unwrap_or((hi.x - lo.x).max(0.0)), (hi.y - lo.y).max(0.0))
     }
 
+    /// What `doc` has it as, where it is in the project already; `s` is the key it is drawn for.
+    #[must_use]
+    pub fn held_as(&self, doc: &Document, s: &Starter) -> Option<DefinitionId> {
+        match self {
+            Drawn::Held(id, _) => Some(*id),
+            Drawn::Iso(_) => catalogue::embedded(doc, s),
+            Drawn::Here(_) => None,
+        }
+    }
+
     /// Itself, for work that outlives the document it was asked of.
     #[must_use]
     pub fn shared(&self) -> Arc<Definition> {
@@ -162,20 +172,6 @@ pub fn definition_for(doc: &Document, ids: &mut IdAllocator, s: &Starter, ops: &
         Drawn::Iso(_) => iso_for(doc, ids, s, ops),
         Drawn::Here(d) => Ok(embed(ids, &d, ops)),
     }
-}
-
-/// The symbol that `doc` draws for the key of `s` ([`drawn`]), with its ID where the project has it already.
-///
-/// # Errors
-/// Those of [`drawn`].
-pub fn with_id(doc: &Document, s: &Starter) -> Result<(Option<DefinitionId>, Arc<Definition>), CmdError> {
-    let found = drawn(doc, s)?;
-    let id = match &found {
-        Drawn::Held(id, _) => Some(*id),
-        Drawn::Here(_) => None,
-        Drawn::Iso(_) => catalogue::embedded(doc, s),
-    };
-    Ok((id, found.shared()))
 }
 
 /// The ID of ISO's own symbol `s` in `doc`, embedded as [`definition_for`] does: for bringing the copies of ISO's symbols up to date, whatever

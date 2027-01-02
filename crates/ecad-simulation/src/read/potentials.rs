@@ -853,7 +853,7 @@ fn has_sides(doc: &Document, d: &Device) -> bool {
 /// The points where device `d` draws a current of its own.
 fn draws_at(d: &Device) -> Vec<Point> {
     let fed: &[Point] = match &d.kind {
-        Some(Kind::Supply(supply)) => &supply.input,
+        Some(Kind::Supply(supply)) => supply.input.as_ref().map(<[Point; 2]>::as_slice).unwrap_or_default(),
         Some(Kind::Drive(drive)) => &drive.input,
         Some(
             Kind::Passthrough

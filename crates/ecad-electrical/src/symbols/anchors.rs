@@ -164,6 +164,8 @@ pub fn anchors(s: &Starter, d: &ecad_model::Definition) -> Vec<Anchor> {
         | K::Rj45one
         | K::Usbaone
         | K::Usbbone
+        | K::Usbcone
+        | K::Usbc
         | K::Sloutlet => vec![tag, description],
         K::Coil
         | K::No
@@ -337,6 +339,20 @@ pub fn anchors(s: &Starter, d: &ecad_model::Definition) -> Vec<Anchor> {
         | K::Resistor
         | K::Diode
         | K::Varistor
+        | K::Capacitor
+        | K::Capacitorpol
+        | K::Potentiometer
+        | K::Inductor
+        | K::Bridge
+        | K::Rc
+        | K::Surge
+        | K::Led
+        | K::Ammeter
+        | K::Voltmeter
+        | K::Hourmeter
+        | K::Ct
+        | K::Earthfe
+        | K::Frame
         | K::Ptc
         | K::Earthbar
         | K::Netswitch
@@ -367,7 +383,8 @@ pub fn anchors(s: &Starter, d: &ecad_model::Definition) -> Vec<Anchor> {
         | K::Slups
         | K::Slload
         | K::Slct
-        | K::Slmeter => vec![tag, description, rating],
+        | K::Slmeter
+        | K::Sldevice => vec![tag, description, rating],
     };
     if is_fuse_bank(s) {
         for (t, key) in d.connection_points.iter().filter_map(|t| Some((t, t.key.as_def().filter(|k| ecad_model::naming::words::is_digits(k))?))) {

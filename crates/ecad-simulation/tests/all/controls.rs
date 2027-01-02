@@ -172,7 +172,7 @@ fn a_selector_of_three_positions_closes_one_contact_on_each_side() {
 #[test]
 fn earth_is_known_and_a_black_box_is_not() {
     let mut b = Board::new();
-    let earths = [K::Earth, K::Earthpe, K::Earthbar5, K::Earthbar10, K::Earthbar20].map(|key| b.place(1, key));
+    let earths = [K::Earth, K::Earthpe, K::Earthbar5, K::Earthbar10, K::Earthbar20, K::Earthfe, K::Frame].map(|key| b.place(1, key));
     let unknown = b.place(1, K::Blackbox);
     let t = Tried::of(&b.finish(), "{}");
     for c in earths {

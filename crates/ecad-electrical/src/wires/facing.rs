@@ -26,10 +26,10 @@ use ecad_model::{
     Primitive, Pt, Representation, RepresentationId, RouteEnd, RouteId, Style, Subject,
 };
 
-use super::ON_WIRE;
 use super::in_line::{Body, is_earth};
 use super::joining::line_potential;
 use super::label_grid::{Bbox, Grid};
+use super::on_wire;
 use super::placing::{drawn_box, on_segment};
 use super::routes::add_route;
 
@@ -249,6 +249,8 @@ pub struct Around {
     lines: Grid<(Option<RouteId>, Pt, Pt)>,
     /// A millimetre in the page's units.
     mm: f64,
+    /// How near a place counts as on a line ([`on_wire`]).
+    near: f64,
 }
 
 fn boxed(a: Pt, b: Pt, by: f64) -> Bbox {
@@ -258,7 +260,7 @@ fn boxed(a: Pt, b: Pt, by: f64) -> Bbox {
 impl Around {
     /// What is drawn on `page` of `doc`.
     pub fn of(doc: &Document, page: PageId) -> Around {
-        let mut out = Around { mm: ecad_model::document::sheet::unit_scale(doc.settings().length_unit), ..Around::default() };
+        let mut out = Around { mm: ecad_model::document::sheet::unit_scale(doc.settings().length_unit), near: on_wire(doc), ..Around::default() };
         for (id, r) in doc.representations_on(page) {
             match r.subject {
                 Subject::Device(_) => match Facing::of(doc, r) {
@@ -301,14 +303,14 @@ impl Around {
     }
 
     fn line(&mut self, route: Option<RouteId>, a: Pt, b: Pt) {
-        self.lines.insert(boxed(a, b, ON_WIRE), (route, a, b));
+        self.lines.insert(boxed(a, b, self.near), (route, a, b));
     }
 
     /// The line that runs over or ends at `p`.
     fn line_at(&self, p: Pt, looked: &mut usize) -> Option<RouteId> {
-        let near = self.lines.near(&boxed(p, p, ON_WIRE));
+        let near = self.lines.near(&boxed(p, p, self.near));
         *looked += near.len();
-        near.into_iter().filter(|(_, a, b)| on_segment(p, *a, *b).1 <= ON_WIRE).find_map(|(r, ..)| *r)
+        near.into_iter().filter(|(_, a, b)| on_segment(p, *a, *b).1 <= self.near).find_map(|(r, ..)| *r)
     }
 
     /// Whether a line, or a symbol other than `but`, is in the way from `a` to `b`.
@@ -404,19 +406,20 @@ impl What {
 fn ahead<'a>(around: &'a Around, placed: &Facing, i: usize, way: Pt, far: f64, looked: &mut usize) -> Option<&'a There> {
     let from = placed.stubs.get(i)?.at;
     let along = |p: Pt| ((p.x - from.x) * way.x + (p.y - from.y) * way.y, ((p.x - from.x) * way.y - (p.y - from.y) * way.x).abs());
-    let near = around.points.near(&boxed(from, Pt::new(from.x + way.x * far, from.y + way.y * far), ON_WIRE));
+    let near = around.points.near(&boxed(from, Pt::new(from.x + way.x * far, from.y + way.y * far), around.near));
     *looked += near.len();
     let mut on: Vec<(f64, f64, &There)> = near
         .into_iter()
         .map(|t| (along(t.stub.at), t))
-        .filter(|((d, off), _)| *off <= ON_WIRE && *d >= -ON_WIRE && *d <= far + STRAIGHT)
+        .filter(|((d, off), _)| *off <= around.near && *d >= -around.near && *d <= far + STRAIGHT)
         .map(|((d, off), t)| (d, off, t))
         .collect();
     on.sort_by(|a, b| a.0.total_cmp(&b.0));
     let (d, off, first) = *on.first()?;
-    let crowded = on.get(1).is_some_and(|(next, ..)| next - d <= ON_WIRE);
-    let own = placed.stubs.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, s)| along(s.at)).any(|(x, off)| off <= ON_WIRE && x > 0.0 && x < d);
-    (d > ON_WIRE && off <= STRAIGHT && !crowded && !own).then_some(first)
+    let crowded = on.get(1).is_some_and(|(next, ..)| next - d <= around.near);
+    let own =
+        placed.stubs.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, s)| along(s.at)).any(|(x, off)| off <= around.near && x > 0.0 && x < d);
+    (d > around.near && off <= STRAIGHT && !crowded && !own).then_some(first)
 }
 
 /// What point `t` carries by the points that are one with it.

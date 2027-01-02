@@ -1,13 +1,13 @@
-# MCCB with trip settings
+# MCCB, adjustable trip
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "mccb"
 number = 0x68e
-version = 1
-name = "MCCB with trip settings"
-search = ["mccb", "breaker", "circuit breaker", "moulded case", "molded case", "power breaker", "adjustable trip", "main breaker", "1-pole", "2-pole", "3-pole", "4-pole"]
+version = 2
+name = "MCCB, adjustable trip"
+search = ["mccb", "breaker", "circuit breaker", "moulded case", "molded case", "power breaker", "adjustable trip", "main breaker", "1-pole", "2-pole", "3-pole", "4-pole", "trip settings"]
 group = "protection"
 letter = "Q"
 joins = "device"

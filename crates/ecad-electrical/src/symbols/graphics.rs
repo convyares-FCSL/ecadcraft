@@ -98,6 +98,27 @@ pub(crate) fn drawn_lines<'a>(graphics: impl IntoIterator<Item = &'a ecad_model:
     out
 }
 
+/// Shape `p` of a page in the frame of a symbol that stands at `frame`, upright.
+pub fn in_frame(p: &Primitive, frame: &ecad_model::Placement) -> Primitive {
+    let k = 1.0 / frame.scale;
+    let mut out = shifted(p, frame.origin);
+    let m = |q: &mut Pt| *q = Pt::new(q.x * k, q.y * k);
+    match &mut out {
+        Primitive::Line { a, b } => [a, b].into_iter().for_each(m),
+        Primitive::Polyline { vertices, .. } => vertices.iter_mut().for_each(m),
+        Primitive::Arc { center, radius, .. } | Primitive::Circle { center, radius } => {
+            m(center);
+            *radius *= k;
+        }
+        Primitive::Text { at, height, .. } => {
+            m(at);
+            *height *= k;
+        }
+        Primitive::Point { at } => m(at),
+    }
+    out
+}
+
 /// `p` moved by `-o` (into the frame whose origin is `o`).
 pub fn shifted(p: &Primitive, o: Pt) -> Primitive {
     let m = |q: Pt| Pt::new(q.x - o.x, q.y - o.y);

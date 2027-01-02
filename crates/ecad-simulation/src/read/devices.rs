@@ -153,6 +153,8 @@ impl Drawn<'_, '_> {
             DeviceType::General if x.own_points().is_empty() && !x.symbols.iter().any(|s| s.points.is_empty()) => {
                 found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new()));
             }
+            // A wire ends on it, as on a functional earth: with one point there is nothing for it to join or part.
+            DeviceType::General if x.is_one_end() => found.devices.push(x.whole(Some(Kind::Passthrough), Vec::new(), Vec::new())),
             DeviceType::General if x.is_release => found.devices.push(x.whole(None, Vec::new(), vec![Unknown::Release])),
             DeviceType::PlcNode(_) | DeviceType::General => {
                 found.devices.push(x.moving(None, Vec::new(), Moves::WithDevice));
@@ -298,6 +300,11 @@ impl<'s, 'd> Drawn<'s, 'd> {
     fn numbered(&self) -> impl Iterator<Item = &Pole> {
         let is_shown = |t: ConnectionPointId| self.symbols.iter().any(|s| s.points.contains(&t));
         self.poles.iter().filter(move |p| p.used == Use::Contact && p.drawn_by.is_none() && is_shown(p.a))
+    }
+
+    /// Whether it is drawn and has one point in all, its earth counted.
+    fn is_one_end(&self) -> bool {
+        self.symbols.iter().all(|s| s.rep.is_some()) && self.source.doc.connection_points_of(self.id).count() == 1
     }
 
     /// The points of its symbols that are no contacts, without its earth, each once.
@@ -662,16 +669,16 @@ impl<'s, 'd> Drawn<'s, 'd> {
             // Three phases in and out are no one voltage between two points.
             return self.moving(None, Vec::new(), Moves::WithDevice);
         }
-        let (mut device, part) = self.makes(&inputs, outputs, Volts::rated(input_volts).size, Volts::rated(output), amps);
+        let (mut device, part) = self.makes(Some(&inputs), outputs, Volts::rated(input_volts).size, Volts::rated(output), amps);
         // Its healthy contact.
         device.ways.extend(self.poles(self.pairs(), false, Moves::WithDevice).into_iter().map(|way| Way { power: false, ..way }));
         (device, part)
     }
 
-    /// What makes one voltage at its two `outputs` out of what it has at its `inputs`: made for `input_volts`, giving `output`
+    /// What makes one voltage at its two `outputs` out of what it has at its `inputs`, or by itself when it has none: made for `input_volts`, giving `output`
     /// up to `amps`.
     fn makes(
-        &self, inputs: &[ConnectionPointId], mut outputs: Vec<ConnectionPointId>, input_volts: Option<f64>, output: Volts, amps: Option<f64>,
+        &self, inputs: Option<&[ConnectionPointId]>, mut outputs: Vec<ConnectionPointId>, input_volts: Option<f64>, output: Volts, amps: Option<f64>,
     ) -> (Device, Option<String>) {
         let mut unknown = Vec::new();
         if let [a, b] = outputs.as_slice()
@@ -680,11 +687,11 @@ impl<'s, 'd> Drawn<'s, 'd> {
         {
             outputs.reverse();
         }
-        let (Some(input), [a, b]) =
-            (inputs.first().zip(inputs.get(1)).and_then(|(a, b)| self.source.both(self.plus_first([*a, *b]))), outputs.as_slice())
-        else {
+        let input = inputs.map(|t| t.first().zip(t.get(1)).and_then(|(a, b)| self.source.both(self.plus_first([*a, *b]))));
+        let (None | Some(Some(_)), [a, b]) = (input, outputs.as_slice()) else {
             return self.moving(None, unknown, Moves::WithDevice);
         };
+        let input = input.flatten();
         let Some(output_ends) = self.source.both([*a, *b]) else { return self.moving(None, unknown, Moves::WithDevice) };
         // What it gives, else what the potential it feeds is typed as.
         let fed = || {
@@ -698,11 +705,11 @@ impl<'s, 'd> Drawn<'s, 'd> {
             })
         };
         let gives = output.size.zip(output.dc).or_else(fed);
-        unknown.extend(input_volts.is_none().then_some(Unknown::Volts));
+        unknown.extend((input.is_some() && input_volts.is_none()).then_some(Unknown::Volts));
         unknown.extend(gives.is_none().then_some(Unknown::Output));
         unknown.extend(amps.is_none().then_some(Unknown::Rating));
         // Fed by three phases it is counted on two of them.
-        unknown.extend((inputs.len() > 2).then_some(Unknown::Amps));
+        unknown.extend(inputs.is_some_and(|t| t.len() > 2).then_some(Unknown::Amps));
         let (output_volts, output_dc) = gives.unwrap_or_default();
         let is_swapped = is_marked([self.polarity(*a), self.polarity(*b)])
             && ecad_electrical::devices::polarity::has_polarity(&self.source.doc, self.id)
@@ -775,7 +782,7 @@ pub(super) fn polarised(source: &Source<'_>, d: &Device, points: &[Is]) -> Vec<[
         },
         Some(Kind::SafetyRelay(relay)) => vec![relay.feed.ends],
         Some(Kind::Card(card)) => card.feed.iter().map(|feed| feed.ends).collect(),
-        Some(Kind::Supply(supply)) => vec![supply.input],
+        Some(Kind::Supply(supply)) => supply.input.into_iter().collect(),
         Some(Kind::Load(load)) => <[Point; 2]>::try_from(load.ends.as_slice()).into_iter().collect(),
         Some(Kind::Passthrough | Kind::Disconnect | Kind::Breaker(_) | Kind::Hand(_) | Kind::Sensor | Kind::Drive(_)) | None => Vec::new(),
     };

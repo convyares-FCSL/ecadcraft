@@ -325,6 +325,15 @@ pub fn show(ui: &mut egui::Ui, b: &mut Builder, info: &Info) -> Vec<&'static str
                 b.draft.set_role(i, side);
             }
         });
+        ui.horizontal(|ui| {
+            ui.add_space(SIDE_INDENT);
+            let mut is_earth = draft::is_earth(&p);
+            let r = ecad_widgets::control::switch_row(ui, &mut is_earth, &tr!("library.details.is_earth", point = p.key.to_string()), !fixed);
+            ecad_widgets::prim::author_id(&r, &format!("library.details.points.earth.{}", p.key));
+            if r.changed() {
+                b.draft.set_earth(i, is_earth);
+            }
+        });
     }
 
     // Asked, not required: a protective device whose poles are not known protects nothing.

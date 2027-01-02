@@ -437,7 +437,7 @@ impl DocumentOwner for Project {
             if let Some(uid) = self.pages.get(&page).and_then(|v| v.uid)
                 && let Some(st) = pg.doc_mut(uid)
             {
-                st.doc = Arc::new(base_drawing());
+                st.doc = Arc::new(page_base(self.ledger.document()));
             }
             self.refresh_page(pg, page, None, None, true);
         }

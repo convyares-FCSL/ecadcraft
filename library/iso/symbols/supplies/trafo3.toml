@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "trafo3"
 number = 0x696
-version = 1
+version = 2
 name = "Transformer, 3-phase"
 search = ["transformer", "three phase", "3-phase", "delta star", "delta wye"]
 group = "supplies"
@@ -48,3 +48,15 @@ drawing = [
   { line = [0, -15, 0, -5.2] },
   { line = [5, -15, 5, -5.2] },
 ]
+
+[works]
+kind = "power_supply"
+points = { input = ["1U", "1V"], output = ["2U", "2V"] }
+
+[also_works.windings_2]
+kind = "power_supply"
+points = { input = ["1V", "1W"], output = ["2V", "2W"] }
+
+[also_works.windings_3]
+kind = "power_supply"
+points = { input = ["1W", "1U"], output = ["2W", "2U"] }

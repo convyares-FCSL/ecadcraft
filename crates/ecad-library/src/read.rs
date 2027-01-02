@@ -109,6 +109,7 @@ struct Terminal {
     accepts: Accepts,
     polarity: Option<Polarity>,
     role: Option<PointRole>,
+    earth: Option<bool>,
     more: Option<Role>,
 }
 
@@ -231,7 +232,7 @@ pub(crate) fn definition(file: &str, text: &str) -> Result<Definition, ReadError
     for t in read.terminals {
         let printed = t.label.unwrap_or_else(|| t.key.to_string());
         let label = (!printed.is_empty()).then(|| PointLabel::new(&printed)).transpose().map_err(|e| fail(None, format!("{}: {e}", t.key)))?;
-        let piece = ConnectionPointDef { key: t.key, label, at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role };
+        let piece = ConnectionPointDef { key: t.key, label, at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role, earth: t.earth };
         connection_points.push(Once { piece, more: t.more });
     }
     let contacts = read.contacts.map(|c| Contacts { at: pt(c.at), spacing: c.spacing, worked_by: c.worked_by });

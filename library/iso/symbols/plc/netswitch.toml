@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "netswitch"
 number = 0x6b6
-version = 1
+version = 2
 name = "Network switch"
 search = ["switch", "ethernet switch", "network", "rj45", "ports", "profinet switch", "hub"]
 group = "plc"
@@ -45,5 +45,9 @@ drawing = [
   { line = [1.9, 0.82, 1.9, -0.795], more = "repeats" },
   { line = [2.66, 0.82, 2.66, -0.795], more = "repeats" },
   { line = [0, -5.85, 0, -10], more = "repeats" },
-  { text = "SWITCH", at = [20, 5.2], height = 1.778, halign = "center" },
+  { text = "SWITCH", at = [-6.3, 5.2], height = 1.778 },
 ]
+
+[works]
+kind = "load"
+points = { points = ["+", "-"] }

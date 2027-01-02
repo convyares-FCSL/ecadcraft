@@ -621,15 +621,16 @@ pub fn landings(doc: &Document, s: &Starter, members: &[crate::cables::slash::Cr
                 let first = *chunk.first()?;
                 let stand = stand(&first);
                 // The points as they lie left to right, the cell standing so.
-                let turn = stand.place(Pt::new(0.0, 0.0), Pt::new(0.0, 0.0));
+                let turn = stand.place(Pt::new(0.0, 0.0), Pt::new(0.0, 0.0), crate::symbols::drawn_scale(doc));
                 let mut lie: Vec<(ChannelRole, Pt)> = roles.iter().filter_map(|r| Some((*r, turn.apply(role_at(&terms, *r)?)))).collect();
                 lie.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
                 let p0 = lie.first()?.1;
+                let near = POINT_MATCH * crate::symbols::drawn_scale(doc);
                 let fits = lie.len() == chunk.len()
                     && lie
                         .iter()
                         .zip(&chunk)
-                        .all(|((_, p), m)| ((m.at.x - first.at.x) - (p.x - p0.x)).abs() <= POINT_MATCH && (m.at.y - first.at.y).abs() <= POINT_MATCH);
+                        .all(|((_, p), m)| ((m.at.x - first.at.x) - (p.x - p0.x)).abs() <= near && (m.at.y - first.at.y).abs() <= near);
                 fits.then(|| Landing { stand, points: lie.iter().map(|(r, _)| *r).zip(chunk.iter().copied()).collect() })
             })
             .collect();

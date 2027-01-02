@@ -70,6 +70,11 @@ pub(crate) fn from_cursor(s: &Session, p: Vec2) -> bool {
     p.is_finite() && s.cursor.is_finite() && p.near(s.cursor, tol)
 }
 
+/// How near a wire of the page shown a place counts as on it, in its units.
+pub(crate) fn near_wire(s: &Session) -> f64 {
+    read(s, |p, _| Ok(ecad_electrical::wires::on_wire(p.ledger.document()))).unwrap_or(0.0)
+}
+
 /// The pick box's radius in drawing units (as the canvas's single-object prompts pick).
 pub(crate) fn pick_radius(s: &Session) -> Option<f64> {
     Some(pixel(s)? * s.settings.pickbox.max(1.0) * 1.5)

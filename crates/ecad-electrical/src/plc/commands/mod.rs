@@ -602,7 +602,7 @@ pub fn plan_channels(
         // The cell's first landing point sits on its crossing, the cell standing as its wire runs.
         let (role0, m0) = l.points.first().copied().ok_or(CmdError::refused(NO_POINT))?;
         let local = role_at(def_terms, role0).ok_or(CmdError::refused(NO_ROLE))?;
-        let pl = l.stand.place(local, m0.at);
+        let pl = l.stand.place(local, m0.at, crate::symbols::drawn_scale(doc));
         let cell = plan_cell(doc, ids, page, style.clone(), def, starter, slot, &j, pl, &mut ops)?;
         cells.extend(edge::Drawn::of(index, &cell_drawn, &pl));
         for (role, m) in &l.points {
@@ -815,7 +815,7 @@ pub fn plan_rest(
         // Its own terminals stand after its points, and the ones it shares after its group.
         let shared = after.get(i).copied().unwrap_or(0) as f64 * crate::plc::points::POINT_PITCH;
         before = w + 2.0 * (edge::channel_width(doc, c, *i, starter) + shared - w);
-        let pl = stand.place(Pt::new(0.0, 0.0), Pt::new(x, start.y));
+        let pl = stand.place(Pt::new(0.0, 0.0), Pt::new(x, start.y), crate::symbols::drawn_scale(doc));
         let def = defs.get(&starter.key).copied().ok_or(CmdError::refused("No channel symbol draws its signals."))?;
         plan_cell(doc, ids, page, style.clone(), def, starter, c, &j, pl, &mut ops)?;
         drawn.extend(edge::Drawn::of(*i, &*crate::symbols::drawn::drawn(doc, starter)?, &pl));

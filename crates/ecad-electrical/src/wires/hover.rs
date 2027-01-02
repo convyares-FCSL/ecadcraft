@@ -60,7 +60,7 @@ pub fn wire_lines(doc: &Document, w: Option<WireId>, route: Option<RouteId>, pag
                     lines.push(format!("End {end:?} joins {joined} (a T).").into());
                 }
                 RouteEnd::Free => {
-                    if let Some(on) = super::placing::route_at(doc, page, at, super::ON_WIRE, Some(r)) {
+                    if let Some(on) = super::placing::route_at(doc, page, at, super::on_wire(doc), Some(r)) {
                         let number =
                             super::routes::wire_of_route(doc, on.route).and_then(|w| wiring::wire_number(doc, w)).unwrap_or_else(|| "?".into());
                         lines.push(format!("Open end: looks connected to {number}; Join Wires joins them.").into());

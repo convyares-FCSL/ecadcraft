@@ -249,7 +249,7 @@ pub(crate) fn loose_ends_at(doc: &Document, page: PageId, at: Pt, tol: f64) -> V
 
 /// The way the loose wire end at `at` on `page` runs off its wire (from the point before it), when one ends there.
 pub(crate) fn loose_end_direction(doc: &Document, page: PageId, at: Pt) -> Option<Pt> {
-    let (r, end) = *loose_ends_at(doc, page, at, crate::wires::ON_WIRE).first()?;
+    let (r, end) = *loose_ends_at(doc, page, at, crate::wires::on_wire(doc)).first()?;
     let v = &doc.routes().get(&r)?.points;
     let (at, prev) = if end == End::A { (v.first()?, v.get(1)?) } else { (v.last()?, v.iter().rev().nth(1)?) };
     Some(Pt::new(at.x - prev.x, at.y - prev.y))
@@ -661,11 +661,11 @@ pub struct OnRoute {
 /// Where a terminal placed at `at` lands on a route, or `None` when `at` is on no route (or on a
 /// route's free end): it is then placed on its own.
 pub fn landing_point(doc: &Document, page: PageId, at: Pt) -> Option<OnRoute> {
-    let on = route_at(doc, page, at, ON_WIRE, None)?;
+    let on = route_at(doc, page, at, on_wire(doc), None)?;
     let route = doc.routes().get(&on.route)?;
     let [first, last] = route.end_points()?;
     for (p, e) in [first, last].into_iter().zip(route.ends) {
-        if p.near(on.at, ON_WIRE) && e == RouteEnd::Free {
+        if p.near(on.at, on_wire(doc)) && e == RouteEnd::Free {
             return None;
         }
     }
@@ -730,7 +730,7 @@ pub(crate) fn plan_split_in(
     let route = doc.routes().get(&r).ok_or(CmdError::NotFound(Noun::Wire))?;
     let v = &route.points;
     let [a, b] = route.end_points().ok_or(CmdError::refused("empty route"))?;
-    if on.at.near(a, ON_WIRE) || on.at.near(b, ON_WIRE) {
+    if on.at.near(a, on_wire(doc)) || on.at.near(b, on_wire(doc)) {
         return Err(CmdError::refused("That is the end of the wire. Click along the wire, away from its ends, or on empty space."));
     }
     let seg = on.segment;

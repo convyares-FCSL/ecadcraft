@@ -1,0 +1,30 @@
+# Potentiometer
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "potentiometer"
+number = 0x6e2
+version = 1
+name = "Potentiometer"
+search = ["potentiometer", "pot", "variable resistor", "speed setpoint", "rheostat", "trimmer"]
+group = "actuators"
+letter = "R"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "1", at = [0, 5] },
+  { key = "3", at = [0, -5] },
+  { key = "2", at = [5, 0] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2.5] },
+  { line = [0, -2.5, 0, -5] },
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+  { line = [5, 0, 1, 0] },
+  { path = [[1.9, 0.6], [1, 0], [1.9, -0.6]] },
+]

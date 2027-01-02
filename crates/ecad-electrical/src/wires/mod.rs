@@ -103,7 +103,12 @@ pub fn gap(h: f64) -> f64 {
 /// `ecad.wire-label`: ACI 7, ByLayer on the label layer.
 pub const LABEL_ACI: u8 = 7;
 /// How near a wire a point must be to lie on it (model units, mm).
-pub const ON_WIRE: f64 = 0.5;
+const ON_WIRE_MM: f64 = 0.5;
+
+/// [`ON_WIRE_MM`] in the project's own unit.
+pub fn on_wire(doc: &Document) -> f64 {
+    ON_WIRE_MM * ecad_model::document::sheet::unit_scale(doc.settings().length_unit)
+}
 /// `ecad.wire-weight`: bends, tails, label box frame, reference flag (wire section).
 pub const WIRE_WEIGHT: u16 = 25;
 /// Most characters of a continuation name.

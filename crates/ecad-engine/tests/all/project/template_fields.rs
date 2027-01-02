@@ -83,7 +83,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("ConductorRating", "conductor_class material max_temperature rated_at"),
     ("Conductors", "earth lines neutral"),
     ("ConnectionPoint", "accepts heading key label not_used owner polarity protective_earth role seat test_pulse"),
-    ("ConnectionPointDef", "accepts at key label polarity role"),
+    ("ConnectionPointDef", "accepts at earth key label polarity role"),
     ("ConnectionPointOwner", "Aid Device"),
     ("Connector", "cross_section_max family ip_rating mating pin_descriptions pin_names pins plug rated_current rated_voltage socket"),
     ("ConnectorFamily", "Custom Listed"),

@@ -529,7 +529,7 @@ impl Paths {
             pairs.extend(drawing(device).into_iter().flat_map(|(_, ends)| ends).map(|ends| (ends, None)));
             if let Some(Kind::Supply(supply)) = &device.kind {
                 poles.extend(supply.output);
-                pairs.push((supply.input, None));
+                pairs.extend(supply.input.map(|ends| (ends, None)));
             }
             if let Some(Kind::Drive(drive)) = &device.kind {
                 poles.extend(drive.output);

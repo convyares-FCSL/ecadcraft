@@ -200,7 +200,8 @@ fn a_depth_view_is_ticked_and_its_room_typed() {
 #[test]
 fn a_device_in_the_door_asks_for_its_depth_behind() {
     let (mut h, page) = page();
-    let k = run(&mut h, "place", json!({"symbol": "coil", "at": [150, 100]}));
+    // A device whose symbol says nothing of its mounting: one that is for a rail never goes through a door.
+    let k = run(&mut h, "place", json!({"symbol": "blackbox", "at": [150, 100]}));
     let id = ecad_model::DeviceId::parse(k["device"].as_str().unwrap()).unwrap();
     let asks = |h: &mut H| {
         let d = doc(h);

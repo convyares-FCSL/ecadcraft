@@ -1092,7 +1092,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
     assert_eq!(
         STARTERS.len(),
-        OLD.len() + cat.len() + 31 + 3 + 2 + 55 + 29 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count()
+        OLD.len() + cat.len() + 31 + 3 + 2 + 71 + 30 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count()
     );
 }
 
@@ -1719,9 +1719,9 @@ fn old_starters_keep_their_content_hash() {
         ("nc", "c489f5378abab93c3d380009936e7e226ee9d8dbe0fda88af5e2a94773bb84b6"),
         ("power3", "470942847bc5177090e8f0bb743b3d9d2e5c0470efc9b1916fd5e13a80d34b33"),
         ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
-        ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
+        ("mcb2", "4bfaa1c278f8afc4a86308ee319ea89e179c374fd1825fbcd9f2ed9e4c8f61d6"),
         ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
-        ("psu", "a4892822abe7dc48af87d8dbeb1d6ba36f2de753a6165532d85d25d35ffcc817"),
+        ("psu", "0f11586dd297a1f8d24c5ef8fb52bdb614cdccd9bbdd120e602400eaf898d979"),
         ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),
         ("pbnc", "3f2612439e6bcb99dce1d6e3eb1eb2143f8bada897ed8b8411ef38f1f682a4da"),
         ("sel", "3a7f9c6348e0d01c569a8eb2c3e7250de17ecaf0a48569e8fbb0bc0e03895145"),

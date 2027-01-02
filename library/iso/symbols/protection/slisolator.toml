@@ -1,12 +1,12 @@
-# Isolator, single-line
+# Switch-disconnector, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slisolator"
 number = 0x6c7
-version = 2
-name = "Isolator, single-line"
+version = 3
+name = "Switch-disconnector, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "isolator"]
 group = "protection"
 letter = "Q"

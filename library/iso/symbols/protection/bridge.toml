@@ -1,0 +1,35 @@
+# Bridge rectifier
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "bridge"
+number = 0x6e4
+version = 1
+name = "Bridge rectifier"
+search = ["bridge rectifier", "rectifier", "diode bridge", "ac to dc", "brake rectifier"]
+group = "protection"
+letter = "T"
+joins = "device"
+part = "head"
+
+# Where wires join
+terminals = [
+  { key = "AC1", at = [0, 5] },
+  { key = "AC2", at = [0, -5] },
+  { key = "+", at = [5, 0], polarity = "plus" },
+  { key = "-", label = "", at = [-5, 0], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[0, 3.5], [3.5, 0], [0, -3.5], [-3.5, 0]] },
+  { line = [0, 5, 0, 3.5] },
+  { line = [0, -5, 0, -3.5] },
+  { line = [5, 0, 3.5, 0] },
+  { line = [-5, 0, -3.5, 0] },
+  { text = "-", at = [-4.4, 0.6], height = 1.6, halign = "center" },
+  { line = [-2.2, 0, 2.2, 0] },
+  { shape = [[-1, 1.2], [-1, -1.2], [1, 0]] },
+  { line = [1, 1.2, 1, -1.2] },
+]

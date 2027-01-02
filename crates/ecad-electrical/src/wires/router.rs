@@ -41,7 +41,7 @@ const EPS: f64 = 1e-6;
 const BODY_MARGIN: f64 = 0.5;
 
 /// What a new run must keep clear of on one page.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Obstacles {
     /// Each symbol's body (its placed box).
     pub bodies: Vec<(Pt, Pt)>,
@@ -49,14 +49,41 @@ pub struct Obstacles {
     pub runs: Vec<(Pt, Pt)>,
     /// Each existing run's ends and corners.
     pub vertices: Vec<Pt>,
+    /// How large the page draws a millimetre of a symbol ([`drawn_scale`](crate::symbols::drawn_scale)): the distances of this module
+    /// are those of its steps.
+    pub scale: f64,
+}
+
+impl Default for Obstacles {
+    fn default() -> Self {
+        Obstacles { bodies: Vec::new(), runs: Vec::new(), vertices: Vec::new(), scale: 1.0 }
+    }
 }
 
 impl Obstacles {
+    /// The same in steps of 5, whatever the page is drawn in.
+    fn in_steps(&self) -> std::borrow::Cow<'_, Obstacles> {
+        if self.scale == 1.0 {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let pairs = |v: &[(Pt, Pt)]| v.iter().map(|(a, b)| (self.step(*a), self.step(*b))).collect();
+        let vertices = self.vertices.iter().map(|p| self.step(*p)).collect();
+        std::borrow::Cow::Owned(Obstacles { bodies: pairs(&self.bodies), runs: pairs(&self.runs), vertices, scale: 1.0 })
+    }
+
+    fn step(&self, p: Pt) -> Pt {
+        Pt::new(p.x / self.scale, p.y / self.scale)
+    }
+
+    fn page(&self, p: Pt) -> Pt {
+        Pt::new(p.x * self.scale, p.y * self.scale)
+    }
+
     /// The symbols and wires drawn on `page`. O(symbols and routes on the page).
     pub fn of_page(doc: &Document, page: PageId) -> Obstacles {
         #[cfg(feature = "test-counts")]
         crate::dev::count(crate::dev::Counted::PageForRuns);
-        let mut o = Obstacles::default();
+        let mut o = Obstacles { scale: crate::symbols::drawn_scale(doc), ..Obstacles::default() };
         for (_, r) in doc.representations_on(page) {
             if let Some((def, placement)) = crate::devices::tags::rep_definition(doc, r)
                 && let Some(b) = crate::devices::texts::placed_box(def, &placement)
@@ -112,7 +139,7 @@ fn junction(p: Pt, b: (Pt, Pt), o: &Obstacles) -> Option<Pt> {
         // The piece leaves the pin straight out: along the way out, not back into the body.
         let straight_out = len > EPS && (ux / len - dx).abs() < 1e-6 && (uy / len - dy).abs() < 1e-6;
         straight_out.then(|| {
-            let d = len.min(CLEAR_OF_BODY);
+            let d = len.min(CLEAR_OF_BODY * o.scale);
             Pt::new(p.x + dx * d, p.y + dy * d)
         })
     })
@@ -133,6 +160,18 @@ pub(super) fn clear_corners(
     last: Pt, to: Pt, mouse: Pt, start: Option<(Pt, Pt)>, end: Option<(Pt, Pt)>, o: &Obstacles, crossing: f64, room: f64,
     wanted: &dyn Fn(&[Pt]) -> bool,
 ) -> Option<Vec<Pt>> {
+    if o.scale != 1.0 {
+        let (s, body) = (|p: Pt| o.step(p), |b: Option<(Pt, Pt)>| b.map(|(a, b)| (o.step(a), o.step(b))));
+        // A corner in line with an end is exactly so.
+        let back = |p: &Pt| {
+            let p = o.page(*p);
+            let on = |v: f64, ends: [f64; 2]| ends.into_iter().find(|e| (e - v).abs() < EPS).unwrap_or(v);
+            Pt::new(on(p.x, [last.x, to.x]), on(p.y, [last.y, to.y]))
+        };
+        let wanted = |path: &[Pt]| wanted(&path.iter().map(back).collect::<Vec<_>>());
+        let found = clear_corners(s(last), s(to), s(mouse), body(start), body(end), &o.in_steps(), crossing, room / o.scale, &wanted)?;
+        return Some(found.iter().map(back).collect());
+    }
     // Only what lies near the two ends can be in the way.
     let reach = (last.x - to.x).abs().max((last.y - to.y).abs()) + 4.0 * CLEAR_OF_BODY + room;
     let near = |p: Pt| {
@@ -275,6 +314,7 @@ fn extra(path: &[Pt], runs: &[(Pt, Pt)], crossing: f64) -> f64 {
 
 /// Whether `path` is square and clear of `o`, apart from the runs beside it and without a jog.
 pub(super) fn is_tidy(path: &[Pt], o: &Obstacles) -> bool {
+    let (path, o) = (&path.iter().map(|p| o.step(*p)).collect::<Vec<_>>(), &*o.in_steps());
     orthogonal(path) && !doubles_back(path) && is_clear(path, o) && extra(path, &o.runs, 0.0) < TOO_CLOSE_MM
 }
 
@@ -343,6 +383,9 @@ pub(super) fn through_body(a: Pt, b: Pt, body: (Pt, Pt)) -> bool {
 
 /// Whether `path` goes through no body of `o`, along none of its runs and over none of their corners and ends.
 pub fn is_clear(path: &[Pt], o: &Obstacles) -> bool {
+    if o.scale != 1.0 {
+        return is_clear(&path.iter().map(|p| o.step(*p)).collect::<Vec<_>>(), &o.in_steps());
+    }
     path.windows(2).all(|w| {
         o.bodies.iter().all(|b| !through_body(w[0], w[1], *b))
             && o.runs.iter().all(|r| !along(w[0], w[1], *r))
@@ -397,7 +440,8 @@ mod tests {
     fn a_run_never_lies_along_an_existing_one() {
         // An existing run straight down from (10, 0) to (10, -40); a new one from (0, 0) to (10, -40) going across first
         // would run down along it.
-        let o = Obstacles { bodies: Vec::new(), runs: vec![(Pt::new(10.0, 0.0), Pt::new(10.0, -40.0))], vertices: vec![Pt::new(10.0, 0.0)] };
+        let o =
+            Obstacles { bodies: Vec::new(), runs: vec![(Pt::new(10.0, 0.0), Pt::new(10.0, -40.0))], vertices: vec![Pt::new(10.0, 0.0)], scale: 1.0 };
         let c = corners(Pt::new(0.0, 0.0), Pt::new(10.0, -40.0), Pt::new(10.0, -40.0), None, None, &o);
         let path: Vec<Pt> = std::iter::once(Pt::new(0.0, 0.0)).chain(c).chain(std::iter::once(Pt::new(10.0, -40.0))).collect();
         assert!(path.windows(2).all(|w| !along(w[0], w[1], o.runs[0])), "{path:?}");
@@ -407,7 +451,7 @@ mod tests {
     fn a_run_keeps_2_5_mm_from_the_ones_beside_it_and_has_no_jog() {
         // Between two symbols' points 40 mm apart, a run stands 1 mm beside the way straight across the middle.
         let beside = (Pt::new(21.0, -30.0), Pt::new(21.0, 30.0));
-        let o = Obstacles { bodies: Vec::new(), runs: vec![beside], vertices: Vec::new() };
+        let o = Obstacles { bodies: Vec::new(), runs: vec![beside], vertices: Vec::new(), scale: 1.0 };
         let (from, to) = (Pt::new(0.0, 0.0), Pt::new(40.0, 10.0));
         // Only a run that leaves both ends level is wanted, so its middle piece goes past that one.
         let leaves_level = |p: &[Pt]| p.len() > 3 && p[0].y == p[1].y && p[p.len() - 2].y == p[p.len() - 1].y;

@@ -526,14 +526,14 @@ pub struct Input {
 /// A device that makes one voltage out of another.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Supply {
-    /// Where it is fed.
-    pub input: [Point; 2],
+    /// Where it is fed. None for a battery, which gives its voltage by itself.
+    pub input: Option<[Point; 2]>,
     /// What its input is made for, in volts.
     pub input_volts: Option<f64>,
     /// Its output: the side that goes out to loads first.
     pub output: [Point; 2],
     pub output_volts: f64,
-    /// An AC output is in phase with the input.
+    /// An AC output is in phase with the input, if it has one.
     pub output_dc: bool,
     /// The most it gives, in amperes.
     pub output_amps: Option<f64>,

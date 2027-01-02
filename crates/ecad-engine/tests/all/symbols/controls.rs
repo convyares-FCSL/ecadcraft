@@ -59,7 +59,7 @@ fn a_drive_takes_its_control_terminals_on_another_place() {
     assert_ne!(at(&mut h, drive, "L1"), at(&mut h, drive, "EN"));
 }
 
-/// The screws of an earth bar are one piece of copper, and all of it is earth, as both earth points of a drive are.
+/// The termination points of an earth bar are one piece of copper, and all of it is earth, as both earth points of a drive are.
 #[test]
 fn an_earth_bar_is_one_net_of_earth() {
     let mut h = H::new(4);

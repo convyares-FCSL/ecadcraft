@@ -752,6 +752,9 @@ pub struct ConnectionPointDef {
     /// The side of its device it is on (`supply`, `output`); left out when the symbol does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<m::PointRole>,
+    /// Whether it is protective earth (`true`, `false`); left out when the symbol does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earth: Option<bool>,
     /// What it does when there are more, in a symbol that draws itself; left out for one that is there once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<smart::Role>,
@@ -1936,7 +1939,16 @@ impl From<&m::Cable> for Cable {
 }
 
 fn point_def(t: &m::ConnectionPointDef, more: Option<smart::Role>) -> ConnectionPointDef {
-    ConnectionPointDef { key: t.key.clone(), label: t.label.clone(), at: pt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role, more }
+    ConnectionPointDef {
+        key: t.key.clone(),
+        label: t.label.clone(),
+        at: pt(t.at),
+        accepts: t.accepts,
+        polarity: t.polarity,
+        role: t.role,
+        earth: t.earth,
+        more,
+    }
 }
 
 impl From<&m::Definition> for Definition {
@@ -2404,7 +2416,15 @@ impl From<Definition> for m::Definition {
     fn from(d: Definition) -> Self {
         let point = |t: ConnectionPointDef| smart::Once {
             more: t.more,
-            piece: m::ConnectionPointDef { key: t.key, label: t.label, at: mpt(t.at), accepts: t.accepts, polarity: t.polarity, role: t.role },
+            piece: m::ConnectionPointDef {
+                key: t.key,
+                label: t.label,
+                at: mpt(t.at),
+                accepts: t.accepts,
+                polarity: t.polarity,
+                role: t.role,
+                earth: t.earth,
+            },
         };
         let graphics = d.graphics.into_iter().map(|g| smart::Once { more: g.more(), piece: m::Graphic::from(g) });
         let points = d.connection_points.into_iter().map(point);

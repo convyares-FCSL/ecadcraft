@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "motor6"
 number = 0x69b
-version = 1
+version = 2
 name = "Motor, 3-phase, 6 terminals"
 search = ["motor", "star-delta", "wye-delta", "star delta", "two voltage", "three phase motor", "induction motor"]
 group = "actuators"
@@ -41,3 +41,7 @@ drawing = [
   { text = "M", at = [0, -0.1], height = 2.963, halign = "center" },
   { text = "3~", at = [0, -3.4], height = 1.704, halign = "center" },
 ]
+
+[works]
+kind = "motor"
+points = { points = ["U1", "V1", "W1", "U2", "V2", "W2"] }

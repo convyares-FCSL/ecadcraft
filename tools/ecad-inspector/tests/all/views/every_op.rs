@@ -88,6 +88,7 @@ fn every_op_ledger() -> Ledger {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         }],
         ..Definition::new("d".parse().unwrap())
     };

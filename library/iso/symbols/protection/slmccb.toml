@@ -1,12 +1,12 @@
-# MCCB with trip settings, single-line
+# MCCB, adjustable trip, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slmccb"
 number = 0x6cb
-version = 2
-name = "MCCB with trip settings, single-line"
+version = 3
+name = "MCCB, adjustable trip, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "mccb with trip settings"]
 group = "protection"
 letter = "Q"
