@@ -1,12 +1,12 @@
-# Starter, direct, single-line
+# Starter, direct-on-line, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slstarter"
 number = 0x6d1
-version = 1
-name = "Starter, direct, single-line"
+version = 2
+name = "Starter, direct-on-line, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "starter", "direct"]
 group = "actuators"
 letter = "Q"

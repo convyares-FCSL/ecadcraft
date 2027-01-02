@@ -71,7 +71,7 @@ prefixes! {
     NC = Nc "nc", "NC contact";
     POWER3 = Power3 "power3", "Power contacts, 3-pole";
     MCB1 = Mcb1 "mcb1", "MCB";
-    MCB2 = Mcb2 "mcb2", "MCB 2-pole";
+    MCB2 = Mcb2 "mcb2", "MCB, 2-pole";
     FUSE = Fuse "fuse", "Fuse";
     PSU = Psu "psu", "Power supply";
     PBNO = Pbno "pbno", "Push button, NO";
@@ -91,7 +91,7 @@ prefixes! {
     POWER1 = Power1 "power1", "Power contact, 1-pole";
     POWER2 = Power2 "power2", "Power contacts, 2-pole";
     POWER4 = Power4 "power4", "Power contacts, 4-pole";
-    RCBO2 = Rcbo2 "rcbo2", "RCBO, 1P+N";
+    RCBO2 = Rcbo2 "rcbo2", "RCBO, 1-pole and N";
     RCD2 = Rcd2 "rcd2", "RCD, 2-pole";
     RCD4 = Rcd4 "rcd4", "RCD, 4-pole";
     SSRIN = Ssrin "ssrin", "SSR input";
@@ -103,7 +103,7 @@ prefixes! {
     FUSEBANK10 = Fusebank10 "fusebank10", "Fuse bank, 10-way";
     FUSEBANK12 = Fusebank12 "fusebank12", "Fuse bank, 12-way";
     ISOLATOR3 = Isolator3 "isolator3", "Switch-disconnector, 3-pole";
-    MCB3 = Mcb3 "mcb3", "MCB 3-pole";
+    MCB3 = Mcb3 "mcb3", "MCB, 3-pole";
     MPCB3 = Mpcb3 "mpcb3", "Motor circuit breaker, 3-pole";
     OVERLOAD3 = Overload3 "overload3", "Overload relay, 3-pole";
     ECP2 = Ecp2 "ecp2", "Electronic circuit protector, 2 channels";
@@ -191,9 +191,9 @@ prefixes! {
     PSUOK3 = Psuok3 "psuok3", "Power supply, 3-phase, two outputs and DC OK";
     PSU3 = Psu3 "psu3", "Power supply, 3-phase";
     ESTOP = Estop "estop", "Emergency stop";
-    LATCHNO = Latchno "latchno", "Push button that stays in, NO";
-    LATCHNC = Latchnc "latchnc", "Push button that stays in, NC";
-    LATCHNONC = Latchnonc "latchnonc", "Push button that stays in, NO and NC";
+    LATCHNO = Latchno "latchno", "Push button, latching, NO";
+    LATCHNC = Latchnc "latchnc", "Push button, latching, NC";
+    LATCHNONC = Latchnonc "latchnonc", "Push button, latching, NO and NC";
     SELNC = Selnc "selnc", "Selector switch, 2-position, NC";
     SELNONC = Selnonc "selnonc", "Selector switch, 2-position, NO and NC";
     KEYNO = Keyno "keyno", "Key switch, NO";
@@ -204,14 +204,14 @@ prefixes! {
     OTRIPNC = Otripnc "otripnc", "Overload trip contact, NC";
     OTRIPNO = Otripno "otripno", "Overload trip contact, NO";
     MCB1N = Mcb1n "mcb1n", "MCB, 1-pole and N";
-    MCCB = Mccb "mccb", "MCCB with trip settings";
+    MCCB = Mccb "mccb", "MCCB, adjustable trip";
     ISOLATOR = Isolator "isolator", "Switch-disconnector";
     ISOLATORFUSE = Isolatorfuse "isolatorfuse", "Fused switch-disconnector";
     RCD = Rcd "rcd", "RCD";
     UPS = Ups "ups", "DC UPS";
     BATTERY = Battery "battery", "Battery";
     DCDC = Dcdc "dcdc", "DC/DC converter";
-    TRAFOCT = Trafoct "trafoct", "Transformer, centre tap to earth";
+    TRAFOCT = Trafoct "trafoct", "Transformer, earthed centre tap";
     TRAFO3 = Trafo3 "trafo3", "Transformer, 3-phase";
     TRAFOTAP = Trafotap "trafotap", "Transformer with taps";
     FILTER1 = Filter1 "filter1", "Mains filter, single-phase";
@@ -245,19 +245,19 @@ prefixes! {
     SLBUSBAR = Slbusbar "slbusbar", "Busbar, single-line";
     SLTRAFO = Sltrafo "sltrafo", "Transformer, single-line";
     SLGENERATOR = Slgenerator "slgenerator", "Generator, single-line";
-    SLCHANGEOVER = Slchangeover "slchangeover", "Change-over of two supplies, single-line";
+    SLCHANGEOVER = Slchangeover "slchangeover", "Change-over switch, single-line";
     SLSURGE = Slsurge "slsurge", "Surge arrester, single-line";
-    SLISOLATOR = Slisolator "slisolator", "Isolator, single-line";
-    SLISOLATORFUSE = Slisolatorfuse "slisolatorfuse", "Fused isolator, single-line";
+    SLISOLATOR = Slisolator "slisolator", "Switch-disconnector, single-line";
+    SLISOLATORFUSE = Slisolatorfuse "slisolatorfuse", "Fused switch-disconnector, single-line";
     SLFUSE = Slfuse "slfuse", "Fuse, single-line";
     SLMCB = Slmcb "slmcb", "MCB, single-line";
-    SLMCCB = Slmccb "slmccb", "MCCB with trip settings, single-line";
+    SLMCCB = Slmccb "slmccb", "MCCB, adjustable trip, single-line";
     SLRCD = Slrcd "slrcd", "RCD, single-line";
     SLRCBO = Slrcbo "slrcbo", "RCBO, single-line";
-    SLMPCB = Slmpcb "slmpcb", "Motor breaker, single-line";
+    SLMPCB = Slmpcb "slmpcb", "Motor circuit breaker, single-line";
     SLCONTACTOR = Slcontactor "slcontactor", "Contactor, single-line";
     SLOVERLOAD = Sloverload "sloverload", "Overload relay, single-line";
-    SLSTARTER = Slstarter "slstarter", "Starter, direct, single-line";
+    SLSTARTER = Slstarter "slstarter", "Starter, direct-on-line, single-line";
     SLREVERSING = Slreversing "slreversing", "Starter, reversing, single-line";
     SLSTARDELTA = Slstardelta "slstardelta", "Starter, star-delta, single-line";
     SLSOFTSTARTER = Slsoftstarter "slsoftstarter", "Soft starter, single-line";
@@ -267,10 +267,10 @@ prefixes! {
     SLOUTLET = Sloutlet "sloutlet", "Socket outlet, single-line";
     SLPSU = Slpsu "slpsu", "Power supply, single-line";
     SLUPS = Slups "slups", "UPS with battery, single-line";
-    SLLOAD = Slload "slload", "Any other load, single-line";
+    SLLOAD = Slload "slload", "Load, single-line";
     SLCT = Slct "slct", "Current transformer, single-line";
     SLMETER = Slmeter "slmeter", "Meter, single-line";
-    SLDEVICE = Sldevice "sldevice", "Any device, single-line";
+    SLDEVICE = Sldevice "sldevice", "Generic device, single-line";
 }
 
 // ---------------------------------------------------------------- the builder

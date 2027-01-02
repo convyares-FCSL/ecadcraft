@@ -1,12 +1,12 @@
-# Any other load, single-line
+# Load, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slload"
 number = 0x6db
-version = 1
-name = "Any other load, single-line"
+version = 2
+name = "Load, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "any other load"]
 group = "actuators"
 letter = "E"

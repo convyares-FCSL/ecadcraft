@@ -1,12 +1,12 @@
-# Change-over of two supplies, single-line
+# Change-over switch, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "slchangeover"
 number = 0x6c5
-version = 1
-name = "Change-over of two supplies, single-line"
+version = 2
+name = "Change-over switch, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "change-over of two supplies"]
 group = "supplies"
 letter = "Q"

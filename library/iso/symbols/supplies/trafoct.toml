@@ -1,12 +1,12 @@
-# Transformer, centre tap to earth
+# Transformer, earthed centre tap
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "trafoct"
 number = 0x695
-version = 2
-name = "Transformer, centre tap to earth"
+version = 3
+name = "Transformer, earthed centre tap"
 search = ["transformer", "centre tap", "center tap", "55-0-55", "control transformer", "isolating transformer"]
 group = "supplies"
 letter = "T"

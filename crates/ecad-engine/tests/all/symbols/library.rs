@@ -1701,7 +1701,7 @@ fn old_starters_keep_their_content_hash() {
         ("nc", "c489f5378abab93c3d380009936e7e226ee9d8dbe0fda88af5e2a94773bb84b6"),
         ("power3", "470942847bc5177090e8f0bb743b3d9d2e5c0470efc9b1916fd5e13a80d34b33"),
         ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
-        ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
+        ("mcb2", "4bfaa1c278f8afc4a86308ee319ea89e179c374fd1825fbcd9f2ed9e4c8f61d6"),
         ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
         ("psu", "0f11586dd297a1f8d24c5ef8fb52bdb614cdccd9bbdd120e602400eaf898d979"),
         ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),

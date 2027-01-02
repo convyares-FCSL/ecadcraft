@@ -1,12 +1,12 @@
-# Any device, single-line
+# Generic device, single-line
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "sldevice"
 number = 0x6de
-version = 1
-name = "Any device, single-line"
+version = 2
+name = "Generic device, single-line"
 search = ["single-line", "one-line", "single line diagram", "power overview", "generic device", "black box", "box", "any device"]
 group = "plc"
 letter = "A"

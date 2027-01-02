@@ -1,12 +1,12 @@
-# Push button that stays in, NO
+# Push button, latching, NO
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "latchno"
 number = 0x681
-version = 1
-name = "Push button that stays in, NO"
+version = 2
+name = "Push button, latching, NO"
 search = ["push button", "latching", "push-push", "maintained", "stays in", "on-off button"]
 group = "contacts"
 letter = "S"

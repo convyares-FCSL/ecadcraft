@@ -1,12 +1,12 @@
-# MCB 3-pole
+# MCB, 3-pole
 # Millimetres on paper, y up.
 format = 1
 
 # What it is
 key = "mcb3"
 number = 0x110
-version = 2
-name = "MCB 3-pole"
+version = 3
+name = "MCB, 3-pole"
 search = ["mcb", "breaker", "circuit breaker", "3-pole", "protection", "miniature circuit breaker"]
 group = "protection"
 letter = "Q"
