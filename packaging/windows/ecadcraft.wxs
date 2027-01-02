@@ -27,6 +27,9 @@
 
     <!-- Windows never restarts the computer by itself for this. -->
     <Property Id="REBOOT" Value="ReallySuppress" />
+    <!-- Every file is written anew. Windows Installer else leaves out a file that the older ECADCraft has just the same, and then takes the older
+         one away with it. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <Icon Id="ECADCraft.ico" SourceFile="$(var.Icon)" />
     <Property Id="ARPPRODUCTICON" Value="ECADCraft.ico" />
 

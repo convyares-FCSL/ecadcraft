@@ -108,7 +108,10 @@ jobs:
           # The libraries are parts of their own, tried in the next step.
           foreach ($file in Get-ChildItem $unpacked -Recurse -File | Where-Object { $_.FullName -notlike "$unpacked\libraries\*" }) {
             $installed = Join-Path $to $file.FullName.Substring($unpacked.Length + 1)
-            if (-not (Test-Path $installed)) { throw "$installed is missing" }
+            if (-not (Test-Path $installed)) {
+              Get-Content "$env:RUNNER_TEMP\msi.log" | Select-String ([regex]::Escape($file.Name)) | Select-Object -First 40
+              throw "$installed is missing"
+            }
             if ((Get-FileHash $installed).Hash -ne (Get-FileHash $file.FullName).Hash) { throw "$installed is not the file that was packed" }
           }
           if (-not (Test-Path $link)) { throw "no entry in the Start menu" }
