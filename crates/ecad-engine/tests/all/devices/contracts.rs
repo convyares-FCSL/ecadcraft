@@ -158,7 +158,8 @@ fn a_every_starter_symbol_gets_its_prefix_and_the_next_number() {
     for s in devices.iter().copied() {
         let d = symbols::catalogue::embedded(&doc, s).unwrap();
         let o = doc.definitions()[&d].origin.clone().unwrap();
-        assert_eq!((o.library, o.definition, o.library_seq), (symbols::STARTER_LIBRARY, s.id, 1));
+        let version = s.definition().unwrap().origin.as_ref().unwrap().library_seq;
+        assert_eq!((o.library, o.definition, o.library_seq), (symbols::STARTER_LIBRARY, s.id, version));
     }
     assert!(!last_ops(&mut h).iter().any(|o| matches!(o, Op::EmbedDefinition { .. })));
     // Every symbol shows its tag beside it.
@@ -272,7 +273,7 @@ fn a_duplicate_tag_names_the_device_and_offers_the_ways_forward() {
     assert_eq!(tags, ["-K01", "-K1A"]);
     let q = f.h.run("symbols", json!({"query": "-Q"})).unwrap();
     let keys: Vec<&str> = q["symbols"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
+    assert_eq!(keys, ["mcb1", "rcbo2", "mpcb3", "mcb1n", "mccb", "isolator", "isolatorfuse", "rcd"]);
 }
 
 #[test]

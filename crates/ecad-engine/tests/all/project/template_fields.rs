@@ -104,8 +104,8 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("CurrentRange", "high low"),
     ("CustomField", "0"),
     ("CutOutShape", "Rect.height Rect.width Round.diameter"),
-    ("Datasheet", "behind cut_out mounting pitch power shape size"),
-    ("Definition", "behaviour bridges connection_points defaults derived_from device_type graphics name origin part_role smart states texts"),
+    ("Datasheet", "behind cut_out mounting pitch power rail_at shape size"),
+    ("Definition", "behaviour bridges connection_points defaults derived_from device_type drawn_for graphics name origin panel part_role smart states texts"),
     ("Derating", "from slope"),
     ("Device", "\
         accessories behaviour datasheet definition description device_type function has_polarity images location main network_connections \
@@ -172,7 +172,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("LabelPlace", "ByHand"),
     ("Labelled", "Footprint Item"),
     ("Layer", "name"),
-    ("LayerCopy", "checks field_values fields lists logo logo_black styles values"),
+    ("LayerCopy", "checks field_values fields lists logo logo_black replaces styles values"),
     ("LetterSet", "0"),
     ("Library", "copy name off short stands_on version"),
     ("LibraryOrigin", "hash key library"),
@@ -217,6 +217,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
         Trunking.depth Trunking.from Trunking.length Trunking.part Trunking.trunking_type Trunking.width"),
     ("PanelLabels", "bom_ref own tag"),
     ("PanelPlacement", "at face plate rail turn"),
+    ("PanelSide", "behind cut_out mounting rail_at seats shape size"),
     ("PanelView", "cable_entry device_detail holes_from shows"),
     ("PartLine", "\
         behaviour contacts datasheet description link manufacturer manufacturer_part_no on_bom pack_size qty stock_length supplier \
@@ -304,6 +305,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("SortLine", "descending field"),
     ("Spring", "from to"),
     ("Springs", "Back"),
+    ("StandIn", "key symbol"),
     ("StateWhen", "Position"),
     ("StripDefaults", "bar_length marker_card parts terminal_parts"),
     ("StripItem", "id kind"),
@@ -330,7 +332,7 @@ pub(super) const KEPT: &[(&str, &str)] = &[
     ("TagSlot", "Automatic Fixed Provisional"),
     ("TerminalBlock", "function label levels marker new_sheet numbering part terminal_type"),
     ("TerminalStrip", "bar_length items jumper_bars marker_card numbering offer parts terminal_parts"),
-    ("TerminalType", "bridged breaks code decks levels order pe_level short_name symbol"),
+    ("TerminalType", "bridged breaks code decks levels order pe_level rated_current rated_voltage short_name symbol wire_sizes"),
     ("TerminalTypeRef", "0"),
     ("Test", "Contains Is IsNot"),
     ("TestPulse", "from name"),

@@ -1,8 +1,8 @@
-//! The terminals along the edges of a device's front: Auto from its symbols, a line typed for an edge, what is not placed, and the front a
-//! rail's own page draws of them.
+//! The terminals along the edges of a device's front: what its drawing suggests, a line typed for an edge, what is not placed, and the front a
+//! rail's own page draws: a box with its tag until the device has terminals.
 
 use ecad_canvas::doc::EntityKind;
-use ecad_electrical::panel::terminals::{EDGES, Line, lines};
+use ecad_electrical::panel::terminals::{EDGES, From, Line, lines};
 use ecad_electrical::properties::Row;
 use ecad_engine::panel::draw::{PanelObject, PanelPart, parts_on_page};
 use ecad_engine::styles::draw::DrawStyles;
@@ -83,13 +83,14 @@ fn of<'a>(labels: &'a [(String, (f64, f64))], l: &str) -> &'a (f64, f64) {
     &labels.iter().find(|(x, _)| x == l).unwrap_or_else(|| panic!("{l} in {labels:?}")).1
 }
 
-/// Auto stores nothing; a typed line stands on its own edge only; emptied, the edge is Auto again; each is one step to undo.
+/// Auto stores nothing; a typed line stands on its own edge only, and what has no place is then named with the edge that Auto had it on; emptied,
+/// all is Auto again; each is one step to undo.
 #[test]
 fn a_line_is_typed_for_an_edge_and_emptied_for_auto() {
     let mut t = panel();
     let d = breaker(&mut t, (100.0, 200.0));
     let auto = lines(&t.h.doc(), d);
-    assert!(auto.iter().all(|l| l.auto && l.not_placed.is_empty()));
+    assert!(auto.iter().all(|l| l.from == From::Auto && l.not_placed.is_empty()));
     let (top, bottom) = (auto[0].typed(), auto[1].typed());
     assert_eq!((auto[0].places(), auto[1].places()), (3, 3), "{top} / {bottom}");
     let shown = row(&mut t, &[d], "terminals_top").unwrap();
@@ -101,7 +102,11 @@ fn a_line_is_typed_for_an_edge_and_emptied_for_auto() {
     let v = set(&mut t, d, "terminals_top", json!(typed)).unwrap();
     assert_eq!((v["changed"].as_bool(), v["value"].as_str()), (Some(true), Some(typed.as_str())), "{v}");
     assert_eq!(line(&mut t, d, "terminals_top").typed(), typed);
-    assert_eq!(line(&mut t, d, "terminals_bottom"), auto[1], "the other edge is as it was");
+    let other = line(&mut t, d, "terminals_bottom");
+    assert!(other.from == From::Auto && other.rows.is_empty(), "nothing is guessed of the other edge: {other:?}");
+    assert_eq!(other.missing(), bottom);
+    let named = row(&mut t, &[d], "terminals_bottom").unwrap();
+    assert!(!named.inherited && named.value.is_empty() && named.below.unwrap().english().contains(&bottom));
     let shown = row(&mut t, &[d], "terminals_top").unwrap();
     assert!(!shown.inherited && shown.below.is_none(), "{shown:?}");
     assert_eq!(set(&mut t, d, "terminals_top", json!(typed)).unwrap()["changed"], json!(false));
@@ -153,7 +158,7 @@ fn several_devices_take_one_line() {
         assert_eq!(line(&mut t, d, "terminals_top").typed(), typed);
     }
     t.h.run("undo", json!({})).unwrap();
-    assert!(both.iter().all(|d| lines(&t.h.doc(), *d)[0].auto), "one step");
+    assert!(both.iter().all(|d| lines(&t.h.doc(), *d)[0].from == From::Auto), "one step");
     set(&mut t, both[0], "terminals_top", json!(typed)).unwrap();
     assert!(row(&mut t, &both, "terminals_top").unwrap().varies);
 }
@@ -164,8 +169,8 @@ fn the_front_prints_the_lines_where_they_are_typed() {
     let mut t = panel();
     let d = breaker(&mut t, (100.0, 200.0));
     let page = on_a_rail(&mut t, d, 0);
-    let (labels, _) = front(&mut t, page, d);
-    assert_eq!(labels.len(), 6, "Auto: {labels:?}");
+    let (labels, screws) = front(&mut t, page, d);
+    assert!(labels.is_empty() && screws.is_empty(), "a box with its tag: {labels:?}");
     let [top, bottom] = ["terminals_top", "terminals_bottom"].map(|k| line(&mut t, d, k).typed());
     let (a, b): (Vec<&str>, Vec<&str>) = (top.split(' ').collect(), bottom.split(' ').collect());
     set(&mut t, d, "terminals_top", json!(format!("{} - {} | {}", a[0], a[1], a[2]))).unwrap();
@@ -190,6 +195,9 @@ fn the_front_turns_with_its_device() {
     let f = ecad_electrical::panel::footprint_of(&doc, d).unwrap();
     let mid = f.place.at;
     let [top, bottom] = ["terminals_top", "terminals_bottom"].map(|k| line(&mut t, d, k).typed());
+    for (key, all) in [("terminals_top", &top), ("terminals_bottom", &bottom)] {
+        set(&mut t, d, key, json!(all)).unwrap();
+    }
     let (labels, screws) = front(&mut t, page, d);
     assert_eq!(screws.len(), 6);
     let at = |l: &str| *of(&labels, l);
@@ -207,6 +215,7 @@ fn the_open_page_follows_a_typed_line() {
     let page = on_a_rail(&mut t, d, 0);
     t.h.activate(page);
     let top = line(&mut t, d, "terminals_top").typed();
+    set(&mut t, d, "terminals_top", json!(top)).unwrap();
     let first = top.split(' ').next().unwrap().to_string();
     let label = first.clone();
     let shown = move |t: &mut Panel| {

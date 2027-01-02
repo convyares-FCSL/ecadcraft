@@ -151,17 +151,19 @@ pub enum Group {
     Workspaces,
     Tools,
     Edit,
+    SymbolBuilder,
     TitleBlocks,
     Structure,
 }
 
 impl Group {
-    pub const ALL: [Group; 6] = [Group::Window, Group::Workspaces, Group::Tools, Group::Edit, Group::TitleBlocks, Group::Structure];
+    pub const ALL: [Group; 7] =
+        [Group::Window, Group::Workspaces, Group::Tools, Group::Edit, Group::SymbolBuilder, Group::TitleBlocks, Group::Structure];
 
-    /// Whether its keys count only where a person works on one thing (a title block, a list of locations), and come before
+    /// Whether its keys count only where a person works on one thing (a symbol, a title block, a list of locations), and come before
     /// a key that works everywhere there.
     fn in_one_place(self) -> bool {
-        matches!(self, Group::TitleBlocks | Group::Structure)
+        matches!(self, Group::SymbolBuilder | Group::TitleBlocks | Group::Structure)
     }
 }
 
@@ -257,6 +259,13 @@ pub const TABLE: &[Entry] = &[
     e("action.duplicate", Group::Edit, &["Ctrl+D"]),
     e("action.undo", Group::Edit, &["Ctrl+Z"]),
     e("action.redo", Group::Edit, &["Ctrl+Y", "Ctrl+Shift+Z"]),
+    fixed("builder.select", Group::SymbolBuilder, &["V"]),
+    fixed("builder.draw", Group::SymbolBuilder, &["D"]),
+    fixed("builder.modify", Group::SymbolBuilder, &["M"]),
+    fixed("builder.text", Group::SymbolBuilder, &["T"]),
+    fixed("builder.point", Group::SymbolBuilder, &["C"]),
+    fixed("builder.slot", Group::SymbolBuilder, &["S"]),
+    fixed("builder.origin", Group::SymbolBuilder, &["O"]),
     fixed("titleblock.select", Group::TitleBlocks, &["V"]),
     fixed("titleblock.line", Group::TitleBlocks, &["L"]),
     fixed("titleblock.text", Group::TitleBlocks, &["T"]),

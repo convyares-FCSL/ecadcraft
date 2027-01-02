@@ -189,18 +189,29 @@ The one set on it, else its potential's, else none. Its colour and size go the s
 
 ## Standards: a house style
 
-A **standard** is a named house style: settings and styles that every project on it starts from. A project has one at most. Without one it uses **IEC
-(built in)**. The bottom bar shows which.
+A **standard** is a [library](library.md#libraries) that gives every project on it its settings, styles and symbols. A new project has **ISO**, which
+is built in. The bottom bar shows which one a project has.
 
-In **Settings ▸ Standard**:
+### Pick the standard
 
-- **Make a standard…** starts one in this project; **Rename** names it.
+1. Open **Settings ▸ Standard**. The list beside **STANDARD** has every library of this computer that can be one. A grey one says what is missing when you
+   rest on it. **Open a library** goes to [Library ▸ Libraries](library.md#libraries).
+2. Pick one. A question shows what changes, with a place of your drawing now and after.
+3. Press **Use it**. It is one step of undo.
+
+What the library stands on comes with it, and the line under the list names them all. The project takes its own copy of the values, so it opens, prints and
+is edited the same on a computer without the library. Symbols already drawn stay, and so does what was set in the project. Which groups of it
+count is in [In this project](library.md#in-this-project).
+
+### A standard of the project's own
+
+- **Make a standard…** starts one in this project, on top of the picked one; **Rename** names it. It stays when you pick another standard.
 - **Copy from project…** takes the standard of another project's file, which is only read.
-- **Back to IEC** takes it off.
+- **Back to ISO**, with the name of the picked standard, takes it off.
 
 When two [branches](history.md) changed the standard differently, the merge asks once which of the two to keep, and says what differs.
 
-Each says what it will do before anything is written. No company file is read from the computer, so a project looks the same everywhere.
+Each says what it will do before anything is written.
 
 **A project keeps the look it was made with.** It has its own copy of what IEC and a standard say: tag letters, text heights, line weights, the
 colours of conductors, which checks are on. A newer ECAD with other defaults changes nothing in a project you have.
@@ -235,13 +246,13 @@ A device can have a text style of its own for each kind of text, a location box 
 
 Every default, such as a text height or a wire's type, is looked up in this order, and the nearest one that is set wins:
 
-**Built-in → Standard → Project → Page → Object** (a device, a symbol or a wire).
+**Standard → Project → Page → Object** (a device, a symbol or a wire). The standard is itself one or more libraries: the base, then ISO, then a company's.
 
-- A value you chose stays, even when it is the same as the built-in one. A project that chose none follows the built-in.
+- A value you chose stays, even when it is the same as the standard's. A project that chose none follows its standard.
 - Not everything can be set at every level: a text height has none for a page, for example.
 
 **Settings ▸ Standard** lists every setting with its value and where it comes from. Search or group it, or show only **Overridden** rows. Select one
-to see it level by level, with the one **In use** marked. The list is read only: a double-click, or **Set it in …** at the right, opens the place
+to see it level by level, each library by its name, with the one **In use** marked. The list is read only: a double-click, or **Set it in …** at the right, opens the place
 where it is set.
 
 ## Project defaults on the pages of Settings

@@ -8,7 +8,7 @@ use ecad_canvas::doc::{Entity, EntityKind};
 use ecad_canvas::geom::Vec2;
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Says, Session, Step};
 use ecad_electrical::CmdError;
-use ecad_electrical::commands::input::{OUT_OF_RANGE, Point, Said, schema};
+use ecad_electrical::commands::input::{OUT_OF_RANGE, Point, schema};
 use ecad_electrical::commands::run::{Access, Cx, Generic, Io, Outcome, Pages, Request, State};
 use ecad_electrical::terminal_strips::commands::place_blocks::{self, TerminalBlocks, TerminalBlocksParams, TerminalBlocksReply};
 use ecad_electrical::terminal_strips::commands::terminal_strips::{MAX_FENCE, bridge_line, on_the_wire};
@@ -55,7 +55,6 @@ enum Stage {
 }
 
 // The Type prompt's keywords are the types' words.
-use ecad_electrical::terminal_strips::terminal_blocks::TYPE_WORDS;
 
 struct PlaceTerminalBlocks {
     stage: Stage,
@@ -131,7 +130,7 @@ impl PlaceTerminalBlocks {
         // `PE` at the strip prompt is a shortcut: a PE terminal, no type prompt.
         if t.eq_ignore_ascii_case("pe") {
             self.stage = Stage::Place;
-            return choose(s, |c| c.take_type(tt::by_key(ecad_electrical::symbols::StarterKey::TerminalBlockPe).unwrap_or_else(tt::feedthrough)));
+            return choose(s, |c| c.take_type(tt::pe()));
         }
         let strip = if NEW_STRIP.iter().any(|w| t.eq_ignore_ascii_case(w)) {
             Onto::New(None)
@@ -151,7 +150,11 @@ impl PlaceTerminalBlocks {
     }
 
     fn choose_type(&mut self, s: &mut Session, text: &str) -> R<()> {
-        let t = tt::by_word(text).ok_or_else(|| other(format!("No terminal type \"{}\". Type one of {}.", text.trim(), TYPE_WORDS.join(", "))))?;
+        let found = read(s, |p, _| {
+            let doc = p.ledger.document();
+            Ok(tt::by_word(doc, text).ok_or_else(|| format!("No terminal type \"{}\". Type one of {}.", text.trim(), tt::words(doc).join(", "))))
+        });
+        let t = found.map_err(other)?.map_err(other)?;
         self.stage = if t.multi() {
             Stage::Level
         } else if t.passes_through() {
@@ -165,7 +168,8 @@ impl PlaceTerminalBlocks {
     fn choose_level(&mut self, s: &mut Session, text: &str) -> R<()> {
         let level = read(s, |p, _| {
             let (doc, c) = (p.ledger.document(), &p.defaults.terminals);
-            ecad_electrical::terminal_strips::commands::terminal_strips::level_word(doc, c.on(doc), c.ty, text).map_err(ProjectError::from)
+            ecad_electrical::terminal_strips::commands::terminal_strips::level_word(doc, c.on(doc), c.block_type(doc), text)
+                .map_err(ProjectError::from)
         })
         .map_err(other)?;
         self.stage = if level.is_some() { Stage::Position } else { Stage::Place };
@@ -211,7 +215,7 @@ impl PlaceTerminalBlocks {
             let mut named = c.position.clone();
             let mut rings: Vec<(Pt, String)> = Vec::new();
             for m in found.members.iter().take(MAX_FENCE) {
-                let Ok(pos) = chooser.choose(doc, c.ty, c.level, named.take().as_deref()) else { break };
+                let Ok(pos) = chooser.choose(doc, c.block_type(doc), c.level, named.take().as_deref()) else { break };
                 rings.push((m.at, c.label(doc, &pos)));
             }
             let words = if n == 1 { "1 wire".to_string() } else { format!("{n} wires") };
@@ -228,7 +232,7 @@ impl PlaceTerminalBlocks {
         let row = TerminalBlocksParams {
             strip: on,
             pe: None,
-            ty: Some(Said(c.ty)),
+            ty: Some(tt::TypeWord::of(c.ty)),
             level: Some(c.level.map_or_else(|| "All".to_string(), |n| n.to_string())),
             position: c.position.clone(),
             from: Point(from),
@@ -326,7 +330,7 @@ impl PlaceTerminalBlocks {
         read(s, |p, page| {
             let (doc, c) = (p.ledger.document(), &p.defaults.terminals);
             let spot = Spot::of(s, p, page, pt(cursor));
-            let Some(symbol) = tt::symbol(doc, c.ty, c.level) else { return Ok(None) };
+            let Some(symbol) = tt::symbol(doc, c.block_type(doc), c.level) else { return Ok(None) };
             let upright = Placement { origin: spot.at, rotation: Radians(0.0), mirror: false, scale: 1.0 };
             let placement = spot.on.map_or(upright, |on| on_the_wire(doc, c.starter(), &on, upright).0);
             let shapes = symbol.graphics.iter().filter_map(|g| ecad_model::geometry::geom::placed(g, &placement));
@@ -373,14 +377,19 @@ impl Interactive for PlaceTerminalBlocks {
                 Prompt::new(ask, word).kw(&["New", "PE"]).default(self.default_words(s))
             }
             Stage::Type => {
-                let names: Vec<(&str, &str)> = TYPE_WORDS.iter().filter_map(|w| Some((*w, tt::by_word(w)?.name))).collect();
+                let types = read(s, |p, _| {
+                    let doc = p.ledger.document();
+                    Ok(tt::words(doc).into_iter().zip(tt::types(doc).iter().map(|t| t.name)).collect::<Vec<_>>())
+                });
+                let names = types.unwrap_or_default();
+                let words: Vec<&str> = names.iter().map(|(w, _)| *w).collect();
                 let now = if c.ty.offer.is_empty() { "Feedthrough" } else { c.ty.offer };
-                Prompt::new("Type, or click on the page", word).kw(TYPE_WORDS).named(&names).default(now)
+                Prompt::new("Type, or click on the page", word).kw(&words).named(&names).default(now)
             }
             Stage::Level => {
                 let names = read(s, |p, _| {
                     let doc = p.ledger.document();
-                    Ok(c.on(doc).map_or_else(|| c.ty.builtin_level_names(), |strip| tt::level_names(doc, strip, c.ty)))
+                    Ok(c.on(doc).map_or_else(|| c.block_type(doc).builtin_level_names(), |strip| tt::level_names(doc, strip, c.block_type(doc))))
                 });
                 let names = names.unwrap_or_default();
                 let words: Vec<&str> = names.iter().map(String::as_str).chain(["All"]).collect();

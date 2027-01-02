@@ -224,7 +224,8 @@ fn project_symbols(doc: &Document) -> Vec<ProjectSymbol> {
         group: family_of(v.def),
         def: v.def.clone(),
     };
-    symbols::project::project_symbols(doc).into_iter().map(read).collect()
+    // One for another drawing is in Library alone: it can't go on a page.
+    symbols::project::project_symbols(doc).into_iter().filter(|v| v.def.drawn_for.is_schematic()).map(read).collect()
 }
 
 /// The identity a favourite is kept by.
@@ -282,7 +283,7 @@ fn library_entry(s: &LibrarySymbol) -> Entry<'_> {
 fn built_in_entry(s: &'static symbols::Starter) -> Entry<'static> {
     Entry {
         name: crate::text::label(s.name),
-        source: tr!("library.browser.iec_built_in").to_string(),
+        source: tr!("library.browser.iso_built_in").to_string(),
         def: s.definition().ok(),
         item: Item::Symbol(Tile::Builtin(s.key)),
         group: s.group,
@@ -769,7 +770,7 @@ impl App {
     /// How many symbols are offered beside the project's own: the built-in ones, and those of libraries that the project has no copy of.
     pub(crate) fn symbols_offered(&self) -> usize {
         let (shelf, own) = (&self.library.libraries.shelf, &self.shell.tools.symbols.list);
-        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.len() } else { 0 };
+        let iso = if shelf.offers_iso_symbols() { symbols::catalogue::STARTERS.iter().filter(|s| s.is_offered()).count() } else { 0 };
         iso + shelf.find("").iter().filter(|s| !own.iter().any(|p| p.lineage == s.id)).count()
     }
 

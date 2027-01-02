@@ -190,7 +190,11 @@ impl Said {
             let mut seen = BTreeSet::new();
             for (id, r) in below(doc, Some(LibraryGroup::of_style(c))).filter_map(|l| l.styles.get(&c)).flatten() {
                 let program = || own.and_then(|s| if let StyleRef::Builtin(w) = id { s.get(w) } else { None });
-                let same = || program().is_some_and(|p| r.name.is_none() && r.body.entries().into_iter().collect::<BTreeMap<_, _>>() == *p);
+                // One that says nothing is the program's only while the program says nothing of it either.
+                let same = || {
+                    let says: BTreeMap<_, _> = r.body.entries().into_iter().collect();
+                    r.name.is_none() && program().map_or_else(|| id.is_builtin() && says.is_empty(), |p| says == *p)
+                };
                 if !seen.insert(id) || !same() {
                     styles.entry(c).or_insert_with(BTreeSet::new).insert(id.clone());
                 }
@@ -231,6 +235,9 @@ impl Said {
     }
 }
 
+/// The cell of a row that names the one below whose place it takes.
+const REPLACES: &str = "replaces";
+
 /// The rows of `list` by the copies, with the program's for a key that none has; `None` when they are the program's.
 fn rows_of(doc: &Document, list: LayerList, program: Option<&Rows>) -> Option<Rows> {
     let copies = || on(doc, Some(LibraryGroup::of_list(list))).filter_map(move |l| l.lists.get(&list)).flatten();
@@ -240,8 +247,13 @@ fn rows_of(doc: &Document, list: LayerList, program: Option<&Rows>) -> Option<Ro
         return None;
     }
     let mut out = Rows::new();
+    // A row with a key of its own that takes the place of another: that one is not there any more.
+    let mut replaced = BTreeSet::new();
     for (key, cells) in copies().chain(program.into_iter().flatten()) {
-        out.entry(key.clone()).or_insert_with(|| cells.clone());
+        if !replaced.contains(key.as_str()) && !out.contains_key(key) {
+            replaced.extend(cells.get(REPLACES).filter(|k| k.as_str() != key.as_str()).map(ToString::to_string));
+            out.insert(key.clone(), cells.clone());
+        }
     }
     Some(out)
 }
@@ -382,6 +394,12 @@ impl Document {
         let kept: &dyn Any = listed.read.get_or_init(|| Box::new(read(&listed.rows))).as_ref();
         kept.downcast_ref()
     }
+}
+
+/// The row `key` of `list` as the program has it: what counts where no layer has one.
+#[must_use]
+pub fn program_row(list: LayerList, key: &RowKey) -> Option<&'static RowCells> {
+    PROGRAM.lists.get(&list)?.get(key)
 }
 
 /// The values of a document that has no libraries: those of the program.

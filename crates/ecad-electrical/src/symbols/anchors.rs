@@ -100,7 +100,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
     let rating = a(TextRole::Rating, hi.x + ANCHOR_GAP, mid, HAlign::Left, VAlign::Middle);
     let mut out = match s.key {
         // Breakers carry their rating by the tag.
-        K::Rcbo2 | K::Rcd2 | K::Rcd4 => vec![
+        K::Rcbo2 | K::Rcd | K::Rcd2 | K::Rcd4 => vec![
             tag,
             a(TextRole::Rating, lo.x - ANCHOR_GAP, mid - ANCHOR_LINE, HAlign::Right, VAlign::Top),
             a(TextRole::Description, lo.x - ANCHOR_GAP, mid - 2.0 * ANCHOR_LINE, HAlign::Right, VAlign::Top),
@@ -135,7 +135,7 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         // A pin shows its half's tag only, beside it.
         K::Pinpair | K::Pins | K::Pinp => vec![a(TextRole::Tag, -2.5, 0.0, HAlign::Right, VAlign::Middle)],
         // A cable mark shows no text.
-        K::Twist | K::Screen => Vec::new(),
+        K::Twist | K::Screen | K::Screenstart | K::Screenmiddle | K::Screenend | K::Screenearth => Vec::new(),
         K::Socket2
         | K::Socket3
         | K::Socket4
@@ -162,7 +162,12 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::M12p8
         | K::Rj45
         | K::Usba
-        | K::Usbb => vec![tag, description],
+        | K::Usbb
+        | K::Outlet
+        | K::Rj45one
+        | K::Usbaone
+        | K::Usbbone
+        | K::Sloutlet => vec![tag, description],
         K::Coil
         | K::No
         | K::Nc
@@ -289,7 +294,81 @@ pub fn anchors(s: &Starter) -> Vec<Anchor> {
         | K::TerminalBlockSensor2L6
         | K::TerminalBlockSensor2
         | K::TerminalBlockDisconnect
-        | K::TerminalBlockFuse => vec![tag, description, rating],
+        | K::TerminalBlockFuse
+        | K::Estop
+        | K::Latchno
+        | K::Latchnc
+        | K::Latchnonc
+        | K::Selnc
+        | K::Selnonc
+        | K::Keyno
+        | K::Keynonc
+        | K::Sel3back
+        | K::Sel3back2
+        | K::Power
+        | K::Otripnc
+        | K::Otripno
+        | K::Mcb1n
+        | K::Mccb
+        | K::Isolator
+        | K::Isolatorfuse
+        | K::Ups
+        | K::Battery
+        | K::Dcdc
+        | K::Trafoct
+        | K::Trafo3
+        | K::Trafotap
+        | K::Filter1
+        | K::Filter3
+        | K::Motor6
+        | K::Fan1
+        | K::Fan3
+        | K::Horn
+        | K::Buzzer
+        | K::Beacon
+        | K::Prox2
+        | K::Photo4
+        | K::Lightemitter
+        | K::Lightreceiver
+        | K::Rtd2
+        | K::Rtd4
+        | K::Temptx
+        | K::Tempno
+        | K::Tempnc
+        | K::Resistor
+        | K::Diode
+        | K::Varistor
+        | K::Ptc
+        | K::Earthbar
+        | K::Netswitch
+        | K::Slsupply
+        | K::Slbusbar
+        | K::Sltrafo
+        | K::Slgenerator
+        | K::Slchangeover
+        | K::Slsurge
+        | K::Slisolator
+        | K::Slisolatorfuse
+        | K::Slfuse
+        | K::Slmcb
+        | K::Slmccb
+        | K::Slrcd
+        | K::Slrcbo
+        | K::Slmpcb
+        | K::Slcontactor
+        | K::Sloverload
+        | K::Slstarter
+        | K::Slreversing
+        | K::Slstardelta
+        | K::Slsoftstarter
+        | K::Sldrive
+        | K::Slmotor
+        | K::Slheater
+        | K::Slpsu
+        | K::Slups
+        | K::Slload
+        | K::Slct
+        | K::Slmeter => vec![tag, description, rating],
     };
     if is_fuse_bank(s) {
         for (t, key) in d.connection_points.iter().filter_map(|t| Some((t, t.key.as_def().filter(|k| ecad_model::naming::words::is_digits(k))?))) {

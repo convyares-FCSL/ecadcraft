@@ -7,7 +7,8 @@ use ecad_app::library::smart::Role;
 use ecad_app::library::{details, works};
 use ecad_model::objects::behaviour::{FunctionKind, Spring, Springs};
 use ecad_model::objects::devices::PoleKind;
-use ecad_model::{Primitive, Pt};
+use ecad_model::objects::panel::{CutOutShape, Mounting};
+use ecad_model::{DeviceEdge, Primitive, Pt};
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::symbol_builder::{H, click_at, fill, press_save, shell};
@@ -204,22 +205,158 @@ fn a_fuse_bank_is_drawn_once_and_repeats() {
     assert!(d.definitions()[&v.id].behaviour.is_empty(), "nobody said how it works");
 }
 
+/// The symbol `key` as the project has it.
+fn panel_of(h: &mut H, key: &str) -> (ecad_model::DefinitionId, ecad_model::PanelSide) {
+    let d = doc(h);
+    let v = ecad_electrical::symbols::project::project_by_key(&d, key).expect("in the project");
+    (v.id, (*d.definitions()[&v.id].panel).clone())
+}
+
+fn undo(h: &mut H) {
+    h.event(eframe::egui::Event::PointerMoved(h.get_by_id("library.panel.front").rect().center()));
+    h.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::Z);
+    h.run_steps(3);
+}
+
 #[test]
-fn the_panel_side_has_every_terminal_and_says_that_it_is_not_kept() {
+fn a_front_is_a_box_with_its_tag_and_may_say_nothing() {
+    let mut h = new_symbol();
+    press(&mut h, sides::ADD_CONTACTS);
+    side(&mut h, Side::Panel);
+    let front = h.get_by_id("library.panel.front").rect();
+    click_at(&mut h, front.center());
+    h.run_steps(3);
+    assert!(draft(&mut h).shape.stands.seats.is_empty(), "a click does nothing while terminals are off");
+    assert!(h.query_by_id("library.panel.terminal.0").is_none() && h.query_by_id(sides::ADD_ALL).is_none());
+    shot(&mut h, "smart-4-panel-blank");
+    name_it(&mut h, "Plain", "plain", "K");
+    press_save(&mut h);
+    h.run_steps(4);
+    let (id, stored) = panel_of(&mut h, "plain");
+    assert!(stored.is_empty(), "{stored:?}");
+    h.state_mut().edit_symbol(id, None).unwrap();
+    h.run_steps(3);
+    assert_eq!(draft(&mut h).shape.stands, Default::default());
+}
+
+#[test]
+fn terminals_are_turned_on_added_by_a_click_and_given_their_connection_points() {
     let mut h = new_symbol();
     press(&mut h, sides::ADD_CONTACTS);
     press(&mut h, sides::MORE);
     side(&mut h, Side::Panel);
-    assert!(h.query_by_id(sides::NOT_KEPT).is_some());
-    for i in 0..4 {
-        assert!(h.query_by_id(&format!("library.panel.terminal.{i}")).is_some(), "terminal {i}");
-    }
-    press(&mut h, "library.panel.terminal.3");
+    press(&mut h, sides::TERMINALS);
+    assert!(draft(&mut h).shape.stands.has_terminals && draft(&mut h).shape.stands.seats.is_empty(), "on, with none");
     let front = h.get_by_id("library.panel.front").rect();
-    click_at(&mut h, front.center());
+    click_at(&mut h, front.center() + eframe::egui::vec2(0.0, -40.0));
     h.run_steps(3);
-    assert_eq!(draft(&mut h).shape.panel.placed.keys().collect::<Vec<_>>(), ["c2-2"]);
+    click_at(&mut h, front.center() + eframe::egui::vec2(0.0, 40.0));
+    h.run_steps(3);
+    let points = draft(&mut h).made().points;
+    let keys = |h: &mut H| draft(h).shape.stands.placed(&points).into_iter().map(|(s, p)| (s.edge(), p.key.clone())).collect::<Vec<_>>();
+    let two = [(DeviceEdge::Top, points[0].key.clone()), (DeviceEdge::Bottom, points[1].key.clone())];
+    assert_eq!(keys(&mut h), two);
+    assert!(h.query_by_id("library.panel.terminal.1").is_some() && h.query_by_id("library.panel.terminal.2").is_none());
+    press(&mut h, sides::ADD_ALL);
+    assert_eq!(keys(&mut h).len(), 4);
+    assert!(h.query_by_id(sides::ADD_ALL).is_none(), "none waits");
+    undo(&mut h);
+    assert_eq!(keys(&mut h), two, "one step");
+    press(&mut h, "library.panel.remove.0");
+    assert_eq!(keys(&mut h), two[1..]);
+    undo(&mut h);
+    press(&mut h, sides::TERMINALS);
+    assert!(!draft(&mut h).shape.stands.has_terminals && keys(&mut h).is_empty());
+    undo(&mut h);
+    assert!(draft(&mut h).shape.stands.has_terminals);
+    assert_eq!(keys(&mut h), two, "undo brings them back");
+}
+
+#[test]
+fn the_panel_side_is_saved_with_the_symbol() {
+    let mut h = new_symbol();
+    press(&mut h, sides::ADD_CONTACTS);
+    press(&mut h, sides::MORE);
+    side(&mut h, Side::Panel);
+    press(&mut h, sides::TERMINALS);
+    press(&mut h, sides::ADD_ALL);
+    let stands = &mut draft(&mut h).shape.stands;
+    (stands.mounting, stands.width) = (Some(Mounting::Door), Some(28.0));
+    name_it(&mut h, "Lit button", "lit", "S");
+    h.run_steps(3);
+    assert!(h.get_by_id(details::SAVE).accesskit_node().is_disabled(), "a width with no height is no size");
+    let stands = &mut draft(&mut h).shape.stands;
+    (stands.height, stands.depth, stands.behind) = (Some(35.0), Some(12.0), Some(48.0));
+    stands.hole = CutOutShape::read("22.5");
+    side(&mut h, Side::Panel);
     shot(&mut h, "smart-4-panel");
+    press_save(&mut h);
+    h.run_steps(4);
+    let (id, stored) = panel_of(&mut h, "lit");
+    assert_eq!(stored.size.map(|s| s.typed()).as_deref(), Some("28x35x12"));
+    assert_eq!((stored.mounting, stored.cut_out, stored.seats.len()), (Some(Mounting::Door), CutOutShape::read("22.5"), 4));
+    h.state_mut().edit_symbol(id, None).unwrap();
+    h.run_steps(3);
+    let points = draft(&mut h).made().points;
+    assert!(draft(&mut h).shape.stands.has_terminals);
+    assert_eq!(draft(&mut h).shape.stands.stored(&points), stored, "it opens as it was saved");
+    side(&mut h, Side::Symbol);
+    h.get_by_id(details::DRAWN_FOR).scroll_to_me();
+    draft(&mut h).drawn_for = ecad_model::DrawnFor::SingleLine;
+    h.run_steps(3);
+    shot(&mut h, "smart-5-drawn-for");
+}
+
+/// On a rail the builder asks where that is. A shape it has no field for goes through it as it is.
+#[test]
+fn a_rail_position_is_typed_and_a_shape_is_kept() {
+    use serde_json::json;
+    let mut h = new_symbol();
+    press(&mut h, sides::ADD_CONTACTS);
+    side(&mut h, Side::Panel);
+    assert!(h.query_by_id(sides::RAIL_AT).is_none(), "not on a rail");
+    let stands = &mut draft(&mut h).shape.stands;
+    (stands.mounting, stands.width, stands.height, stands.depth) = (Some(Mounting::Rail), Some(45.0), Some(90.0), Some(70.0));
+    h.run_steps(3);
+    assert!(h.query_by_id(sides::BEHIND).is_none() && h.query_by_id(sides::HOLE).is_none(), "for a door or a wall alone");
+    h.get_by_id(sides::RAIL_AT).focus();
+    h.run_steps(1);
+    h.get_by_id(sides::RAIL_AT).type_text("30");
+    h.key_press(eframe::egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(draft(&mut h).shape.stands.rail_at, Some(30.0));
+    press(&mut h, sides::TERMINALS);
+    press(&mut h, sides::ADD_ALL);
+    shot(&mut h, "smart-4-panel-rail");
+    name_it(&mut h, "Clip relay", "clip", "K");
+    press_save(&mut h);
+    h.run_steps(4);
+    let (id, stored) = panel_of(&mut h, "clip");
+    assert_eq!((stored.rail_at.map(|r| r.0), &stored.shape), (Some(30.0), &None));
+    // Given a shape by a command, it has it still after it is opened, changed and saved here.
+    let mut with_shape = serde_json::to_value(&stored).unwrap();
+    with_shape["shape"] = json!({"custom": {"blocks": [{"at": {"x": 0.0, "y": 0.0}, "size": {"width": 45.0, "height": 90.0}, "depth": 44.0}]}});
+    h.state_mut().edit_symbol(id, None).unwrap();
+    h.run_steps(3);
+    let mut edit = draft(&mut h).params();
+    (edit["definition"], edit["panel"]) = (json!(id), with_shape);
+    h.state_mut().close_builder(true);
+    h.run_steps(2);
+    h.state_mut().cad.run("symboledit", edit).unwrap();
+    let (id, shaped) = panel_of(&mut h, "clip");
+    assert!(shaped.shape.is_some());
+    h.state_mut().edit_symbol(id, None).unwrap();
+    h.run_steps(3);
+    draft(&mut h).shape.stands.rail_at = Some(40.0);
+    h.run_steps(3);
+    press_save(&mut h);
+    h.run_steps(4);
+    // A change of a symbol is looked through first.
+    if h.query_by_id(ecad_app::library::review::SAVE).is_some() {
+        press(&mut h, ecad_app::library::review::SAVE);
+    }
+    let (_, last) = panel_of(&mut h, "clip");
+    assert_eq!((last.rail_at.map(|r| r.0), last.shape), (Some(40.0), shaped.shape));
 }
 
 /// A placed switch is changed in Properties: which contacts stand here, and where one is closed. A bank draws one more.

@@ -302,13 +302,19 @@ The word rules are written out in one file, `ecad-model/src/naming/words.rs`.
 - **GPL, LGPL or AGPL.** Never accepted, also not by a line in the list; `MIT OR GPL-3.0-only` is fine, as MIT is the choice.
 - **An exception nobody decided.** An exception is for one package and its named licences, with the reason and
   whether the owner agreed: `waiting` or `yes`. One that waits does not fail the check; each run prints it.
-- **A list longer than it needs to be.** A licence or an exception that no package needs fails.
+- **A package without its licence text.** Each package in the programs brings its text in its own folder or, when it comes from git, in its
+  repository's. One that brings none has the text from its author's repository in a folder of `licenses/`, named under `texts` in the list for that
+  version, so that an update asks for it again. OPC UA counts as in the programs here.
+- **A GPL, LGPL or AGPL text given out by mistake.** Such a text in a package fails, unless the list names it under `left_out` with the reason: the
+  package is also under another licence, and that is the one used.
+- **A list longer than it needs to be.** A licence, an exception, a text by hand or a file left out that no package needs fails.
 - **A copied thing without its notice.** Each row of `ATTRIBUTION.md` for another author's work names its licence text or
   notice, and that file is there. CC0 asks for none.
 
 It works without the network and stops when a package of another platform is not on the machine: `cargo fetch
 --locked` brings them, and `lint` runs that first. Features are taken together for the whole workspace, so a package
-that only a tool's features turn on can be counted in the programs. The SolidCraft plugin is a workspace of its own
+that only a tool's features turn on can be counted in the programs. The texts are written to one file by `cargo xtask release`
+([`build.md`](build.md#profiles)). The SolidCraft plugin is a workspace of its own
 (`plugins/solidcraft`), and its packages are not checked.
 
 ## What the compiler and clippy enforce

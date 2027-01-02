@@ -4,7 +4,7 @@
 use crate::pointer::pick::{can_start, in_range, pt};
 use crate::properties::forms::{R, Safe, commit, not_a_point, other, safely};
 use ecad_canvas::{Accept, Input, Interactive, Prompt, Session, Step};
-use ecad_electrical::cables::cable_marks::{ALL_KEYWORD, MarkSymbol, SCREEN_KEYWORD, TWIST_KEYWORD};
+use ecad_electrical::cables::cable_marks::{ALL_KEYWORD, MarkSymbol, SCREEN_KEYWORD, SCREEN_PIECES, TWIST_KEYWORD};
 use ecad_electrical::commands::input::OUT_OF_RANGE;
 use serde_json::json;
 
@@ -22,10 +22,7 @@ struct CableMark {
 
 impl CableMark {
     fn word(&self) -> &'static str {
-        match self.symbol {
-            MarkSymbol::Twist => "twist",
-            MarkSymbol::Screen => "screen",
-        }
+        ecad_model::Word::word(self.symbol.key())
     }
 
     fn step(&mut self, s: &mut Session, i: Input) -> R<Step> {
@@ -48,6 +45,12 @@ impl CableMark {
                 (self.symbol, self.all) = (MarkSymbol::Screen, w == ALL_KEYWORD);
                 Ok(Step::Continue)
             }
+            Input::Keyword(w) => {
+                if let Some((_, piece)) = SCREEN_PIECES.iter().find(|(word, _)| w == *word) {
+                    (self.symbol, self.all) = (*piece, false);
+                }
+                Ok(Step::Continue)
+            }
             Input::Enter | Input::Cancel => Ok(Step::Done),
             Input::Text(t) => Err(not_a_point(&t)),
             _ => Ok(Step::Continue),
@@ -65,10 +68,14 @@ impl Interactive for CableMark {
                 (MarkSymbol::Twist, _) => "Click between the two cores the twist crosses",
                 (MarkSymbol::Screen, false) => "Click between two cores of the pair or group the screen goes round",
                 (MarkSymbol::Screen, true) => "Click between two cores of the cable the screen goes round",
+                (MarkSymbol::ScreenStart | MarkSymbol::ScreenMiddle | MarkSymbol::ScreenEnd | MarkSymbol::ScreenEarth, _) => {
+                    "Click between the two cores this piece of the screen goes round"
+                }
             },
             Accept::POINT,
         );
-        p.keywords = vec![TWIST_KEYWORD.into(), SCREEN_KEYWORD.into(), ALL_KEYWORD.into()];
+        p.keywords =
+            [TWIST_KEYWORD, SCREEN_KEYWORD, ALL_KEYWORD].into_iter().chain(SCREEN_PIECES.iter().map(|(word, _)| *word)).map(Into::into).collect();
         p
     }
     fn input(&mut self, s: &mut Session, i: Input) -> R<Step> {

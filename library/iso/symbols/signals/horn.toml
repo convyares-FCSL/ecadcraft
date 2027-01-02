@@ -1,0 +1,29 @@
+# Horn
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "horn"
+number = 0x69e
+version = 1
+name = "Horn"
+search = ["horn", "siren", "sounder", "alarm", "audible"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+device = { indicator = { signal = "audible" } }
+
+# Where wires join
+terminals = [
+  { key = "X1", at = [0, 5], polarity = "plus" },
+  { key = "X2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 1.5] },
+  { line = [0, -1.5, 0, -5] },
+  { shape = [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]] },
+  { path = [[1.5, 1.5], [4.5, 3.2], [4.5, -3.2], [1.5, -1.5]] },
+]

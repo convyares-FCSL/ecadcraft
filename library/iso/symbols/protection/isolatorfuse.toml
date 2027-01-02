@@ -1,0 +1,42 @@
+# Fused switch-disconnector
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "isolatorfuse"
+number = 0x690
+version = 1
+name = "Fused switch-disconnector"
+search = ["fused isolator", "switch fuse", "fuse switch", "switch-disconnector-fuse", "fused disconnect", "isolator", "1-pole", "2-pole", "3-pole", "4-pole"]
+group = "protection"
+letter = "Q"
+joins = "device"
+part = "head"
+device = { switching = { operator = "manual" } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 3, spacing = 5 }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 10], more = "repeats" },
+  { key = "2", at = [-5, -10], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-12.5, 2.5, -12.5, 5.1] },
+  { line = [-12.5, 3.8, -11, 3.8] },
+  { dashed = [-11, 3.8, -6, 3.8] },
+  { line = [-5, 10, -5, 6], more = "repeats" },
+  { line = [-5.75, 6, -4.25, 6], more = "repeats" },
+  { line = [-5, 1.5, -7, 6.4], more = "repeats" },
+  { line = [-5, 1.5, -5, -10], more = "repeats" },
+  { shape = [[-6, -6.5], [-4, -6.5], [-4, -1.5], [-6, -1.5]], more = "repeats" },
+  { dashed = [-6, 3.8, -1, 3.8], more = "between" },
+]
+
+# How it works in the simulation
+[works]
+kind = "disconnect"
+ways = [{ points = ["1", "2"], pole = "no", power = true }, { points = ["1-2", "2-2"], pole = "no", power = true }, { points = ["1-3", "2-3"], pole = "no", power = true }, { points = ["1-4", "2-4"], pole = "no", power = true }]

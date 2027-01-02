@@ -2,7 +2,7 @@
 //! own, in the width of its sheet, without the built-in's arrangement for narrow paper.
 
 use ecad_canvas::doc::EntityKind;
-use ecad_engine::dev::test_library::MadeUp;
+use ecad_engine::dev::test_library::{MadeUp, ON_ISO};
 use ecad_engine::pages::frame::{self, FrameInput};
 use ecad_library::file::LibraryFile;
 use ecad_model::document::book::Book;
@@ -32,7 +32,7 @@ items = [
 fn with_company(h: &mut H) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("works.ecadlib");
-    MadeUp { title_block: Some(WORKS), stands_on_iso: true, ..MadeUp::default() }.write(&path).unwrap();
+    MadeUp { files: vec![("title_blocks/works.toml", WORKS.to_string())], stands_on: ON_ISO, ..MadeUp::default() }.write(&path).unwrap();
     let file = LibraryFile::open(&path).unwrap();
     let mut copy = LayerCopy::default();
     for (frame, block) in file.title_blocks().unwrap() {

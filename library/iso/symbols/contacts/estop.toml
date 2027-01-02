@@ -1,0 +1,51 @@
+# Emergency stop
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "estop"
+number = 0x680
+version = 1
+name = "Emergency stop"
+search = ["e-stop", "estop", "mushroom button", "stop button", "panic button", "not-halt"]
+group = "contacts"
+letter = "S"
+joins = "part"
+poles = ["nc", "nc"]
+part = "contact"
+device = { switching = { operator = "manual" } }
+
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 2, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
+
+# Where wires join
+terminals = [
+  { key = "11", at = [0, 5], more = "repeats" },
+  { key = "12", at = [0, -5], more = "repeats" },
+]
+
+# What is drawn
+drawing = [
+  { line = [-8, -1.5, -8, 2] },
+  { path = [[-8, 2], [-8.804, 1.867], [-9.485, 1.487], [-9.94, 0.92], [-10.1, 0.25], [-9.94, -0.42], [-9.485, -0.987], [-8.804, -1.367], [-8, -1.5]] },
+  { path = [[-8, 0.25], [-6.8, 0.25], [-6.1, -0.9], [-5.4, 0.25]] },
+  { path = [[-9.094, 3.109], [-8.854, 3.385], [-8.554, 3.594], [-8.213, 3.725], [-7.85, 3.77], [-7.487, 3.725], [-7.146, 3.594], [-6.846, 3.385], [-6.606, 3.109]] },
+  { path = [[-7.3, 3.35], [-6.6, 3.1], [-6.65, 3.85]] },
+  { dashed = [-5.4, 0.25, 0.95, 0.25] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, 2, 1.5, 2], more = "repeats" },
+  { line = [0, -2, 2, 2.75], more = "repeats" },
+  { dashed = [1.45, 0.25, 10.95, 0.25], more = "between" },
+  { circle = [-1.9, 0.25, 0.75], more = "repeats" },
+  { line = [-2.4, 0.25, -1.4, 0.25], more = "repeats" },
+  { path = [[-1.7, 0.55], [-1.4, 0.25], [-1.7, -0.05]], more = "repeats" },
+]
+
+# How it works in the simulation
+[works]
+kind = "switch"
+ways = [{ points = ["11", "12"], pole = "nc" }, { points = ["11-2", "12-2"], pole = "nc" }, { points = ["11-3", "12-3"], pole = "nc" }, { points = ["11-4", "12-4"], pole = "nc" }]

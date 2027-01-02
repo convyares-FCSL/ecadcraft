@@ -248,6 +248,11 @@ impl Registry {
         self.entries().find(|e| e.key == key)
     }
 
+    /// The entry with this key, whether a list shows it or not.
+    pub fn known(&self, key: &str) -> Option<&'static Entry> {
+        self.sets().find_map(|s| s.find(key))
+    }
+
     /// Every key that the layers of a standard have to give a value for ([`DataSet::keys`]).
     pub fn keys(&self) -> impl Iterator<Item = String> {
         self.sets().flat_map(DataSet::keys)
@@ -273,7 +278,17 @@ impl Registry {
         files.iter().enumerate().map(|(at, file)| self.copy(files, at, file)).collect()
     }
 
-    fn copy(&self, files: &[Loaded<'static>], at: usize, file: &Loaded<'static>) -> Result<LayerCopy, Refused> {
+    /// What the file of values `text`, called `name`, says: a project's copy of a library that is not the program's. A value that can't be used
+    /// is left out. The lists are left empty, as in [`Registry::copies`].
+    ///
+    /// # Errors
+    /// As [`Registry::copies`].
+    pub fn copy_of(&self, name: &str, text: &str) -> Result<LayerCopy, Refused> {
+        // No other thing of it says a value: what its symbols say is in the symbols.
+        self.copy(&[], usize::MAX, &parsed(name, text))
+    }
+
+    fn copy(&self, files: &[Loaded<'static>], at: usize, file: &Loaded<'_>) -> Result<LayerCopy, Refused> {
         let mut out = LayerCopy::default();
         for set in self.sets() {
             let said = |e: &Entry| {
@@ -295,7 +310,12 @@ impl Registry {
                         says = true;
                     }
                 }
-                if says {
+                // One that no file says anything of is in the lowest copy as it is, so that what a later version says of it is no news to the project.
+                let unsaid = || {
+                    at.checked_add(1) == Some(files.len())
+                        && !c.fields.iter().any(|f| files.iter().any(|x| x.field_value(c, Some(b.id), f.key).is_some()))
+                };
+                if says || unsaid() {
                     out.styles.entry(c.catalogue).or_default().insert(StyleRef::Builtin(b.id.to_string()), record);
                 }
             }

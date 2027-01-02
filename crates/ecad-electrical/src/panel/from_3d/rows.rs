@@ -93,14 +93,15 @@ fn device(tag: &str, d: DeviceId) -> Fill {
 fn of_footprint(doc: &Document, f: &Footprint) -> Vec<&'static str> {
     let Some(said) = f.place.in_3d.as_deref() else { return Vec::new() };
     let mut out = Vec::new();
-    if !device_place(&f.place).same(&place_in_3d(said)) {
+    if !device_place(doc, f.device, &f.place).same(&place_in_3d(said)) {
         out.push("place");
     }
     let dev = doc.devices().get(&f.device);
-    let own = dev.and_then(|d| d.datasheet.size);
+    let sheet = doc.sheet_of(f.device);
+    let own = sheet.as_ref().and_then(|s| s.size);
     let is_as_said = said.shape.is_none_or(|s| {
         let (size, behind) = shape_to_take(doc, f.device, s.size, s.front, (said.face, f.place.rail.is_some()), own);
-        let own_behind = dev.and_then(|d| d.datasheet.behind);
+        let own_behind = sheet.as_ref().and_then(|s| s.behind);
         own.is_some_and(|o| same_size(&o, &size)) && behind.is_none_or(|b| own_behind.is_some_and(|o| same(o, b)))
     });
     if !is_as_said {

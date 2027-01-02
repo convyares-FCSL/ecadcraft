@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "photo3"
 number = 0x210
-version = 1
+version = 2
 name = "Photoelectric sensor, 3-wire PNP"
 search = ["photoelectric", "light", "optical", "sensor", "photocell", "optical sensor", "light sensor"]
 group = "sensors"
@@ -14,6 +14,9 @@ joins = "device"
 part = "head"
 device = { sensor = { output = "pnp", sensing = "light" } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
 
 # Where wires join
 terminals = [

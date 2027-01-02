@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use ecad_inspector::source::{FileSource, Source, VerifyState};
 use ecad_model::objects::library::fixture;
-use ecad_model::{Author, LibraryGroup, LibraryId, Op};
+use ecad_model::{Author, DefinitionId, LibraryGroup, LibraryId, Op, StandIn};
 use serde_json::json;
 
 use crate::common::*;
@@ -32,6 +32,8 @@ fn a_library_and_its_copy_are_shown_raw_and_readable() {
     let mut after = before.clone();
     after.off.insert(LibraryGroup::Panel);
     after.copy.as_mut().unwrap().values.insert("symbol.coil.prefix".into(), "KA".into());
+    let coil = StandIn { key: "house_coil".parse().unwrap(), symbol: DefinitionId(0x77) };
+    after.copy.as_mut().unwrap().replaces.insert("coil".parse().unwrap(), coil);
     l.commit(Author::User, "library", vec![Op::SetLibrary { id: house, before: Some(before.into()), after: Some(after.into()) }]).unwrap();
     let path = written(&dir, &l);
 
@@ -42,9 +44,13 @@ fn a_library_and_its_copy_are_shown_raw_and_readable() {
     let last = rows("transactions").last().and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last step");
     for shown in both(s, &path, "transactions", &last) {
         assert!(shown.contains(r#"{"field":["off"],"to":["panel"]}"#) && shown.contains("symbol.coil.prefix"), "{shown}");
+        assert!(shown.contains("replaces") && shown.contains("house_coil"), "{shown}");
     }
-    let of_a_library =
-        |k: &str| both(s, &path, "chunks", k).iter().all(|t| t.contains(r#""name":"House""#) && t.contains(r#""symbol.coil.prefix":"KA""#));
+    let of_a_library = |k: &str| {
+        both(s, &path, "chunks", k)
+            .iter()
+            .all(|t| t.contains(r#""name":"House""#) && t.contains(r#""symbol.coil.prefix":"KA""#) && t.contains("house_coil"))
+    };
     let pieces: Vec<String> = rows("chunks").iter().filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
     assert_eq!(pieces.iter().filter(|k| of_a_library(k)).count(), 1, "one piece has the library, and no other says it again");
 
@@ -68,6 +74,12 @@ fn where_a_copy_came_from_is_shown_raw_and_readable() {
     let mut l = history();
     let origin = |key: &str, hash: u8| Some(LibraryOrigin { library: LibraryId(0x11), key: key.parse().unwrap(), hash: ContentHash([hash; 32]) });
     let body = TerminalType { levels: vec!["1".parse().unwrap(), "2".parse().unwrap()], breaks: true, ..TerminalType::default() };
+    let body = TerminalType {
+        rated_current: Some(ecad_model::geometry::units::Amps(6.3)),
+        rated_voltage: Some(ecad_model::geometry::units::Volts(800.0)),
+        wire_sizes: ecad_model::objects::wire_range::WireRange::parse("0.14-4"),
+        ..body
+    };
     let record = StyleRecord { origin: origin("fuse_terminal", 0xab), ..StyleRecord::new("Fuse terminal", StyleBody::TerminalType(body)) };
     let id = TerminalTypeRef::of(LibraryId(0x11), "fuse_terminal").style();
     let report = Report { name: "Our wires".parse().unwrap(), origin: origin("wire_list", 0xcd), ..ready_made(WIRE_LIST).unwrap() };
@@ -85,7 +97,21 @@ fn where_a_copy_came_from_is_shown_raw_and_readable() {
     let last = rows("transactions").last().and_then(|r| r["key"].as_str()).map(str::to_string).expect("the last step");
     let says = |t: &str| {
         let hashes = [[0xab_u8; 32], [0xcd; 32]].map(|h| ContentHash(h).hex());
-        ["terminal_type", "Fuse terminal", "fuse_terminal", "wire_list", "Our wires"].iter().all(|w| t.contains(w))
+        [
+            "terminal_type",
+            "Fuse terminal",
+            "fuse_terminal",
+            "wire_list",
+            "Our wires",
+            "rated_current",
+            "6.3",
+            "rated_voltage",
+            "800",
+            "wire_sizes",
+            "0.14-4",
+        ]
+        .iter()
+        .all(|w| t.contains(w))
             && t.contains(&id.text())
             && hashes.iter().all(|h| t.contains(h.as_str()))
     };

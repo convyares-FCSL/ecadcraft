@@ -11,6 +11,7 @@ search = ["main contacts", "contactor", "2-pole", "contactor contacts", "double 
 group = "contacts"
 letter = "K"
 joins = "part"
+size_of = "power"
 poles = ["no power", "no power"]
 part = "contact"
 device = { switching = { operator = { coil = {} } } }

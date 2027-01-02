@@ -5,26 +5,33 @@ format = 1
 # What it is
 key = "mcb1"
 number = 0x5
-version = 1
-name = "MCB 1-pole"
-search = ["breaker", "circuit breaker", "miniature circuit breaker"]
+version = 2
+name = "MCB"
+search = ["mcb", "breaker", "circuit breaker", "miniature circuit breaker", "3-pole", "protection", "1-pole", "2-pole", "4-pole"]
 group = "protection"
 letter = "Q"
 joins = "device"
 part = "head"
 device = { protection = { mcb = {} } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, spacing = 5 }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
+
 # Where wires join
 terminals = [
-  { key = "1", at = [0, 10] },
-  { key = "2", at = [0, -5] },
+  { key = "1", at = [0, 10], more = "repeats" },
+  { key = "2", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { line = [0, 10, 0, 5.5] },
-  { line = [0, -5, 0, -0.5] },
-  { line = [0, -0.5, -2, 6.25] },
-  { line = [-0.75, 4.375, 0.75, 6.625] },
-  { line = [-0.75, 6.625, 0.75, 4.375] },
+  { line = [0, 10, 0, 5.5], more = "repeats" },
+  { line = [0, -5, 0, -0.5], more = "repeats" },
+  { line = [0, -0.5, -2, 6.25], more = "repeats" },
+  { line = [-0.75, 4.375, 0.75, 6.625], more = "repeats" },
+  { line = [-0.75, 6.625, 0.75, 4.375], more = "repeats" },
+  { dashed = [-1, 2.875, 3.5, 2.875], more = "between" },
 ]

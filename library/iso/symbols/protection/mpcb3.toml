@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "mpcb3"
 number = 0x111
-version = 1
+version = 2
 name = "Motor circuit breaker, 3-pole"
 search = ["mpcb", "motor circuit breaker", "motor breaker", "motor protection", "motor protective breaker", "motor starter", "breaker", "3-pole", "protection", "manual motor starter"]
 group = "protection"
@@ -13,6 +13,9 @@ letter = "Q"
 joins = "device"
 part = "head"
 device = { protection = { motor_breaker = {} } }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

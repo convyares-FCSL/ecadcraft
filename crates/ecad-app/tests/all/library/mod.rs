@@ -1,3 +1,4 @@
+pub(crate) mod builder_ribbon;
 pub(crate) mod images;
 pub(crate) mod join_on_the_demo;
 pub(crate) mod libraries;

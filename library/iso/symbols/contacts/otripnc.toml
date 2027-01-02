@@ -1,0 +1,37 @@
+# Overload trip contact, NC
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "otripnc"
+number = 0x68b
+version = 1
+name = "Overload trip contact, NC"
+search = ["overload", "trip contact", "thermal", "tripped", "motor breaker", "95", "97"]
+group = "contacts"
+letter = "F"
+joins = "part"
+poles = ["nc"]
+part = "contact"
+device = { protection = { overload = {} } }
+
+# Where wires join
+terminals = [
+  { key = "95", at = [0, 5] },
+  { key = "96", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-8.2, -1.35], [-4.8, -1.35], [-4.8, 1.85], [-8.2, 1.85]] },
+  { path = [[-8.2, 0.25], [-7.3, 0.25], [-7.3, 1.1], [-5.9, 1.1], [-5.9, 0.25], [-4.8, 0.25]] },
+  { dashed = [-4.8, 0.25, 0.95, 0.25] },
+  { line = [0, 5, 0, 2] },
+  { line = [0, -5, 0, -2] },
+  { line = [0, 2, 1.5, 2] },
+  { line = [0, -2, 2, 2.75] },
+]
+
+# How it works in the simulation
+[works]
+ways = [{ moves = "on_trip", points = ["95", "96"], pole = "nc" }]

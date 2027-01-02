@@ -18,6 +18,7 @@ pub mod output_set;
 pub mod panel;
 pub mod panel_labels;
 pub mod panel_looks;
+pub mod panel_side;
 pub mod parts;
 pub mod plc;
 pub mod power;

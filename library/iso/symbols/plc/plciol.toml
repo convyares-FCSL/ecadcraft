@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "plciol"
 number = 0x408
-version = 1
+version = 2
 name = "PLC IO-Link master"
 search = ["plc", "io-link", "iol", "card", "smart sensor card"]
 group = "plc"
@@ -15,6 +15,9 @@ may_stay_unwired = true
 part = "head"
 device = { plc_slot = { groups = [{ count = 4, signal = "io_link" }], plc_type = "io_link" } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

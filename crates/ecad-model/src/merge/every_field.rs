@@ -182,7 +182,7 @@ fn a_datasheet_and_its_power_values() {
     Record {
         unset: unset::<Datasheet>(),
         set: json!({
-            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
+            "size": {"width": 45.0, "height": 90.0, "depth": 75.0}, "shape": "round", "mounting": "rail", "rail_at": 30.0, "cut_out": {"round": {"diameter": 22.0}}, "behind": 48.0, "pitch": 5.0,
             "power": {"heat_loss": 5.0}
         }),
         same: &[],
@@ -613,7 +613,7 @@ fn the_project_its_settings_and_its_libraries() {
                 "values": {"tags.coil.prefix": "K"}, "field_values": {"text": {"height": "3.5"}},
                 "styles": {"parttype": {"custom_a": {"name": "Brake", "body": {"parttype": {}}}}},
                 "fields": {"part.supplier": {"required": true}}, "checks": {"power-no-load-data": false},
-                "lists": {"potentials": {"L1": {"name": "L1"}}}
+                "lists": {"potentials": {"L1": {"name": "L1"}}}, "replaces": {"coil": {"key": "house_coil", "symbol": id(4)}}
             }
         }),
         same: &[],

@@ -185,7 +185,7 @@ pub fn busbar_span(doc: &Document, item: &PanelItem) -> Option<BusbarSpan> {
     let on = |d: DeviceId| footprint_of(doc, d).filter(|f| f.place.rail == Some(*rail)).map(|f| footprint_area(doc, &f));
     let (a, b) = (on(from)?, on(to)?);
     let over = Rect { x0: a.x0.min(b.x0), y0: a.y0.min(b.y0), x1: a.x1.max(b.x1), y1: a.y1.max(b.y1) };
-    let size = doc.devices().get(device).and_then(|d| d.datasheet.size);
+    let size = doc.sheet_of(*device).and_then(|s| s.size);
     let across = size.map_or(UNSIZED_BAR, |s| s.height.0);
     let bar = match (axis, edge) {
         (Axis::Horizontal, BusbarEdge::Top) => Rect { y0: over.y1, y1: over.y1 + across, ..over },
@@ -394,7 +394,7 @@ pub fn is_to_place(doc: &Document, d: DeviceId) -> bool {
 }
 
 fn mounts_elsewhere(doc: &Document, d: DeviceId) -> bool {
-    doc.devices().get(&d).is_some_and(|x| x.datasheet.mounting == Some(Mounting::Elsewhere))
+    doc.sheet_of(d).is_some_and(|s| s.mounting == Some(Mounting::Elsewhere))
 }
 
 /// The devices still to place in enclosure `e`: [`unplaced`] less those mounted elsewhere.
@@ -428,12 +428,11 @@ pub struct FootprintSize {
     pub placeholder: bool,
 }
 
-/// Device `d`'s footprint size: its datasheet front size, a terminal strip's positions × pitch, or the
+/// Device `d`'s footprint size: its datasheet front size, its own or its symbol's ([`Document::sheet_of`]), a terminal strip's positions × pitch, or the
 /// standard's placeholder when it has none.
 pub fn footprint_size(doc: &Document, d: DeviceId) -> FootprintSize {
     let placeholder = FootprintSize { size: crate::defaults::panel::placeholder(doc), placeholder: true };
-    let Some(dev) = doc.devices().get(&d) else { return placeholder };
-    let sheet = &*dev.datasheet;
+    let (Some(dev), Some(sheet)) = (doc.devices().get(&d), doc.sheet_of(d)) else { return placeholder };
     match (&dev.device_type, sheet.pitch, sheet.size) {
         (DeviceType::TerminalStrip(_), Some(pitch), Some(size)) => {
             let n = crate::terminal_strips::terminal_blocks::positions(doc, d).len().max(1);
@@ -457,7 +456,12 @@ pub fn room_size(doc: &Document, d: DeviceId, place: &PanelPlacement) -> Size2 {
 pub fn footprint_area(doc: &Document, f: &Footprint) -> Rect {
     #[cfg(feature = "test-counts")]
     crate::dev::count(crate::dev::Counted::Footprint);
-    footprint_rect(room_size(doc, f.device, &f.place), &f.place)
+    footprint_rect(room_size(doc, f.device, &f.place), stands(doc, f))
+}
+
+/// How footprint `f` stands on its face: the middle of its front, on its rail as the device or its symbol says, and its turn.
+pub fn stands(doc: &Document, f: &Footprint) -> geometry::Stands {
+    (doc.middle_of(f.device, &f.place), f.place.turn)
 }
 
 /// How much of a rail its footprints use.
@@ -508,7 +512,8 @@ pub fn run_front(kind: &PanelItemKind) -> Option<f64> {
 
 /// The hole in the door or wall that footprint `f`'s device stands in, by its datasheet.
 pub fn hole(doc: &Document, f: &Footprint) -> Option<CutOutShape> {
-    hole_on(&doc.devices().get(&f.device)?.datasheet, f.place.face)
+    let sheet = doc.sheet_of(f.device)?;
+    hole_on(&sheet, f.place.face)
 }
 
 /// The hole a device with `sheet` needs on `face`: one that goes through a door, on either side of it, or through a wall.

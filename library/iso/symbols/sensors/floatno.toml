@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "floatno"
 number = 0x202
-version = 1
+version = 2
 name = "Float switch, NO"
 search = ["float", "level", "sensor", "level switch", "tank level"]
 group = "sensors"
@@ -14,22 +14,29 @@ joins = "contact that closes"
 part = "contact"
 device = { sensor = { output = "contact", sensing = "float" } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
 # Where wires join
 terminals = [
-  { key = "13", at = [0, 5] },
-  { key = "14", at = [0, -5] },
+  { key = "13", at = [0, 5], more = "repeats" },
+  { key = "14", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { line = [0, 5, 0, 2] },
-  { line = [0, -5, 0, -2] },
-  { line = [0, -2, -2, 2.5] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, -2, -2, 2.5], more = "repeats" },
   { dashed = [-4, 0.25, -1, 0.25] },
   { line = [-4, 0.25, -4, -2] },
   { circle = [-4, -2.75, 0.75] },
+  { dashed = [-0.5, 0.25, 9, 0.25], more = "between" },
 ]
 
 # How it works in the simulation
 [works]
-ways = [{ points = ["13", "14"], pole = "no" }]
+ways = [{ points = ["13", "14"], pole = "no" }, { points = ["13-2", "14-2"], pole = "no" }, { points = ["13-3", "14-3"], pole = "no" }, { points = ["13-4", "14-4"], pole = "no" }]

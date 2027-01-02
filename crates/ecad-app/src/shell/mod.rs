@@ -77,6 +77,7 @@ pub mod toggles;
 pub mod tool_card;
 pub mod tool_strip;
 pub(crate) mod undoing;
+pub mod view_shown;
 pub mod web;
 pub mod whats_new;
 pub(crate) mod wheel;
@@ -506,6 +507,38 @@ impl Hosted for egui::Window<'_> {
     }
 }
 
+/// Fit all of `cad`'s drawing in `rect`: its sheet frame where it has one, else what is drawn.
+fn fit_whole(cad: &mut ecad_canvas::view::CadApp, rect: Rect) -> bool {
+    let Ok(d) = cad.session.doc() else { return false };
+    let mut b = ecad_canvas::geom::Bounds2::default();
+    for e in d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER) {
+        b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
+    }
+    if b.is_empty() {
+        return app::zoom_to_drawn(cad);
+    }
+    fit_bounds(cad, b, rect)
+}
+
+/// [`App::fit_bounds`] of `cad`.
+fn fit_bounds(cad: &mut ecad_canvas::view::CadApp, b: ecad_canvas::geom::Bounds2, rect: Rect) -> bool {
+    let (bw, bh) = (b.max.x - b.min.x, b.max.y - b.min.y);
+    let (w, h) = (f64::from(rect.width() - 2.0 * FIT_MARGIN), f64::from(rect.height() - 2.0 * FIT_MARGIN));
+    if !(bw > 0.0 && bh > 0.0 && w > 0.0 && h > 0.0) {
+        return false;
+    }
+    let scale = (w / bw).min(h / bh);
+    // The view spans the whole canvas, which on a page runs under the floating ribbon: the sheet is
+    // centred in `rect`, the part left clear.
+    let canvas = cad.canvas.rect.filter(|c| c.contains_rect(rect)).unwrap_or(rect);
+    let (dx, dy) = (f64::from(canvas.center().x - rect.center().x) / scale, f64::from(rect.center().y - canvas.center().y) / scale);
+    let Ok(st) = cad.session.state_mut() else { return false };
+    let mut view = st.view();
+    view.center = ecad_canvas::geom::Vec2::new((b.min.x + b.max.x) / 2.0 + dx, (b.min.y + b.max.y) / 2.0 + dy);
+    view.height = f64::from(canvas.height()) / scale;
+    view.height.is_finite() && st.set_view(view)
+}
+
 impl App {
     /// The shell's state (workspace, panels, the developer switch).
     pub fn shell_state(&self) -> &ShellState {
@@ -769,6 +802,7 @@ impl App {
         // The Developer section and the Text panel are one: either opened opens both.
         let open = self.developer.open || self.shell.state.text_panel;
         (self.developer.open, self.shell.state.text_panel) = (open, open);
+        self.library_sync();
         // The review drawer shows while a review or Compare is open.
         self.shell.state.review = self.drawer_review_tab().is_some();
         // A new workspace tab shows its table.
@@ -785,7 +819,7 @@ impl App {
             (Workspace::Release, Tab::Revisions) => self.shell.release = ReleaseTab::Revisions,
             _ => {}
         }
-        let slots = layout::layout_with(ui.max_rect(), &self.shell.state, crate::shell::tool_strip::bar_width(ui));
+        let slots = layout::layout(ui.max_rect(), &self.shell.state);
         self.shell.slots = Some(slots);
         if self.shell.window_buttons {
             window_edges::show(ui);
@@ -812,6 +846,7 @@ impl App {
             }
         } else {
             self.shell.home.samples = None;
+            self.shell.home.about = Default::default();
             keys::handle(self, ui.ctx(), &slots);
         }
         self.refresh_panel();
@@ -846,11 +881,6 @@ impl App {
         left::side_edges(self, ui, &slots);
         drawer::show(self, ui, &slots);
         compare::show(self, ui, &slots);
-        if let Some(r) = slots.tool_strip
-            && let Some(b) = self.library.builder.as_mut().filter(|_| self.shell.state.workspace == Workspace::Library)
-        {
-            crate::library::builder::strip(ui, r, b);
-        }
         self.shell.frame_ms = ecad_canvas::view::now_ms() - t0;
         self.main_view(ui, &slots);
         self.show_mark(ui);
@@ -995,43 +1025,21 @@ impl App {
         self.shell.page_rect.is_some_and(|r| r.contains(at)) && ctx.layer_id_at(at).is_none_or(|l| l.order == egui::Order::Background)
     }
 
-    /// Fit the page shown with its frame and title block visible and a 24 px margin;
-    /// a page without a frame fits its drawing.
+    /// Fit the drawing shown with a 24 px margin: a page with its frame and title block visible, one without a frame by what is
+    /// drawn. `false`: it can't be fitted from here.
     pub fn fit_sheet(&mut self) -> bool {
         let Some(rect) = self.shell.slots.map(|s| self.clear_of_graph(s.clear())) else { return false };
-        self.fit_sheet_in(rect)
+        self.canvas_shown_mut().is_some_and(|c| fit_whole(c, rect))
     }
 
-    /// [`App::fit_sheet`] in `rect`.
-    pub fn fit_sheet_in(&mut self, rect: Rect) -> bool {
-        let Ok(d) = self.cad.session.doc() else { return false };
-        let mut b = ecad_canvas::geom::Bounds2::default();
-        for e in d.model.iter().filter(|e| e.common.layer == ecad_electrical::pages::frames::LAYER) {
-            b = b.union(&ecad_canvas::doc::entity_bounds(d, e, 0));
-        }
-        if b.is_empty() {
-            return self.zoom_to_drawing();
-        }
-        self.fit_bounds(b, rect)
-    }
-
-    /// Fit `b` (drawing units) in `rect` with [`FIT_MARGIN`] px all round.
+    /// Fit `b` (drawing units) of the drawing shown in `rect` with [`FIT_MARGIN`] px all round.
     pub fn fit_bounds(&mut self, b: ecad_canvas::geom::Bounds2, rect: Rect) -> bool {
-        let (bw, bh) = (b.max.x - b.min.x, b.max.y - b.min.y);
-        let (w, h) = (f64::from(rect.width() - 2.0 * FIT_MARGIN), f64::from(rect.height() - 2.0 * FIT_MARGIN));
-        if !(bw > 0.0 && bh > 0.0 && w > 0.0 && h > 0.0) {
-            return false;
-        }
-        let scale = (w / bw).min(h / bh);
-        // The view spans the whole canvas, which on a page runs under the floating ribbon: the sheet is
-        // centred in `rect`, the part left clear.
-        let canvas = self.cad.canvas.rect.filter(|c| c.contains_rect(rect)).unwrap_or(rect);
-        let (dx, dy) = (f64::from(canvas.center().x - rect.center().x) / scale, f64::from(rect.center().y - canvas.center().y) / scale);
-        let Ok(st) = self.cad.session.state_mut() else { return false };
-        let mut view = st.view();
-        view.center = ecad_canvas::geom::Vec2::new((b.min.x + b.max.x) / 2.0 + dx, (b.min.y + b.max.y) / 2.0 + dy);
-        view.height = f64::from(canvas.height()) / scale;
-        view.height.is_finite() && st.set_view(view)
+        self.canvas_shown_mut().is_some_and(|c| fit_bounds(c, b, rect))
+    }
+
+    /// Fit the page in `rect`.
+    pub fn fit_sheet_in(&mut self, rect: Rect) -> bool {
+        fit_whole(&mut self.cad, rect)
     }
 
     /// The companion split's handle: drag to resize, double-click for the default.

@@ -463,7 +463,7 @@ impl Place {
 
     fn list(s: &mut Session) {
         let letters = read(s, |p, _| Ok(symbols::project::Letters::of(p.ledger.document()))).unwrap_or_default();
-        for x in symbols::catalogue::STARTERS.iter() {
+        for x in symbols::catalogue::STARTERS.iter().filter(|x| x.is_offered()) {
             s.echo(format!("{:<28} -{}  {}  (typed: {})", x.name, letters.of_symbol(x.key), x.labels().join("/"), ecad_model::Word::word(x.key)));
         }
     }

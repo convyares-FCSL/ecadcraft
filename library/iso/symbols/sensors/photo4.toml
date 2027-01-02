@@ -1,0 +1,43 @@
+# Photoelectric sensor, 4-wire PNP
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "photo4"
+number = 0x6a2
+version = 1
+name = "Photoelectric sensor, 4-wire PNP"
+search = ["photoelectric", "light", "optical", "sensor", "photocell", "optical sensor", "light sensor", "antivalent"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "pnp", sensing = "light" } }
+defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "1", at = [-5, 5], polarity = "plus" },
+  { key = "3", at = [-5, -5], polarity = "minus" },
+  { key = "2", at = [0, -5] },
+  { key = "4", at = [5, -5] },
+]
+
+# What is drawn
+drawing = [
+  { shape = [[-10, -2.5], [10, -2.5], [10, 2.5], [-10, 2.5]] },
+  { line = [-9, 1.5, -6.2, 0.9] },
+  { path = [[-6.9, 1.45], [-6.2, 0.9], [-7, 0.75]] },
+  { line = [-9, 0.1, -6.2, -0.5] },
+  { path = [[-6.9, 0.05], [-6.2, -0.5], [-7, -0.65]] },
+  { line = [5, -1.2, 4.1, 1] },
+  { line = [5, 1.7, 5, 1] },
+  { line = [5, -1.2, 5, -1.7] },
+  { line = [-5, 5, -5, 2.5] },
+  { line = [-5, -5, -5, -2.5] },
+  { line = [0, -5, 0, -2.5] },
+  { line = [5, -5, 5, -2.5] },
+]

@@ -1,13 +1,17 @@
-//! The terminals along each edge of a device's front, in the order they are printed on it: a line of labels an edge, typed or **Auto**.
+//! The terminals along each edge of a device's front, in the order they are printed on it: a line of labels an edge. A front has those that the
+//! device's symbols give a place or that a person typed, and no others.
 //!
 //! # Semantics
 //! - A line reads as the device does: from the left, or from the top on a left or right edge, the row at the edge first. `|` starts the
 //!   next row inwards and `-` is a gap: `1/L1 3/L2 5/L3 13NO | A1 - - A2`. A label with a space or a `|` in it, or one that is just `-`,
 //!   is in quotation marks: `"-"`.
-//! - An edge none of whose points has a seat ([`ecad_model::Seat`]) is Auto: the points of the device's symbols that are above their
-//!   symbol's middle are along the top and those below it along the bottom, each symbol's from the left. Nothing is stored.
-//! - Once a line is typed, a point with no seat that Auto would put on that edge is not placed: it is on no edge. One that Auto has no
-//!   edge for is then named with the first typed line.
+//! - While no point has a seat ([`ecad_model::Seat`]), on the device or by its symbols ([`ecad_model::PanelSide`]), every edge is Auto: what the
+//!   drawing suggests, and not printed ([`printed`]). The points above their symbol's middle are along the top and those below it along the
+//!   bottom, each symbol's from the left. Nothing is stored.
+//! - Where the symbols of the device say where their terminals are, an edge nobody typed is as they say. A line typed on the device replaces
+//!   what they say of that edge.
+//! - Once one point has a seat, a point with none is not placed: it is on no edge, and is named with the edge that the drawing suggests for
+//!   it. One it suggests no edge for is named with the first line that has terminals.
 //! - Two points on one place, as two people's edits may leave them, stand on the next free places.
 //! - A terminal strip has an order of its own ([`crate::terminal_strips`]) and no lines here.
 //!
@@ -34,11 +38,22 @@ pub fn edge_of(key: &str) -> Option<DeviceEdge> {
     EDGES.iter().find(|(_, k)| *k == key).map(|(e, _)| *e)
 }
 
+/// Who says what stands along an edge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum From {
+    /// A person, on the device.
+    #[default]
+    Typed,
+    /// The symbols of the device.
+    Symbol,
+    /// Nobody: what the drawing suggests, or nothing once another edge has terminals.
+    Auto,
+}
+
 /// The terminals along one edge.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Line {
-    /// Nobody typed it.
-    pub auto: bool,
+    pub from: From,
     /// The labels by row, inwards from the edge, and by place in it, each counted from 0.
     pub rows: BTreeMap<u8, BTreeMap<u16, String>>,
     /// The points on no edge that belong here by their symbols.
@@ -148,6 +163,21 @@ fn by_symbols(doc: &Document, d: DeviceId) -> [Vec<(ConnectionPointId, String)>;
     [top, bottom]
 }
 
+/// The places that the symbols of device `d` give its points, each point's by the first symbol that gives it one.
+fn by_panel_sides(doc: &Document, d: DeviceId) -> BTreeMap<ConnectionPointId, Seat> {
+    let mut out = BTreeMap::new();
+    for (_, rep) in doc.representations_of(ecad_model::Subject::Device(d)).filter(|(_, r)| r.form == ecad_model::Form::Symbol) {
+        let Some(def) = doc.rep_definition(rep).filter(|def| !def.panel.seats.is_empty()) else { continue };
+        for (t, at) in doc.points_of_symbol(rep) {
+            let point = def.connection_points.iter().find(|p| p.at == at);
+            if let Some(seat) = point.and_then(|p| def.panel.seats.get(&p.key)) {
+                out.entry(t).or_insert(*seat);
+            }
+        }
+    }
+    out
+}
+
 /// Two points no further apart than this up and down are level, page units.
 const LEVEL: f64 = 1e-6;
 
@@ -155,7 +185,12 @@ fn label(doc: &Document, t: ConnectionPointId) -> Option<String> {
     doc.connection_points().get(&t)?.label.as_ref().map(ToString::to_string)
 }
 
-/// The terminals along each edge of device `d`, in the order of [`EDGES`].
+/// The terminals printed along each edge of device `d`'s front, in the order of [`EDGES`]: those a symbol gives a place or a person typed.
+pub fn printed(doc: &Document, d: DeviceId) -> [Line; 4] {
+    lines(doc, d).map(|l| if l.from == From::Auto { Line { from: From::Auto, ..Line::default() } } else { l })
+}
+
+/// The terminals along each edge of device `d`, in the order of [`EDGES`], with what the drawing suggests while nobody has said any.
 pub fn lines(doc: &Document, d: DeviceId) -> [Line; 4] {
     let mut seated: BTreeMap<DeviceEdge, Vec<(Seat, String)>> = BTreeMap::new();
     let mut waiting: Vec<(ConnectionPointId, String)> = Vec::new();
@@ -166,27 +201,43 @@ pub fn lines(doc: &Document, d: DeviceId) -> [Line; 4] {
             None => waiting.push((t, label)),
         }
     }
+    let said = by_panel_sides(doc, d);
     let [top, bottom] = by_symbols(doc, d);
     let mut nowhere = waiting.clone();
-    nowhere.retain(|(t, _)| !top.iter().chain(&bottom).any(|(x, _)| x == t));
+    nowhere.retain(|(t, _)| !said.contains_key(t) && !top.iter().chain(&bottom).any(|(x, _)| x == t));
+    let is_said = !seated.is_empty() || waiting.iter().any(|(t, _)| said.contains_key(t));
     EDGES.map(|(edge, _)| {
         let own = match edge {
             DeviceEdge::Top => top.as_slice(),
             DeviceEdge::Bottom => bottom.as_slice(),
             DeviceEdge::Left | DeviceEdge::Right => &[],
         };
-        let own = own.iter().filter(|(t, _)| waiting.iter().any(|(x, _)| x == t)).map(|(_, l)| l.clone());
+        let mut theirs: Vec<(Seat, String)> =
+            waiting.iter().filter_map(|(t, l)| Some((*said.get(t).filter(|s| s.edge() == edge)?, l.clone()))).collect();
+        theirs.sort();
+        let own = own.iter().filter(|(t, _)| !said.contains_key(t) && waiting.iter().any(|(x, _)| x == t)).map(|(_, l)| l.clone());
         // A label two points have is printed once.
         let mut seen = BTreeSet::new();
         let own = own.filter(|l| seen.insert(l.clone()));
-        let mut line = Line { auto: !seated.contains_key(&edge), ..Line::default() };
-        if line.auto {
+        let from = match () {
+            () if seated.contains_key(&edge) => From::Typed,
+            () if !theirs.is_empty() => From::Symbol,
+            () => From::Auto,
+        };
+        let mut line = Line { from, ..Line::default() };
+        if !is_said {
             (0..).zip(own).for_each(|(n, l)| line.put(0, n, &l));
             return line;
         }
-        line.not_placed = own.collect();
-        line.not_placed.extend(std::mem::take(&mut nowhere).into_iter().map(|(_, l)| l));
-        let mut here = seated.remove(&edge).unwrap_or_default();
+        let here = match from {
+            From::Typed => seated.remove(&edge).unwrap_or_default(),
+            From::Symbol | From::Auto => std::mem::take(&mut theirs),
+        };
+        line.not_placed = theirs.into_iter().map(|(_, l)| l).chain(own).collect();
+        if from != From::Auto {
+            line.not_placed.extend(std::mem::take(&mut nowhere).into_iter().map(|(_, l)| l));
+        }
+        let mut here = here;
         here.sort();
         for (s, l) in here {
             line.put(s.row() - 1, s.place() - 1, &l);

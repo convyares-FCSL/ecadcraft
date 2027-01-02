@@ -78,5 +78,17 @@ These do what [Library ▸ Libraries](../user/library.md#libraries) does, and re
 | `libraryoffer {library, group, on}` | Offers a group to pick from, or stops |
 | `libraryremove {library}` | Takes one off the list; its file stays |
 
+These change the open project, each in one step of undo, as [Settings ▸ Standard](../user/styles.md#pick-the-standard) and
+[In this project](../user/library.md#in-this-project) do:
+
+| Command | What it does |
+| --- | --- |
+| `librarystandard {library, preview?}` | Picks the standard. What it stands on comes with it |
+| `librarygroup {library, group, on, preview?}` | Turns a group of a layer off or on in the project |
+| `libraries {group?}` | Read only: the layers, and with `group` each value that counts and the library it is from |
+
+With `preview` nothing is changed. The reply has the `layers`, each of the `changes` with its value `now` and `after`, how many stay the `same` and how many
+are `kept` because the project sets them itself.
+
 Files are read meanwhile: `wait` is how many seconds to wait for them, and `reading` in the reply says whether any is still being read. A symbol of
 a library is placed as a project's own is, by `short:key`, such as `example:part_2`. The project then has its own copy.

@@ -1,5 +1,5 @@
 //! Settings ▸ Standard as column sets on the shared table: every default of the
-//! registry with its value and an origin badge, but for those Publish sets ([`entries`]). The style catalogues (text styles
+//! registry with its value and a badge that says where it comes from, but for those Publish sets ([`entries`]). The style catalogues (text styles
 //! among them, one row per style, not per kind) are [`crate::settings::style_catalogues`].
 //!
 //! **Update map.** The rows show the project's values (resolved at project scope), so only a
@@ -10,6 +10,7 @@
 //! project.
 
 use ecad_electrical::CmdError;
+use ecad_electrical::libraries::says;
 use ecad_model::document::sheet::unit_scale;
 use ecad_model::geometry::units::decimal_text;
 use ecad_model::registry::{Entry, Kind, Source};
@@ -233,9 +234,16 @@ struct Row {
     /// The name a stored type is read by.
     named: Option<String>,
     from: Source,
+    /// The layer of the standard that says it, where no nearer level does.
+    library: Option<String>,
 }
 
 impl Row {
+    /// Where its value comes from: a library by its name, or the level.
+    fn source(&self) -> &str {
+        self.library.as_deref().unwrap_or_else(|| source_word(self.from))
+    }
+
     fn shown(&self) -> String {
         value_shown(self.entry, self.named.as_deref().unwrap_or(&self.value))
     }
@@ -243,7 +251,7 @@ impl Row {
 
 impl PartialEq for Row {
     fn eq(&self, o: &Row) -> bool {
-        self.entry.key == o.entry.key && self.value == o.value && self.named == o.named && self.from == o.from
+        self.entry.key == o.entry.key && self.value == o.value && self.named == o.named && self.from == o.from && self.library == o.library
     }
 }
 
@@ -257,7 +265,8 @@ pub(crate) fn entries() -> impl Iterator<Item = &'static Entry> {
 fn row(doc: &Document, entry: &'static Entry) -> Row {
     let r = ecad_model::registry::resolve(doc, entry, ecad_model::registry::Scope::project());
     let value = value_text(entry, &r, doc.settings().length_unit);
-    Row { entry, named: type_named(doc, entry, &value), value, from: r.from }
+    let library = matches!(r.from, Source::Builtin | Source::Standard).then(|| says::said_by(doc, entry.key)).flatten();
+    Row { entry, named: type_named(doc, entry, &value), value, from: r.from, library: library.map(|l| l.name.to_string()) }
 }
 
 /// Whether `e` is a connector type, picked from the list of them.
@@ -301,7 +310,7 @@ impl Default for DefaultsSource {
             Column::read(SETTING.0, en!("settings.standards_list.setting"), Width::Initial(220.0)).words(&NAMES),
             Column::read(GROUP.0, en!("cables.cores.group"), Width::Initial(130.0)).words(&GROUPS).groupable(),
             Column::read(VALUE.0, en!("settings.sheets.value"), Width::Remainder),
-            Column::read(FROM.0, en!("cables.list.from"), Width::Initial(90.0)).groupable(),
+            Column::read(FROM.0, en!("cables.list.from"), Width::Initial(130.0)).groupable(),
             Column::read(KEY.0, en!("library.browser.key"), Width::Initial(210.0)),
         ];
         Self {
@@ -393,14 +402,14 @@ impl TableSource for DefaultsSource {
             SETTING => Cell::Text(name_of(r.entry)),
             GROUP => Cell::read(crate::text::label(r.entry.group)),
             VALUE => Cell::Text(r.shown()),
-            FROM => Cell::Badge(source_word(r.from).to_string(), source_tone(r.from)),
+            FROM => Cell::Badge(r.source().to_string(), source_tone(r.from)),
             KEY => Cell::read(r.entry.key),
             _ => Cell::Empty,
         }
     }
 
     fn row_label(&self, key: u16, _: &ecad_widgets::table::Words) -> String {
-        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.shown(), source_word(r.from))).unwrap_or_default()
+        self.rows.get(usize::from(key)).map(|r| format!("{}: {} ({})", r.entry.key, r.shown(), r.source())).unwrap_or_default()
     }
 
     fn chips(&self) -> &[&'static str] {

@@ -349,6 +349,9 @@ stands beside, and is only picked from.
 | A symbol, type, title block or report | A whole one that says `replaces = "coil"`. It must have the points of the one it replaces |
 | Something new | A key of its own, with no `replaces` |
 
+- **A standard with a symbol of its own for a built-in key** (a second standard's `coil`) draws that one, as one that replaces it. Only devices and parts do so:
+  contacts are numbered by the program, and terminals and channels are not placed from a library yet.
+- **The project notes which symbols replace which,** and copies a symbol when it is first placed.
 - **The same key without `replaces`** is a mistake that the checker names. The lower one stays in use.
 - **Where a value came from** is in **Settings ▸ Standard**, level by level, with the names of the libraries. A symbol, type or part shows its
   library and version on its tile and in Properties.
@@ -370,7 +373,17 @@ copy has: one that came later, or one whose group is off in every layer that say
 
 **A terminal type** is copied when a strip first names it, in the same step, and its copy goes with the last strip that does, unless it was edited in
 the project. Its ID is made from the library's and the type's key, so two branches that take one type have one copy. What a strip does with a type
-(its levels and bridges) is still read from the library in the program, by that ID.
+(its levels, bridges, symbol, ratings and wire sizes) is read from that copy, so a type of another library or of the project's own works as one of
+ISO does. The list of types to pick from is the types of the program and those the project has.
+
+**What is read, and what is only offered.** The project has a copy of what its drawing is read by. Nothing else of a library goes in.
+
+| Thing | Once it is picked | In the project's copy |
+| --- | --- | --- |
+| Terminal types | Read: levels, bridges, symbol | Yes, each one that is used |
+| Connector families | Read: pin names, the earth pin, the widest count, the coding | Not yet: they are read from the program (TER-52) |
+| Supplies | Only offered: its voltages are written on the supply | No |
+| Wire sizes | Only offered: the size is written on the wire | No |
 
 **The copy is only read.** A change is made for this project, on top of it, or put in the library with **Save to library**. Until that is built, a house
 style is changed in the project, in the company's layer. The values change by
@@ -428,7 +441,7 @@ came from text or from a file. It names the file and row, or the thing, what is 
 
 | Library | Size as text | How it was reached |
 | --- | --- | --- |
-| ISO: 181 symbols | 209 kB | Measured |
+| ISO: 265 symbols | 309 kB | Measured |
 | The base: 253 values, the styles and five lists | 19 kB | Measured |
 | A company's | Under 0.2 MB, without pictures | Estimate: it holds what differs |
 | A maker's with 2,000 parts | 1 to 3 MB, without pictures | Estimate: 300 bytes a part, 40 a terminal, 20 terminals each |
@@ -448,12 +461,13 @@ moves it. **Code** is Rust. What is in a library file has left.
 | What | How many | Where now | Row |
 | --- | --- | --- | --- |
 | **Symbols** | | | |
-| Symbols with their points, texts and how they work | 181 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
-| The list of their keys | 181 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
+| Symbols with their points, texts and how they work | 265 | the library file of `ecad-iso`, from `library/iso/symbols/` | SYM-37 |
+| The list of their keys | 265 | code: `StarterKey`, `ecad-electrical/src/symbols/mod.rs` | SYM-37 |
 | Grid of the symbol builder | 1 value | the library file of the base: `library/base/defaults.toml` | SYM-37, SYM-8 |
-| Fronts, variants, symbols told their number of ways | 0 | not there yet | SYM-27, SYM-60, SYM-67 |
+| Symbols told their number of ways | 31 | the library file of `ecad-iso` | SYM-67 |
+| Fronts, variants | 0 | not there yet | SYM-27, SYM-60 |
 | **Tags and numbering** | | | |
-| Tag letters of symbols | 164 values | the library file of `ecad-iso`: the word `letter` of a symbol | SYM-37 |
+| Tag letters of symbols | 255 values | the library file of `ecad-iso`: the word `letter` of a symbol | SYM-37 |
 | Tag letters of cables and busbars | 2 values | the library file of ISO: `library/iso/defaults.toml` | SYM-37 |
 | Tags, wire numbers, page numbers, how a reference is written | 8 values | the library files: the base, and ISO for the dash, the codes of colours, the sheet and the references | SYM-37 |
 | **Electrical rules** | | | |
@@ -602,7 +616,7 @@ ISO goes the real way from step 3 on, before there is a screen for libraries.
 | 4 | The rest of [chapter 12](#12-what-still-has-to-leave-the-code), group by group: first values, styles, glands and terminal types, then connectors, colours, supplies and wires, then pages, panel, reports and lines (built). Checks for each standard come with step 5 | The app looks the same, to the last line, and each group is out of the code when it is done | SYM-37, SET-20 |
 | 5 | What a project stores: libraries, layers, groups off, its values, and reading the values from the copy; an origin on the copy of a terminal type and of a report, and what the project has of each library told by `libraries` (built). Record version 21, once | A project says where each thing came from, and keeps its look | SYM-4, TER-14, TER-42, FIL-8 |
 | 6 | **Library ▸ Libraries:** open one, its groups, **Offered** on and off, place from it. The shared drive tried between two computers | Someone else's library can be used (built for the symbols of devices and parts; the other groups are shown and not offered yet, and the shared drive is not yet tried between two computers) | SYM-31, in part |
-| 7 | Layers, with **In this project** for each group. Tested with a made-up second standard | A house style works from a file | SYM-5 |
+| 7 | Layers, with **In this project** for each group. Tested with a made-up second standard (built for values, styles, lists and symbols; types, title blocks and reports that replace one below are not read yet) | A house style works from a file | SYM-5 |
 | 8 | The update: told, shown, taken | A correction reaches a project | SYM-31, in part |
 | 9 | **New from this**, **Save to library**, **Send out…** | A person's own things serve every project | SYM-31 |
 | 10 | Saved circuits, and reports of one's own | The rest of what a project starts from | SYM-13, REP-31 |

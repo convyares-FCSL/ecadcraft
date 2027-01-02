@@ -1,0 +1,29 @@
+# Isolator, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slisolator"
+number = 0x6c7
+version = 1
+name = "Isolator, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "isolator"]
+group = "protection"
+letter = "Q"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 4] },
+  { line = [-0.9, 4, 0.9, 4] },
+  { line = [0, -1, -2.3, 4.2] },
+  { line = [0, -1, 0, -10] },
+]

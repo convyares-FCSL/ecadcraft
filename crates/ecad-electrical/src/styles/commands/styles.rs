@@ -24,13 +24,16 @@ use ecad_model::registry::styles::{Catalogue, Layer};
 use ecad_model::registry::{Entry, Kind};
 
 /// Refusals, in words.
-pub const STANDARD_FIRST: &str = "This project uses IEC (built in). Make a standard first (`standard {new}`).";
+pub const STANDARD_FIRST: &str = "This project has no standard of its own. Make a standard first (`standard {new}`).";
 pub use crate::styles::STYLE_NEEDS_NAME;
 pub const NEEDS_NAME: &str = "A standard needs a name (1 to 64 characters, no control characters).";
 pub const BUILTIN_KEPT: &str = "Built-in styles cannot be deleted; reset its fields instead.";
-pub const NOTHING_TO_COPY: &str = "That project uses IEC (built in); nothing to copy.";
-/// The words of IEC (built in), the standard of a project without one.
-pub const IEC: &str = "IEC (built in)";
+pub const NOTHING_TO_COPY: &str = "That project has no standard of its own; nothing to copy.";
+
+/// The name of the standard picked from the libraries, which a standard of the project's own stands on; blank in a document without any.
+pub fn picked_name(doc: &Document) -> String {
+    doc.picked_standard().map(|(_, l)| l.name.to_string()).unwrap_or_default()
+}
 /// Most fields one `setstyle` call sets (a guard on hostile input: the record's own bound).
 pub(crate) const MAX_FIELDS_PER_CALL: usize = ecad_model::objects::styles::MAX_FIELDS_PER_STYLE;
 
@@ -374,13 +377,13 @@ pub fn standard_counts(doc: &Document) -> (usize, usize) {
 /// What a `standard` call does.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum StandardChange {
-    /// Make a standard with this name, based on IEC.
+    /// Make a standard with this name, on the one that is picked.
     New(String),
     /// Rename the standard.
     Rename(String),
     /// Take another project's standard in place of this one's: its layers as the caller read them, the company's first.
     Copy(Vec<(LibraryId, Library)>),
-    /// Back to IEC; the users of a standard-only style move to the style named per catalogue.
+    /// Back to the standard it stands on; the users of a standard-only style move to the style named per catalogue.
     Remove(BTreeMap<String, String>),
 }
 
@@ -420,22 +423,25 @@ pub(crate) fn plan_standard(
         StandardChange::New(name) => {
             let name = standard_name(&name)?;
             if let Some((_, s)) = doc.company_library() {
-                return Err(CmdError::refused(format!("This project already has a standard ({}). Rename it, or go back to IEC first.", s.name)));
+                return Err(CmdError::refused(format!("This project already has a standard ({}). Rename it, or take it off first.", s.name)));
             }
             let text = standard_text(name)?;
             let mut ops = Vec::new();
+            let mut on_name = picked_name(doc);
             let on = match doc.standard() {
                 Some(id) => id,
                 None => {
                     let of_program = crate::libraries::of_program(registry)?;
                     ops = crate::libraries::taking(doc, &of_program);
-                    of_program.first().map(|(id, _)| *id).ok_or(CmdError::refused(STANDARD_FIRST))?
+                    let (id, l) = of_program.first().ok_or(CmdError::refused(STANDARD_FIRST))?;
+                    on_name = l.name.to_string();
+                    *id
                 }
             };
             let id: LibraryId = ids.fresh();
             ops.push(Op::SetLibrary { id, before: None, after: Some(Box::new(Library::company(text, on))) });
             ops.push(Op::SetStandard { before: Some(on), after: Some(id) });
-            plan(ops, format!("Make standard {name}"), format!("Made standard {name}, based on IEC."))
+            plan(ops, format!("Make standard {name}"), format!("Made standard {name}, based on {on_name}."))
         }
         StandardChange::Rename(name) => {
             let name = standard_name(&name)?;
@@ -479,9 +485,7 @@ pub(crate) fn plan_standard(
                 ops.push(Op::SetStandard { before: doc.standard(), after: Some(id) });
             }
             // What was a layer before and is none now goes.
-            for (gone, library) in doc.libraries().iter().filter(|(l, x)| x.copy.is_some() && !kept.contains(l)) {
-                ops.push(Op::SetLibrary { id: *gone, before: Some(Box::new(library.clone())), after: None });
-            }
+            ops.extend(crate::libraries::leaving(doc, |l| kept.contains(l)));
             if ops.is_empty() {
                 return Ok(None);
             }
@@ -530,8 +534,9 @@ pub(crate) fn plan_standard(
                 op.apply(&mut after)?;
             }
             ops.extend(leave(&after, id, on));
-            let label = format!("Back to IEC from {name}");
-            plan(ops, label, format!("{v} values and {n} styles went back to IEC; project values stay."))
+            let below = picked_name(doc);
+            let label = format!("Back to {below} from {name}");
+            plan(ops, label, format!("{v} values and {n} styles went back to {below}; project values stay."))
         }
     }
 }
@@ -784,7 +789,7 @@ pub(crate) fn promote_entry(registry: &Registry, key: &str) -> Result<&'static E
 /// The project's standard, which a promotion needs.
 ///
 /// # Errors
-/// The project uses IEC (built in).
+/// The project has no standard of its own.
 pub(crate) fn needs_standard(doc: &Document) -> Result<&LayerCopy, CmdError> {
     doc.company().ok_or(CmdError::refused(STANDARD_FIRST))
 }
@@ -841,7 +846,7 @@ pub(crate) fn plan_promote_style(doc: &Document, cat: &Catalogue, id: &StyleRef)
     Ok((ops, name))
 }
 
-/// The project's standard as `standard` answers it: IEC (no standard of its own), or its own.
+/// The project's standard as `standard` answers it: its own, or the one picked from the libraries.
 ///
 /// The two shapes keep the keys agents have always read, so they are told apart by their keys, not by a
 /// tag: untagged, `Own` tried first.
@@ -861,11 +866,11 @@ pub enum StandardInfo {
         /// How many styles it has, per catalogue.
         styles: BTreeMap<String, usize>,
     },
-    /// IEC, the built-in standard.
-    Iec {
-        /// "IEC".
+    /// One of a library: the project has none of its own.
+    Picked {
+        /// Its name.
         name: String,
-        /// Always null: IEC has no id.
+        /// Its id.
         id: Option<LibraryId>,
     },
 }
@@ -873,7 +878,7 @@ pub enum StandardInfo {
 /// The standard as `standard {}` returns it.
 pub(crate) fn standard_info(doc: &Document) -> StandardInfo {
     match doc.company_library().and_then(|(id, l)| Some((id, l, l.copy.as_ref()?))) {
-        None => StandardInfo::Iec { name: IEC.to_string(), id: None },
+        None => StandardInfo::Picked { name: picked_name(doc), id: doc.standard() },
         Some((id, l, s)) => StandardInfo::Own {
             name: l.name.to_string(),
             id,
@@ -978,12 +983,12 @@ pub struct StylesParams {
 }
 
 /// The project's standard. No fields reads it; otherwise the first given of these is done, in one transaction:
-/// `new` makes one, `name` renames it, `from` copies the standard of a .ecadproj file, `remove` goes back to IEC
+/// `new` makes one, `name` renames it, `from` copies the standard of a .ecadproj file, `remove` goes back to the one it stands on
 /// (`replace_with` moves the users of standard-only styles).
 #[derive(Serialize, Deserialize, JsonSchema, Default)]
 #[serde(deny_unknown_fields)]
 pub struct StandardParams {
-    /// Make a standard with this name, based on IEC.
+    /// Make a standard with this name, based on the one that is picked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new: Option<String>,
     /// Rename the standard.
@@ -992,10 +997,10 @@ pub struct StandardParams {
     /// Copy the standard of this .ecadproj file (opened read-only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
-    /// Back to IEC.
+    /// Back to the standard it is based on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove: Option<bool>,
-    /// Back to IEC: the style each catalogue's users of a standard-only style move to,
+    /// With `remove`: the style each catalogue's users of a standard-only style move to,
     /// {catalogue: style}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace_with: Option<BTreeMap<String, String>>,

@@ -34,8 +34,10 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
     let mut next: std::collections::BTreeMap<&str, u32> = Default::default();
     // Not the catalogue's first block or the level terminal blocks (0x500), which have their own tests.
     // Channel cells join slots, so they are left out here (`plc_contracts` places them).
-    for (i, s) in
-        STARTERS.iter().filter(|s| !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none()).enumerate()
+    for (i, s) in STARTERS
+        .iter()
+        .filter(|s| s.goes_on_a_page() && !matches!((s.id.0 >> 8) & 0xff, 0 | 5) && ecad_electrical::plc::channels::cell_type(s).is_none())
+        .enumerate()
     {
         let at = json!([80.0 * (i % 8) as f64, -80.0 * (i / 8) as f64]);
         let n = c.log().len();
@@ -71,6 +73,8 @@ fn each_new_symbol_places_as_the_agent_and_reuses_its_definition() {
         if s.key == StarterKey::Chterm {
             // It begins a slot, which has a tag of its own.
             *next.entry("A").or_insert(0) += 2;
+            // It has no letter, so those counted for it above are the next symbol without one.
+            *next.get_mut(s.prefix()).unwrap() -= 2;
         }
         if starts_a_node {
             *next.get_mut("N").unwrap() += 1;
@@ -172,4 +176,44 @@ fn an_agent_reads_what_the_project_has_of_each_library() {
         assert!(things.contains(&want), "{want:?} in {things:?}");
     }
     assert_eq!(things.len(), 4, "{things:?}");
+}
+
+/// `librarystandard` and `librarygroup`, as "The libraries of this computer" in `docs/agents/libraries.md` says: an agent sees what one would
+/// change with writes off, and changes the project in one step of its own. `libraries {group}` says what counts and where it is from.
+#[test]
+fn an_agent_changes_the_standard_in_one_step_and_sees_first_what_it_reaches() {
+    use ecad_electrical::libraries::commands::LibrariesReply;
+    use ecad_engine::libraries::standard::StandardReply;
+    let mut r = reader();
+    let n = r.log().len();
+    r.exec("libraryfiles", json!({"wait": 60}));
+    let off = json!({"library": "iso", "group": "pages", "on": false});
+    let asked = json!({"library": "iso", "group": "pages", "on": false, "preview": true});
+    let seen: StandardReply = as_reply(r.exec("librarygroup", asked));
+    assert!(!seen.changed && seen.layers.len() == 2, "{seen:?}");
+    for (command, params) in [("librarygroup", off.clone()), ("librarystandard", json!({"library": "iso"}))] {
+        assert_eq!(r.refused("execute", json!({"command": command, "params": params})), policy::WRITES_OFF);
+    }
+    assert_eq!(r.log().len(), n, "nothing is recorded");
+
+    let mut c = writer(WRITER_SEED + 1);
+    let before = c.log().len();
+    let done: StandardReply = as_reply(c.exec("librarygroup", off));
+    assert!(done.changed);
+    assert_one_by_agent(&mut c, before, "librarygroup");
+    let has: LibrariesReply = as_reply(c.exec("libraries", json!({"group": "pages"})));
+    assert_eq!(has.libraries[0].off, ["pages"]);
+    let base = has.libraries[1].id.as_str();
+    assert!(!has.values.is_empty() && has.values.iter().all(|v| v.from.as_deref().is_none_or(|from| from == base)), "{:?}", has.values);
+    c.exec("libraryfiles", json!({"wait": 60}));
+    let same: StandardReply = as_reply(c.exec("librarystandard", json!({"library": "iso"})));
+    assert!(!same.changed, "ISO is the standard already");
+    for (command, params) in [
+        ("librarystandard", json!({"library": "none such"})),
+        ("librarygroup", json!({"library": "iso", "group": "none such", "on": true})),
+        ("librarygroup", json!({"library": "base", "group": "pages", "on": false})),
+        ("libraries", json!({"group": "\u{0}"})),
+    ] {
+        c.refused("execute", json!({"command": command, "params": params}));
+    }
 }

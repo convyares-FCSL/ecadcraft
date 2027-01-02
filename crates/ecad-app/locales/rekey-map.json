@@ -11,6 +11,7 @@
   " · {n}": "history.panel.n",
   " → Project {v}": "settings.style_catalogues.project_v",
   " → Standard {v}": "settings.style_catalogues.standard_v",
+  "After": "libraries.after",
   "\"{from}\" has no changes since {ancestor}.": "history.merge_dialog.from_has_no_changes_since_ancestor",
   "# rows: kind,method/insulation,…\n": "wires.rating.rows_kind_method_insulation",
   "#{n} {kind}{c} at seq {seq}: {message}": "developer.debugger.n_kind_c_at_seq_seq",

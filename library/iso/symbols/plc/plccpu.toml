@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "plccpu"
 number = 0x401
-version = 1
+version = 2
 name = "PLC CPU"
 search = ["plc", "cpu", "controller", "card", "processor"]
 group = "plc"
@@ -14,6 +14,9 @@ joins = "device"
 part = "head"
 device = { plc_slot = { plc_type = { cpu = {} } } }
 defaults = { has_polarity = true }
+
+# How its device stands on a panel
+panel = { mounting = "rail" }
 
 # Where wires join
 terminals = [

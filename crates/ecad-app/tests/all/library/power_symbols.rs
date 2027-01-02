@@ -52,8 +52,8 @@ fn device(t: &mut App, tag: &str) -> (ecad_model::DeviceId, DeviceType) {
 fn search_finds_the_power_symbols_by_everyday_words() {
     let (_tmp, mut t) = demo_app("search");
     for (words, key) in [
-        (&["isolator", "main isolator", "main switch", "switch-disconnector", "disconnector"][..], "isolator3"),
-        (&["mcb", "breaker", "3-pole"][..], "mcb3"),
+        (&["isolator", "main isolator", "main switch", "switch-disconnector", "disconnector"][..], "isolator"),
+        (&["mcb", "breaker", "3-pole"][..], "mcb1"),
         (&["mpcb", "motor circuit breaker", "motor breaker", "motor protection", "breaker"][..], "mpcb3"),
         (&["overload", "overload relay", "thermal overload", "motor protection"][..], "overload3"),
     ] {
@@ -62,7 +62,7 @@ fn search_finds_the_power_symbols_by_everyday_words() {
         }
     }
     let six = ["1", "2", "3", "4", "5", "6"];
-    for (key, prefix) in [("isolator3", "-Q"), ("mcb3", "-Q"), ("mpcb3", "-Q"), ("overload3", "-F")] {
+    for (key, prefix) in [("isolator", "-Q"), ("mpcb3", "-Q"), ("overload3", "-F")] {
         let rows = found(&mut t, key);
         let row = rows.iter().find(|r| r["key"] == key).unwrap_or_else(|| panic!("{key} listed"));
         assert_eq!(row["prefix"], prefix, "{key}'s tag prefix");

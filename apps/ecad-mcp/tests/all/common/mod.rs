@@ -140,7 +140,7 @@ pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &
         "acc.end" => return at(Spot::End),
         "jumper.bar" => return s.bar_length.map(|n| n.to_string()),
         "marker.per_card" => return s.marker_card.map(|n| n.to_string()),
-        "offer" => return ecad_electrical::terminal_strips::Offer::of_entries(&s.offer).map(|o| o.text()),
+        "offer" => return ecad_electrical::terminal_strips::Offer::of_entries(&ecad_model::Document::default(), &s.offer).map(|o| o.text()),
         _ => {}
     }
     if let Some(l) = key.strip_prefix("acc.after.") {
@@ -158,7 +158,7 @@ pub(crate) fn strip_text(s: &ecad_model::objects::devices::TerminalStrip, key: &
         return s.level_label(p, n.parse().ok()?).map(|l| l.as_str().to_string());
     }
     if let Some(w) = key.strip_prefix("manufacturer_part_no.") {
-        let t = ecad_electrical::terminal_strips::terminal_blocks::by_key_word(w)?;
+        let t = ecad_electrical::terminal_strips::terminal_blocks::by_key_word(&ecad_model::Document::default(), w)?;
         return s
             .terminal_part(ecad_electrical::terminal_strips::terminal_blocks::type_ref(t))
             .and_then(|l| l.manufacturer_part_no())

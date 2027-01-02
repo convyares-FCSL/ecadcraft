@@ -1,0 +1,31 @@
+# Beacon, flashing
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "beacon"
+number = 0x6a0
+version = 1
+name = "Beacon, flashing"
+search = ["beacon", "flashing light", "strobe", "warning light", "signal light", "lamp"]
+group = "signals"
+letter = "P"
+joins = "device"
+part = "head"
+device = { indicator = { signal = "flashing" } }
+
+# Where wires join
+terminals = [
+  { key = "X1", at = [0, 5], polarity = "plus" },
+  { key = "X2", at = [0, -5], polarity = "minus" },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2] },
+  { line = [0, -2, 0, -5] },
+  { circle = [0, 0, 2] },
+  { line = [-1.41, -1.41, 1.41, 1.41] },
+  { line = [-1.41, 1.41, 1.41, -1.41] },
+  { path = [[3, -0.8], [3.8, -0.8], [3.8, 0.9], [4.9, 0.9], [4.9, -0.8], [6, -0.8], [6, 0.9], [6.8, 0.9]] },
+]

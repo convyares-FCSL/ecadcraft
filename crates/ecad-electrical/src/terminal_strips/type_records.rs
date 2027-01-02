@@ -6,8 +6,7 @@
 //!   leaves nothing behind.
 //! - A copy that was edited in the project stays when nothing names it: the library can't give it back.
 //! - Only the types that the edit puts on a strip or takes off one are looked at, and who uses one is looked up.
-//! - The copy says what the project's terminals are. What a strip does with a type (its levels, its bridges) is read from the program's own
-//!   list by the type's number ([`super::terminal_blocks::TYPES`]).
+//! - The copy says what the project's terminals are ([`super::terminal_blocks::types`]): their levels, what is joined inside, names and symbol.
 //!
 //! Excluded: which type a terminal is ([`super::items`]), and reading a library (`ecad-library`).
 
@@ -20,7 +19,7 @@ use ecad_model::objects::styles::terminal::{TERMINAL_TYPE_KEY, TerminalType};
 use ecad_model::objects::styles::{StyleBody, StyleName};
 use ecad_model::{Device, DeviceId, Document, ObjectRef, Op, StyleCatalogue, StyleLayer, StyleRecord};
 
-use super::terminal_blocks::{BlockType, by_type_ref};
+use super::terminal_blocks::{BlockType, row_of, type_ref};
 
 /// Row `row` of a library as a project keeps it, its whole terminal drawn by `symbol`.
 fn body(row: &Row, symbol: ecad_model::naming::prefix::SymbolId) -> Result<TerminalType, TextError> {
@@ -35,13 +34,21 @@ fn body(row: &Row, symbol: ecad_model::naming::prefix::SymbolId) -> Result<Termi
         breaks: row.breaks,
         pe_level: row.pe_level,
         order: row.order,
+        rated_current: None,
+        rated_voltage: None,
+        wire_sizes: row.wire_sizes,
     })
 }
 
-/// What a project keeps of type `t` when it is first used; `None` when its library can't be read.
+/// What a project keeps of the program's type `t` when it is first used; `None` for a type that is not the program's.
 pub fn record(t: &BlockType) -> Option<StyleRecord> {
-    let row = t.row?;
-    let body = body(row, crate::symbols::catalogue::starter(t.key).symbol()).ok()?;
+    of_program(type_ref(t))
+}
+
+/// What a project keeps of type `r` of the program.
+fn of_program(r: TerminalTypeRef) -> Option<StyleRecord> {
+    let row = row_of(r)?;
+    let body = body(row, crate::symbols::catalogue::by_key(&row.symbol.as_ref()?.key)?.symbol()).ok()?;
     let record = StyleRecord { name: StyleName::new(&row.name).ok(), ..StyleRecord::new("", StyleBody::TerminalType(body)) };
     crate::libraries::style_from(ecad_library::ISO, &row.key, record)
 }
@@ -86,11 +93,19 @@ pub(crate) fn follow(doc: &Document, ops: &[Op], next: &[Op]) -> Vec<Op> {
     let change = |t: TerminalTypeRef| {
         let before = doc.terminal_type_record(t).cloned();
         let after = match (&before, used(t)) {
-            (None, true) => Some(by_type_ref(t).and_then(record)?),
+            (None, true) => Some(of_program(t)?),
             (Some(r), false) if crate::libraries::style_edited(r) == Some(false) => None,
             _ => return None,
         };
         Some(Op::SetStyle { layer: StyleLayer::Project, catalogue: StyleCatalogue::TerminalType, id: t.style(), before, after })
     };
     named.into_iter().filter_map(change).collect()
+}
+
+/// The sizes of wire a clamp of type `r` takes, as the project's copy says.
+pub(crate) fn wire_sizes(doc: &Document, r: TerminalTypeRef) -> Option<ecad_model::objects::wire_range::WireRange> {
+    match &doc.terminal_type_record(r)?.body {
+        StyleBody::TerminalType(t) => t.wire_sizes,
+        _ => None,
+    }
 }

@@ -1,0 +1,33 @@
+# PTC thermistor
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "ptc"
+number = 0x6ad
+version = 1
+name = "PTC thermistor"
+search = ["ptc", "thermistor", "motor temperature", "winding temperature", "sensor"]
+group = "sensors"
+letter = "B"
+joins = "device"
+part = "head"
+device = { sensor = { output = "signal", sensing = "temperature" } }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
+# Where wires join
+terminals = [
+  { key = "T1", at = [0, 5] },
+  { key = "T2", at = [0, -5] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 5, 0, 2.5] },
+  { line = [0, -2.5, 0, -5] },
+  { shape = [[-1, -2.5], [1, -2.5], [1, 2.5], [-1, 2.5]] },
+  { path = [[-2.6, -3.4], [-1.6, -3.4], [2.2, 2.8]] },
+  { text = "+t°", at = [-2.9, -3.9], height = 1.333, halign = "right" },
+]

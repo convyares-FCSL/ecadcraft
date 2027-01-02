@@ -117,28 +117,6 @@ pub const GROUPS: [Group; 14] = [
 /// The toggles at the foot: label, icon, the page view's command.
 pub const TOGGLES: [(&str, Icon, &str); 3] = [("Snap", Icon::Snap, "snap"), ("Grid", Icon::Grid, "grid"), ("Ortho", Icon::Ortho, "ortho")];
 
-/// The width the strip and the inspector's rail need for their labels in the language shown: the
-/// widest of the group names, panel tabs, toggles and rail words, with a margin each side; never less
-/// than the strip's own width.
-pub(crate) fn bar_width(ui: &egui::Ui) -> f32 {
-    let rail = [
-        tr!("commands.actions.device"),
-        tr!("reports.detail.layout"),
-        tr!("cables.list.checks"),
-        tr!("cables.list.cable"),
-        tr!("cables.list.wire"),
-        tr!("commands.actions.properties"),
-        tr!("cables.detail.page"),
-        tr!("inspector.box"),
-        tr!("inspector.device.jumper_bar"),
-        tr!("inspector.objects"),
-    ];
-    let words =
-        GROUPS.iter().map(|g| crate::text::label(g.group.name())).chain(TOGGLES.iter().map(|(label, _, _)| crate::text::label(label))).chain(rail);
-    let widest = words.map(|w| bar::text_width(ui, w, LABEL)).fold(0.0, f32::max);
-    (widest + 2.0 * (MARK_ROOM + GAP)).max(size::TOOL_STRIP).ceil()
-}
-
 /// A strip or rail button's width in a bar `bar` wide.
 pub(crate) fn button_width(bar: f32) -> f32 {
     (bar - 2.0 * GAP).max(size::TOOL_BUTTON_W)
@@ -339,8 +317,7 @@ fn button(ui: &mut egui::Ui, r: Rect, icon: Icon, text: &str, label: &str, look:
 }
 
 /// The font for a strip or rail button's label `text` in a button `width` wide: the label style, or a
-/// smaller one when the label would not fit (the bar is narrower than [`bar_width`] asked for, as in
-/// a window too small for it).
+/// smaller one when the label would not fit.
 pub(crate) fn label_font(ui: &egui::Ui, text: &str, width: f32) -> egui::FontId {
     let room = width - 2.0 * MARK_ROOM;
     let small = TypeStyle { size: SMALLEST_LABEL, ..LABEL };

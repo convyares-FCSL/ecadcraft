@@ -23,7 +23,7 @@ fn kept(doc: &Document) -> Vec<String> {
     let strips = doc.devices().values().filter_map(|d| d.device_type.as_strip());
     let named: BTreeSet<_> = strips.flat_map(|s| s.types()).collect();
     assert_eq!(have, named, "one record of each type that is named, and no other");
-    have.iter().filter_map(|t| by_type_ref(*t)).map(|t| t.offer.to_string()).collect::<BTreeSet<_>>().into_iter().collect()
+    have.iter().filter_map(|t| by_type_ref(doc, *t)).map(|t| t.offer.to_string()).collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 /// Make terminal `at` of strip `c` one of type `to`.

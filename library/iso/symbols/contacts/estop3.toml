@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "estop3"
 number = 0x603
-version = 1
+version = 2
 name = "Emergency stop, 2 NC + 1 NO"
 search = ["e-stop", "estop", "mushroom button", "stop button", "panic button", "not-halt"]
 group = "contacts"
@@ -14,6 +14,9 @@ joins = "part"
 poles = ["nc", "nc", "no"]
 part = "contact"
 device = { switching = { operator = "manual" } }
+
+# How its device stands on a panel
+panel = { mounting = "door" }
 
 # Where wires join
 terminals = [

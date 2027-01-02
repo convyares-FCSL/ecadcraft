@@ -209,6 +209,90 @@ const STARTER_IDS: &[(&str, u128)] = &[
     ("coil_pulse", 0x0000_ecad_0018_5ea1_0000_0000_0001_061c),
     ("coil_latching", 0x0000_ecad_0018_5ea1_0000_0000_0001_061d),
     ("coil_ac", 0x0000_ecad_0018_5ea1_0000_0000_0001_061e),
+    ("estop", 0x0000_ecad_0018_5ea1_0000_0000_0001_0680),
+    ("latchno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0681),
+    ("latchnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0682),
+    ("latchnonc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0683),
+    ("selnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0684),
+    ("selnonc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0685),
+    ("keyno", 0x0000_ecad_0018_5ea1_0000_0000_0001_0686),
+    ("keynonc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0687),
+    ("sel3back", 0x0000_ecad_0018_5ea1_0000_0000_0001_0688),
+    ("sel3back2", 0x0000_ecad_0018_5ea1_0000_0000_0001_0689),
+    ("power", 0x0000_ecad_0018_5ea1_0000_0000_0001_068a),
+    ("otripnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_068b),
+    ("otripno", 0x0000_ecad_0018_5ea1_0000_0000_0001_068c),
+    ("mcb1n", 0x0000_ecad_0018_5ea1_0000_0000_0001_068d),
+    ("mccb", 0x0000_ecad_0018_5ea1_0000_0000_0001_068e),
+    ("isolator", 0x0000_ecad_0018_5ea1_0000_0000_0001_068f),
+    ("isolatorfuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_0690),
+    ("rcd", 0x0000_ecad_0018_5ea1_0000_0000_0001_0691),
+    ("ups", 0x0000_ecad_0018_5ea1_0000_0000_0001_0692),
+    ("battery", 0x0000_ecad_0018_5ea1_0000_0000_0001_0693),
+    ("dcdc", 0x0000_ecad_0018_5ea1_0000_0000_0001_0694),
+    ("trafoct", 0x0000_ecad_0018_5ea1_0000_0000_0001_0695),
+    ("trafo3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0696),
+    ("trafotap", 0x0000_ecad_0018_5ea1_0000_0000_0001_0697),
+    ("filter1", 0x0000_ecad_0018_5ea1_0000_0000_0001_0698),
+    ("filter3", 0x0000_ecad_0018_5ea1_0000_0000_0001_0699),
+    ("outlet", 0x0000_ecad_0018_5ea1_0000_0000_0001_069a),
+    ("motor6", 0x0000_ecad_0018_5ea1_0000_0000_0001_069b),
+    ("fan1", 0x0000_ecad_0018_5ea1_0000_0000_0001_069c),
+    ("fan3", 0x0000_ecad_0018_5ea1_0000_0000_0001_069d),
+    ("horn", 0x0000_ecad_0018_5ea1_0000_0000_0001_069e),
+    ("buzzer", 0x0000_ecad_0018_5ea1_0000_0000_0001_069f),
+    ("beacon", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a0),
+    ("prox2", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a1),
+    ("photo4", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a2),
+    ("lightemitter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a3),
+    ("lightreceiver", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a4),
+    ("rtd2", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a5),
+    ("rtd4", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a6),
+    ("temptx", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a7),
+    ("tempno", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a8),
+    ("tempnc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06a9),
+    ("resistor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06aa),
+    ("diode", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ab),
+    ("varistor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ac),
+    ("ptc", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ad),
+    ("rj45one", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ae),
+    ("usbaone", 0x0000_ecad_0018_5ea1_0000_0000_0001_06af),
+    ("usbbone", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b0),
+    ("screenstart", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b1),
+    ("screenmiddle", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b2),
+    ("screenend", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b3),
+    ("screenearth", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b4),
+    ("earthbar", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b5),
+    ("netswitch", 0x0000_ecad_0018_5ea1_0000_0000_0001_06b6),
+    ("slsupply", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c0),
+    ("slbusbar", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c1),
+    ("sltrafo", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c3),
+    ("slgenerator", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c4),
+    ("slchangeover", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c5),
+    ("slsurge", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c6),
+    ("slisolator", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c7),
+    ("slisolatorfuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c8),
+    ("slfuse", 0x0000_ecad_0018_5ea1_0000_0000_0001_06c9),
+    ("slmcb", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ca),
+    ("slmccb", 0x0000_ecad_0018_5ea1_0000_0000_0001_06cb),
+    ("slrcd", 0x0000_ecad_0018_5ea1_0000_0000_0001_06cc),
+    ("slrcbo", 0x0000_ecad_0018_5ea1_0000_0000_0001_06cd),
+    ("slmpcb", 0x0000_ecad_0018_5ea1_0000_0000_0001_06ce),
+    ("slcontactor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06cf),
+    ("sloverload", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d0),
+    ("slstarter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d1),
+    ("slreversing", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d2),
+    ("slstardelta", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d3),
+    ("slsoftstarter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d4),
+    ("sldrive", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d5),
+    ("slmotor", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d6),
+    ("slheater", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d7),
+    ("sloutlet", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d8),
+    ("slpsu", 0x0000_ecad_0018_5ea1_0000_0000_0001_06d9),
+    ("slups", 0x0000_ecad_0018_5ea1_0000_0000_0001_06da),
+    ("slload", 0x0000_ecad_0018_5ea1_0000_0000_0001_06db),
+    ("slct", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dc),
+    ("slmeter", 0x0000_ecad_0018_5ea1_0000_0000_0001_06dd),
 ];
 
 #[test]
@@ -257,8 +341,9 @@ fn every_starter_is_valid_and_on_the_grid() {
     }
     // The 23 basic symbols (with the three continuations and the PE terminal block), the families'
     // 20 + 21 + 27 + 8, the electronic circuit protector (6), the multi-level terminal blocks (31), connector pins (3), cable marks (2),
-    // PLC modules (3), channel cells (7), a slot's terminal (1), and what controls a machine: emergency stops to earth (18), timers (8), and coils of their own sort (3).
-    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 3);
+    // PLC modules (3), channel cells (7), a slot's terminal (1), what controls a machine: emergency stops to earth (18), timers (8),
+    // coils of their own sort (3), the rest of the ISO set (55), and single-line symbols (29).
+    assert_eq!(STARTERS.len(), 23 + 20 + 21 + 27 + 8 + 6 + 31 + 3 + 2 + 3 + 7 + 1 + 18 + 8 + 3 + 55 + 29);
     // A definition ID's block says which groups it holds; the first block holds the first symbols, of any.
     for s in STARTERS.iter() {
         let n = s.id.0 - DEF_BASE;
@@ -269,7 +354,9 @@ fn every_starter_is_valid_and_on_the_grid() {
             3 => &[SymbolFamily::Connectors],
             4 => &[SymbolFamily::Plc],
             5 => &[SymbolFamily::Terminals],
-            6 => &[SymbolFamily::Contacts, SymbolFamily::Actuators, SymbolFamily::Supplies, SymbolFamily::Terminals, SymbolFamily::Plc],
+            6 if n < 0x680 => &[SymbolFamily::Contacts, SymbolFamily::Actuators, SymbolFamily::Supplies, SymbolFamily::Terminals, SymbolFamily::Plc],
+            // The rest of the ISO set and the single-line symbols are of every kind.
+            6 => SymbolFamily::ALL,
             _ => &[],
         };
         assert!(groups.contains(&s.group), "{} id {n:#x} outside its block", s.key);
@@ -323,7 +410,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("flowtx", 20.0, 10.0, "+/-"),
     ("leveltx", 20.0, 10.0, "+/-"),
     ("gastx", 20.0, 10.0, "+/-/S"),
-    ("rtd3", 10.165, 6.75, "1/2/3"),
+    ("rtd3", 10.332, 9.2, "1/2/3"),
     ("heater", 2.5, 10.0, "1/2"),
     ("socket2", 12.0, 7.5, "1/2"),
     ("socket3", 17.0, 7.5, "1/2/3"),
@@ -378,7 +465,7 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("pins", 3.0, 5.0, ".s"),
     ("pinp", 1.0, 6.0, ".p"),
     // Cable marks: drawn on two cores 5 apart, no connection points.
-    ("twist", 5.0, 6.0, ""),
+    ("twist", 5.0, 12.0, ""),
     ("screen", 8.0, 2.0, ""),
     // What controls a machine.
     ("estop1", 12.1, 10.0, "11/12"),
@@ -411,6 +498,90 @@ const NEW: &[(&str, f64, f64, &str)] = &[
     ("coil_pulse", 5.0, 10.0, "A1/A2"),
     ("coil_latching", 5.0, 10.0, "A1/A2"),
     ("coil_ac", 5.0, 10.0, "A1/A2"),
+    ("estop", 22.1, 10.0, "11/12/21/22"),
+    ("latchno", 8.0, 10.0, "13/14"),
+    ("latchnc", 10.0, 10.0, "11/12"),
+    ("latchnonc", 20.0, 10.0, "13/14/21/22"),
+    ("selnc", 8.0, 10.0, "11/12"),
+    ("selnonc", 18.0, 10.0, "13/14/21/22"),
+    ("keyno", 9.05, 10.0, "13/14"),
+    ("keynonc", 21.05, 10.0, "13/14/21/22"),
+    ("sel3back", 18.24, 10.6, "13/14/23/24"),
+    ("sel3back2", 18.24, 10.6, "13/14/23/24"),
+    ("power", 12.0, 10.0, "L1/T1/L2/T2/L3/T3"),
+    ("otripnc", 10.2, 10.0, "95/96"),
+    ("otripno", 8.2, 10.0, "97/98"),
+    ("mcb1n", 7.0, 15.0, "1/2/N1/N2"),
+    ("mccb", 28.2, 20.0, "1/2/3/4/5/6"),
+    ("isolator", 18.25, 10.0, "1/2/3/4/5/6"),
+    ("isolatorfuse", 18.5, 20.0, "1/2/3/4/5/6"),
+    ("rcd", 11.5, 20.0, "N1/N2/1/2"),
+    ("ups", 35.0, 30.0, "+/-/B+/B-/OUT+/OUT-/13/14"),
+    ("battery", 4.0, 10.0, "+/-"),
+    ("dcdc", 15.0, 25.0, "+IN/-IN/+/-"),
+    ("trafoct", 10.0, 20.0, "1U1/1U2/2U1/0/2U2"),
+    ("trafo3", 14.0, 30.0, "1U/1V/1W/2U/2V/2W"),
+    ("trafotap", 10.0, 20.0, "0/230/400/0V/24V"),
+    ("filter1", 25.0, 30.0, "L/N/PE/L'/N'"),
+    ("filter3", 25.0, 30.0, "L1/L2/L3/PE/L1'/L2'/L3'"),
+    ("outlet", 14.0, 10.0, "L/N/PE"),
+    ("motor6", 16.0, 20.0, "U1/V1/W1/PE/W2/U2/V2"),
+    ("fan1", 16.0, 16.0, "L/N/PE"),
+    ("fan3", 16.0, 16.0, "U/V/W/PE"),
+    ("horn", 6.0, 10.0, "X1/X2"),
+    ("buzzer", 2.6, 10.0, "X1/X2"),
+    ("beacon", 8.8, 10.0, "X1/X2"),
+    ("prox2", 20.0, 10.0, "1/4"),
+    ("photo4", 20.0, 10.0, "1/3/2/4"),
+    ("lightemitter", 10.0, 10.0, "1/3"),
+    ("lightreceiver", 15.0, 10.0, "1/3/4"),
+    ("rtd2", 10.332, 9.2, "1/2"),
+    ("rtd4", 15.4, 9.2, "1/2/3/4"),
+    ("temptx", 20.0, 10.0, "+/-"),
+    ("tempno", 6.5, 10.0, "13/14"),
+    ("tempnc", 8.5, 10.0, "11/12"),
+    ("resistor", 2.0, 10.0, "1/2"),
+    ("diode", 2.8, 10.0, "A/K"),
+    ("varistor", 5.2, 10.0, "1/2"),
+    ("ptc", 5.1, 10.0, "T1/T2"),
+    ("rj45one", 10.0, 15.0, "1"),
+    ("usbaone", 12.0, 12.5, "1"),
+    ("usbbone", 8.0, 14.0, "1"),
+    ("screenstart", 9.0, 13.3, ""),
+    ("screenmiddle", 9.0, 15.75, ""),
+    ("screenend", 9.0, 13.3, ""),
+    ("screenearth", 13.8, 14.8, ""),
+    ("earthbar", 54.8, 3.6, "1/2/3/4/5/6/7/8/9/10"),
+    ("netswitch", 55.0, 25.0, "+/-/PE/P1/P2/P3/P4/P5"),
+    ("slsupply", 3.05, 17.4, "SL-P"),
+    ("slbusbar", 30.0, 10.0, "SL-IN/SL-OUT1/SL-OUT2/SL-OUT3"),
+    ("sltrafo", 6.0, 20.0, "SL-IN/SL-OUT"),
+    ("slgenerator", 9.0, 14.5, "SL-P"),
+    ("slchangeover", 11.6, 20.0, "SL-IN1/SL-IN2/SL-OUT"),
+    ("slsurge", 4.0, 16.6, "SL-P"),
+    ("slisolator", 3.2, 20.0, "SL-IN/SL-OUT"),
+    ("slisolatorfuse", 3.4, 20.0, "SL-IN/SL-OUT"),
+    ("slfuse", 2.4, 20.0, "SL-IN/SL-OUT"),
+    ("slmcb", 3.1, 20.0, "SL-IN/SL-OUT"),
+    ("slmccb", 6.3, 20.0, "SL-IN/SL-OUT"),
+    ("slrcd", 9.2696, 20.0, "SL-IN/SL-OUT"),
+    ("slrcbo", 9.2696, 20.0, "SL-IN/SL-OUT"),
+    ("slmpcb", 4.7896, 20.0, "SL-IN/SL-OUT"),
+    ("slcontactor", 3.191, 20.0, "SL-IN/SL-OUT"),
+    ("sloverload", 3.2, 20.0, "SL-IN/SL-OUT"),
+    ("slstarter", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("slreversing", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("slstardelta", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("slsoftstarter", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("sldrive", 10.8528, 20.0, "SL-IN/SL-OUT"),
+    ("slmotor", 10.0, 15.0, "SL-P"),
+    ("slheater", 3.2, 14.0, "SL-P"),
+    ("sloutlet", 6.8, 10.0, "SL-P"),
+    ("slpsu", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("slups", 10.0, 20.0, "SL-IN/SL-OUT"),
+    ("slload", 2.4, 14.0, "SL-P"),
+    ("slct", 6.8, 20.0, "SL-IN/SL-OUT/SL-S"),
+    ("slmeter", 6.0, 13.0, "SL-P"),
 ];
 
 #[test]
@@ -435,22 +606,22 @@ fn new_symbols_have_the_designed_box_and_labels() {
 #[test]
 fn the_basic_starters_keep_their_content_hashes() {
     let want: &[(&str, &str)] = &[
-        ("coil", "9241f915f5d45f3717ba4cf63eaad75babf493b507a470af3ccbbce1a5d74c51"),
+        ("coil", "681a2b9380f45a3408dc673889647a02574ea3e0fa9e1325bcabbfcffa074abe"),
         ("no", "c9f116f1840b6a226401284b3b1cc5861751eb6ef7b695388c5d20eb7a5cab14"),
         ("nc", "c489f5378abab93c3d380009936e7e226ee9d8dbe0fda88af5e2a94773bb84b6"),
         ("power3", "470942847bc5177090e8f0bb743b3d9d2e5c0470efc9b1916fd5e13a80d34b33"),
-        ("mcb1", "28d8f254642d58be47ae0a16d5ad7b9556d2b102e778069a9fc9f8d4264afb32"),
-        ("mcb2", "0e2fd1fb5ce892fa3670647144d59bc619267d33c99132b28184b88a5222e945"),
-        ("fuse", "929a126857eb45876ce8872321b87b32173ab2c7bf7327f14e16c0e09e1e429d"),
-        ("psu", "9090cb5961baf543ac2b221e7ca595d78c8712f347ebf4fc6d719bccfef3ebed"),
-        ("pbno", "84aef13b4f3a8f51497c9c4e7374aa121096d8c9488eb907eb724a0f692bb989"),
-        ("pbnc", "daff670723a75b50fb13fdc18c48fa453dcf6fc7d6ad8156ce5b16b693d34319"),
-        ("sel", "6e2527816471ef480c39220a9912e1a210657b4d4a1147cb90b185cfad92e280"),
-        ("lamp", "cae2ab6911336ef944c370383d3821ab5e2ca5fa59421edac24288fe809fe036"),
-        ("motor3", "f35a48e75f39a6f680ad307590ce1ea71bc0815af4da2ad8f1c7ed5cee216ed2"),
-        ("motor1", "0c06c988628e2f5742f8e53461a6ea461660a7e1b863c80e50d14a43b5b92646"),
-        ("motordc", "2a2fa65153d86deec967e267052ea282d2f48370e8dc11a3d4c7cf83aa66721e"),
-        ("trafo", "95cf22e32b2427d7f08e5d13cb82c914cda652c7f7737df10d80200f85aa86f7"),
+        ("mcb1", "6b334244026f0cbe2b42ee454830ae703d745c746331c8ee7dce6ee17f11c0a4"),
+        ("mcb2", "5ecb7e96d64bf2a15caa50affe2e1a4dbb8ae1ef785f8826eda63cb4af372429"),
+        ("fuse", "707278eac282814d1890f6eaaeb39066f1a632398168343c25ab19960b8802eb"),
+        ("psu", "a4892822abe7dc48af87d8dbeb1d6ba36f2de753a6165532d85d25d35ffcc817"),
+        ("pbno", "a19fb480afcf21e95437f39d5db1b4483802ef46188d56c92e4009868ceeb28b"),
+        ("pbnc", "3f2612439e6bcb99dce1d6e3eb1eb2143f8bada897ed8b8411ef38f1f682a4da"),
+        ("sel", "3a7f9c6348e0d01c569a8eb2c3e7250de17ecaf0a48569e8fbb0bc0e03895145"),
+        ("lamp", "6ab791bbb9f284108c4a51f34e3ddeebe679afd29509e121d57fa2208a14da31"),
+        ("motor3", "9a25ffbd2709895e1eba9b1537b0232225c5d99cfc929ada96897cd1643dd16b"),
+        ("motor1", "cfeefe7bc01ceb5b5ae55be14a27140453b335f697af1e580bdeca0913ca5dd2"),
+        ("motordc", "f15fbbf6ff109370bd0359d6adca370e05f0ce028814e93c53fe52f01a2cdb89"),
+        ("trafo", "bc6f0ef26c18ee2e22946a38f98a9993905fc063665dd2dd5523c34a92cb5617"),
         ("terminal_block", "6221936a737f2eb2e90eef4970c939b7a389fe1d81f969fc0353c57178067d8e"),
         ("terminal_block_pe", "e7f61dddc0138b367ab1f4b614403994c9cb5e770a8cf21e2d364d181c27ac05"),
         ("di", "182d8b933e07e2e673e1e537cd76e15b601cfc6154f2d2a2d1510363b4590539"),
@@ -541,14 +712,38 @@ fn every_tagged_starter_has_anchors() {
 #[test]
 fn search_table() {
     let keys = |q: &str| search(&ecad_model::Document::default(), q).into_iter().map(|s| s.key.word()).collect::<Vec<_>>();
-    assert_eq!(keys("-Q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3"]);
+    assert_eq!(keys("-Q"), ["mcb1", "rcbo2", "mpcb3", "mcb1n", "mccb", "isolator", "isolatorfuse", "rcd"]);
     // A bare letter is also a substring of an alias (`dq`, `frequency converter`).
-    assert_eq!(keys("q"), ["mcb1", "mcb2", "rcbo2", "rcd2", "rcd4", "isolator3", "mcb3", "mpcb3", "plcdq", "chdq", "drive3", "drive1", "drivectl"]);
+    assert_eq!(
+        keys("q"),
+        ["mcb1", "rcbo2", "mpcb3", "plcdq", "chdq", "drive3", "drive1", "drivectl", "mcb1n", "mccb", "isolator", "isolatorfuse", "rcd"]
+    );
     assert_eq!(
         keys("plc"),
         [
-            "di", "do", "plccpu", "plcps", "plcdi", "plcdq", "plcai", "plcao", "plcrtd", "plciol", "plcim", "plcpm", "plccm", "chdi", "chdq", "chai",
-            "chao", "chrtd", "chtc", "chiol", "chterm", "blackbox"
+            "di",
+            "do",
+            "plccpu",
+            "plcps",
+            "plcdi",
+            "plcdq",
+            "plcai",
+            "plcao",
+            "plcrtd",
+            "plciol",
+            "plcim",
+            "plcpm",
+            "plccm",
+            "chdi",
+            "chdq",
+            "chai",
+            "chao",
+            "chrtd",
+            "chtc",
+            "chiol",
+            "chterm",
+            "blackbox",
+            "netswitch"
         ]
     );
     assert_eq!(
@@ -557,19 +752,13 @@ fn search_table() {
             "coil",
             "no",
             "nc",
-            "power3",
             "pbno",
             "pbnc",
             "sel",
             "co",
             "swco",
-            "power1",
-            "power2",
-            "power4",
             "ssrin",
             "ssrout",
-            "estop1",
-            "estop2",
             "estop3",
             "sel3",
             "safetyhead",
@@ -581,7 +770,20 @@ fn search_table() {
             "nc_off_delay",
             "co_on_delay",
             "co_off_delay",
-            "coil_ac"
+            "coil_ac",
+            "estop",
+            "latchno",
+            "latchnc",
+            "latchnonc",
+            "selnc",
+            "selnonc",
+            "keyno",
+            "keynonc",
+            "sel3back",
+            "sel3back2",
+            "power",
+            "otripnc",
+            "otripno"
         ]
     );
     assert_eq!(
@@ -600,26 +802,22 @@ fn search_table() {
             "ecpfeed",
             "ecpchannel",
             "ecpreset",
-            "terminal_block_fuse"
+            "terminal_block_fuse",
+            "isolatorfuse"
         ]
     );
     assert_eq!(
         keys("protection"),
         [
             "mcb1",
-            "mcb2",
             "fuse",
             "rcbo2",
-            "rcd2",
-            "rcd4",
             "fuse_terminal_block",
             "fusebank4",
             "fusebank6",
             "fusebank8",
             "fusebank10",
             "fusebank12",
-            "isolator3",
-            "mcb3",
             "mpcb3",
             "overload3",
             "ecp2",
@@ -627,12 +825,19 @@ fn search_table() {
             "ecp8",
             "ecpfeed",
             "ecpchannel",
-            "ecpreset"
+            "ecpreset",
+            "mcb1n",
+            "mccb",
+            "isolator",
+            "isolatorfuse",
+            "rcd",
+            "diode",
+            "varistor"
         ]
     );
     assert!(keys("xyz").is_empty());
     assert!(keys("basic").is_empty());
-    assert_eq!(keys("").len(), STARTERS.len());
+    assert_eq!(keys("").len(), STARTERS.iter().filter(|s| s.is_offered()).count());
     assert!(keys(&"z".repeat(10_000)).is_empty());
 }
 
@@ -643,7 +848,9 @@ fn pole_columns(s: &Starter) -> Vec<f64> {
     let d = s.definition().unwrap();
     let motor = s.key.device_group() == G::Motor;
     // The contacts of an emergency stop or a safety relay stand as far apart as the circuits they are in, not as the phases of a motor.
-    let is_control = (s.id.0 - DEF_BASE) >> 8 == 6;
+    // Nor do the poles of an MCCB: each has its trip unit under it, which takes 10 mm.
+    let in_a_power_circuit = ["power", "mcb1n", "isolator", "isolatorfuse", "rcd", "motor6"].contains(&s.key.word());
+    let is_control = (s.id.0 - DEF_BASE) >> 8 == 6 && !in_a_power_circuit;
     if is_control || (!motor && !matches!(s.key.device_group(), G::Protection | G::Switching)) {
         return Vec::new();
     }
@@ -673,8 +880,8 @@ fn the_poles_of_every_symbol_line_up() {
         }
         seen.entry(xs.len()).or_insert_with(Vec::new).push(s.key.word());
     }
-    assert_eq!(seen[&2], ["mcb2", "motor1", "motordc", "power2", "rcbo2", "rcd2"]);
-    assert_eq!(seen[&3], ["power3", "motor3", "isolator3", "mcb3", "mpcb3", "overload3"]);
+    assert_eq!(seen[&2], ["mcb2", "motor1", "motordc", "power2", "rcbo2", "rcd2", "mcb1n", "rcd"]);
+    assert_eq!(seen[&3], ["power3", "motor3", "isolator3", "mcb3", "mpcb3", "overload3", "power", "isolator", "isolatorfuse", "motor6"]);
     assert_eq!(seen[&4], ["power4", "rcd4"]);
 }
 
@@ -691,17 +898,17 @@ fn a_built_in_symbol_is_found_by_its_everyday_names_and_word_by_word() {
         ("pushbutton", "pbnc"),
         ("solid-state relay", "ssrin"),
         ("miniature circuit breaker", "mcb1"),
-        ("earth leakage", "rcd2"),
+        ("earth leakage", "rcd"),
         ("limit switch", "rollerno"),
         ("safety switch", "interlocknc"),
         ("terminal block", "terminal_block"),
         ("db9", "dsub9s"),
         ("off-page connector", "continuation"),
         ("analog input card", "plcai"),
-        ("e-stop", "estop2"),
+        ("e-stop", "estop"),
         ("dual channel safety relay", "safetyrelay"),
         ("vfd", "drive3"),
-        ("ground bar", "earthbar5"),
+        ("ground bar", "earthbar"),
         ("hand-off-auto", "sel3"),
     ] {
         assert!(found(q).contains(&key), "{q:?} finds {key}: {:?}", found(q));

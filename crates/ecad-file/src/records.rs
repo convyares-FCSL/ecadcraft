@@ -830,6 +830,16 @@ pub struct Definition {
     /// How it draws itself. Left out for a symbol that is as it is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smart: Option<Smart>,
+    /// How the device it draws stands on a panel. Left out while it says nothing.
+    #[serde(default, skip_serializing_if = "stands_unsaid")]
+    pub panel: Box<m::PanelSide>,
+    /// Which drawing it is made for. Left out for a schematic.
+    #[serde(default, skip_serializing_if = "m::DrawnFor::is_schematic")]
+    pub drawn_for: m::DrawnFor,
+}
+
+fn stands_unsaid(p: &m::PanelSide) -> bool {
+    p.is_empty()
 }
 
 /// A text slot of a definition.
@@ -1955,6 +1965,8 @@ impl From<&m::Definition> for Definition {
                 only_in: d.states.only_in.iter().map(|o| OnlyIn { states: o.states.clone(), graphic: (&o.shape).into() }).collect(),
             },
             smart: d.smart.as_deref().map(Into::into),
+            panel: d.panel.clone(),
+            drawn_for: d.drawn_for,
         }
     }
 }
@@ -2422,6 +2434,8 @@ impl From<Definition> for m::Definition {
             behaviour: d.behaviour,
             states: Box::new(d.states.into()),
             smart,
+            panel: d.panel,
+            drawn_for: d.drawn_for,
         };
         made.draw_itself();
         made

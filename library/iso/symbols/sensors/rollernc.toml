@@ -5,7 +5,7 @@ format = 1
 # What it is
 key = "rollernc"
 number = 0x205
-version = 1
+version = 2
 name = "Position switch with roller, NC"
 search = ["roller", "limit", "position", "sensor", "limit switch", "end switch", "microswitch"]
 group = "sensors"
@@ -14,23 +14,30 @@ joins = "contact that opens"
 part = "contact"
 device = { sensor = { output = "contact", sensing = "limit" } }
 
+# What repeats, and how many there may be
+repeat = { allowed = { fewest = 1, most = 4 }, count = 1, numbers = "by_tens", spacing = 10 }
+
+# How its device stands on a panel
+panel = { mounting = "elsewhere" }
+
 # Where wires join
 terminals = [
-  { key = "11", at = [0, 5] },
-  { key = "12", at = [0, -5] },
+  { key = "11", at = [0, 5], more = "repeats" },
+  { key = "12", at = [0, -5], more = "repeats" },
 ]
 
 # What is drawn
 drawing = [
-  { line = [0, 5, 0, 2] },
-  { line = [0, -5, 0, -2] },
-  { line = [0, 2, 1.5, 2] },
-  { line = [0, -2, 2, 2.75] },
+  { line = [0, 5, 0, 2], more = "repeats" },
+  { line = [0, -5, 0, -2], more = "repeats" },
+  { line = [0, 2, 1.5, 2], more = "repeats" },
+  { line = [0, -2, 2, 2.75], more = "repeats" },
   { dashed = [-3, 0.25, 0.95, 0.25] },
   { line = [-3, 0.25, -3, 1.5] },
   { circle = [-3, 2.1, 0.6] },
+  { dashed = [1.45, 0.25, 10.95, 0.25], more = "between" },
 ]
 
 # How it works in the simulation
 [works]
-ways = [{ points = ["11", "12"], pole = "nc" }]
+ways = [{ points = ["11", "12"], pole = "nc" }, { points = ["11-2", "12-2"], pole = "nc" }, { points = ["11-3", "12-3"], pole = "nc" }, { points = ["11-4", "12-4"], pole = "nc" }]

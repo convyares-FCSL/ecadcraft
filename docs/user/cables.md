@@ -99,6 +99,8 @@ A twist or a screen can also be drawn by hand along a cable's cores, on a cable 
 1. Press **Twist or screen** in Draw ▸ Cable.
 2. Pick **Twist**, **Screen** or **All cores**, and click between the two cores. Enter ends.
 
+A long screen is drawn in pieces: **Start**, as many **Middle** as it takes, and **End** or **Earthed end**.
+
 It takes the pair or group of the nearest core, or with none the two nearest. The cores, their nets and the wire list stay as they were. The screens at one end are joined by a line, with a drain line
 that ends in an earth sign where **Shield earth** says so. To remove one, select it and press Del.
 

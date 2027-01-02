@@ -9,7 +9,8 @@
 //!   twist takes two of them, a screen all of them. With no groups, the two nearest. A screen asked for round all takes
 //!   every core of the cable there.
 //! - **Fit**: the symbol is drawn for cores 5 mm apart; its placement turns and scales it onto the two cores found. A
-//!   screen round more than two is drawn as wide as they stand and no higher ([`wide_screen`]).
+//!   screen round more than two is drawn as wide as they stand and no higher ([`wide_screen`]). A piece of a long screen
+//!   ([`SCREEN_PIECES`]) goes round two.
 //! - **Twist**: the cores really cross under a twist mark, so each core line is drawn broken across the mark's extent
 //!   (the bounding box of its symbol's drawing) and the symbol draws the crossing ([`breaks`]). Worked out from the
 //!   mark's place and extent each time the page is drawn; nothing about the break is stored, and the routes, nets and
@@ -57,13 +58,53 @@ pub enum MarkSymbol {
     Twist,
     /// A screen: a ring round the cores.
     Screen,
+    /// Where a long screen begins: its ring, and its two sides going on.
+    ScreenStart,
+    /// The two sides of a long screen on their way.
+    ScreenMiddle,
+    /// Where a long screen ends.
+    ScreenEnd,
+    /// Where a long screen ends and is earthed.
+    ScreenEarth,
 }
 
+/// The pieces of a long screen, each with the prompt keyword that picks it. One goes round two cores.
+pub const SCREEN_PIECES: [(&str, MarkSymbol); 4] = [
+    ("Start", MarkSymbol::ScreenStart),
+    ("Middle", MarkSymbol::ScreenMiddle),
+    ("End", MarkSymbol::ScreenEnd),
+    ("Earthed end", MarkSymbol::ScreenEarth),
+];
+
 impl MarkSymbol {
-    pub(super) fn key(self) -> StarterKey {
+    const ALL: [MarkSymbol; 6] =
+        [MarkSymbol::Twist, MarkSymbol::Screen, MarkSymbol::ScreenStart, MarkSymbol::ScreenMiddle, MarkSymbol::ScreenEnd, MarkSymbol::ScreenEarth];
+
+    /// The symbol it is drawn with; its key is also the word a command takes.
+    pub fn key(self) -> StarterKey {
         match self {
             MarkSymbol::Twist => StarterKey::Twist,
             MarkSymbol::Screen => StarterKey::Screen,
+            MarkSymbol::ScreenStart => StarterKey::Screenstart,
+            MarkSymbol::ScreenMiddle => StarterKey::Screenmiddle,
+            MarkSymbol::ScreenEnd => StarterKey::Screenend,
+            MarkSymbol::ScreenEarth => StarterKey::Screenearth,
+        }
+    }
+
+    /// The mark that symbol `key` draws.
+    pub fn of(key: StarterKey) -> Option<MarkSymbol> {
+        MarkSymbol::ALL.into_iter().find(|m| m.key() == key)
+    }
+
+    /// The prompt keyword that picks it.
+    pub fn keyword(self) -> &'static str {
+        match self {
+            MarkSymbol::Twist => TWIST_KEYWORD,
+            MarkSymbol::Screen => SCREEN_KEYWORD,
+            MarkSymbol::ScreenStart | MarkSymbol::ScreenMiddle | MarkSymbol::ScreenEnd | MarkSymbol::ScreenEarth => {
+                SCREEN_PIECES.iter().find(|(_, m)| *m == self).map_or(SCREEN_KEYWORD, |(word, _)| word)
+            }
         }
     }
 }

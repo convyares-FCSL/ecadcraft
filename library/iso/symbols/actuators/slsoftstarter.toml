@@ -1,0 +1,29 @@
+# Soft starter, single-line
+# Millimetres on paper, y up.
+format = 1
+
+# What it is
+key = "slsoftstarter"
+number = 0x6d4
+version = 1
+name = "Soft starter, single-line"
+search = ["single-line", "one-line", "single line diagram", "power overview", "soft starter"]
+group = "actuators"
+letter = "Q"
+joins = "part"
+may_stay_unwired = true
+drawn_for = "single_line"
+
+# Where wires join
+terminals = [
+  { key = "SL-IN", label = "", at = [0, 10] },
+  { key = "SL-OUT", label = "", at = [0, -10] },
+]
+
+# What is drawn
+drawing = [
+  { line = [0, 10, 0, 5] },
+  { shape = [[-5, -5], [5, -5], [5, 5], [-5, 5]] },
+  { path = [[-3.4, -2.6], [-1.6, -2.6], [1.6, 2.4], [3.4, 2.4]] },
+  { line = [0, -5, 0, -10] },
+]

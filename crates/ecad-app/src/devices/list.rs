@@ -377,7 +377,7 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
         InPanel::Placed
     } else if ecad_electrical::panel::is_to_place(doc, e.id) {
         InPanel::ToPlace
-    } else if device.is_some_and(|d| d.device_type.is_collection() || d.datasheet.mounting == Some(Mounting::Elsewhere))
+    } else if device.is_some_and(|d| d.device_type.is_collection() || doc.sheet_of(e.id).is_some_and(|s| s.mounting == Some(Mounting::Elsewhere)))
         || ecad_electrical::locations::location_id(doc, e.id).is_some()
     {
         InPanel::NoPanel
@@ -412,8 +412,8 @@ fn row(doc: &ecad_model::Document, loads: Option<&NetLoads>, e: &DeviceEntry, ca
             let metres = main.is_some_and(|m| m.counted_in() == ecad_model::objects::loose_part::ItemUnit::Metres);
             (main.map_or(1.0, |m| m.count().0 as f64 / 1000.0), metres)
         }),
-        size: doc.devices().get(&e.id).and_then(|d| d.datasheet.size).map(|z| z.typed()).unwrap_or_default(),
-        mounting: doc.devices().get(&e.id).and_then(|d| d.datasheet.mounting),
+        size: doc.sheet_of(e.id).and_then(|s| s.size).map(|z| z.typed()).unwrap_or_default(),
+        mounting: doc.sheet_of(e.id).and_then(|s| s.mounting),
     }
 }
 

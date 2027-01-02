@@ -1,0 +1,11 @@
+{
+  "en": {
+    "cmd.terminaltype": "Terminal Type"
+  },
+  "de": {
+    "cmd.terminaltype": "Klemmentyp"
+  },
+  "fr": {
+    "cmd.terminaltype": "Type de borne"
+  }
+}

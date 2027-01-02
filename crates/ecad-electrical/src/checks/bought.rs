@@ -140,7 +140,7 @@ pub(super) fn strip_rows(s: &StripData) -> Vec<Check> {
     }
     // Per type; with no type codes, the row for the whole strip.
     for (tc, offered) in s.over_offer() {
-        let together = s.offer.is_some_and(|o| o.counts_together(s.types.iter().map(|t| t.ty)));
+        let together = s.offer.as_ref().is_some_and(|o| o.counts_together(s.types.iter().map(|t| t.ty)));
         let hi = if together { s.highest() } else { s.highest_of(tc.ty) };
         let said = if together {
             Sentence::new("{strip}: {n} terminals drawn, strip offers {offered}").with("n", s.drawn)

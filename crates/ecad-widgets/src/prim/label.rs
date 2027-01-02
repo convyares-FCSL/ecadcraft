@@ -28,12 +28,19 @@ pub fn pill(ui: &mut Ui, text: &str, tone: Tone) -> Response {
 
 /// A small outlined label: a count or a short code, in a tone. The origin badge is one.
 pub fn badge(ui: &mut Ui, text: impl ToString, tone: Tone) -> Response {
-    let text = text.to_string();
-    let g = galley(ui, &text, ui_type::CAPTION);
+    badge_within(ui, &text.to_string(), tone, f32::INFINITY)
+}
+
+/// [`badge`] no wider than `width`: longer words end in an ellipsis and are whole under the pointer.
+pub(crate) fn badge_within(ui: &mut Ui, text: &str, tone: Tone, width: f32) -> Response {
+    let whole = galley(ui, text, ui_type::CAPTION);
+    let room = width - 2.0 * space::S;
+    let cut = whole.size().x > room;
+    let g = if cut { crate::table::cells::fitted(ui, text, ui_type::CAPTION, color(tone.text()), room) } else { whole };
     let h = small_height();
     let w = (g.size().x + 2.0 * space::S).max(h);
     let (rect, response) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    accessible(&response, || WidgetInfo::labeled(Role::Label, true, &text), Some(tone.name()));
+    accessible(&response, || WidgetInfo::labeled(Role::Label, true, text), Some(tone.name()));
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         p.rect(
@@ -45,7 +52,7 @@ pub fn badge(ui: &mut Ui, text: impl ToString, tone: Tone) -> Response {
         );
         p.galley(rect.center() - g.size() / 2.0, g, color(tone.text()));
     }
-    response
+    if cut { response.on_hover_text(text) } else { response }
 }
 
 /// A key or chord in key caps: `"Ctrl+K"` draws two caps, in the words of the language shown. Its accessible label is the same

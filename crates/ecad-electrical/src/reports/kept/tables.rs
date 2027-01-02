@@ -300,7 +300,7 @@ impl ReportModels {
                     crate::terminal_strips::strip_model::PlanItem::Block(i, r) => (i, r),
                     crate::terminal_strips::strip_model::PlanItem::Gap { gap, acc } => {
                         let mut row =
-                            vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default())];
+                            vec![Cell::ok(s.tag.clone()), opt(s.location.as_ref()), Cell::ok(s.offer.as_ref().map(|o| o.text()).unwrap_or_default())];
                         row.extend([Cell::default(), Cell::default(), Cell::word("accessory")]);
                         row.extend(std::iter::repeat_n(Cell::default(), 10));
                         row.extend([Cell::word("accessory"), Cell::said(acc.words()), Cell::ok(gap)]);
@@ -327,7 +327,7 @@ impl ReportModels {
                 let bridges: Vec<String> =
                     r.bridge_clamps().map(|(g, clamps)| clamps.map_or(g.to_string(), |c| format!("{g} (clamp {c})"))).collect();
                 // What it is bought as: its own part, else its type's.
-                let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| std::ptr::eq(t.ty, r.ty)).map(|t| &t.line));
+                let part = r.part.as_deref().or_else(|| s.types.iter().find(|t| t.ty == r.ty).map(|t| &t.line));
                 let (manufacturer, manufacturer_part_no) = part.map(|p| (p.manufacturer(), p.manufacturer_part_no())).unwrap_or_default();
                 let (manufacturer, manufacturer_part_no) = (manufacturer.unwrap_or_default(), manufacturer_part_no.unwrap_or_default());
                 let lines = r.lines();
@@ -345,7 +345,7 @@ impl ReportModels {
                     t.rows.push(vec![
                         Cell::ok(s.tag.clone()),
                         opt(s.location.as_ref()),
-                        Cell::ok(s.offer.map(|o| o.text()).unwrap_or_default()),
+                        Cell::ok(s.offer.as_ref().map(|o| o.text()).unwrap_or_default()),
                         Cell::ok(label),
                         r.ty.type_cell(),
                         Cell::word(r.state()),

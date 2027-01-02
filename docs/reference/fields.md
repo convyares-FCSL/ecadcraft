@@ -176,6 +176,7 @@ Stored as `Datasheet`.
 | Size (width, height, depth) | `size` | typed | no |
 | Shape within its size: round (as wide as the size), stepped, or custom from blocks | `shape` | chosen, its lengths typed (blank: a plain box) | no |
 | Mounting | `mounting` | typed | no |
+| Rail position, in mm: the middle of its rail above the lower edge of its front, as mounted (blank: the middle of the front) | `rail_at` | typed | no |
 | Cut-out: the hole it needs in a door | `cut_out` | typed | no |
 | Depth behind, in mm: how far it reaches behind a door or a wall | `behind` | typed | no |
 | Pitch: a terminal strip's width per position | `pitch` | typed | no |
@@ -344,7 +345,7 @@ Stored as `PanelPlacement`.
 
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
-| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed | identity |
+| Face, place on it, turn | `face`, `at`, `turn` | set when it is placed; on a rail with the rail position known, the part of `at` across the rail is worked out | identity |
 | The rail or fitted plate it stands on | `rail`, `plate` | set when it is placed | no |
 | What 3D last said of it | `in_3d` | read from 3D | no |
 
@@ -824,6 +825,8 @@ Stored as `Definition`.
 | What the device it draws does in a circuit | `behaviour` | typed ([behaviour](../design/behaviour.md)), `Functions` below | no |
 | What it can be drawn as while a circuit is tried | `states` | typed, `SymbolStates` below | no |
 | How it draws itself for the number that is asked of it | `smart` | typed ([smart symbols](../design/symbol-builder.md)), `Smart` below | no |
+| How its device stands on a panel, where the device says nothing itself | `panel` | typed, `PanelSide` below | no |
+| Which drawing it is made for | `drawn_for` | typed (left out: a schematic) | no |
 
 Stored as `Functions`.
 
@@ -845,6 +848,17 @@ Stored as `SymbolStates`.
 | Field | Stored as | Kind | Required |
 | --- | --- | --- | --- |
 | Its states; what is drawn in some of them alone | `list`, `only_in` | typed | no |
+
+Stored as `PanelSide`.
+
+| Field | Stored as | Kind | Required |
+| --- | --- | --- | --- |
+| Its size, its shape, how it mounts, where its rail is, the hole it needs, how far it reaches behind | `size`, `shape`, `mounting`, `rail_at`, `cut_out`, `behind` | typed, as a device's | no |
+| Where its terminals are printed on the front, by their keys | `seats` | typed | no |
+
+A device takes each of these where it says nothing itself. On a device with a size of its own, the blocks of a `custom` shape get wider or narrower with
+its width; where its height or depth is not the symbol's, or the symbol says no size, the device is a plain box. A `rail_at` that is not below the
+device's upper edge says nothing.
 
 Stored as `Smart`. In the file its pieces stand in `graphics` and `connection_points` of the symbol, and the finished picture is not written.
 
@@ -950,7 +964,7 @@ Stored as `StyleRecord`.
 | A title block's arrangement for narrow sheets | `Narrow` | `below`, `block` |
 | Something in a title block: a line, a text, a field, the revision table, a logo | `BlockItem` | `kind`; `a`, `b`, `weight`; `at`, `text`, `draw`; `bind` (the field it prints), `label`, `own_caption`, `if_empty`; `rows`, `header`, `newest`; `name`, `prims`, `image` |
 | Connector type saved in the project | `SavedConnector` | `connector` (its family, pin names and pin descriptions), `part`, `accessories` (the pieces bought with it), `layout` (how it is drawn) |
-| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order` |
+| Terminal type the project uses, as its library says it | `TerminalType` | `short_name`, `code`, `symbol`, `levels`, `decks`, `bridged`, `breaks`, `pe_level`, `order`, `rated_current`, `rated_voltage`, `wire_sizes` |
 | Rating table | `RatingTable` | `source`, `rows` |
 | Heat transfer | `HeatTransferEntry` | `k` (W/m²K), `source` |
 
