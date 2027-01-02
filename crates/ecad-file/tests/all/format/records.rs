@@ -182,6 +182,7 @@ fn wiring_settings_and_bridges_are_written_only_when_set_and_round_trip() {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         })
         .collect();
     let bridged =

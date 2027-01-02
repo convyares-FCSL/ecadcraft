@@ -199,11 +199,11 @@ row of contact positions, each switched between NO, NC and change-over. Agreed w
   the same too. Neither is copied from the other when it is built, and a change to one does not change the other.
 - **Still to draw,** in ISO and US: the DC fan, the power supply in one frame that fits every mix, and the transformer with more than
   one winding on a side.
-- **Still to draw, and simple,** in ISO and US: the functional earth (the earth symbol under an arc, its terminal `FE`), the capacitor, USB-C in one
-  piece (with its pins, and with one cable) as USB-A and USB-B are, and the revision triangle. The triangle of a revision cloud names the revision it
-  marks; the one placed by itself does the same.
-- **New and simple too,** in ISO and US: polarised capacitor, potentiometer, inductor, LED, bridge rectifier, RC suppressor, surge arrester,
-  ammeter, voltmeter, hour meter, current transformer, connection to the frame.
+- **Drawn, in ISO and US:** functional earth (the earth symbol under an arc, its terminal `FE`), connection to the frame, capacitor, polarised
+  capacitor, potentiometer, inductor, LED, bridge rectifier, RC suppressor, surge arrester, ammeter, voltmeter, hour meter, current transformer, and USB-C
+  in one piece, with its pins and with one cable.
+- **Still to build: the revision triangle by itself.** The triangle of a revision cloud names the revision it marks; the one placed by itself does the
+  same, so it is a mark of the program, as the cloud is, and no symbol file.
 - **Still to draw in the library,** in ISO and US: the proximity switch with 4 wires, the photoelectric sensor with 2, and the pulse coil of a latching
   relay (ISO: `T` in the small box, beside `S` and `R`; US: `IR` in the circle and `IMPULSE` beside it).
 - **How the US library draws them:** the AC coil (`AC` beside the circle), the pulse timer coil (`TR`, `ONE SHOT`), the reverse latching coil (`L/U`,

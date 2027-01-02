@@ -20,6 +20,7 @@ fn def(name: &str) -> Definition {
             accepts: Default::default(),
             polarity: None,
             role: None,
+            earth: None,
         }],
         ..Definition::new("d".parse().unwrap())
     }

@@ -886,6 +886,7 @@ Stored as `ConnectionPointDef`.
 | Label | `label` | typed | no |
 | Takes (how many wires) | `accepts` | typed | no |
 | Polarity, side | `polarity`, `role` | typed | no |
+| Protective earth | `earth` | typed (left out: as its key says) | no |
 
 ## What is drawn on a page
 

@@ -1092,7 +1092,7 @@ fn every_new_symbol_is_in_the_catalogue_with_its_prefix_grid_and_hash() {
     assert!(extra.is_empty(), "starter keys in no family or listed group: {extra:?}");
     assert_eq!(
         STARTERS.len(),
-        OLD.len() + cat.len() + 31 + 3 + 2 + 55 + 30 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count()
+        OLD.len() + cat.len() + 31 + 3 + 2 + 71 + 30 + STARTERS.iter().filter(|s| PLC_SLOT_STARTERS.contains(&s.key.word())).count()
     );
 }
 

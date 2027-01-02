@@ -330,6 +330,11 @@ impl Drawn for Draft {
     }
 }
 
+/// Whether point `p` is protective earth: what it says, or else its key.
+pub fn is_earth(p: &ConnectionPointDef) -> bool {
+    p.earth.unwrap_or_else(|| ecad_electrical::symbols::is_earth_key(&p.key))
+}
+
 impl Draft {
     /// An empty draft (Library ▸ New symbol): no name yet, join `device`.
     pub fn new() -> Self {
@@ -468,7 +473,7 @@ impl Draft {
         }
         let key = self.next_point_key();
         self.step();
-        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None, role: None });
+        self.shape.points.push(ConnectionPointDef { key, label: None, at, accepts: Default::default(), polarity: None, role: None, earth: None });
         Ok(self.shape.points.len() - 1)
     }
 
@@ -514,6 +519,16 @@ impl Draft {
             self.step();
             if let Some(p) = self.shape.points.get_mut(i) {
                 p.polarity = polarity;
+            }
+        }
+    }
+
+    /// Set whether point `i` is protective earth.
+    pub fn set_earth(&mut self, i: usize, earth: bool) {
+        if self.shape.points.get(i).is_some_and(|p| is_earth(p) != earth) {
+            self.step();
+            if let Some(p) = self.shape.points.get_mut(i) {
+                p.earth = Some(earth);
             }
         }
     }
@@ -878,7 +893,7 @@ impl Draft {
             .map(|once| {
                 let p = &once.piece;
                 let (wires, more) = (p.accepts.get(), once.more);
-                json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": wires, "polarity": p.polarity, "role": p.role, "more": more})
+                json!({"key": p.key, "label": p.label, "at": [p.at.x, p.at.y], "wires": wires, "polarity": p.polarity, "role": p.role, "earth": p.earth, "more": more})
             })
             .collect();
         let slots: Vec<Value> = self

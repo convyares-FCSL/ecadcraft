@@ -3186,6 +3186,7 @@
   "library.details.float_switch": "Interrupteur à flotteur",
   "library.details.for_example_b": "par exemple B",
   "library.details.for_example_float1": "par exemple float1",
+  "library.details.is_earth": "{point} est la terre de protection",
   "library.details.keep": "Conserver",
   "library.details.key_what_place_and_agents_call": "Clé (le nom utilisé par Placer et les agents)",
   "library.details.line_end": "Extrémité de ligne",

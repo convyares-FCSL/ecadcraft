@@ -68,6 +68,9 @@ pub struct PointParam {
     /// point's marking says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<ecad_model::PointRole>,
+    /// Whether it is protective earth, yes or no; left out, a point with the key PE or PE2 is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earth: Option<bool>,
     /// What it does when there are more, in a symbol with `smart`: `repeats` or `end`. Left out: it is there once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more: Option<ecad_model::objects::smart::Role>,
@@ -162,6 +165,7 @@ impl ContentFields {
             wires: p.wires,
             polarity: p.polarity,
             role: p.role,
+            earth: p.earth,
         });
         let slots = self.slots.map(|b| b.0).unwrap_or_default().into_iter().map(|s| SlotInput {
             text: s.text,

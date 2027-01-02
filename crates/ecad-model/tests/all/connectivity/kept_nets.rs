@@ -52,6 +52,7 @@ fn definition(bridges: &[&[&str]]) -> Definition {
         accepts: Default::default(),
         polarity: None,
         role: None,
+        earth: None,
     };
     Definition {
         connection_points: ["1", "2", "3"].map(point).to_vec(),

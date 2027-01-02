@@ -268,6 +268,7 @@ In **Details** each point has a row:
   -](wires.md#which-points-are--and--)).
 - **Supply side or output**, on a power supply, a transformer or a protective device. Every copy you place starts with it. Left as **not set**, the
   point's marking says it.
+- **Protective earth**, on or off. Every copy you place starts with it. A point with the key PE or PE2 is earth until you switch it off.
 - **Poles**, on a breaker or a fuse whose points say neither: the builder asks which they are, and offers the usual pairs as two buttons, one each way
   round.
 

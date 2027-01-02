@@ -1073,14 +1073,25 @@ pub(crate) const PE_POINT: &str = "PE";
 /// The second of a device that has two, a drive's.
 const PE2_POINT: &str = "PE2";
 
+/// Whether a point with this key is protective earth where its symbol says nothing of it.
+pub fn is_earth_key(key: &ecad_model::PointKey) -> bool {
+    matches!(key.as_def(), Some(PE_POINT | PE2_POINT))
+}
+
+/// What a symbol says of a point with this key that `is` protective earth, or is not: nothing where the key says it.
+pub fn said_earth(key: &ecad_model::PointKey, is: bool) -> Option<bool> {
+    (is != is_earth_key(key)).then_some(is)
+}
+
 /// Whether a connection point made from terminal `key` of definition `def` is a protective earth
-/// point: every point of the PE terminal block and of an earth bar, or of a project's symbol made from one of them, and a terminal keyed
-/// `PE` or `PE2`. Read from the symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
-///
-/// Excluded: an earth bar or a PE terminal block of another library, which stores nothing that says so.
+/// point: what the symbol says of it ([`ConnectionPointDef::earth`](ecad_model::ConnectionPointDef)). Where it says nothing, a terminal
+/// keyed `PE` or `PE2` is, and every point of the built-in PE terminal block and earth bars, or of a project's symbol made from one of them. Read from the symbol once, when the point is made; afterwards the point's own `protective_earth` is the data.
 pub fn seeds_pe(def: &ecad_model::Definition, key: &ecad_model::PointKey) -> bool {
+    if let Some(said) = def.connection_points.iter().find(|p| p.key == *key).and_then(|p| p.earth) {
+        return said;
+    }
     let is_earth = |s: &Starter| matches!(s.key, K::TerminalBlockPe | K::Earthbar | K::Earthbar5 | K::Earthbar10 | K::Earthbar20);
-    matches!(key.as_def(), Some(PE_POINT | PE2_POINT)) || catalogue::drawn_from(def).is_some_and(is_earth)
+    is_earth_key(key) || catalogue::drawn_from(def).is_some_and(is_earth)
 }
 
 /// The role a connection point labelled `label` of a device of type `ty` starts with, from its

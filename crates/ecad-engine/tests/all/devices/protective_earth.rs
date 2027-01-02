@@ -1,5 +1,5 @@
 //! A connection point's protective earth: set from its symbol when the point is made (a PE
-//! terminal block, a terminal keyed `PE`), stored on the point, and a Checks row when the symbol
+//! terminal block, a terminal keyed `PE`, a point whose symbol says it), stored on the point, and a Checks row when the symbol
 //! showing it now disagrees.
 
 use ecad_model::{ConnectionPointId, DeviceId};
@@ -44,4 +44,81 @@ fn a_pe_point_is_stored_from_its_symbol_and_a_symbol_that_disagrees_is_a_check()
     let rows = mismatches(&mut h);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].ends_with(":U1 is a protective earth point; its symbol draws none"), "{rows:?}");
+}
+
+/// A symbol says of each point whether it is earth, whatever its key; a new version brings that to the copies, except where a
+/// point was set otherwise.
+#[test]
+fn a_symbol_says_which_of_its_points_are_earth() {
+    let mut h = H::new(0x00d4_0503);
+    let bar = |first: serde_json::Value, pe: serde_json::Value| {
+        json!({
+            "name": "Ground bar", "key": "ownbar",
+            "graphics": [{"kind": "line", "a": [0, 0], "b": [10, 0]}],
+            "points": [{"key": "1", "at": [0, 0], "earth": first}, {"key": "2", "at": [5, 0]}, {"key": "PE", "at": [10, 0], "earth": pe}],
+            "slots": [{"text": "tag", "at": [-8, 0]}], "defaults": {"prefix": "XE"},
+        })
+    };
+    let def = h.run("symbolnew", bar(json!(true), json!(false))).unwrap()["definition"].clone();
+    let [a, b]: [DeviceId; 2] = [100.0, 200.0].map(|x| id(&crate::common::place(&mut h, "ownbar", (x, 100.0)), "device"));
+    let said = |one: bool, pe: bool| [("1".to_string(), one), ("2".to_string(), false), ("PE".to_string(), pe)];
+    let keyed = |h: &mut H, c: DeviceId| {
+        let doc = h.doc();
+        let mut v: Vec<(String, bool)> =
+            doc.connection_points_of(c).map(|(_, p)| (p.key.as_ref().map(ToString::to_string).unwrap_or_default(), p.protective_earth)).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(keyed(&mut h, a), said(true, false));
+    assert!(mismatches(&mut h).is_empty(), "{:?}", mismatches(&mut h));
+    // One that differs from its symbol stays as it is.
+    let doc = h.doc();
+    let (t, before) = doc.connection_points_of(b).find(|(_, p)| p.key.as_ref().is_some_and(|k| *k == ecad_model::PointKey::def("1"))).unwrap();
+    let (before, after) = (before.clone(), ecad_model::ConnectionPoint { protective_earth: false, ..before.clone() });
+    let ops = vec![
+        ecad_model::Op::RemoveConnectionPoint { id: t, connection_point: before },
+        ecad_model::Op::AddConnectionPoint { id: t, connection_point: after },
+    ];
+    h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "hand-made", ops)).unwrap();
+    // Left out, the key says it: PE is earth and 1 is not.
+    let mut edit = bar(json!(null), json!(null));
+    edit["definition"] = def;
+    let impact = h.run("symbolimpact", edit.clone()).unwrap().to_string();
+    assert!(impact.contains("1 is not earth") && impact.contains("PE is earth"), "{impact}");
+    edit["update"] = json!("all");
+    assert_eq!(h.run("symboledit", edit).unwrap()["updated"], 2);
+    assert_eq!(keyed(&mut h, a), said(false, true));
+    assert_eq!(keyed(&mut h, b), said(false, true));
+}
+
+/// A symbol made from a device drawn in plain lines says of a point what its key does not.
+#[test]
+fn a_symbol_made_from_a_drawing_keeps_which_points_are_earth() {
+    let mut h = H::new(0x00d4_0504);
+    let page = h.first_page();
+    h.run("line", json!({"points": [[100, 100], [120, 100]]})).unwrap();
+    let handles: Vec<String> = h.lines_on(page).iter().map(|x| x.hex()).collect();
+    let c: DeviceId = id(&h.run("convertcomponent", json!({"handles": handles})).unwrap(), "device");
+    let first = h.rep_handles(page, c)[0].clone();
+    for (x, label) in [(100, "1"), (110, "2"), (120, "PE")] {
+        h.run("addconnectionpoint", json!({"handle": first, "at": [x, 100], "label": label})).unwrap();
+    }
+    // Point 1 is earth, and PE is not.
+    let doc = h.doc();
+    let ops = doc.connection_points_of(c).filter(|(_, p)| p.label.as_deref() != Some("2")).flat_map(|(t, p)| {
+        let after = ecad_model::ConnectionPoint { protective_earth: p.label.as_deref() == Some("1"), ..p.clone() };
+        [
+            ecad_model::Op::RemoveConnectionPoint { id: t, connection_point: p.clone() },
+            ecad_model::Op::AddConnectionPoint { id: t, connection_point: after },
+        ]
+    });
+    let ops = ops.collect();
+    h.cfg(|p| p.ledger.commit(ecad_model::Author::User, "hand-made", ops)).unwrap();
+    let made = json!({"device": c.hex(), "name": "Bar", "key": "madebar", "defaults": {"prefix": "XE"}, "slots": [{"text": "tag", "at": [95, 105]}]});
+    let made = h.run("makesymbol", made).unwrap();
+    let doc = h.doc();
+    let of = |key: &str| {
+        doc.definitions()[&id(&made, "definition")].connection_points.iter().find(|p| p.key == ecad_model::PointKey::def(key)).unwrap().earth
+    };
+    assert_eq!([of("1"), of("2"), of("PE")], [Some(true), None, Some(false)]);
 }

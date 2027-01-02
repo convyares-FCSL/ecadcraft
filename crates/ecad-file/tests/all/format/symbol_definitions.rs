@@ -154,6 +154,20 @@ fn a_symbols_family_is_a_known_word_on_read() {
     assert!(format!("{e:?}").contains("gadgets"), "{e:?}");
 }
 
+/// Whether a point is earth comes back as it was said, and is left out of the file where the symbol does not say.
+#[test]
+fn a_points_earth_is_stored_only_where_its_symbol_says_it() {
+    for said in [None, Some(true), Some(false)] {
+        let mut d = smart();
+        d.smart = None;
+        d.connection_points.iter_mut().for_each(|p| p.earth = said);
+        let text = serde_json::to_string(&ecad_file::records::Definition::from(&d)).unwrap();
+        assert_eq!(text.contains("\"earth\""), said.is_some(), "{text}");
+        let back: ecad_file::records::Definition = serde_json::from_str(&text).unwrap();
+        assert_eq!(Definition::from(back), d);
+    }
+}
+
 /// A symbol that draws itself: a fuse that repeats, and two ready contacts.
 fn smart() -> Definition {
     use ecad_model::objects::behaviour::{Behaviour, Function, FunctionWay, WayMoves};
@@ -167,6 +181,7 @@ fn smart() -> Definition {
         accepts: Default::default(),
         polarity: None,
         role: None,
+        earth: None,
     };
     let way = |i: usize, pole: PoleKind| FunctionWay {
         pole,

@@ -137,7 +137,7 @@ impl App {
             let d = doc.definitions().get(&def)?;
             let newer = symbols::project::Version::of(def, d)
                 .and_then(|v| symbols::project::newest(doc, v.lineage).filter(|n| n.seq > v.seq).map(|n| (n.id, v.seq, n.seq)));
-            Some((Content::of(d), d.origin.as_ref().map_or(0, |o| o.library_seq), symbols::project::is_project_symbol(d), newer))
+            Some((Content::of(d).saying_earth(d), d.origin.as_ref().map_or(0, |o| o.library_seq), symbols::project::is_project_symbol(d), newer))
         })?;
         let (content, seq, project, newer) = found.ok_or(AppError::refused("No such symbol."))?;
         let source = Source::Edit { definition: def, version: seq, builtin: !project, rep };
@@ -212,12 +212,14 @@ impl App {
                     .enumerate()
                     .filter_map(|(n, (term, at))| {
                         let tm = doc.connection_points().get(term)?;
+                        let key = tm
+                            .key
+                            .clone()
+                            .or_else(|| tm.label.as_ref().map(|l| ecad_model::PointKey::Def(l.to_string())))
+                            .unwrap_or_else(|| ecad_model::PointKey::Def((n + 1).to_string()));
                         Some(ecad_model::ConnectionPointDef {
-                            key: tm
-                                .key
-                                .clone()
-                                .or_else(|| tm.label.as_ref().map(|l| ecad_model::PointKey::Def(l.to_string())))
-                                .unwrap_or_else(|| ecad_model::PointKey::Def((n + 1).to_string())),
+                            earth: ecad_electrical::symbols::said_earth(&key, tm.protective_earth),
+                            key,
                             label: tm.label.clone(),
                             at: frame.local(*at),
                             accepts: tm.accepts,

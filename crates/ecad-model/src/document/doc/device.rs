@@ -565,4 +565,8 @@ pub struct ConnectionPointDef {
     /// from it starts with. `None`: the symbol does not say, and the point's marking does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<PointRole>,
+    /// Whether it is protective earth: what each [`ConnectionPoint`] made from it starts with. `None`: the symbol does not say, and the
+    /// point's key does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earth: Option<bool>,
 }

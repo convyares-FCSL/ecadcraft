@@ -15,8 +15,8 @@ part = "head"
 
 # Where wires join
 terminals = [
-  { key = "AC1", label = "~", at = [0, 5] },
-  { key = "AC2", label = "~", at = [0, -5] },
+  { key = "AC1", at = [0, 5] },
+  { key = "AC2", at = [0, -5] },
   { key = "+", at = [5, 0], polarity = "plus" },
   { key = "-", label = "", at = [-5, 0], polarity = "minus" },
 ]
