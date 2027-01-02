@@ -379,7 +379,7 @@ pub(crate) fn parts_of_run(
     }
     rep_type(doc, first)?;
     let said = |v: Option<&str>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    let main = || (said(strip.get("manufacturer").as_deref()), said(strip.get("manufacturer_part_no").as_deref()));
+    let main = || (said(strip.get("manufacturer")), said(strip.get("manufacturer_part_no")));
     // Each other part with the terminals of it, in the order of the run.
     let (mut others, mut has_own): (Vec<(PartLine, Vec<String>)>, bool) = (Vec::new(), false);
     for r in run()?.iter().filter_map(|r| doc.representations().get(r)) {
