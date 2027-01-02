@@ -225,6 +225,7 @@ DC −, control and safety) and potentials with no kind.
   **Supply from**.
 - **Not chosen** is the start of every project. No voltage is assumed, and the figures that need one say so.
 - **Split phase** has two voltages, a line to the neutral and between the lines: type both, `120/240 V 1~ 60 Hz`. With one typed, the other is not known.
+- **Above 1000 V** it is written in kV, as a transformer's voltages are: `11 kV 3~ 50 Hz`. `11000 V 3~ 50 Hz` is read as the same.
 - **For every project:** a company sets it in its standard, **Settings ▸ Standard** ([Styles](styles.md)).
 
 ### What a supply is protected at
