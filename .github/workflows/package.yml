@@ -92,7 +92,7 @@ jobs:
           foreach ($file in $theirs) { New-Item -Force -ItemType File $file | Out-Null }
 
           $older = "$env:RUNNER_TEMP\older.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$unpacked" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
           Msi "/i", "`"$older`""
           Msi "/i", "`"$msi`""
@@ -128,11 +128,13 @@ jobs:
           foreach ($file in $theirs) { if (-not (Test-Path $file)) { throw "uninstalling took $file" } }
       # The pages can't be clicked here. This tells that their tables are whole; a person looks at them.
       - name: The pages of the installer
+        if: ${{ !cancelled() }}
         run: |
           wix msi validate out\ecadcraft-windows-x64.msi -ice ICE03 -ice ICE06 -ice ICE17 -ice ICE20 -ice ICE31 -ice ICE34 -ice ICE44 -ice ICE46
           if ($LASTEXITCODE -ne 0) { throw "the tables of the pages are not whole" }
       # With a made-up library, in an installer that is not given to anybody.
       - name: Install with a library and without one
+        if: ${{ !cancelled() }}
         run: |
           $ErrorActionPreference = "Stop"
           function Msi([string[]] $What) {
@@ -161,7 +163,7 @@ jobs:
 
           $folder = (Get-ChildItem target\release\package-work -Directory -Filter "ecadcraft-*").FullName
           $older = "$env:RUNNER_TEMP\older-with.msi"
-          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$folder" -d "Choices=target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
+          wix build packaging\windows\ecadcraft.wxs -arch x64 -pdbtype none -d Version=0.0.1 -d "BinDir=$folder" -d "Choices=$PWD\target\release\package-work\choices" -d Icon=assets\icon\ecadcraft.ico -o $older
           if ($LASTEXITCODE -ne 0) { throw "the older installer was not made" }
 
           Msi "/i", "`"$msi`""
