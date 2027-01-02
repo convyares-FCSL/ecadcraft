@@ -33,6 +33,7 @@ mod references;
 mod releases;
 mod reports;
 mod simulation;
+mod single_line;
 mod styles;
 mod symbols;
 mod terminal_strips;

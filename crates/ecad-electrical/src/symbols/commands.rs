@@ -1349,6 +1349,7 @@ pub fn not_plain(doc: &Document, i: ItemId) -> String {
             Some(ecad_model::AidKind::Outline) => "A device's outline".to_string(),
             Some(ecad_model::AidKind::Cloud) => "A revision cloud".to_string(),
             Some(ecad_model::AidKind::Overview) => "A node's overview".to_string(),
+            Some(ecad_model::AidKind::SingleLine) => "What is drawn on a single-line page".to_string(),
             Some(ecad_model::AidKind::Continuation) | None => "A reference arrow".to_string(),
         },
         None => "Part of the selection".to_string(),
@@ -1560,12 +1561,15 @@ pub struct PlacedProject {
 /// A free line end lying on one of its new connection points lands on that point.
 ///
 /// # Errors
-/// No tag number left; a part with no device, or a label the device already has.
+/// No tag number left; a part with no device, a label the device already has, or a single-line symbol.
 #[allow(clippy::too_many_arguments)]
 pub fn plan_place(
     ledger: &Ledger, ids: &mut IdAllocator, tag_high: &mut TagHigh, page: PageId, style: Style, def_id: DefinitionId, def: &Definition,
     pl: Placement, join: Option<DeviceId>, tag: Option<ecad_model::naming::tag::Entry>,
 ) -> Result<PlacedProject, CmdError> {
+    if crate::single_line::is_for_single_line(def) {
+        return Err(CmdError::refused(crate::single_line::NOT_IN_A_SCHEMATIC));
+    }
     let key = def.defaults.key.as_ref().map(|k| k.to_string()).unwrap_or_default();
     let (item, representation): (ItemId, RepresentationId) = (ids.fresh(), ids.fresh());
     let instance = Item::new(page, style, ItemKind::Symbol(SymbolInstance { definition: def_id, placement: pl }));

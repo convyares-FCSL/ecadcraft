@@ -1038,6 +1038,13 @@ impl Document {
                     Subject::Aid(a) if matches!(self.aids.get(&a), Some(crate::objects::aid::Aid::Continuation { .. })) => {}
                     // A cable mark (a twist, a screen): an embedded definition with no connection points, so it never
                     // touches a net.
+                    // A single-line symbol is a picture of its device: its definition's points are where lines are drawn to, and
+                    // are never on a net.
+                    Subject::Aid(a) if self.aids.get(&a).and_then(|a| a.as_single_line()?.device()).is_some() => {
+                        if !self.definitions.contains_key(&inst.definition) {
+                            return bad(format!("single-line symbol {id} shows a definition the project does not embed"));
+                        }
+                    }
                     Subject::Cable(_) if r.role == crate::Role::CableMark => match self.definitions.get(&inst.definition) {
                         None => return bad(format!("cable mark {id} shows a definition the project does not embed")),
                         Some(d) if !d.connection_points.is_empty() => {
@@ -1077,6 +1084,26 @@ impl Document {
         let overview = matches!(r.subject, Subject::Aid(a) if self.aids.get(&a).is_some_and(|a| a.as_overview().is_some()));
         if overview != (r.role == crate::Role::NodeOverview) {
             return bad(format!("representation {id} is a node's overview by its role or by its subject, not by both"));
+        }
+        let single = match r.subject {
+            Subject::Aid(a) => self.aids.get(&a).and_then(|a| a.as_single_line()),
+            Subject::Device(_) | Subject::Wire(_) | Subject::Cable(_) | Subject::Route(_) => None,
+        };
+        if single.is_some() != (r.role == crate::Role::SingleLine) {
+            return bad(format!("representation {id} is of a single-line page by its role or by its subject, not by both"));
+        }
+        if let Some(s) = single {
+            let form = if s.device().is_some() { Form::Symbol } else { Form::Drawn };
+            if r.form != form || !r.connection_points.is_empty() {
+                return bad(format!("representation {id} of a single-line page has another form, or connection points"));
+            }
+            let is_open = |i: &ItemId| {
+                let Some(ItemKind::Primitive(p)) = self.items.get(i).map(|i| &i.kind) else { return false };
+                matches!(p, crate::Primitive::Line { .. }) || matches!(p, crate::Primitive::Polyline { closed: false, .. })
+            };
+            if form == Form::Drawn && !matches!(r.items.as_slice(), [only] if is_open(only)) {
+                return bad(format!("representation {id} of a single-line page is not one open line"));
+            }
         }
         let is_point = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Primitive(crate::Primitive::Point { .. })));
         if overview && !(r.form == Form::Drawn && r.connection_points.is_empty() && matches!(r.items.as_slice(), [only] if is_point(only))) {

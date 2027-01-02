@@ -127,6 +127,12 @@ pub(crate) struct Index {
     pub(crate) outlines: Multi<DeviceId, crate::naming::id::AidId>,
     /// PLC node → its overviews.
     pub(crate) overviews: Multi<DeviceId, crate::naming::id::AidId>,
+    /// Device → its single-line symbols.
+    pub(crate) single_line_symbols: Multi<DeviceId, crate::naming::id::AidId>,
+    /// Cable → the single-line lines that stand for it.
+    pub(crate) single_line_cables: Multi<CableId, crate::naming::id::AidId>,
+    /// Single-line symbol or busbar → the lines that end on it.
+    pub(crate) single_line_ends: Multi<crate::naming::id::AidId, crate::naming::id::AidId>,
     /// Folder → pages whose `folder` property names it.
     pub(crate) folder_pages: Multi<FolderId, PageId>,
     /// Folder → folders whose parent it is.
@@ -339,7 +345,8 @@ impl Index {
         }
     }
 
-    /// A drawing aid is added or removed: a continuation's name key, an outline's device, an overview's node.
+    /// A drawing aid is added or removed: a continuation's name key, an outline's device, an overview's node,
+    /// what a single-line page names.
     pub(crate) fn aid(&mut self, id: crate::naming::id::AidId, aid: &crate::objects::aid::Aid, delta: Delta) {
         if let Some(k) = crate::connectivity::continuation_key(aid) {
             bump(&mut self.continuations, k, id, delta);
@@ -349,6 +356,18 @@ impl Index {
         }
         if let Some(node) = aid.as_overview() {
             bump(&mut self.overviews, node, id, delta);
+        }
+        let Some(s) = aid.as_single_line() else { return };
+        if let Some(device) = s.device() {
+            bump(&mut self.single_line_symbols, device, id, delta);
+        }
+        if let Some(line) = s.as_line() {
+            if let Some(cable) = line.cable {
+                bump(&mut self.single_line_cables, cable, id, delta);
+            }
+            for e in &line.ends {
+                bump(&mut self.single_line_ends, e.on(), id, delta);
+            }
         }
     }
 

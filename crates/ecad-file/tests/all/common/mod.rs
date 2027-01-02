@@ -457,8 +457,56 @@ pub(crate) fn fixture() -> Fixture {
         defaults: ecad_model::SymbolDefaults { family: Some(ecad_model::SymbolFamily::References), ..Default::default() },
         ..ecad_model::Definition::new("Our arrow".parse().unwrap())
     };
+    // A single-line page's three things: a device's symbol, a busbar with its name and supply, and a feed between them that stands
+    // for a cable.
+    let single: [(ecad_model::AidId, ecad_model::RepresentationId, ecad_model::ItemId); 3] =
+        std::array::from_fn(|_| (f.ids.fresh(), f.ids.fresh(), f.ids.fresh()));
+    let [symbol_of, bar_of, _] = single.map(|s| s.0);
+    let along = |a: (f64, f64), b: (f64, f64)| ecad_model::Primitive::Line { a: Pt::new(a.0, a.1), b: Pt::new(b.0, b.1) };
+    let at = ecad_model::Placement { origin: Pt::new(40.0, 180.0), ..Default::default() };
+    let kinds = [
+        ecad_model::ItemKind::Symbol(ecad_model::SymbolInstance { definition: head, placement: at }),
+        ecad_model::ItemKind::Primitive(along((20.0, 200.0), (120.0, 200.0))),
+        ecad_model::ItemKind::Primitive(along((40.0, 200.0), (40.0, 180.0))),
+    ];
+    let supply = {
+        use ecad_model::geometry::units::{Hertz, Volts};
+        let (line_to_neutral, frequency) = (Some(Volts(230.0)), Some(Hertz(50.0)));
+        ecad_model::connectivity::supply::Supply::Ac3 { line_to_line: Volts(400.0), line_to_neutral, frequency }
+    };
+    let feed = ecad_model::SingleLineLine {
+        ends: [
+            ecad_model::SingleLineEnd::Busbar { busbar: bar_of, along: 20.0 },
+            ecad_model::SingleLineEnd::Symbol { symbol: symbol_of, point: PointKey::def("1") },
+        ],
+        cable: Some(of),
+        conductors: Some(ecad_model::objects::single_line::Conductors { lines: 3, neutral: true, earth: true }),
+    };
+    let what = [
+        ecad_model::SingleLine::Symbol(ecad_model::SingleLineSymbol { device: c1 }),
+        ecad_model::SingleLine::Busbar(ecad_model::SingleLineBusbar { name: Some("Main busbar".parse().unwrap()), supply: Some(supply) }),
+        ecad_model::SingleLine::Line(feed),
+    ];
+    let of_page = ecad_model::Item { kind: kinds[1].clone(), ..point.clone() };
+    let single_line: Vec<Op> = single
+        .into_iter()
+        .zip(kinds)
+        .zip(what)
+        .flat_map(|(((id, rep, item), kind), what)| {
+            let form = if matches!(kind, ecad_model::ItemKind::Symbol(_)) { Form::Symbol } else { Form::Drawn };
+            let role = ecad_model::Role::SingleLine;
+            [
+                Op::CreateAid { id, aid: ecad_model::Aid::SingleLine(what) },
+                Op::AddItem { id: item, item: ecad_model::Item { kind, ..of_page.clone() } },
+                Op::LinkRepresentation {
+                    id: rep,
+                    rep: ecad_model::Representation { subject: Subject::Aid(id), form, role, items: vec![item], ..drawn.clone() },
+                },
+            ]
+        })
+        .collect();
     f.commit(
-        "Device outline, node overview and linked references",
+        "Device outline, node overview, linked references and a single line",
         vec![
             Op::CreateAid { id: outlined, aid: ecad_model::Aid::Outline(outline) },
             Op::CreateAid { id: shown, aid: ecad_model::Aid::Overview(ecad_model::NodeOverview { node: c1 }) },
@@ -472,7 +520,10 @@ pub(crate) fn fixture() -> Fixture {
             Op::CreateAid { id: ends[0], aid: arrow(To, ends[1]) },
             Op::CreateAid { id: ends[1], aid: arrow(From, ends[0]) },
             Op::EmbedDefinition { id: head, definition: symbol },
-        ],
+        ]
+        .into_iter()
+        .chain(single_line)
+        .collect(),
     );
     // A sub-part: a device named by its parent, with no tag of its own.
     let sub: DeviceId = f.ids.fresh();

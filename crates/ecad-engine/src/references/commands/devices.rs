@@ -20,13 +20,14 @@ pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec::new("refgoto", "Go to Reference", typed::<Refgoto>).noundo()]
 }
 
-/// Opens the place a cable reference end, a contact, a coil or a continuation arrow shows. Records nothing.
+/// Opens the place a cable reference end, a contact, a coil or a continuation arrow shows, or the other picture of what is on a
+/// Single-line page: its symbol or cable in the schematic. Records nothing.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RefgotoParams {
-    /// The reference clicked (a representation).
+    /// The reference clicked (a representation), or a symbol or a line of a Single-line page.
     pub source: RepresentationId,
-    /// Which of its other ends (default: the first, or the next after the last go-to).
+    /// Which of its other ends, or the single-line symbol or line of `source` (default: the first, or the next after the last go-to).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<RepresentationId>,
 }

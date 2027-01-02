@@ -356,7 +356,8 @@ pub trait Generic: Request {
 
 /// What an edit's own ops mean besides: each strip's list of items follows its drawing, and the terminal types the project keeps follow the
 /// strips. The custom types nothing uses go, the accessories follow the list of part types, the default connector type goes with the saved
-/// type it names, a slot's points its terminals, and the labels of what left a panel go with it.
+/// type it names, a slot's points its terminals, the labels of what left a panel go with it, and a
+/// single-line page follows the devices and cables it draws.
 fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     let of_libraries = ecad_model::document::diff::styles_of_libraries(ops);
     let all: Vec<Op>;
@@ -373,6 +374,7 @@ fn follow(doc: &Document, ops: &[Op]) -> Vec<Op> {
     out.extend(crate::connectors::saved::follow(doc, ops));
     out.extend(crate::plc::terminals::follow(doc, ops));
     out.extend(crate::panel::commands::labels_follow(doc, ops));
+    out.extend(crate::single_line::edit::follow(doc, ops));
     out
 }
 

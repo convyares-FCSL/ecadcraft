@@ -32,6 +32,7 @@ work put off, each with a number. Its page lists them all with their status. Whe
 - [Wires](user/wires.md): wires, nets, wire numbers and joining.
 - [Cables](user/cables.md): cables, cores, the slash, views and the cable manager.
 - [References](user/references.md): device and cable references, continuation arrows.
+- [Single-line drawings](user/single-line.md): a plant on one page: devices, busbars and a line for each cable.
 - [Connectors](user/connectors.md): connector halves and pins.
 - [Terminal strips](user/terminal-strips.md): terminal blocks and levels, accessories, jumper bars, strip pages.
 - [PLC](user/plc.md): nodes, slots, channels, signals and the I/O list.
@@ -108,6 +109,6 @@ work put off, each with a number. Its page lists them all with their status. Whe
   [object model](design/object-model.md), [panel labels](design/panel-labels.md),
   [a panel from 3D](design/panel-from-3d.md), [side views of a cabinet](design/panel-side-views.md),
   [comb busbars, shapes and types on a panel](design/panel-items.md), [PLC](design/plc.md), [the link to a PLC](design/plc-link.md),
-  [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [styles](design/styles.md), [the symbol builder](design/symbol-builder.md),
+  [references](design/references.md), [what a device does in a circuit](design/behaviour.md), [tests kept in the project](design/kept-tests.md), [saving](design/saving.md), [single-line drawings](design/single-line.md), [styles](design/styles.md), [the symbol builder](design/symbol-builder.md),
   [terminal strips](design/terminal-strips.md), [UI](design/ui.md), [views](design/views.md),
   [wires and potentials](design/wires.md).

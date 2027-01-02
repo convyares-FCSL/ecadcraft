@@ -244,6 +244,16 @@ impl<'a> Compare<'a> {
                 Aid::Continuation { .. } => Sentence::new("Reference {name}").with("name", crate::continuations::display_name(d, x)),
                 Aid::Outline(o) => Sentence::new("Outline of {device}").with("device", crate::locations::outlines::device_words(d, o.device)),
                 Aid::Overview(o) => Sentence::new("Overview of {device}").with("device", crate::locations::outlines::device_words(d, o.node)),
+                Aid::SingleLine(ecad_model::SingleLine::Symbol(s)) => {
+                    Sentence::new("Single-line symbol of {device}").with("device", crate::locations::outlines::device_words(d, s.device))
+                }
+                Aid::SingleLine(ecad_model::SingleLine::Line(l)) => match l.cable {
+                    Some(k) => Sentence::new("Single-line feed of {cable}").with("cable", crate::cables::cable_title(d, k)),
+                    None => Sentence::new("Single-line feed"),
+                },
+                Aid::SingleLine(ecad_model::SingleLine::Busbar(b)) => {
+                    Sentence::new("Single-line busbar {name}").with("name", b.name.as_ref().map(ToString::to_string).unwrap_or_default())
+                }
                 Aid::Box(b) => {
                     let of = |a, k: Option<String>| designations::shown(d, a, k.as_deref());
                     let name = [

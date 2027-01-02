@@ -63,6 +63,7 @@ pub fn specs() -> Vec<CommandSpec> {
     v.extend(crate::cables::draw::specs());
     v.extend(crate::connectors::commands::specs());
     v.extend(crate::plc::commands::specs());
+    v.extend(crate::single_line::commands::specs());
     v.extend(crate::symbols::commands::specs());
     v.extend(crate::plc::commands::page::specs());
     v.extend(crate::pages::commands::page_types::specs());
@@ -191,6 +192,8 @@ const GENERIC: &[Entry] = &[
     Entry::of::<ecad_electrical::plc::commands::terminals::Plcterminals>(),
     Entry::of::<ecad_electrical::plc::commands::flip::Plcflip>(),
     Entry::of::<ecad_electrical::plc::commands::overview::Plcoverview>(),
+    Entry::of::<ecad_electrical::single_line::commands::Singlelinefeed>().interactive(crate::single_line::tool::line),
+    Entry::of::<ecad_electrical::single_line::commands::Singlelinebusbar>().interactive(crate::single_line::tool::busbar),
     Entry::of::<ecad_electrical::plc::commands::variables::Plcmakevariables>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcexport>(),
     Entry::of::<ecad_electrical::plc::commands::exchange::Plcimport>(),
@@ -485,6 +488,7 @@ pub fn typed_commands() -> Vec<input::Typed> {
             crate::pointer::shown::TYPED,
             crate::terminal_strips::commands::TYPED,
             crate::plc::commands::TYPED,
+            crate::single_line::commands::TYPED,
             crate::title_blocks::commands::TYPED,
             crate::pages::commands::page_types::TYPED,
             crate::connectors::commands::TYPED,

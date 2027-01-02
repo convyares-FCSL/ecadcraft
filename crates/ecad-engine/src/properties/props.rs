@@ -25,6 +25,8 @@ struct Picked {
     boxes: BTreeSet<ecad_model::AidId>,
     /// Devices' outlines.
     outlines: BTreeSet<ecad_model::AidId>,
+    /// Lines and busbars of a single-line page.
+    single_lines: BTreeSet<ecad_model::AidId>,
     wires: BTreeSet<WireId>,
     /// Drawn lines with a free end, which carry no wire yet.
     lines: BTreeSet<ecad_model::RouteId>,
@@ -116,6 +118,13 @@ fn pick(p: &Project, page: PageId, selection: &[Handle]) -> Picked {
             Subject::Aid(a) if ecad_electrical::locations::outlines::outline_values(doc, a).is_some() => {
                 out.outlines.insert(a);
             }
+            // A single-line symbol shows its device; a line and a busbar have values of their own.
+            Subject::Aid(a) if let Some(s) = ecad_electrical::single_line::of_aid(doc, a) => match s.device() {
+                Some(d) => out.devices.extend(doc.devices().contains_key(&d).then_some(d)),
+                None => {
+                    out.single_lines.insert(a);
+                }
+            },
             // An overview shows its node.
             Subject::Aid(a) => out.devices.extend(ecad_electrical::plc::drawn_overview::node_shown(doc, a).filter(|n| doc.devices().contains_key(n))),
             // A drawn line stands for the wire it carries; a line with a free end is a line.
@@ -190,6 +199,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         && k.aids.is_empty()
         && k.boxes.is_empty()
         && k.outlines.is_empty()
+        && k.single_lines.is_empty()
         && k.wires.is_empty()
         && k.cables.is_empty()
         && k.references.is_empty()
@@ -204,6 +214,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
         !k.aids.is_empty(),
         !k.boxes.is_empty(),
         !k.outlines.is_empty(),
+        !k.single_lines.is_empty(),
         !k.wires.is_empty(),
         !k.lines.is_empty(),
         !k.cables.is_empty(),
@@ -220,6 +231,7 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
             (k.aids.len(), "reference arrow", "reference arrows"),
             (k.boxes.len(), "location box", "location boxes"),
             (k.outlines.len(), "device outline", "device outlines"),
+            (k.single_lines.len(), "single-line feed or busbar", "single-line feeds and busbars"),
             (k.wires.len(), "wire", "wires"),
             (k.lines.len(), "line", "lines"),
             (k.cables.len(), "cable", "cables"),
@@ -229,8 +241,15 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
                 words.push(format!("{n} {}", if n == 1 { one } else { many }));
             }
         }
-        let total =
-            k.devices.len() + k.aids.len() + k.boxes.len() + k.outlines.len() + k.wires.len() + k.lines.len() + k.cables.len() + k.references.len();
+        let total = k.devices.len()
+            + k.aids.len()
+            + k.boxes.len()
+            + k.outlines.len()
+            + k.single_lines.len()
+            + k.wires.len()
+            + k.lines.len()
+            + k.cables.len()
+            + k.references.len();
         v.sections.push(Section {
             title: format!("ECAD · {total} OBJECTS"),
             kind: ecad_electrical::properties::SectionKind::Objects,
@@ -284,6 +303,22 @@ pub fn view(p: &Project, page: Option<PageId>, selection: &[Handle]) -> PropsVie
                 target: None,
                 rows: Vec::new(),
                 note: Some("Select one outline to edit.".into()),
+                buttons: Vec::new(),
+            });
+        }
+    } else if !k.single_lines.is_empty() {
+        // A cable's tag is shown, and its type's conductors.
+        let cables = k.single_lines.iter().filter_map(|a| ecad_electrical::single_line::of_aid(doc, *a)?.as_line()?.cable);
+        v.deps.extend(cables.map(ObjectRef::Cable));
+        if let [a] = k.single_lines.iter().copied().collect::<Vec<_>>().as_slice() {
+            v.sections.extend(ecad_electrical::properties::single_line_section(doc, *a));
+        } else {
+            v.sections.push(Section {
+                title: format!("ECAD · {} SINGLE-LINE OBJECTS", k.single_lines.len()),
+                kind: ecad_electrical::properties::SectionKind::Objects,
+                target: None,
+                rows: Vec::new(),
+                note: Some("Select one line or busbar to edit.".into()),
                 buttons: Vec::new(),
             });
         }

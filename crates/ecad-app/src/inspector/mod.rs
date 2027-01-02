@@ -542,6 +542,7 @@ pub fn shows_word(t: &mut App) -> &'static str {
         Some(SectionKind::Cable | SectionKind::Reference) => tr!("cables.list.cable"),
         Some(SectionKind::Box | SectionKind::Outline) => tr!("inspector.box"),
         Some(SectionKind::JumperBar) => tr!("inspector.device.jumper_bar"),
+        Some(SectionKind::SingleLine) => tr!("single_line.title"),
         Some(SectionKind::Objects) => tr!("inspector.objects"),
         Some(_) => tr!("commands.actions.device"),
     }

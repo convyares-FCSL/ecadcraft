@@ -881,6 +881,7 @@ pub(crate) fn plain_outline(doc: &Document, item: ItemId) -> Result<&Item, CmdEr
                 Some(ecad_model::AidKind::Outline) => "a device's outline".to_string(),
                 Some(ecad_model::AidKind::Cloud) => "a revision cloud".into(),
                 Some(ecad_model::AidKind::Overview) => "a node's overview".into(),
+                Some(ecad_model::AidKind::SingleLine) => "what is drawn on a single-line page".into(),
                 Some(ecad_model::AidKind::Continuation) | None => "a reference arrow".into(),
             },
         };

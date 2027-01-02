@@ -1,4 +1,5 @@
-//! Drawing aids: continuations, location boxes, device outlines, revision clouds and node overviews.
+//! Drawing aids: continuations, location boxes, device outlines, revision clouds, node overviews and what is drawn on a
+//! single-line page.
 //!
 //! # Semantics
 //! - An [`Aid`] is drawn but is not a device: it has no tag, no part and no rating. A
@@ -15,6 +16,7 @@
 //!   a revision given another rev renames its clouds.
 //! - An [`Aid::Overview`] is a PLC node's overview: its slots side by side, each with its type, its tag and the page it is
 //!   drawn on. It names the node alone; what it shows is read from the node each time it is drawn. It connects no wire.
+//! - An [`Aid::SingleLine`] is a symbol, a line or a busbar of a single-line page ([`crate::objects::single_line`]).
 //!
 //! This module excludes how aids are drawn and edited (ecad-electrical, ecad-engine) and the
 //! nets continuations join (connectivity).
@@ -24,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::units::Celsius;
 use crate::naming::id::{AidId, DeviceId, FunctionId, LocationId};
 use crate::naming::text::{LongText, Text};
+use crate::objects::single_line::SingleLine;
 use crate::objects::styles::StyleRef;
 
 /// Most characters of a continuation name.
@@ -100,6 +103,8 @@ pub enum Aid {
     Cloud(RevisionRow),
     /// A PLC node's overview.
     Overview(NodeOverview),
+    /// A symbol, a line or a busbar of a single-line page.
+    SingleLine(SingleLine),
 }
 
 /// A PLC node's overview on a page.
@@ -194,6 +199,7 @@ pub enum AidKind {
     Outline,
     Cloud,
     Overview,
+    SingleLine,
 }
 
 impl Aid {
@@ -205,6 +211,7 @@ impl Aid {
             Aid::Outline(_) => AidKind::Outline,
             Aid::Cloud(_) => AidKind::Cloud,
             Aid::Overview(_) => AidKind::Overview,
+            Aid::SingleLine(_) => AidKind::SingleLine,
         }
     }
 
@@ -212,7 +219,7 @@ impl Aid {
     pub fn continuation_name(&self) -> Option<&ContinuationName> {
         match self {
             Aid::Continuation { name, .. } => name.as_ref(),
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -220,7 +227,7 @@ impl Aid {
     pub fn continuation_caption(&self) -> Option<&Caption> {
         match self {
             Aid::Continuation { caption, .. } => caption.as_ref(),
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -228,7 +235,7 @@ impl Aid {
     pub fn continuation_direction(&self) -> Option<ReferenceDirection> {
         match self {
             Aid::Continuation { direction, .. } => *direction,
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -236,7 +243,7 @@ impl Aid {
     pub fn continuation_link(&self) -> Option<AidId> {
         match self {
             Aid::Continuation { link, .. } => *link,
-            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -244,7 +251,7 @@ impl Aid {
     pub fn as_box(&self) -> Option<&LocationBox> {
         match self {
             Aid::Box(b) => Some(b),
-            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Continuation { .. } | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -252,7 +259,7 @@ impl Aid {
     pub fn as_outline(&self) -> Option<&DeviceOutline> {
         match self {
             Aid::Outline(o) => Some(o),
-            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -260,7 +267,7 @@ impl Aid {
     pub fn as_cloud(&self) -> Option<RevisionRow> {
         match self {
             Aid::Cloud(row) => Some(*row),
-            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Overview(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Overview(_) | Aid::SingleLine(_) => None,
         }
     }
 
@@ -268,14 +275,24 @@ impl Aid {
     pub fn as_overview(&self) -> Option<DeviceId> {
         match self {
             Aid::Overview(o) => Some(o.node),
-            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) => None,
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::SingleLine(_) => None,
         }
     }
 
-    /// Why it is not well formed, if it is not: a panel temperature that is not a number, or no revision.
+    /// What it is on a single-line page, when it is drawn on one.
+    pub fn as_single_line(&self) -> Option<&SingleLine> {
+        match self {
+            Aid::SingleLine(s) => Some(s),
+            Aid::Continuation { .. } | Aid::Box(_) | Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) => None,
+        }
+    }
+
+    /// Why it is not well formed, if it is not: a panel temperature that is not a number, no revision, or what a
+    /// single-line page cannot have.
     pub fn problem(&self) -> Option<String> {
         match self {
             Aid::Continuation { .. } | Aid::Outline(_) | Aid::Overview(_) => None,
+            Aid::SingleLine(s) => s.problem(),
             Aid::Cloud(row) => (row.0 == 0).then(|| "a cloud marks no row of the revision table".into()),
             Aid::Box(b) => b.panel_temperature.filter(|t| !t.0.is_finite()).map(|_| "the panel temperature is not a number".into()),
         }

@@ -920,6 +920,21 @@ impl Document {
         self.index.overviews.keys().copied()
     }
 
+    /// The single-line symbols of device `c`, in ID order.
+    pub fn single_line_symbols_of(&self, c: DeviceId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.single_line_symbols, &c).collect()
+    }
+
+    /// The lines of single-line pages that stand for cable `k`, in ID order.
+    pub fn single_lines_of(&self, k: CableId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.single_line_cables, &k).collect()
+    }
+
+    /// The lines that end on single-line symbol or busbar `a`, in ID order.
+    pub fn single_lines_on(&self, a: crate::naming::id::AidId) -> Vec<crate::naming::id::AidId> {
+        referrers(&self.index.single_line_ends, &a).collect()
+    }
+
     /// Every continuation name key and its continuations, through the name index.
     pub fn continuation_names(&self) -> impl Iterator<Item = (&str, crate::naming::id::AidId)> {
         self.index.continuations.iter().flat_map(|(k, ids)| ids.keys().map(move |c| (k.as_str(), *c)))

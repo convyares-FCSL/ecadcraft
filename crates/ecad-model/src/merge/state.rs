@@ -497,6 +497,13 @@ pub fn name_of(docs: &[&Document], obj: Obj) -> String {
                 format!("Outline of {}", tag_of(o.device))
             }
             Some(crate::objects::aid::Aid::Overview(o)) => format!("Overview of {}", tag_of(o.node)),
+            Some(crate::objects::aid::Aid::SingleLine(s)) => match s {
+                crate::SingleLine::Symbol(s) => format!("Single-line symbol of {}", tag_of(s.device)),
+                crate::SingleLine::Line(_) => "Single-line feed".to_string(),
+                crate::SingleLine::Busbar(b) => {
+                    b.name.as_ref().map_or_else(|| "Single-line busbar".to_string(), |n| format!("Single-line busbar {n}"))
+                }
+            },
             Some(crate::objects::aid::Aid::Box(_)) | None => format!("Box {}", x.short()),
         },
         Obj::LoosePart(x) => match docs.iter().find_map(|d| d.loose_parts.get(&x)) {

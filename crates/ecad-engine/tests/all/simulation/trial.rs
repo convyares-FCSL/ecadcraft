@@ -29,16 +29,16 @@ const PICK: f64 = 1.0;
 const WHOLE: Duration = Duration::MAX;
 
 /// The power circuit on page 1; the coil, the buttons and the holding contact on page 2.
-pub(super) struct Starter {
-    pub(super) h: H,
-    power: PageId,
-    control: PageId,
-    breaker: DeviceId,
-    pub(super) contactor: DeviceId,
+pub(crate) struct Starter {
+    pub(crate) h: H,
+    pub(crate) power: PageId,
+    pub(crate) control: PageId,
+    pub(crate) breaker: DeviceId,
+    pub(crate) contactor: DeviceId,
     overload: DeviceId,
-    pub(super) motor: DeviceId,
+    pub(crate) motor: DeviceId,
     pub(super) stop: DeviceId,
-    pub(super) start: DeviceId,
+    pub(crate) start: DeviceId,
     /// On the line from the stop button to the start button, where the holding contact is joined to it.
     joint: Pt,
 }
@@ -81,7 +81,7 @@ fn middle(a: Pt, b: Pt) -> Pt {
 }
 
 impl Starter {
-    pub(super) fn drawn(seed: u64) -> Starter {
+    pub(crate) fn drawn(seed: u64) -> Starter {
         let mut made = H::new(seed);
         let h = &mut made;
         h.run("setdefault", json!({"key": "wiring.incoming_supply", "value": "400/230 V 3~ 50 Hz"})).unwrap();
@@ -170,7 +170,7 @@ impl Starter {
     }
 
     /// Clicks on `c` on the page shown, and holds the button of the mouse for ten frames.
-    fn click(&mut self, page: PageId, c: DeviceId) {
+    pub(crate) fn click(&mut self, page: PageId, c: DeviceId) {
         let symbol = self.symbol(page, c);
         let thing = self.thing_at(page, middle(symbol.at.lo, symbol.at.hi)).expect("something is there");
         let part = self.part(c);

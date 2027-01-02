@@ -51,6 +51,8 @@ pub enum SectionKind {
     Box,
     /// A device's outline.
     Outline,
+    /// A line or a busbar of a single-line page.
+    SingleLine,
     Device,
     Continuation,
     Wire,
@@ -70,6 +72,7 @@ impl SectionKind {
             SectionKind::Page => "page",
             SectionKind::Box => "box",
             SectionKind::Outline => "outline",
+            SectionKind::SingleLine => "single_line",
             SectionKind::Device => "device",
             SectionKind::Continuation => "continuation",
             SectionKind::Wire => "wire",
@@ -299,6 +302,38 @@ pub fn outline_section(doc: &Document, a: ecad_model::AidId) -> Section {
         note: None,
         buttons: Vec::new(),
     }
+}
+
+/// A line or a busbar of a single-line page: the line's cable and conductors, the busbar's name and supply. `None` for anything else.
+pub fn single_line_section(doc: &Document, a: ecad_model::AidId) -> Option<Section> {
+    use crate::single_line::{self as sl, commands as keys};
+    let (title, rows) = match sl::of_aid(doc, a)? {
+        ecad_model::SingleLine::Symbol(_) => return None,
+        ecad_model::SingleLine::Line(l) => {
+            let tag = l.cable.map(|k| crate::cables::cable_title(doc, k)).unwrap_or_default();
+            let mut cable = Row::rw(keys::CABLE_KEY, "Cable", tag.clone());
+            cable.choices = doc.cables().keys().map(|k| crate::cables::cable_title(doc, *k)).collect();
+            let by_type = l.cable.and_then(|k| sl::cable_conductors(doc, k)).map(sl::conductor_words);
+            let conductors = match by_type {
+                // What the cable's type says is not picked here.
+                Some(words) => Row::ro(keys::CONDUCTORS_KEY, "Conductors", words),
+                None => {
+                    let mut r = Row::rw(keys::CONDUCTORS_KEY, "Conductors", l.conductors.map(sl::conductor_words).unwrap_or_default());
+                    r.choices = sl::CONDUCTORS.iter().map(|(w, _)| (*w).to_string()).collect();
+                    r
+                }
+            };
+            (format!("ECAD · SINGLE-LINE FEED {tag}"), vec![cable, conductors])
+        }
+        ecad_model::SingleLine::Busbar(b) => {
+            let name = b.name.as_ref().map(ToString::to_string).unwrap_or_default();
+            let supply = b.supply.map(|s| s.to_string()).unwrap_or_default();
+            let rows = vec![Row::rw(keys::NAME_KEY, "Name", name.clone()), Row::rw(keys::SUPPLY_KEY, "Supply", supply)];
+            (format!("ECAD · SINGLE-LINE BUSBAR {name}"), rows)
+        }
+    };
+    let title = title.trim_end().to_string();
+    Some(Section { title, kind: SectionKind::SingleLine, target: Some(Target::Aids(vec![a])), rows, note: None, buttons: Vec::new() })
 }
 
 /// The key of a location box's read-only Computed inside row (not a setprop key).

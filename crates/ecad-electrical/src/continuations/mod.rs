@@ -935,7 +935,7 @@ pub(crate) fn caption_value(doc: &Document, a: AidId, value: Option<&str>) -> Re
     match doc.aids().get(&a) {
         Some(Aid::Continuation { .. }) => caption_text(value),
         Some(Aid::Box(_)) => Err(CmdError::refused("Only reference arrows have a caption; that is a location box.")),
-        Some(Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_)) | None => Err(CmdError::refused(NO_SUCH_ARROW)),
+        Some(Aid::Outline(_) | Aid::Cloud(_) | Aid::Overview(_) | Aid::SingleLine(_)) | None => Err(CmdError::refused(NO_SUCH_ARROW)),
     }
 }
 

@@ -96,6 +96,7 @@ pub(crate) fn kind_title(kind: SectionKind) -> &'static str {
         SectionKind::Reference => tr!("inspector.device.reference"),
         SectionKind::Box => tr!("commands.actions.function_and_location_box"),
         SectionKind::Outline => tr!("commands.actions.device_or_plc_outline"),
+        SectionKind::SingleLine => tr!("single_line.title"),
         SectionKind::Continuation => tr!("commands.actions.continuation"),
         SectionKind::JumperBar => tr!("inspector.device.jumper_bar"),
         SectionKind::Device => tr!("devices.panel.devices"),

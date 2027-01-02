@@ -58,6 +58,7 @@ fn label_of(doc: &Document, s: Subject) -> String {
             Some(ecad_model::Aid::Outline(_)) => "device outline".into(),
             Some(ecad_model::Aid::Cloud(_)) => "revision cloud".into(),
             Some(ecad_model::Aid::Overview(_)) => "node overview".into(),
+            Some(ecad_model::Aid::SingleLine(_)) => "single-line drawing".into(),
             None => "drawing aid".into(),
         },
     }

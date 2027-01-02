@@ -897,6 +897,14 @@ Each field is left out while empty.
 - A PLC node's overview on a drawn page is the aid `{"overview": {"node": id}}`. Its representation has the role `overview`,
   the aid as its subject, and one point: the top left corner of its first slot. The slots shown are read from the node, and none is stored with
   it. It has no connection points. The node may be gone.
+- What is on a single-line page is the aid `{"single_line": …}`, one of three. Its representation has the role `single-line`, the aid as
+  its subject, one item and no connection points. Nothing of it is a wire.
+  - `{"symbol": {"device": id}}`: a device's symbol. The item is a symbol.
+  - `{"line": {"ends": […, …], "cable": id, "conductors": {"lines": 3, "neutral": true, "earth": true}}}`: a feed, with a line or polyline
+    as its item. An end is `{"symbol": {"symbol": id, "point": key}}` or `{"busbar": {"busbar": id, "along": mm}}`, naming the aid it is
+    on; the feed is drawn to where that is now. Left out: `cable` where it stands for none, `conductors` where none were picked, and
+    `neutral` and `earth` where there is none. `lines` is 1 to 3.
+  - `{"busbar": {"name": "…", "supply": …}}`: a busbar, each left out while empty, the supply written as a potential's. The item is a line.
 - A definition's text slot `text` may be `contact_label.1`, `.2` or `.3` (a contact table row's labels: a change-over's
   common, NC side and NO side) or `contact_place` (where that contact is drawn). A reference arrow's symbol has `wire_number`
   (its wire's number), `reference_place` (where its other end is) and `description`. Its `defaults.family` (left out when none)

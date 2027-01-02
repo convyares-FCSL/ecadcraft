@@ -4,4 +4,4 @@ mod given;
 mod in_project;
 mod plc;
 mod report;
-mod trial;
+pub(crate) mod trial;

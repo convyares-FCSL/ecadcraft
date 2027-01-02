@@ -304,6 +304,7 @@ pub fn plan_merge(doc: &Document, ids: &mut IdAllocator, from: DeviceId, into: D
     // Its outlines go round the device it becomes.
     ops.extend(doc.outlines_of(from).into_iter().filter_map(|a| crate::locations::outlines::device_op(doc, a, into)));
     ops.extend(crate::plc::drawn_overview::repoint_ops(doc, from, into));
+    ops.extend(crate::single_line::edit::repoint_ops(doc, from, into));
     // A busbar's place on a panel becomes that of the busbar it is now, unless that one lies somewhere already.
     if let Some((id, item)) = crate::panel::busbar_place(doc, from) {
         let mut after = item.clone();
@@ -373,13 +374,21 @@ pub fn erase_followups(doc: &Document, erased: &[(RepresentationId, Representati
     }
     let gone: BTreeSet<RepresentationId> = erased.iter().map(|(id, _)| *id).collect();
     let (mut ops, mut notes) = (Vec::new(), Vec::new());
-    // A location box, a device's outline, a revision cloud and a node's overview go with what draws them.
+    // A location box, a device's outline, a revision cloud, a node's overview and what is on a single-line page go with what
+    // draws them.
     let outlined: BTreeSet<ecad_model::AidId> = erased
         .iter()
         .filter_map(|(_, r)| if let Subject::Aid(a) = r.subject { Some(a) } else { None })
         .filter(|a| {
             doc.aids().get(a).is_some_and(|a| {
-                matches!(a, ecad_model::Aid::Box(_) | ecad_model::Aid::Outline(_) | ecad_model::Aid::Cloud(_) | ecad_model::Aid::Overview(_))
+                matches!(
+                    a,
+                    ecad_model::Aid::Box(_)
+                        | ecad_model::Aid::Outline(_)
+                        | ecad_model::Aid::Cloud(_)
+                        | ecad_model::Aid::Overview(_)
+                        | ecad_model::Aid::SingleLine(_)
+                )
             })
         })
         .collect();
