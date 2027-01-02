@@ -68,6 +68,8 @@ pub struct SourceLine {
     pub row: SourceRow,
     /// It feeds a source of its own (the row after it is deeper).
     pub branches: bool,
+    /// The share of its capacity above which its load is warned of.
+    pub warn: f64,
 }
 
 /// Power ▸ Current as a table source: one row per source shown (the rows under a folded one left out),
@@ -116,8 +118,8 @@ impl CurrentSource {
         self.checks.copied();
         self.keys.clear();
         if self.above_only {
-            let warn = self.warn * 100.0;
-            self.keys = (0..self.lines.len()).filter(|i| self.lines.get(*i).is_some_and(|l| l.row.load.is_some_and(|u| u >= warn))).collect();
+            let is_above = |l: &SourceLine| l.row.load.is_some_and(|u| u >= l.warn * 100.0);
+            self.keys = (0..self.lines.len()).filter(|i| self.lines.get(*i).is_some_and(is_above)).collect();
             return;
         }
         if self.flat {
@@ -217,7 +219,7 @@ impl TableSource for CurrentSource {
             CAPACITY => at_most(amps(r.capacity), r.capacity_at_most),
             CURRENT_DRAWN => at_least(amps(Some(r.current_drawn)), r.at_least),
             INRUSH => at_least(amps(r.inrush), r.at_least),
-            SOURCE_LOAD => r.load.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: self.warn }),
+            SOURCE_LOAD => r.load.map_or(Cell::Empty, |u| Cell::Meter { value: u / 100.0, mark: l.warn }),
             crate::checks::column::CHECKS => self.checks_cell(k),
             _ => Cell::Empty,
         }
@@ -510,7 +512,8 @@ impl PowerView {
                 .enumerate()
                 .map(|(i, (key, row))| {
                     let branches = depths.get(i + 1).is_some_and(|d| *d > row.depth);
-                    SourceLine { key, row, branches }
+                    let warn = b.sources.get(&key).map_or(warn, |b| b.warn_at(warn));
+                    SourceLine { key, row, branches, warn }
                 })
                 .collect();
             let mut cards: Vec<(EnclosureId, EnclosureRow)> = heat.iter().map(|e| (e.enclosure, heat_command::row(doc, e, warn))).collect();
