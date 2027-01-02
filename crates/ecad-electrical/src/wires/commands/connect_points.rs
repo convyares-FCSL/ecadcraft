@@ -99,7 +99,7 @@ impl Generic for Connectpoints {
             let wire = sides(from).into_iter().flat_map(|a| sides(to).into_iter().map(move |b| (a, b))).find_map(|(a, b)| wire_between(doc, a, b));
             let conn = doc.connectivity();
             let net = wire.and_then(|w| conn.net_of_conductor(w)).and_then(|n| conn.net(n));
-            let number = net.and_then(|n| net_number(doc, n));
+            let number = wire.and_then(|w| ecad_model::connectivity::earthing::of_part_with(doc, w, |part| net_number(doc, part))?);
             ConnectpointsReply { route, page, wire, number, net: net.map(|n| net_view(doc, n)), kept_number: numbers.kept(doc) }
         }))
     }
@@ -242,7 +242,7 @@ fn page_of(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, page:
 }
 
 /// Refuse joining the nets of `from` and `to` when they carry different potentials or both have
-/// fixed numbers that differ.
+/// fixed numbers that differ. A return may be joined to earth: each keeps its own name and number.
 fn join_sense(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, a: &str, b: &str) -> Result<(), CmdError> {
     let conn = doc.connectivity();
     let (Some(ka), Some(kb)) = (conn.net_of_connection_point(from), conn.net_of_connection_point(to)) else { return Ok(()) };
@@ -253,6 +253,9 @@ fn join_sense(doc: &Document, from: ConnectionPointId, to: ConnectionPointId, a:
     if let (Some(px), Some(py)) = (net_potential(doc, x).name, net_potential(doc, y).name)
         && !px.eq_ignore_ascii_case(&py)
     {
+        if ecad_model::connectivity::earthing::earths(doc, &px, &py) {
+            return Ok(());
+        }
         return Err(CmdError::refused(format!("{a} carries {px} and {b} carries {py}; joining them would short them. {SHORT_WAY_OUT}")));
     }
     if net_fixed(x) && net_fixed(y) {

@@ -1,6 +1,7 @@
 //! Joining wires.
 
 use super::*;
+use ecad_model::connectivity::earthing::earths;
 
 pub(crate) use super::routes::{end_index, end_point};
 
@@ -138,41 +139,44 @@ pub(super) fn route_net(doc: &Document, r: RouteId) -> Option<&ecad_model::NetDa
     route_net_key(doc, r).and_then(|n| doc.connectivity().net(n))
 }
 
-/// The potential line `r` carries: its net's when it carries a wire, else the one chosen for it while it has a
+/// The potential line `r` carries: that of its wire when it carries one, else the one chosen for it while it has a
 /// free end.
 pub fn line_potential(doc: &Document, r: RouteId) -> Option<String> {
-    match route_net(doc, r) {
-        Some(net) => ecad_model::connectivity::wiring::net_potential(doc, net).name,
+    match wire_of_route(doc, r) {
+        Some(w) => ecad_model::connectivity::earthing::potential_of_wire(doc, w)?.name,
         None => doc.routes().get(&r).and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p)),
     }
 }
 
-/// The potential of the net connection point `t` is on.
+/// The potential connection point `t` is on.
 pub fn point_potential(doc: &Document, t: ConnectionPointId) -> Option<String> {
-    let conn = doc.connectivity();
-    let net = conn.net(conn.net_of_connection_point(t)?)?;
-    ecad_model::connectivity::wiring::net_potential(doc, net).name
+    ecad_model::connectivity::earthing::potential_at(doc, t)?.name
 }
 
-/// Every line that carries potential `name` (by [`line_potential`]), in ID order; each net's potential is worked out once.
+/// Every line that carries potential `name` (by [`line_potential`]), in ID order; each net's potential is worked out once, and each line's
+/// on a net that joins a return to earth.
 pub fn lines_of_potential(doc: &Document, name: &str) -> Vec<RouteId> {
     let mut nets: std::collections::HashMap<ecad_model::NetKey, bool> = std::collections::HashMap::new();
     let is = |r: RouteId| line_potential(doc, r).is_some_and(|x| x.eq_ignore_ascii_case(name));
+    let earthed = |k: ecad_model::NetKey| doc.connectivity().net(k).is_some_and(|n| ecad_model::connectivity::earthing::is_earthed(doc, n));
     doc.routes()
         .keys()
         .copied()
-        .filter(|r| match route_net_key(doc, *r) {
+        .filter(|r| match route_net_key(doc, *r).filter(|k| !earthed(*k)) {
             Some(k) => *nets.entry(k).or_insert_with(|| is(*r)),
             None => is(*r),
         })
         .collect()
 }
 
-/// Refuse joining route `r` with a new line of potential `potential`.
-fn merge_potential(doc: &Document, r: RouteId, potential: Option<&str>) -> Result<(), CmdError> {
-    let theirs = line_potential(doc, r);
+/// Refuse joining the line that `m` meets with a new line of potential `potential`. One that lands on the line may earth a return; two lines
+/// that become one have one potential.
+fn merge_potential(doc: &Document, m: &Meets, potential: Option<&str>) -> Result<(), CmdError> {
+    let (Meets::Merge { route, .. } | Meets::On { route, .. }) = m else { return Ok(()) };
+    let theirs = line_potential(doc, *route);
     if let (Some(x), Some(y)) = (theirs.as_deref(), potential)
         && !x.eq_ignore_ascii_case(y)
+        && !(matches!(m, Meets::On { .. }) && earths(doc, x, y))
     {
         return Err(CmdError::refused(format!("That wire carries {x} and this one {y}; joining them would short them. {JOIN_WAY_OUT}")));
     }
@@ -378,9 +382,7 @@ pub fn plan_wire(doc: &Document, ids: &mut IdAllocator, input: WireInput<'_>) ->
     }
     // Joining at an open end or landing on a line's middle (a T) joins the nets alike.
     for m in [&ma, &mb] {
-        if let Meets::Merge { route, .. } | Meets::On { route, .. } = m {
-            merge_potential(doc, *route, potential)?;
-        }
+        merge_potential(doc, m, potential)?;
     }
     if let (Meets::Merge { route: a, .. }, Meets::Merge { route: b, .. }) = (&ma, &mb) {
         join_sense(doc, *a, *b)?;
@@ -608,7 +610,7 @@ pub fn join_preview(doc: &Document, page: PageId, at: Pt, quiet: &[Pt], potentia
     match m {
         Meets::Free | Meets::Point(_) => None,
         Meets::Merge { route, .. } => {
-            let theirs = route_net(doc, route).and_then(|n| ecad_model::connectivity::wiring::net_potential(doc, n).name);
+            let theirs = route_net(doc, route).and_then(|_| line_potential(doc, route));
             match (theirs, potential) {
                 (Some(x), Some(y)) if !x.eq_ignore_ascii_case(y) => Some((p, format!("{x} \u{2260} {y}"), true)),
                 _ => Some((p, "join".into(), false)),

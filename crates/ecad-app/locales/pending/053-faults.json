@@ -1,0 +1,11 @@
+{
+  "en": {
+    "checks.which.potentials_is_earthed_at_points": "{potentials} is earthed at {points}"
+  },
+  "de": {
+    "checks.which.potentials_is_earthed_at_points": "{potentials} ist geerdet an {points}"
+  },
+  "fr": {
+    "checks.which.potentials_is_earthed_at_points": "{potentials} est mis à la terre à {points}"
+  }
+}

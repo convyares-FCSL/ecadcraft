@@ -40,6 +40,7 @@
 //! This module reads the document and its indexes; it holds no I/O.
 
 pub mod derive;
+pub mod earthing;
 pub mod jumper_bars;
 pub mod line_runs;
 pub mod number_pattern;
@@ -251,6 +252,8 @@ pub struct Connectivity {
     suspect: BTreeMap<NetKey, Vec<Node>>,
     /// While a transaction may still be taken back ([`Connectivity::hold`]): the net each node it moved was in before.
     held: Option<HashMap<Node, Option<NetKey>>>,
+    /// What of each earthed net is the return's and what the earth's.
+    sides: earthing::Kept,
 }
 
 impl std::fmt::Debug for Connectivity {
@@ -572,6 +575,7 @@ impl Connectivity {
     /// The transaction's ops were reverted and the nets settled: each net takes back the key it had when they were held.
     /// The cost follows the nets the transaction moved nodes of.
     pub(crate) fn take_back(&mut self) {
+        self.sides.forget();
         let Some(held) = self.held.take() else { return };
         let mut renamed: BTreeMap<NetKey, NetKey> = BTreeMap::new();
         for (node, was) in held {
@@ -895,6 +899,7 @@ impl Connectivity {
     /// | `LinkRepresentation` / `ModifyRepresentation` / `UnlinkRepresentation`, `AddItem` / `ModifyItem` / `RemoveItem` of a symbol whose definition has bridges | the level terminals it shows cut as it was, joined as it is |
     /// | every other op | nothing |
     pub(crate) fn before_op(&mut self, doc: &Document, op: &Op) {
+        self.sides.forget();
         for t in Self::inside_points(doc, op) {
             self.cut_around(doc, &Node::ConnectionPoint(t));
         }
@@ -953,6 +958,7 @@ impl Connectivity {
 
     /// After `op` was applied to `doc`: what it joined. See [`Connectivity::before_op`].
     pub(crate) fn after_op(&mut self, doc: &Document, op: &Op) {
+        self.sides.forget();
         for t in Self::inside_points(doc, op) {
             self.ensure(doc, Node::ConnectionPoint(t));
         }
@@ -1008,6 +1014,7 @@ impl Connectivity {
     /// Split every suspect net that fell apart (see the module docs). Cost: about twice the parts
     /// that fell off; a net that did not split costs at most its size.
     pub fn settle(&mut self, doc: &Document) {
+        self.sides.forget();
         let suspects = std::mem::take(&mut self.suspect);
         for (id, frontier) in suspects {
             if !self.nets.contains_key(&id) {

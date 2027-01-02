@@ -20,7 +20,7 @@ mod offers;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
-use ecad_model::connectivity::wiring::net_potential;
+use ecad_model::connectivity::earthing::potential_at;
 use ecad_model::{ConnectionPointId, DeviceId, Document, Form, ItemKind, NetKey, PageId, PotentialId, Primitive, Pt, RepresentationId, RouteId};
 use ecad_model::{Representation, Subject, WireId};
 
@@ -240,8 +240,7 @@ impl Index {
             .collect();
         let potential = |p: Point| {
             let Some(Is::Point(t)) = read.points.get(p) else { return None };
-            let conn = doc.connectivity();
-            net_potential(doc, conn.net(conn.net_of_connection_point(*t)?)?).id
+            potential_at(doc, *t)?.id
         };
         for (d, device) in circuit.devices.iter().enumerate() {
             if let Some(Kind::Supply(supply)) = &device.kind {

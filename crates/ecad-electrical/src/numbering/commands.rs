@@ -314,13 +314,7 @@ pub fn desc(doc: &Document, o: ObjectRef) -> String {
             let n = doc.cables().get(&k).map_or(0, |c| c.cores.len());
             format!("Cable, {}", plural(n, "wire", "wires"))
         }
-        ObjectRef::Wire(w) => {
-            let conn = doc.connectivity();
-            conn.net_of_conductor(w)
-                .and_then(|id| conn.net(id))
-                .and_then(|n| ecad_model::connectivity::wiring::net_potential(doc, n).name)
-                .unwrap_or_default()
-        }
+        ObjectRef::Wire(w) => ecad_model::connectivity::earthing::potential_of_wire(doc, w).and_then(|p| p.name).unwrap_or_default(),
         _ => String::new(),
     }
 }

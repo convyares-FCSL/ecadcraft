@@ -265,10 +265,11 @@ fn goes(doc: &Document, points: &[ConnectionPointId], deps: &mut BTreeSet<Object
     far.retain(|t| !points.contains(t));
     let none = !far.iter().any(|t| tagged(t).is_some());
     let conn = doc.connectivity();
-    for net in points.iter().filter_map(|t| conn.net(conn.net_of_connection_point(*t)?)) {
+    for (t, net) in points.iter().filter_map(|t| Some((*t, conn.net(conn.net_of_connection_point(*t)?)?))) {
         deps.extend(net.wires.iter().take(MAX_ROWS).map(|w| ObjectRef::Wire(*w)));
         if numbers.is_empty() {
-            numbers.extend(ecad_model::connectivity::wiring::number_seen(doc, net));
+            let seen = |part: &_| ecad_model::connectivity::wiring::number_seen(doc, part);
+            numbers.extend(ecad_model::connectivity::earthing::of_part_at(doc, t, seen).flatten());
         }
         if none {
             far.extend(net.connection_points.iter().filter(|t| !points.contains(t)));

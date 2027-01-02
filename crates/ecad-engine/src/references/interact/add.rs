@@ -196,11 +196,7 @@ fn wire(doc: &Document, r: RouteId, near: Option<Pt>) -> What {
         (many, Some(n)) => many.iter().copied().min_by(|a, b| a.dist(n).total_cmp(&b.dist(n))),
         _ => None,
     };
-    let conn = doc.connectivity();
-    let of_net = || {
-        let w = ecad_electrical::wires::routes::wire_of_route(doc, r)?;
-        ecad_model::connectivity::wiring::net_potential(doc, conn.net(conn.net_of_conductor(w)?)?).name
-    };
+    let of_net = || ecad_model::connectivity::earthing::potential_of_wire(doc, ecad_electrical::wires::routes::wire_of_route(doc, r)?)?.name;
     let own = route.and_then(|x| x.potential).map(|p| doc.settings().wiring.potential_name(p));
     What::Wire { at, potential: own.or_else(of_net) }
 }

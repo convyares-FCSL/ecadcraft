@@ -103,7 +103,7 @@ pub fn hover_lines(doc: &Document, w: WireId) -> Vec<crate::hover::HoverLine> {
         // numbered waits for none either.
         None => lines.push("Unnumbered".into()),
     }
-    let pot = wiring::net_potential(doc, net);
+    let pot = ecad_model::connectivity::earthing::potential_of_wire(doc, w).unwrap_or_else(|| wiring::net_potential(doc, net));
     if let Some(p) = &pot.name {
         let from = if pot.from_continuation { " (reference)" } else { "" };
         lines.push(format!("Potential {p}{from}"));

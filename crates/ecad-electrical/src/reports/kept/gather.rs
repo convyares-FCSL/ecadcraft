@@ -135,9 +135,7 @@ impl ReportModels {
             ends.swap(0, 1);
         }
         let [from, to] = ends;
-        let conn = doc.connectivity();
-        let net = conn.net_of_conductor(w).and_then(|id| conn.net(id));
-        let pot = net.map(|n| ecad_model::connectivity::wiring::net_potential(doc, n));
+        let pot = ecad_model::connectivity::earthing::potential_of_wire(doc, w);
         // The wire's type gives what the wire has none of its own.
         let draw = cx.draws.draw(doc, w);
         let cross_section = draw.size_text();

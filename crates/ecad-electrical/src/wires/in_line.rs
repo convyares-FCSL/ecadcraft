@@ -271,6 +271,8 @@ fn earth_within(doc: &Document, r: RouteId, most: usize) -> bool {
     }
     let is_pe = |t: &ConnectionPointId| doc.connection_points().get(t).is_some_and(|x| x.protective_earth);
     match super::joining::route_net(doc, r) {
+        // Of a return joined to earth, each line is what its own wire carries.
+        Some(net) if ecad_model::connectivity::earthing::is_earthed(doc, net) => false,
         Some(net) => net.connection_points.iter().any(is_pe),
         None => doc.routes().get(&r).is_some_and(|x| {
             let on = |host: RouteId| most > 0 && earth_within(doc, host, most - 1);

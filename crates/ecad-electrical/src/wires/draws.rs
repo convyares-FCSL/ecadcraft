@@ -4,12 +4,14 @@
 //! # Which one wins
 //! - A wire's type, colour and size, each on its own: set by hand on the wire, else its net's potential's, else blank
 //!   ([`WireFrom`]).
+//! - On a net that joins a return to earth each wire takes those of its own side ([`ecad_model::connectivity::earthing`]).
 //! - A net with no potential of its own, such as past a breaker, a fuse or a contact, takes those of the one potential that
 //!   feeds it ([`crate::circuits::supply::feeding`]); of none where two do.
 //! - A cable core takes no type, colour or size from a potential: its core is its colour.
 //! - The look of the line, each part on its own: the potential's, else the wire type's, else the project's.
 
 use crate::styles::wire::{CATALOGUE, LineShown, size_line};
+use ecad_model::connectivity::earthing::Sides;
 use ecad_model::objects::styles::wire::{LineColour, LineLook};
 use ecad_model::objects::styles::wire_sizes::SizeLine;
 use ecad_model::objects::wire::{Colours, WireSize};
@@ -149,7 +151,9 @@ impl WireDraws {
 
     /// Where wire `c` takes from what is not set by hand on it.
     pub fn given(&self, doc: &Document, c: WireId) -> Option<WireFrom> {
-        self.of_net(doc, doc.connectivity().net_of_conductor(c)?)
+        let n = doc.connectivity().net_of_conductor(c)?;
+        let side = Sides::on(doc, n).and_then(|sides| sides.of_wire(c));
+        side.map(WireFrom::Potential).or_else(|| self.of_net(doc, n))
     }
 
     /// Where the wires of net `n` take what is not set by hand ([`taken_from`]).
@@ -172,12 +176,16 @@ impl WireDraws {
         if !doc.cables_of(c).is_empty() {
             return (None, None);
         }
-        self.wire_type_on(doc, doc.connectivity().net_of_conductor(c))
+        self.type_from(doc, self.given(doc, c))
     }
 
     /// The wire type a wire of `net` with none of its own has, and where it came from.
     pub(crate) fn wire_type_on(&self, doc: &Document, net: Option<NetKey>) -> (Option<StyleRef>, Option<WireFrom>) {
-        let from = net.and_then(|n| self.of_net(doc, n));
+        self.type_from(doc, net.and_then(|n| self.of_net(doc, n)))
+    }
+
+    /// The wire type that `from` gives, with it.
+    fn type_from(&self, doc: &Document, from: Option<WireFrom>) -> (Option<StyleRef>, Option<WireFrom>) {
         let id = from.and_then(|f| f.row(doc)).and_then(|p| p.wire_type.clone());
         match id.filter(|id| ecad_model::registry::styles::exists(doc, &CATALOGUE, id)) {
             Some(id) => (Some(id), from),

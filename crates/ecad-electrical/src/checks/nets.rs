@@ -1,5 +1,6 @@
 //! The wiring checks: nets, routes, conductors, pages, connection points and aids (boxes).
 
+use ecad_model::connectivity::earthing::Sides;
 use ecad_model::naming::id::PotentialId;
 
 use super::*;
@@ -40,6 +41,8 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     let by_arrow = bonded(&ids);
     if by_arrow {
         out.extend(neutral_on_earth(doc, net, &ids, &bonds, true));
+    } else if let Some(row) = (returns && !joined.is_empty()).then(|| earthed_at(doc, id, &joined)).flatten() {
+        out.push(row);
     } else if !joined.is_empty() && verdict != Some(Verdict::Said) {
         // Point at a continuation in it, when it has one.
         let cont = net.connection_points.iter().find(|t| doc.connection_points().get(t).is_some_and(|x| x.owner.aid().is_some()));
@@ -103,6 +106,11 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
             out.extend(neutral_on_earth(doc, net, &potentials, &here, false));
             continue;
         }
+        let has_earth = potentials.iter().filter_map(|p| w.by_id(*p)?.kind).any(|k| k.is_earth());
+        if has_earth && let Some(row) = earthed_at(doc, id, &names_in_order(doc, &potentials)) {
+            out.push(row);
+            continue;
+        }
         // A line joined to a return or an earth, by the kinds given in the table, is a short; two lines are what they are at a
         // jumper bar; any other mix is a note.
         let short = shorts(doc, &potentials);
@@ -164,6 +172,23 @@ pub(crate) fn net_checks(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Chec
     (out, strips.nets)
 }
 
+/// The row of net `id`, whose returns among `joined` are earthed: at the first place where they meet the earth, naming each. None when no
+/// point shows it.
+fn earthed_at(doc: &Document, id: NetKey, joined: &[String]) -> Option<Check> {
+    let meet = Sides::on(doc, id)?.meet_at(doc);
+    let w = &doc.settings().wiring;
+    let returns: Vec<String> = joined.iter().filter(|n| w.potential(n).and_then(|p| p.kind).is_some_and(|k| k.goes_back())).cloned().collect();
+    let mut places: Vec<(String, ConnectionPointId)> = meet.iter().map(|t| (crate::wires::words::point_words(doc, *t), *t)).collect();
+    places.sort_by(|a, b| crate::locations::natural_cmp(&a.0, &b.0));
+    places.dedup_by(|a, b| a.0 == b.0);
+    let first = places.first()?.1;
+    let (page, at) = connection_point_place(doc, first);
+    let points =
+        Fill::names(places.iter().map(|(_, t)| About::ConnectionPoint(*t)), places.iter().map(|x| x.0.as_str()).collect::<Vec<_>>().join(", "));
+    let said = Sentence::new("{potentials} is earthed at {points}").with("potentials", potentials_fill(doc, &returns)).with("points", points);
+    Some(Check { kind: Kind::MixedPotentials, page, at, object: Object::ConnectionPoint(first), said, fix: None })
+}
+
 /// The panel wires of `net` typed smaller than the smallest size of the potential they would take theirs from, and the nets
 /// read to find that.
 fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTreeSet<NetKey>) {
@@ -174,14 +199,16 @@ fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTre
         return Default::default();
     }
     let (from, passed) = crate::styles::wire::taken_from(doc, id);
-    let least = match from {
-        Some(WireFrom::Potential(p) | WireFrom::FedBy(p)) => doc.settings().wiring.by_id(p),
-        Some(WireFrom::Hand) | None => None,
+    let sides = Sides::on(doc, id);
+    let least_of = |w: WireId| {
+        let side = sides.as_ref().and_then(|sides| sides.of_wire(w));
+        let potential = doc.settings().wiring.by_id(side.or_else(|| from.and_then(WireFrom::potential))?)?;
+        Some((potential, potential.smallest_size?))
     };
-    let Some((potential, least)) = least.and_then(|p| Some((p, p.smallest_size?))) else { return (Vec::new(), passed) };
     let row = |(w, size): (WireId, ecad_model::objects::wire::WireSize)| {
+        let (potential, least) = least_of(w).filter(|(_, least)| size.thinner_than(least) == Some(true))?;
         let (page, at) = conductor_place(doc, w, None);
-        Check {
+        Some(Check {
             kind: Kind::WireUnderMinimum,
             page,
             at,
@@ -192,9 +219,9 @@ fn under_minimum(doc: &Document, id: NetKey, net: &NetData) -> (Vec<Check>, BTre
                 .with("potential", Fill::names([About::Potential(potential.id)], potential.name.to_string()))
                 .with("least", least.shown()),
             fix: Some(Fix::UseSize(w, least)),
-        }
+        })
     };
-    (typed.into_iter().filter(|(_, size)| size.thinner_than(&least) == Some(true)).map(row).collect(), passed)
+    (typed.into_iter().filter_map(row).collect(), passed)
 }
 
 /// The names of `potentials` in the order a person reads them: `L1, L3`, `24V-2, 24V-10`.
