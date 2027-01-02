@@ -66,8 +66,9 @@ jobs:
             $p = Start-Process msiexec -ArgumentList ($What + @("/qn", "/l*v", "$env:RUNNER_TEMP\msi.log")) -Wait -PassThru
             if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 80; throw "msiexec $What gave $($p.ExitCode)" }
           }
-          # A person's own programs are listed in HKCU, everybody's in HKLM. It has to be the person's own.
-          function Entries([string[]] $Hives = @("HKCU:")) {
+          # Here the person is an administrator with nothing to confirm, and Windows lists even their own programs in HKLM. That it is their
+          # own is told by where the files, the menu entry and the kind of file are, below.
+          function Entries([string[]] $Hives = @("HKCU:", "HKLM:")) {
             @($Hives | ForEach-Object { Get-ItemProperty "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue } |
               Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -eq "ECADCraft" })
           }
@@ -98,9 +99,9 @@ jobs:
           Msi "/i", "`"$msi`""
           $entries = @(Entries)
           if ($entries.Count -ne 1) {
-            Write-Output "For everybody: $(@(Entries "HKLM:").Count)"
+            Write-Output "The person's: $(@(Entries "HKCU:").Count), everybody's: $(@(Entries "HKLM:").Count)"
             Get-Content "$env:RUNNER_TEMP\msi.log" | Select-String "ALLUSERS|MSIINSTALLPERUSER|INSTALLFOLDER|Privileged|RegisterProduct" | Select-Object -First 60
-            throw "$($entries.Count) ECADCraft in the person's list of installed programs"
+            throw "$($entries.Count) ECADCraft in the list of installed programs"
           }
           if ($entries[0].DisplayVersion -eq "0.0.1") { throw "the older one is still there" }
 

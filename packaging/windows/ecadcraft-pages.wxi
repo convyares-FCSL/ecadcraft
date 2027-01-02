@@ -132,6 +132,12 @@
         <Show Dialog="Choices" Before="Working" Condition="NOT REMOVE~=&quot;ALL&quot;" />
         <Show Dialog="Working" Before="ExecuteAction" />
       </InstallUISequence>
+      <!-- msiexec /a, which unpacks the files to a folder, ends with the same pages. -->
+      <AdminUISequence>
+        <Show Dialog="Failed" OnExit="error" />
+        <Show Dialog="Stopped" OnExit="cancel" />
+        <Show Dialog="Done" OnExit="success" />
+      </AdminUISequence>
     </UI>
 
     <Property Id="PICK_ISO" Value="1" />
