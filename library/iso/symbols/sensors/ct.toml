@@ -5,13 +5,14 @@ format = 1
 # What it is
 key = "ct"
 number = 0x6eb
-version = 1
+version = 2
 name = "Current transformer"
 search = ["current transformer", "ct", "measuring transformer", "ammeter", "energy meter"]
 group = "sensors"
 letter = "B"
 joins = "device"
 part = "head"
+device = { sensor = { output = "signal", sensing = "current_transformer" } }
 
 # Where wires join
 terminals = [
