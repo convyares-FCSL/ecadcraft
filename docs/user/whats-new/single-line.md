@@ -9,5 +9,6 @@
 - A feed is never a wire: nets, the wire list, the checks and the simulation are the same with the page and without it.
 - Beside a symbol stand the ratings of its device, one to a line. **Settings ▸ Panel and power ▸ Power and heat ▸ Lines on a single-line page** says which.
 - A transformer takes voltages above 1000 V (`11 kV / 400 V`) and a **Vector group**, a current transformer and a meter a **Ratio**, and the supply a **Fault level**.
+- **Incoming supply** takes kV, and shows a voltage above 1000 V in it: `11 kV 3~ 50 Hz`.
 - A breaker rated `250 A 36 kA` is read without a trip curve.
 - **Supply** draws the project's incoming supply, and **Way** an arrow to a load elsewhere or a spare way.

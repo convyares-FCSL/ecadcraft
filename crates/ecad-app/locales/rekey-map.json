@@ -2314,5 +2314,6 @@
   "● Listening on 127.0.0.1:{p}": "agent.listening_on_127_0_0_1_2",
   "● Listening on 127.0.0.1:{p} (this run only, --control)": "agent.listening_on_127_0_0_1",
   "● Port {p} is in use by another program; agent access is off in this window": "agent.port_p_is_in_use_by",
-  "● the project default: proposed where no box or page says otherwise": "settings.designations.the_project_default_proposed_where_no"
+  "● the project default: proposed where no box or page says otherwise": "settings.designations.the_project_default_proposed_where_no",
+  "Its own": "title_blocks.inspector.its_own"
 }

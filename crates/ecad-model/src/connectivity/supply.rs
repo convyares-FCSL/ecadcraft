@@ -11,7 +11,7 @@
 //!   two lines (`120/240 V 1~`); a DC supply the voltage of its line against its return (`24 V DC`), below zero for a
 //!   negative line (`-15 V DC`).
 //! - The text form ([`fmt::Display`]) is the one people type: `400/230 V 3~ 50 Hz`, `400 V 3~`,
-//!   `230 V 1~ 50 Hz`, `120/240 V 1~ 60 Hz`, `24 V DC`.
+//!   `230 V 1~ 50 Hz`, `120/240 V 1~ 60 Hz`, `24 V DC`, and in kV above 1000 V (`11 kV 3~ 50 Hz`).
 //!
 //! This module excludes reading the typed text (`ecad-electrical`), tracing a supply through a
 //! transformer or a power supply, and the checks that compare a device with it.
@@ -21,7 +21,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::geometry::units::{Hertz, Volts};
+use crate::geometry::units::{Hertz, Volts, number_text, volts_text};
 
 /// The highest voltage of a supply, in volts (1 MV).
 pub const MAX_VOLTS: f64 = 1_000_000.0;
@@ -111,29 +111,18 @@ impl Supply {
     }
 }
 
-/// `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~ 50 Hz`, `120/240 V 1~ 60 Hz`, `24 V DC`.
+/// `400/230 V 3~ 50 Hz`, `400 V 3~`, `230 V 1~ 50 Hz`, `120/240 V 1~ 60 Hz`, `24 V DC`, `11 kV 3~ 50 Hz`.
 impl fmt::Display for Supply {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let n = crate::geometry::units::number_text;
-        match self {
-            Supply::Ac3 { line_to_line, line_to_neutral, .. } => {
-                write!(f, "{}", n(line_to_line.0, ""))?;
-                if let Some(ln) = line_to_neutral {
-                    write!(f, "/{}", n(ln.0, ""))?;
-                }
-                write!(f, " V 3~")?;
-            }
-            Supply::Ac1 { line_to_neutral, line_to_line, .. } => {
-                write!(f, "{}", n(line_to_neutral.0, ""))?;
-                if let Some(ll) = line_to_line {
-                    write!(f, "/{}", n(ll.0, ""))?;
-                }
-                write!(f, " V 1~")?;
-            }
-            Supply::Dc { nominal } => write!(f, "{} DC", n(nominal.0, "V"))?,
-        }
+        let volts: Vec<f64> = self.voltages().into_iter().flatten().map(|v| v.0).collect();
+        let system = match self {
+            Supply::Ac3 { .. } => "3~",
+            Supply::Ac1 { .. } => "1~",
+            Supply::Dc { .. } => "DC",
+        };
+        write!(f, "{} {system}", volts_text(&volts))?;
         if let Some(hz) = self.frequency() {
-            write!(f, " {}", n(hz.0, "Hz"))?;
+            write!(f, " {}", number_text(hz.0, "Hz"))?;
         }
         Ok(())
     }

@@ -352,7 +352,7 @@ fn the_field_reference_has_the_words_the_rules_use() {
 
 /// The structs and enums of `ecad-model` that are written, and are no value of a project: they are of its history, are worked out, or are
 /// written in another form, which is what the reference lists.
-const NOT_A_PROJECTS: [(&str, &str); 11] = [
+const NOT_A_PROJECTS: [(&str, &str); 12] = [
     ("Op", "a transaction's (docs/reference/file-format.md)"),
     ("TxKind", "a transaction's"),
     ("BranchPoint", "a transaction's"),
@@ -362,6 +362,7 @@ const NOT_A_PROJECTS: [(&str, &str); 11] = [
     ("Net", "worked out"),
     ("Finding", "written as RowRef"),
     ("Ignore", "written as RowRef"),
+    ("Writes", "the same title block, lent to the writer"),
     ("RevStage", "written as StageWords"),
     ("StoredDraw", "written as TextDraw"),
 ];

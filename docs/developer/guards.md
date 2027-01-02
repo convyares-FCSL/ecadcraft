@@ -320,7 +320,7 @@ It works without the network and stops when a package of another platform is not
 --locked` brings them, and `lint` runs that first. Features are taken together for the whole workspace, so a package
 that only a tool's features turn on can be counted in the programs. The texts are written to one file by `cargo xtask release`
 ([`build.md`](build.md#profiles)). The SolidCraft plugin is a workspace of its own
-(`plugins/solidcraft`), and its packages are not checked.
+(`plugins/solidcraft`): `cargo xtask release-plugin` holds the packages compiled into it to the same rules, and `cargo xtask licences` does not read them.
 
 ## What the compiler and clippy enforce
 

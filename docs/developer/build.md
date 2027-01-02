@@ -72,7 +72,7 @@ puts the sample projects in `samples` beside the programs, and with them `LICENS
 font and piece of code in the programs for this system that is another author's, with its full licence texts and those of the Rust standard library.
 It stops before it builds when one is missing or not accepted ([`guards.md`](guards.md#licences)). About reads that file; for a build of your own,
 `cargo xtask licences --write` puts it in the release folder. `cargo xtask release-plugin` does the same for the
-[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package. In Windows, Microsoft's runtime is built into the programs, and the
+[SolidCraft plugin](../../plugins/solidcraft/README.md#build) and makes its package, with a `licences.txt` of its own. In Windows, Microsoft's runtime is built into the programs, and the
 command fails when one still asks for it.
 
 **The files people download.** `cargo xtask package` does that build and makes them, for the system it runs on, in `packages` in the release folder:

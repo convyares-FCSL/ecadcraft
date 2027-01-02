@@ -34,7 +34,7 @@ use crate::DeviceType;
 use crate::objects::devices::fields::{FieldError, FieldType};
 use crate::objects::devices::{FieldSource, Phases, RatedFrequency, RatingField, VectorGroup};
 
-use crate::geometry::units::{Amps, Current, Percent, RatedVoltage, VoltAmps, Volts, Watts, decimal_text};
+use crate::geometry::units::{Amps, Current, Percent, RatedVoltage, VoltAmps, Volts, Watts, volts_text};
 
 /// The largest input or output voltage of a power supply, in volts (low voltage).
 pub const MAX_VOLTS: f64 = 1000.0;
@@ -283,7 +283,7 @@ fn side_voltage(s: &str, transformer: bool) -> Result<RatedVoltage, FieldError> 
 
 /// One side's voltage as written: in kV above 1000 V.
 fn side_words(v: RatedVoltage) -> String {
-    if v.volts.0 > 1000.0 { format!("{} kV {}", decimal_text(v.volts.0 / 1000.0, 6), v.current.label()) } else { v.to_string() }
+    format!("{} {}", volts_text(&[v.volts.0]), v.current.label())
 }
 
 /// The voltages as the reader reads them back: `in / out`, `in X`, `out X`, or a power supply's DC

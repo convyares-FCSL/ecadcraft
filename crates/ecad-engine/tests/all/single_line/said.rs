@@ -87,6 +87,10 @@ fn the_supply_is_the_projects_and_no_device() {
     let v = h.run("singlelinesupply", json!({"at": [100, 250], "name": "Site supply"})).unwrap();
     assert!(v["message"].as_str().unwrap().contains("no voltage yet"), "{v}");
     assert_eq!(texts(&mut h, page), ["Site supply"]);
+    for typed in ["11 kV 3~ 50 Hz", "11000 V 3~ 50 Hz"] {
+        h.run("setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": typed})).unwrap();
+        has(&texts(&mut h, page), &["Site supply", "11 kV 3~ 50 Hz"]);
+    }
     h.run("setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": "400/230 V 3~ 50 Hz"})).unwrap();
     has(&texts(&mut h, page), &["Site supply", "400/230 V 3~ 50 Hz"]);
     let said = h.run("setprop", json!({"aids": [v["aid"]], "key": "supply", "value": "24 V DC"})).unwrap_err();

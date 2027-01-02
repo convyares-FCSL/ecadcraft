@@ -349,7 +349,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
         program still holds one; with the samples, our licence and every licence text beside them
   release-plugin
         build the SolidCraft plugin the same way and make its package, in solidcraft-plugin in the
-        release folder (needs the wasm32-unknown-unknown target)
+        release folder, with every licence text in it (needs the wasm32-unknown-unknown target)
   bench [--tier small|medium|large|all] [--keep <folder>] [--projects <folder>] [--compare <earlier.json>]
         project load benchmark (release build), run on demand only; not part of ci
   bench-gate <machine> [--results <file>] [--record <version>]

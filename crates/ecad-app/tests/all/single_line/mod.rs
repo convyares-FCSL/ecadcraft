@@ -79,7 +79,7 @@ fn choose(h: &mut H, row: &str, words: &str) {
 /// busbar, and six feeders under it, each in a cable that fits what protects it: two motors, a heater behind fuses, a large motor, one to
 /// another building with a meter, and a spare one.
 fn distribution(h: &mut H) {
-    run(h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": "11000 V 3~ 50 Hz"}));
+    run(h, "setdefault", json!({"key": "wiring.incoming_supply", "level": "project", "value": "11 kV 3~ 50 Hz"}));
     run(h, "singlelinesupply", json!({"at": [210, 273], "name": "Site supply", "fault_level": "500 MVA"}));
     run(
         h,

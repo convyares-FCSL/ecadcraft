@@ -222,8 +222,6 @@ fn the_demo_nets_and_wire_numbers() {
             "RequiredBlank  11 parts have no Manufacturer Part No",
             "RequiredBlank  15 parts have no Qty",
             "RequiredBlank  15 parts have no Unit",
-            "RequiredBlank  4 wires have no Size",
-            "RequiredBlank  4 wires have no Colours",
             "RequiredBlank  1 cable has no Manufacturer",
             "RequiredBlank  1 cable has no Manufacturer Part No",
             "RequiredBlank  1 cable has no End location",

@@ -2,10 +2,12 @@
 //! SolidCraft links none), and lays out the package folder SolidCraft installs, named after the plugin's id,
 //! with its `.zip` beside it.
 //!
-//! - `ecad-solidcraft-pack <module.wasm> <out-dir>` writes `<out-dir>/<id>/plugin.json`, `<out-dir>/<id>/<id>.wasm`, the notice and the two licence texts
-//!   beside them, the icons under `<out-dir>/<id>/icons/`, and `<out-dir>/<id>.zip`, which it then checks.
-//! - `ecad-solidcraft-pack --check <zip>` checks a package made before: it has the module and the icons its manifest names, and the notice and the
-//!   licence texts as they are here. SolidCraft's own check asks for none of these three.
+//! - `ecad-solidcraft-pack <module.wasm> <out-dir> [<licences.txt>]` writes `<out-dir>/<id>/plugin.json`, `<out-dir>/<id>/<id>.wasm`, the notice and the two licence texts
+//!   beside them, the icons under `<out-dir>/<id>/icons/`, and `<out-dir>/<id>.zip`, which it then checks. What was in `<out-dir>/<id>` before goes.
+//! - `<licences.txt>` is the list of what the module holds from others, with every licence text. `cargo xtask release-plugin` makes it and gives it here.
+//!   Without it the package is for trying a change, and the packer says so.
+//! - `ecad-solidcraft-pack --check <zip>` checks a package that is to be given out: it has the module and the icons its manifest names, the notice and the
+//!   licence texts as they are here, and `licences.txt`. SolidCraft's own check asks for none of these four.
 //! - The manifest is `package/plugin.json`, and the icons are those it names, from the same folder: one that is not there ends the packing, as
 //!   SolidCraft would show its plug instead.
 //! - The notice is `wit/NOTICE`, that of SolidCraft's plugin interface, which the module is built from: its licence asks that it goes along, with
@@ -24,6 +26,9 @@ const LEGAL: [(&str, &[u8]); 3] = [
     ("LICENSE-MIT", include_bytes!("../../../../LICENSE-MIT")),
     ("LICENSE-APACHE", include_bytes!("../../../../LICENSE-APACHE")),
 ];
+
+/// The list of what the module holds from others, in the package.
+const LICENCES: &str = "licences.txt";
 
 /// The folder of the manifest, which the icons it names lie under.
 const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../package");
@@ -55,8 +60,8 @@ fn icons(manifest: &serde_json::Value) -> Result<Vec<(String, Vec<u8>)>, String>
         .collect()
 }
 
-/// Whether the `package` has all that has to be in it.
-fn check(package: impl Read + Seek) -> Result<(), String> {
+/// Whether the `package` has all that has to be in it, [`LICENCES`] too when it is to be `given_out`.
+fn check(package: impl Read + Seek, given_out: bool) -> Result<(), String> {
     let mut zip = zip::ZipArchive::new(package).map_err(|e| format!("not a zip: {e}"))?;
     let mut read = |name: &str| {
         let mut bytes = Vec::new();
@@ -74,6 +79,9 @@ fn check(package: impl Read + Seek) -> Result<(), String> {
             return Err(format!("the package's {name} is not the repository's"));
         }
     }
+    if given_out && read(LICENCES)?.is_empty() {
+        return Err(format!("the package's {LICENCES} is empty"));
+    }
     Ok(())
 }
 
@@ -83,17 +91,18 @@ fn legal() -> impl Iterator<Item = (String, Vec<u8>)> {
 }
 
 /// Check the package in the file `path`.
-fn check_file(path: &Path) -> Result<(), String> {
+fn check_file(path: &Path, given_out: bool) -> Result<(), String> {
     let at = |e: String| format!("{}: {e}", path.display());
-    check(std::fs::File::open(path).map_err(|e| at(e.to_string()))?).map_err(at)
+    check(std::fs::File::open(path).map_err(|e| at(e.to_string()))?, given_out).map_err(at)
 }
 
 fn run() -> Result<PathBuf, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (module, out) = match args.as_slice() {
-        [flag, package] if flag == "--check" => return check_file(Path::new(package)).map(|()| package.into()),
-        [module, out] => (module, out),
-        _ => return Err("usage: ecad-solidcraft-pack <module.wasm> <out-dir>, or --check <zip>".into()),
+    let (module, out, licences) = match args.as_slice() {
+        [flag, package] if flag == "--check" => return check_file(Path::new(package), true).map(|()| package.into()),
+        [module, out] => (module, out, None),
+        [module, out, licences] => (module, out, Some(licences)),
+        _ => return Err("usage: ecad-solidcraft-pack <module.wasm> <out-dir> [<licences.txt>], or --check <zip>".into()),
     };
     let manifest: serde_json::Value = serde_json::from_str(MANIFEST).map_err(|e| format!("package/plugin.json: {e}"))?;
     let id = manifest["id"].as_str().ok_or("package/plugin.json has no id")?;
@@ -108,7 +117,14 @@ fn run() -> Result<PathBuf, String> {
     let mut files = vec![("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()), (wasm_name.to_string(), component)];
     files.extend(legal());
     files.extend(icons(&manifest)?);
+    match licences {
+        Some(list) => files.push((LICENCES.to_string(), std::fs::read(list).map_err(|e| format!("{list}: {e}"))?)),
+        None => eprintln!("ecad-solidcraft-pack: no {LICENCES}: this package is for trying only; cargo xtask release-plugin makes one to give out"),
+    }
     let dir = Path::new(out).join(id);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
     for (name, bytes) in &files {
         let path = dir.join(name);
         std::fs::create_dir_all(path.parent().unwrap_or(&dir)).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -116,7 +132,7 @@ fn run() -> Result<PathBuf, String> {
     }
     let zip_path = Path::new(out).join(format!("{id}.zip"));
     write_zip(std::fs::File::create(&zip_path).map_err(|e| format!("{}: {e}", zip_path.display()))?, &files)?;
-    check_file(&zip_path)?;
+    check_file(&zip_path, licences.is_some())?;
     Ok(zip_path)
 }
 
@@ -137,7 +153,7 @@ mod tests {
 
     /// What the check says of a package of these files.
     fn checked(files: &[(String, Vec<u8>)]) -> Result<(), String> {
-        check(write_zip(std::io::Cursor::new(Vec::new()), files).unwrap())
+        check(write_zip(std::io::Cursor::new(Vec::new()), files).unwrap(), true)
     }
 
     #[test]
@@ -147,6 +163,7 @@ mod tests {
         let mut files: Vec<(String, Vec<u8>)> = legal().collect();
         files.extend([("plugin.json".to_string(), MANIFEST.as_bytes().to_vec()), (module, vec![0])]);
         files.extend(icons(&manifest).unwrap());
+        files.push((LICENCES.to_string(), b"a list".to_vec()));
         assert_eq!(checked(&files), Ok(()));
         for n in 0..files.len() {
             let mut fewer = files.clone();
@@ -158,5 +175,14 @@ mod tests {
             other[n].1.pop();
             assert!(checked(&other).unwrap_err().contains(&format!("{} is not the repository's", files[n].0)));
         }
+    }
+
+    /// SolidCraft offers a newer release of the repository the manifest names, when its tag is the version and its file is `<id>.zip`. The version
+    /// a run says it is, the workspace's, is the manifest's.
+    #[test]
+    fn the_manifest_says_where_its_updates_come_from_and_which_version_it_is() {
+        let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
+        assert_eq!(manifest["updates"], serde_json::json!({"github": "cvonayres/ecadcraft-solidcraft"}));
+        assert_eq!((manifest["id"].as_str(), manifest["version"].as_str()), (Some("ecad-panel"), Some(env!("CARGO_PKG_VERSION"))));
     }
 }

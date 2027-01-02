@@ -157,7 +157,7 @@ manufacturer. With a device selected, **Fits -K1** leaves only what that device 
 part brings. The second list only reads: manufacturer, part number, description, how many use it, its size and which tags. Its head counts the devices
 with no Manufacturer Part No.
 
-In a script: `partfind` finds, `partshow` shows one whole, `partpick` gives one to devices, and `place` takes a `part`.
+A script does the same: [Scripts](scripts.md).
 
 ### Cables and wires
 
@@ -178,8 +178,6 @@ it is in Settings with your own, other cables can have it, and it stays when the
 - **A name the project has already:** the new type gets the short name of its library after it, `Flex 4G1.5 (ECM)`.
 - The BOM lists a cable on a reel only where its settings say so ([How it is bought](reports.md#how-it-is-bought)).
 - A type of wire brings no part number: a wire is bought by its size and colour.
-
-In a script: `partfind {kind: "cable"}`, or `"wire"`, finds them, and `partpick` takes `cables` or `wires` in place of `devices`.
 
 ## Built-in symbols
 

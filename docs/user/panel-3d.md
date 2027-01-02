@@ -90,12 +90,20 @@ device, and exports the panel back as it stands. It draws nothing by itself. Its
 
 ### Install the plugin
 
-Building it is in its [README](../../plugins/solidcraft/README.md). In SolidCraft's **Preferences ▸ Plugins**, install the `.zip` and approve
-[the folder for the 3D link](#the-folder-for-the-3d-link) for reading and writing (the plugin reads and writes only there) and its **File**
-commands. No SolidCraft setting has to be changed.
+1. **Copy the folder's path.** In ECADCraft open **Panels ▸ 3D**, which makes [the folder for the 3D link](#the-folder-for-the-3d-link), and press
+   **Copy** behind the card's **i**.
+2. **Install the plugin.** In SolidCraft open **Preferences ▸ Plugins**, choose **Install from URL…**, paste `cvonayres/ecadcraft-solidcraft` and choose
+   **Review package**. If SolidCraft finds no release there, choose **Install plugin…** and pick the file `ecad-panel.zip`; how to make that file is in
+   the plugin's [README](../../plugins/solidcraft/README.md#build).
+3. **Approve it.** Paste the path as the folder, allow reading and writing and the **File** commands, and press **Install**. The plugin reads and writes
+   in that folder only. No SolidCraft setting has to be changed.
 
-**For a new version, or another folder: Remove the ECAD plugin first, then Install, then restart SolidCraft.** Installed over the old one, SolidCraft
-keeps the folder approved before. Your designs keep what is assigned in them.
+- **A new version:** SolidCraft offers it on the plugin's card in **Preferences ▸ Plugins**. Press **Update to …**, then **Update**. The folder stays
+  approved. A version before 0.2.19 does not know where its updates are: remove it and install again, as for another folder.
+- **Another folder:** Remove the ECAD plugin first, then Install, then restart SolidCraft. Installed over the old one, SolidCraft keeps the folder
+  approved before.
+
+Your designs keep what is assigned in them. What the plugin holds from others, with every licence, is in `licences.txt` in its package.
 
 ### Import the panel
 

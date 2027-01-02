@@ -164,7 +164,7 @@ pub(crate) fn brings_of(shelf: &Shelf, whole: &WholePart) -> Brings {
         part.and_then(|x| x.part.line.description.map(|d| d.to_string())).unwrap_or_default()
     };
     let with: Vec<&str> = p.comes_with.iter().map(|g| g.number.as_str()).collect();
-    says(tr!("library.parts.comes_with"), with.join(", "));
+    says(tr!("library.parts.brings_with_it"), with.join(", "));
     says(tr!("shell.state.library"), whole.header.name.clone());
     let fits = p.accessories.iter().map(|g| (g.number.to_string(), of_number(g.number.as_str()))).collect();
     let description = p.line.description.as_ref().map(|d| d.as_str()).unwrap_or_default();

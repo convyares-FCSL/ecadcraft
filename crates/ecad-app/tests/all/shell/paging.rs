@@ -96,6 +96,7 @@ const SCROLLS: &[(&str, usize, &str)] = &[
     ("history/panel.rs", 1, "the panel body: cards and sections of different heights, its changes held to a few by Show more"),
     ("history/release_dialog.rs", 1, "a dialog body: check groups of different heights"),
     ("inspector/mod.rs", 2, "a panel's form"),
+    ("inspector/part_pick.rs", 1, "the pick list that drops under a field as one types: it follows the keys, as a combo box does"),
     ("library/browser.rs", 1, "a gallery of symbol tiles under group names"),
     ("library/review.rs", 1, "a grid of the review's rows in the drawer"),
     ("library/view.rs", 1, "a panel's form"),

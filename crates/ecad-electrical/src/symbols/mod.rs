@@ -695,7 +695,7 @@ impl StarterKey {
             K::Ups | K::Dcdc | K::Trafoct | K::Trafo3 | K::Trafotap => DeviceGroup::PowerSupply,
             K::Motor6 | K::Fan1 | K::Fan3 => DeviceGroup::Motor,
             K::Horn | K::Buzzer | K::Beacon | K::Led => DeviceGroup::Indicator,
-            K::Prox2 | K::Photo4 | K::Lightreceiver | K::Rtd2 | K::Rtd4 | K::Temptx | K::Tempno | K::Tempnc | K::Ptc => DeviceGroup::Sensor,
+            K::Prox2 | K::Photo4 | K::Lightreceiver | K::Rtd2 | K::Rtd4 | K::Temptx | K::Tempno | K::Tempnc | K::Ptc | K::Ct => DeviceGroup::Sensor,
             K::Rj45one | K::Usbaone | K::Usbbone | K::Usbcone | K::Usbc => DeviceGroup::Connector,
             K::Battery
             | K::Filter1
@@ -750,7 +750,6 @@ impl StarterKey {
             | K::Ammeter
             | K::Voltmeter
             | K::Hourmeter
-            | K::Ct
             | K::Earthfe
             | K::Frame
             | K::Sldevice => DeviceGroup::General,

@@ -8,12 +8,12 @@
 //! own licence, the notices and the licences of everything in the programs ([`mod@crate::licence_texts`]): a licence that is
 //! missing or not accepted stops the build before it starts.
 //!
-//! `cargo xtask release-plugin` does the same for the SolidCraft plugin and makes its package.
+//! `cargo xtask release-plugin` does the same for the SolidCraft plugin and makes its package, with the licences of what is in it.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::licences::write_texts;
+use crate::licences::{write_plugin_texts, write_texts};
 use crate::unpacked::each_inside;
 use crate::{ecad_root, exe, release_dir, run};
 
@@ -24,8 +24,10 @@ pub(crate) const SAMPLES: &str = "samples";
 const SAMPLE_LIST: &str = "samples.json";
 /// How cargo separates the compiler flags in `CARGO_ENCODED_RUSTFLAGS`, so a path with a space stays one flag.
 const FLAG_SEPARATOR: &str = "\u{1f}";
-/// What the SolidCraft plugin is built for.
-const PLUGIN_TARGET: &str = "wasm32-unknown-unknown";
+/// The SolidCraft plugin: its workspace in the checkout, the package that is its module, and what that is built for.
+const PLUGIN_FOLDER: &str = "plugins/solidcraft";
+pub(crate) const PLUGIN: &str = "ecad-solidcraft-plugin";
+pub(crate) const PLUGIN_TARGET: &str = "wasm32-unknown-unknown";
 
 /// The folders that are kept out of what is given to other people.
 pub(crate) struct Private {
@@ -153,24 +155,29 @@ pub(crate) fn release(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Build the SolidCraft plugin and its package the same way, in `solidcraft-plugin` in the release folder, and check
-/// the module in it. The plugin is a workspace of its own, so its build files go in a folder of their own.
+/// Build the SolidCraft plugin and its package the same way, in `solidcraft-plugin` in the release folder, with the licences
+/// of all that is compiled into it, and check every file of it. The plugin is a workspace of its own, so its build files go in
+/// a folder of their own.
 pub(crate) fn release_plugin(args: &[String]) -> Result<(), String> {
     if !args.is_empty() {
         return Err("usage: cargo xtask release-plugin".into());
     }
     let root = ecad_root()?;
     let private = Private::of(&root)?;
-    let workspace = root.join("plugins").join("solidcraft");
+    let workspace = root.join(PLUGIN_FOLDER);
     let to = release_dir(&root).join("solidcraft-plugin");
     let to = std::path::absolute(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     let builds = to.join("build");
-    run(private.build(&workspace, &[]).args(["--target", PLUGIN_TARGET, "--package", "ecad-solidcraft-plugin", "--target-dir"]).arg(&builds))?;
+    std::fs::create_dir_all(&builds).map_err(|e| format!("{}: {e}", builds.display()))?;
+    run(Command::new(env!("CARGO")).args(["fetch", "--locked"]).current_dir(&workspace))?;
+    let licences = builds.join(crate::licence_texts::FILE);
+    write_plugin_texts(&root, PLUGIN_FOLDER, &licences)?;
+    run(private.build(&workspace, &[]).args(["--target", PLUGIN_TARGET, "--package", PLUGIN, "--target-dir"]).arg(&builds))?;
     let module = builds.join(PLUGIN_TARGET).join("release").join("ecad_solidcraft_plugin.wasm");
     let mut pack = Command::new(env!("CARGO"));
-    pack.args(["run", "--locked", "--package", "ecad-solidcraft-pack", "--target-dir"]).arg(&builds).arg("--").arg(&module).arg(&to);
+    pack.args(["run", "--locked", "--package", "ecad-solidcraft-pack", "--target-dir"]).arg(&builds).arg("--").arg(&module).arg(&to).arg(&licences);
     run(pack.current_dir(&workspace))?;
-    private.check(&to.join("ecad-panel").join("ecad-panel.wasm"))
+    private.check_all(&to.join("ecad-panel"))
 }
 
 /// Copy the list in `from` and the samples it names to `to`, in place of what is there. How many samples there are.
@@ -290,6 +297,13 @@ mod tests {
             assert_eq!(private.check(&file).is_ok(), fine, "{holds}");
         }
         std::fs::remove_file(file).unwrap();
+        let folder = std::env::temp_dir().join(format!("ecad-xtask-private-{}-folder", std::process::id()));
+        std::fs::create_dir_all(folder.join("icons")).unwrap();
+        std::fs::write(folder.join("plugin.json"), "{}").unwrap();
+        assert!(private.check_all(&folder).is_ok());
+        std::fs::write(folder.join("icons/a.svg"), "/home/someone/a.svg").unwrap();
+        assert!(private.check_all(&folder).unwrap_err().contains("a.svg"));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     /// A packed file is read as what comes out of it: a name that only its compressed bytes spell stops nothing, and one in a file, in a

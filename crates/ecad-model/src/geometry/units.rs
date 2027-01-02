@@ -259,6 +259,22 @@ pub fn digits_apart(v: f64, others: &[f64], digits: u32) -> u32 {
     d
 }
 
+/// Voltages that belong together, in the one unit they share: kV when one is above 1000 V, else V.
+///
+/// # Example
+/// ```
+/// use ecad_model::geometry::units::volts_text;
+/// assert_eq!(volts_text(&[400.0, 230.0]), "400/230 V");
+/// assert_eq!(volts_text(&[11_000.0, 6350.0]), "11/6.35 kV");
+/// assert_eq!(volts_text(&[1000.0]), "1000 V");
+/// ```
+#[must_use]
+pub fn volts_text(volts: &[f64]) -> String {
+    let (one, digits, unit) = if volts.iter().any(|v| v.abs() > 1000.0) { (1000.0, 6, "kV") } else { (1.0, 3, "V") };
+    let written: Vec<String> = volts.iter().map(|v| decimal_text(v / one, digits)).collect();
+    format!("{} {unit}", written.join("/"))
+}
+
 /// `v` rounded to `digits` decimals, without trailing zeros (`10.004`, `10`).
 #[must_use]
 pub fn decimal_text(v: f64, digits: u32) -> String {

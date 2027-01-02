@@ -38,7 +38,7 @@ Stop at the first step where you see something else, write down what, and go on 
 
 | | Do | See |
 | --- | --- | --- |
-| 1 | **Install.** In ECADCraft, open a new copy of the demo (`cargo xtask demo <path>`) and go to **Panels ▸ 3D**. In SolidCraft, open **Preferences ▸ Plugins**. Remove an older ECAD plugin, install the `.zip`, and restart SolidCraft | The install screen names the plugin's version and asks for the folder `panel` and the **File** commands |
+| 1 | **Install.** In ECADCraft, open a new copy of the demo (`cargo xtask demo <path>`) and go to **Panels ▸ 3D**. In SolidCraft, open **Preferences ▸ Plugins**. Remove an older ECAD plugin, install the `.zip` with **Install plugin…**, and restart SolidCraft | The install screen names the plugin's version and asks for the folder `panel` and the **File** commands |
 | 2 | **Approve.** Give it the folder behind the **i** of ECADCraft's card (**Copy**), and the **File** commands | A group **ECAD** in the tabs **Assemble**, **View** and **Insert**, each button with its icon |
 | 3 | **Import.** In ECADCraft press **Export for 3D**. In SolidCraft open your cabinet, press **Devices** in **View**, then **Import/Refresh** in **Assemble** | `Imported panel +CP1 …`, and the list with **Cabinet** and **All devices** |
 | 4 | **Assign.** Press **Auto assign**. Then select `Rails`, click the row **Rails** and press **Assign/Unassign**; the same with `Trunking` | Full circles at Enclosure, Door, Mounting plate, Rails and Trunking. `1 part, 2 rails` and `1 part, 1 piece`, both with the location `Plate` |
