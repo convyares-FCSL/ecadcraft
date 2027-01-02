@@ -5,12 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ecad_model::registry::data::{DataSet, Slot, Values};
 use ecad_model::registry::{Entry, Kind, ProjectSource, Value};
 
-static MADE: AtomicUsize = AtomicUsize::new(0);
-
-fn later() -> &'static str {
-    MADE.fetch_add(1, Ordering::Relaxed);
-    "[values]\n\"test.later\" = 2\n\"test.nobody\" = 3\n"
-}
+const LATER_TEXT: &str = "[values]\n\"test.later\" = 2\n\"test.nobody\" = 3\n";
 
 /// The nearest layer, and the one below it, which has the value of another set too.
 static FILES: Values = Values::new(|| {
@@ -19,7 +14,18 @@ static FILES: Values = Values::new(|| {
         ("below.toml", "[values]\n\"test.first\" = 4\n\"test.lower\" = 5\n\"other.set\" = 6\n\"test.wrong\" = 99\n"),
     ]
 });
-static LATE: Values = Values::new(|| vec![("later", later())]);
+static LATE: Values = Values::new(|| vec![("later", LATER_TEXT)]);
+
+/// How often the later file of `COUNTED` was made. That set is for the one test that counts: another test that asked it for its keys would make
+/// the file first.
+static MADE: AtomicUsize = AtomicUsize::new(0);
+static COUNTED_LATE: Values = Values::new(|| {
+    MADE.fetch_add(1, Ordering::Relaxed);
+    vec![("later", LATER_TEXT)]
+});
+static COUNTED: DataSet = DataSet::new(&FILES, &[&[&COUNTED_FIRST, &COUNTED_LATER]], &[], &[]).with_later(&COUNTED_LATE);
+static COUNTED_FIRST: Entry = entry("test.first", &COUNTED);
+static COUNTED_LATER: Entry = entry("test.later", &COUNTED);
 
 static SET: DataSet = DataSet::new(&FILES, &[&[&FIRST, &LATER]], &[&LOWER], &[]).with_later(&LATE);
 static BAD: DataSet = DataSet::new(&FILES, &[&[&WRONG, &NOWHERE]], &[], &[]);
@@ -38,10 +44,10 @@ static NOWHERE: Entry = entry("test.nowhere", &BAD);
 /// The text of a later file is asked for when a value is in none of the others, once, and its faults are told with the rest.
 #[test]
 fn a_later_file_is_read_only_for_a_value_of_its_own() {
-    assert!(matches!(FIRST.builtin(), Value::Number(1.0)));
+    assert!(matches!(COUNTED_FIRST.builtin(), Value::Number(1.0)));
     assert_eq!(MADE.load(Ordering::Relaxed), 0);
-    assert!(matches!(LATER.builtin(), Value::Number(2.0)));
-    let said: Vec<String> = SET.problems().iter().map(ToString::to_string).collect();
+    assert!(matches!(COUNTED_LATER.builtin(), Value::Number(2.0)));
+    let said: Vec<String> = COUNTED.problems().iter().map(ToString::to_string).collect();
     assert_eq!(said, ["later: unknown key `test.nobody`"]);
     assert_eq!(MADE.load(Ordering::Relaxed), 1);
 }
