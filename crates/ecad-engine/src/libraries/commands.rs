@@ -46,6 +46,12 @@ pub struct LibraryRow {
     pub made_by: String,
     /// Its file; blank for ISO, which is built in.
     pub at: String,
+    /// Whether it was installed with ECADCraft. Such a one can't be removed here.
+    #[serde(default)]
+    pub installed: bool,
+    /// The file and the version of the same library from the other place, installed or opened, that is passed over for this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead_of: Option<String>,
     /// `reading`, `up to date`, `away` (its last good copy is used) or `unreadable`.
     pub state: String,
     /// Why it can't be used.
@@ -99,6 +105,8 @@ fn row(l: &Listed, doc: &ecad_model::Document) -> LibraryRow {
         version: h.map(|h| h.version.to_string()).unwrap_or_default(),
         made_by: h.and_then(|h| h.made_by.clone()).unwrap_or_default(),
         at: l.file.as_ref().map(|f| f.display().to_string()).unwrap_or_default(),
+        installed: l.installed,
+        instead_of: l.instead_of.as_ref().map(|o| format!("{}, version {}", o.file.display(), o.version)),
         state: state.into(),
         why,
         groups: groups.collect(),
@@ -199,7 +207,8 @@ impl Command for Libraryoffer {
     }
 }
 
-/// Take a library off this computer's list. Its file stays where it is, and the project keeps what it took from it.
+/// Take a library off this computer's list. Its file stays where it is, and the project keeps what it took from it. ISO and one that was
+/// installed with ECADCraft stay.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LibraryremoveParams {

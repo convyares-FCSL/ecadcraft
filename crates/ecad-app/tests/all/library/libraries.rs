@@ -36,10 +36,20 @@ struct Desk {
 
 impl Desk {
     fn new(w: f32, high: f32) -> Desk {
+        Desk::with_installed(w, high, None)
+    }
+
+    /// As [`Desk::new`], on a computer where the made-up library `made_up` was installed with the program.
+    fn with_installed(w: f32, high: f32, made_up: Option<&MadeUp>) -> Desk {
         let dir = tempfile::tempdir().unwrap();
+        let installed = dir.path().join("installed");
+        if let Some(made_up) = made_up {
+            std::fs::create_dir(&installed).unwrap();
+            made_up.write(&installed.join("example.ecadlib")).unwrap();
+        }
         let path = crate::checks::ui::demo_file(dir.path());
         let mut app = crate::pages::project_panel::new_app();
-        app.library.libraries.shelf = Shelf::new(Settings::at(dir.path().join("settings")));
+        app.library.libraries.shelf = Shelf::with_installed(Settings::at(dir.path().join("settings")), made_up.map(|_| installed));
         let deltas = Deltas::default();
         let opts = Opts::new().size(w, high).sixty().clipped().deltas(Some(deltas.clone())).app(app);
         let mut h = common::harness(opts);
@@ -140,6 +150,28 @@ fn a_library_is_opened_and_its_symbols_are_in_both_lists_until_they_are_not_offe
     assert!(d.h.query_by_id(&panel).is_none());
     d.tab(Tab::Symbols);
     assert!(d.h.query_by_id(&page).is_none());
+}
+
+/// docs/user/library.md, "Libraries installed with ECADCraft".
+#[test]
+fn an_installed_library_is_in_the_list_and_an_opened_one_of_the_same_is_not_listed_twice() {
+    let mut d = Desk::with_installed(1920.0, 1080.0, Some(&MadeUp::default()));
+    d.tab(Tab::Libraries);
+    d.read();
+    let said = |d: &Desk, words: &str| d.h.query_all_by_label_contains(words).count();
+    assert!(said(&d, "Installed with ECADCraft") > 0 && said(&d, "You also opened") == 0);
+    d.h.state_mut().library.libraries.picked = d.shelf().listed()[1].file.clone();
+    d.h.run_steps(4);
+    d.grey_because("Remove", "installed with ECADCraft");
+
+    // An older one that is opened is passed over, and the view says so.
+    let older = d.open("mine.ecadlib", &MadeUp { version: "1.1", ..MadeUp::default() });
+    assert_eq!(d.shelf().listed().len(), 2);
+    assert!(said(&d, "You also opened version 1.1") > 0);
+    assert_ne!(d.h.state().library.libraries.picked.as_ref(), Some(&older), "the one that is used is picked");
+    if shots().is_some() {
+        save_both(&mut d.h, &d.deltas, "05-installed");
+    }
 }
 
 #[test]

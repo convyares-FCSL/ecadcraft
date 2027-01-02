@@ -69,6 +69,7 @@ mod layers;
 mod licence_texts;
 mod licences;
 mod package;
+mod packed_libraries;
 mod pin_guards;
 mod readme;
 mod readme_shots;
@@ -334,7 +335,7 @@ const USAGE: &str = "usage: cargo xtask <layers|licences|lint|doc|ci|bench|bench
   guide-pictures [--out <folder>]
         retake the pictures of the user guides, each cut to what its words are about, from the demo and from
         a new project; opens no window; default folder docs/images/guides
-  package [--built] [--out <folder>] [--appimage <appimagetool> <runtime>]
+  package [--built] [--out <folder>] [--libraries <folder>] [--no-pages] [--appimage <appimagetool> <runtime>]
         the files people download, for this system, from what release builds (--built: from what is
         there): in Windows an installer (needs WiX 5.0.2) and a zip, on Linux a .tar.gz, a .deb and,
         with its tool and runtime, an AppImage; default folder packages in the release folder

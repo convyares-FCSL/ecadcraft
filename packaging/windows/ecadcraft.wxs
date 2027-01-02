@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The installer for Windows, made by `cargo xtask package` with WiX 5.0.2. No extension of WiX is used, so nothing of WiX is in the
-  file people get: Windows shows its own small window with a bar.
+  file people get. The pages are our own, in Windows Installer's own tables (ecadcraft-pages.wxi): what to install beside the program, a bar,
+  and the end. Without them (Pages=no) Windows shows its own small window with a bar, and every library is installed and none offered
+  until a person turns it on in the program.
 
   It installs for the person who starts it, with no administrator, in %LocalAppData%\Programs\ECADCraft. From a terminal of an
   administrator it installs for everybody: msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""
 
-  BinDir is the folder of what is installed, Icon the icon file, Version three numbers.
+  Silently: msiexec /i <file> /qn, which installs the program alone. ADDLOCAL names the libraries wanted, by the names of their files:
+  ADDLOCAL=us,example.
+
+  BinDir is the folder of what is installed, Icon the icon file, Version three numbers, Choices the folder with the lines of the libraries,
+  which `cargo xtask package` writes from packaging/libraries/libraries.json, and Pages is yes or no.
 -->
+<?ifndef Pages?><?define Pages = "yes"?><?endif?>
+<?if $(var.Pages) = "yes"?><?define Ticked = "2"?><?else?><?define Ticked = "1"?><?endif?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <!-- Never change UpgradeCode: by it a newer ECADCraft finds and replaces an older one. -->
   <Package Name="ECADCraft" Manufacturer="ECADCraft contributors" Version="$(var.Version)"
@@ -21,17 +29,24 @@
     <Property Id="REBOOT" Value="ReallySuppress" />
     <Icon Id="ECADCraft.ico" SourceFile="$(var.Icon)" />
     <Property Id="ARPPRODUCTICON" Value="ECADCraft.ico" />
-    <!-- There is one part, so nothing to change in it. -->
-    <Property Id="ARPNOMODIFY" Value="1" />
 
     <!-- For one person, Windows Installer itself puts this under %LocalAppData%\Programs. -->
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="ECADCraft" />
+      <Directory Id="INSTALLFOLDER" Name="ECADCraft">
+        <Directory Id="LIBRARIES" Name="libraries" />
+      </Directory>
     </StandardDirectory>
 
-    <Feature Id="Main" Title="ECADCraft">
+    <!-- A library is a part of its own under the program, so that naming one brings the program too. Windows keeps which there are when a newer
+         ECADCraft goes over an older one. -->
+    <Feature Id="Main" Title="ECADCraft" Level="1" AllowAbsent="no" AllowAdvertise="no" InstallDefault="local">
       <ComponentGroupRef Id="Installed" />
+      <?include $(var.Choices)\parts.wxi?>
     </Feature>
+
+    <?if $(var.Pages) = "yes"?>
+    <?include ecadcraft-pages.wxi?>
+    <?endif?>
   </Package>
 
   <Fragment>
@@ -50,6 +65,7 @@
       </Component>
       <Files Include="$(var.BinDir)\**">
         <Exclude Files="$(var.BinDir)\ecad-desktop.exe" />
+        <Exclude Files="$(var.BinDir)\libraries\**" />
       </Files>
     </ComponentGroup>
   </Fragment>

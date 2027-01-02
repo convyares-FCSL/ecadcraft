@@ -10,11 +10,12 @@ use std::process::Command;
 
 use crate::appimage::check_loader;
 use crate::licences::of_the_loader;
+use crate::packed_libraries::{self, Packed};
 use crate::release::{OWN_LICENCE, PROGRAMS, Private, SAMPLES, release};
 use crate::{ecad_root, exe, licence_texts, release_dir, run};
 
 /// How the command is called.
-const USAGE: &str = "usage: cargo xtask package [--built] [--out <folder>] [--appimage <appimagetool> <runtime>]";
+const USAGE: &str = "usage: cargo xtask package [--built] [--out <folder>] [--libraries <folder>] [--no-pages] [--appimage <appimagetool> <runtime>]";
 /// The version the files are of.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The name the files begin with, and of the folder and the package in them.
@@ -31,6 +32,10 @@ struct Asked {
     built: bool,
     /// Where the files go, in place of `packages` in the release folder.
     out: Option<PathBuf>,
+    /// The folder of the libraries that go with the programs, in place of `packaging/libraries`.
+    libraries: Option<PathBuf>,
+    /// The installer of Windows has no pages: every library is installed, and none offered until a person turns it on.
+    no_pages: bool,
     /// `appimagetool` and the runtime it puts in an AppImage.
     appimage: Option<(PathBuf, PathBuf)>,
 }
@@ -43,6 +48,8 @@ fn asked(args: &[String]) -> Result<Asked, String> {
         match arg.as_str() {
             "--built" => asked.built = true,
             "--out" => asked.out = Some(next()?),
+            "--libraries" => asked.libraries = Some(next()?),
+            "--no-pages" => asked.no_pages = true,
             "--appimage" => asked.appimage = Some((next()?, next()?)),
             _ => return Err(USAGE.into()),
         }
@@ -54,6 +61,10 @@ fn asked(args: &[String]) -> Result<Asked, String> {
 pub(crate) fn package(args: &[String]) -> Result<(), String> {
     let asked = asked(args)?;
     let root = ecad_root()?;
+    let appimage = asked.appimage.map(|(tool, runtime)| Ok::<_, String>((absolute(&tool)?, absolute(&runtime)?))).transpose()?;
+    if let Some((_, loader)) = &appimage {
+        check_loader(&root, loader)?;
+    }
     if !asked.built {
         release(&[])?;
     }
@@ -63,11 +74,13 @@ pub(crate) fn package(args: &[String]) -> Result<(), String> {
     fresh(&work)?;
     make_dir(&out)?;
     let private = Private::of(&root)?;
-    let to = Job { root: &root, work: &work, out: &out, private: &private };
+    let from = asked.libraries.unwrap_or_else(|| root.join("packaging").join(packed_libraries::FOLDER));
+    let libraries = Packed::read(&from, &absolute(&built.join(exe(PROGRAMS[1])))?, &work.join("headers"))?;
+    let to = Job { root: &root, work: &work, out: &out, private: &private, libraries: &libraries, pages: !asked.no_pages };
     let system = format!("{}-{}", std::env::consts::OS, if cfg!(windows) { "x64" } else { std::env::consts::ARCH });
     let folder = work.join(format!("{NAME}-{VERSION}-{system}"));
     stage(&built, &folder)?;
-    let appimage = asked.appimage.map(|(tool, runtime)| Ok::<_, String>((absolute(&tool)?, absolute(&runtime)?))).transpose()?;
+    libraries.put(&folder.join(packed_libraries::FOLDER))?;
     let files = if cfg!(windows) { to.windows(&folder)? } else { to.linux(&folder, appimage.as_ref())? };
     for file in files {
         private.check(&file)?;
@@ -91,6 +104,9 @@ struct Job<'a> {
     work: &'a Path,
     out: &'a Path,
     private: &'a Private,
+    libraries: &'a Packed,
+    /// The installer has its pages.
+    pages: bool,
 }
 
 impl Job<'_> {
@@ -98,12 +114,16 @@ impl Job<'_> {
     fn windows(&self, folder: &Path) -> Result<Vec<PathBuf>, String> {
         self.private.check_all(folder)?;
         let name = name_of(folder)?;
+        let choices = self.work.join("choices");
+        self.libraries.write_choices(&choices, self.pages)?;
         let installer = self.out.join(format!("{name}.msi"));
         let mut wix = Command::new("wix");
         wix.arg("build").arg(self.root.join("packaging").join("windows").join("ecadcraft.wxs")).args(["-arch", "x64", "-pdbtype", "none"]);
         for (what, value) in [
             ("Version", three_numbers(VERSION).to_string()),
             ("BinDir", folder.display().to_string()),
+            ("Choices", choices.display().to_string()),
+            ("Pages", if self.pages { "yes" } else { "no" }.to_string()),
             ("Icon", self.root.join("assets").join("icon").join("ecadcraft.ico").display().to_string()),
         ] {
             wix.arg("-d").arg(format!("{what}={value}"));
@@ -143,7 +163,6 @@ impl Job<'_> {
         files.push(tar);
 
         if let Some((tool, runtime)) = appimage {
-            check_loader(self.root, runtime)?;
             let inside = self.work.join("AppDir");
             copy_tree(folder, &inside)?;
             std::fs::rename(inside.join(NAME), inside.join("AppRun")).map_err(|e| said(&inside, &e))?;
@@ -170,6 +189,11 @@ impl Job<'_> {
         std::fs::remove_dir_all(programs.join("share")).map_err(|e| said(&programs, &e))?;
         remove(&programs.join(NAME))?;
         copy_tree(share, &usr.join("share"))?;
+        let libraries = programs.join(packed_libraries::FOLDER);
+        if libraries.exists() {
+            copy_tree(&libraries, &usr.join("share").join(NAME).join(packed_libraries::FOLDER))?;
+            std::fs::remove_dir_all(&libraries).map_err(|e| said(&libraries, &e))?;
+        }
         copy(&folder.join("NOTICE"), &usr.join("share").join("doc").join(NAME).join("copyright"))?;
         make_dir(&usr.join("bin"))?;
         let mut glibc = (2, 0);
@@ -265,13 +289,13 @@ fn remove(file: &Path) -> Result<(), String> {
     if file.exists() { std::fs::remove_file(file).map_err(|e| said(file, &e)) } else { Ok(()) }
 }
 
-fn write(file: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write(file: &Path, text: &str) -> Result<(), String> {
     file.parent().map_or(Ok(()), make_dir)?;
     std::fs::write(file, text).map_err(|e| said(file, &e))
 }
 
 /// Copy a file with its permissions, and make the folder it goes in.
-fn copy(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy(from: &Path, to: &Path) -> Result<(), String> {
     to.parent().map_or(Ok(()), make_dir)?;
     std::fs::copy(from, to).map(drop).map_err(|e| said(from, &e))
 }
@@ -311,8 +335,14 @@ mod tests {
     fn what_is_asked_is_read_and_anything_else_is_refused() {
         let read = |args: &[&str]| asked(&args.iter().map(|a| (*a).to_string()).collect::<Vec<_>>());
         assert_eq!(read(&[]), Ok(Asked::default()));
-        let all = Asked { built: true, out: Some("out".into()), appimage: Some(("tool".into(), "runtime".into())) };
-        assert_eq!(read(&["--built", "--out", "out", "--appimage", "tool", "runtime"]), Ok(all));
+        let all = Asked {
+            built: true,
+            out: Some("out".into()),
+            libraries: Some("in".into()),
+            no_pages: true,
+            appimage: Some(("tool".into(), "runtime".into())),
+        };
+        assert_eq!(read(&["--built", "--out", "out", "--libraries", "in", "--no-pages", "--appimage", "tool", "runtime"]), Ok(all));
         for wrong in [&["--out"][..], &["--appimage", "tool"], &["more"]] {
             assert_eq!(read(wrong), Err(USAGE.to_string()));
         }

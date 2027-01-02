@@ -90,5 +90,8 @@ These change the open project, each in one step of undo, as [Settings ▸ Standa
 With `preview` nothing is changed. The reply has the `layers`, each of the `changes` with its value `now` and `after`, how many stay the `same` and how many
 are `kept` because the project sets them itself.
 
+In the reply of `libraryfiles`, `installed` is true for a library that came with the program, which `libraryremove` refuses. `instead_of` names the file and
+version of the same library from the other place, installed or opened, that is passed over because this one is newer or as new.
+
 Files are read meanwhile: `wait` is how many seconds to wait for them, and `reading` in the reply says whether any is still being read. A symbol of
 a library is placed as a project's own is, by `short:key`, such as `example:part_2`. The project then has its own copy.

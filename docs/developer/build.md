@@ -79,7 +79,7 @@ command fails when one still asks for it.
 
 | System | Files | Needs |
 | --- | --- | --- |
-| Windows x64 | `.msi` ([`ecadcraft.wxs`](../../packaging/windows/ecadcraft.wxs)) and `-portable.zip` | WiX: `dotnet tool install --global wix --version 5.0.2` |
+| Windows x64 | `.msi` ([`ecadcraft.wxs`](../../packaging/windows/ecadcraft.wxs) and its [pages](../../packaging/windows/ecadcraft-pages.wxi)) and `-portable.zip` | WiX: `dotnet tool install --global wix --version 5.0.2` |
 | Linux x86-64, arm64 | `.tar.gz` and `.deb` ([`packaging/linux`](../../packaging/linux)) | `dpkg-deb` |
 | The same, with `--appimage <appimagetool> <runtime>` | `.AppImage` | The two programs of the AppImage project |
 
@@ -88,7 +88,21 @@ there, and `--out <folder>` puts the files elsewhere. It fails when a file names
 run where the C library is as new as on the computer that built them, or newer.
 
 - **The installer** is for the person who starts it. For everybody, from a terminal of an administrator: `msiexec /i <file> ALLUSERS=1 MSIINSTALLPERUSER=""`.
-  Silently: add `/qn`. WiX's own windows are not used: they would put its code, which is under the Microsoft Reciprocal License, in the file.
+  Silently: add `/qn`, which installs the program alone, and `ADDLOCAL=us,example` for the libraries of those files. WiX's own windows are not used: they
+  would put its code, which is under the Microsoft Reciprocal License, in the file. Ours are in English only. What is ticked is a part (a feature) of the
+  package, so `msiexec /i <file> REMOVE=us` takes one away, and a newer version keeps what there was. With `--no-pages` the installer has none: it
+  installs every library, and the program offers none until a person turns it on.
+- **The libraries that go along** are in [`packaging/libraries`](../../packaging/libraries): the files, and `libraries.json` with a line for each. A new one
+  is a file and a line, no code. `--libraries <folder>` takes them from elsewhere. Packing stops when a file has another SHA-256 or version than its line,
+  and when the library says `may_be_shared = "no"`. ISO is in the program and has no line.
+
+  ```json
+  { "name": "US", "group": "library", "file": "us.ecadlib", "version": "1.0", "sha256": "…" }
+  ```
+
+  `group` is `library` or `manufacturer`. The name of the file is in small letters, digits and `_`, and never changes: by it Windows and the program know the
+  library again. The page has room for six libraries beside ISO and seven manufacturers. The programs find them in `libraries` beside them, or in
+  `/usr/share/ecadcraft/libraries` for the `.deb`; `installed.json` there says that none is offered at first, and the `.msi` has no such file.
 - **AppImage:** it starts with a small program of the AppImage project, the loader, which holds libfuse, under the LGPL. The licences of the loader and
   what is in it are added to the AppImage's own `licences.txt`, so About lists them there. Only the release they were read for is taken
   (`licenses/appimage-runtime-20251108/holds.json`): for a newer one, read its licences and make its folder first.

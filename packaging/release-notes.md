@@ -6,7 +6,7 @@
 
 | For | Take | What it does |
 | --- | --- | --- |
-| Windows 10 and 11, x64 | `ecadcraft-windows-x64.msi` | Installs for you alone, with no administrator. A newer one replaces an older one. Your projects and settings stay when you uninstall |
+| Windows 10 and 11, x64 | `ecadcraft-windows-x64.msi` | Installs for you alone, with no administrator, and asks which libraries you want. A newer one replaces an older one. Your projects and settings stay when you uninstall |
 | The same, without installing | `ecadcraft-windows-x64-portable.zip` | Unpack it and start `ecad-desktop.exe` |
 | Debian 12, Ubuntu 22.04 or newer | `ecadcraft-linux-x86_64.deb` or `ecadcraft-linux-aarch64.deb` | Installs for everybody on the computer |
 | Any Linux with glibc 2.35 or newer, as one file | `ecadcraft-linux-x86_64.AppImage` or `ecadcraft-linux-aarch64.AppImage` | Make it executable and start it; with `--install` it is in your launcher |

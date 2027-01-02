@@ -65,7 +65,8 @@ and nothing is changed here: a part is typed on its device. The head counts the 
 ## Libraries
 
 A library is one file, `.ecadlib`, with symbols and other things for every project to pick from. **Library ▸ Libraries** lists those of this
-computer. **ISO** is built in; every other is a file you open, from this computer or a shared drive.
+computer. **ISO** is built in. Others were [installed with ECADCraft](#libraries-installed-with-ecadcraft), or are a file you open, from this computer
+or a shared drive.
 
 1. Press **Open file** and choose an `.ecadlib` file. It is read while you work on.
 2. Pick it in the list to see what it holds: each group, how many, and where you find them.
@@ -90,6 +91,18 @@ needs the library to open it, and a newer file changes no drawing.
 **Not there yet:** of a library, only symbols of devices and parts can be picked, not its terminals, cable types, title blocks, reports or parts.
 The tab shows how many it holds and says so. **New from this**, **Send out**, **Look at update** and **Save to
 library** are grey, and say why when you rest on them.
+
+### Libraries installed with ECADCraft
+
+The list says **Installed with ECADCraft** where a file would stand.
+
+- **In Windows** the installer asks which you want, and those are offered at once. To add or remove one later: **Settings ▸ Apps ▸ Installed apps ▸
+  ECADCraft ▸ Modify**. A newer ECADCraft keeps your choice.
+- **On Linux, and in the zip for Windows,** all of them come along and none is offered at first, so you start with ISO alone. Pick one in the list and turn on
+  **Offered** for its symbols.
+- **Remove** is grey for one, as its file belongs to the program. Turn off **Offered** instead.
+- **You opened the same library yourself?** It is listed once: the newer of the two is used, and the installed one when they are as new. Under the list stands
+  which one was passed over. **Offered** goes for both, and **Remove** takes yours off the list.
 
 ## In this project
 
